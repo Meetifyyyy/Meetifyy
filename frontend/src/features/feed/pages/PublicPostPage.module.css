@@ -26,7 +26,7 @@
 .card {
   background: var(--color-bg-white);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
+  border-radius: 24px;
   box-shadow: var(--shadow-md);
   overflow: hidden;
   padding: 24px;
