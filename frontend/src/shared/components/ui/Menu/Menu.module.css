@@ -13,12 +13,33 @@
   display: flex;
   flex-direction: column;
   padding: 0.25rem;
-  border-radius: calc(var(--radius-md) + 2px);
-  background: #F1F5F9;
-  /* A hairline edge so the menu reads as its own surface even where its
-     background is close to the page's (or the shadow is lost on a dark one). */
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  box-shadow: var(--shadow-lg);
+  border-radius: 18px;
+  /*
+   * SOLID LIQUID GLASS
+   *
+   * The look of a thick glass slab without a backdrop blur: an opaque fill, a
+   * soft sheen across the top, and edges that darken and catch light as if the
+   * surface curved inward into the rim. All of it is the element's own paint
+   * (gradients and inset shadows), painted once into the menu's layer — no
+   * backdrop-filter, which would re-sample the page under the menu on every
+   * frame of the spring.
+   *
+   *   sheen  — a white wash over the top third, fading out
+   *   rim    — a bright 1px line along the top edge (the specular highlight)
+   *   curve  — a soft inner shadow around the whole edge: the inward bend
+   *   base   — a faint darker line along the bottom inner edge
+   */
+  --menu-fill: #FFFFFF;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 38%),
+    var(--menu-fill);
+  border: 1px solid rgba(41, 37, 36, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    inset 0 0 14px rgba(41, 37, 36, 0.07),
+    inset 0 -1px 0 rgba(41, 37, 36, 0.05),
+    var(--shadow-lg);
   /*
    * A menu longer than the screen scrolls inside itself rather than being
    * clamped to an unreachable position. `overscroll-behavior` stops that scroll
@@ -34,11 +55,26 @@
    */
   user-select: none;
   -webkit-user-select: none;
+  /*
+   * Its layout and counters are its own: a hover change inside the menu never
+   * invalidates the page, and the page's work never reaches the menu. Not
+   * `paint`, which would clip the drop shadow.
+   */
+  contain: layout style;
 }
 
 :global([data-theme='dark']) .menu {
-  background: #202020;
-  border-color: rgba(255, 255, 255, 0.1);
+  --menu-fill: var(--color-bg-alt);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
+    var(--menu-fill);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 16px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    var(--shadow-lg);
 }
 
 /*
@@ -74,7 +110,8 @@
   width: 100%;
   padding: 0.45rem 0.65rem;
   border: none;
-  border-radius: var(--radius-sm);
+  /* Concentric with the menu: its 18px corner less the 4px padding. */
+  border-radius: 14px;
   background: transparent;
   color: var(--color-text-main);
   font-family: var(--font-family-sans);
@@ -95,16 +132,23 @@
 
 .item:hover:not(:disabled),
 .item:focus-visible {
-  background: #E2E8F0;
+  background: #F0EFED;
+  /* A pressed-in glass pill: shaded at the top, lit along the bottom. */
+  box-shadow:
+    inset 0 1px 2px rgba(41, 37, 36, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .item:active:not(:disabled) {
-  background: #CBD5E1;
+  background: #E7E5E4;
 }
 
 :global([data-theme='dark']) .item:hover:not(:disabled),
 :global([data-theme='dark']) .item:focus-visible {
   background: #3A3A3A;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 
 :global([data-theme='dark']) .item:active:not(:disabled) {
@@ -153,7 +197,7 @@
 .separator {
   height: 1px;
   margin: 0.22rem 0.15rem;
-  background: #CBD5E1;
+  background: #E7E5E4;
 }
 
 :global([data-theme='dark']) .separator {
@@ -161,50 +205,95 @@
 }
 
 /* ============================================================================
-   MOTION — installed app only.
+   MOTION — every menu, website and app.
 
-   The class is applied from `IS_MOBILE_BUILD`, so the website's menus appear
-   exactly as they always have and none of this reaches its bundle.
+   A spring stretch out of the point that opened the menu: it unrolls along
+   its height faster than its width, settles with a slight overshoot. The
+   origin is the trigger itself (--menu-origin-*, set by useMenuPosition), so
+   a menu that flipped above its button still grows out of that button.
 
-   Transform and opacity only, and a transform origin that follows the menu's
-   own corner, so it grows out of the control that opened it rather than
-   inflating from its middle. 140ms because a menu is a response to a tap: long
-   enough to read as motion, short enough that it never delays the choice.
+   Optimised for the compositor: only `transform` and `opacity` animate, the
+   layer is promoted only while the menu is open (it unmounts on close, so no
+   closed menu in a list of cards holds one), and the
+   items do not animate on their own — one layer, no per-item work.
+
+   The spring is a real damped spring (ζ 0.82, a barely-there overshoot) sampled into `linear()`, so it
+   costs nothing per frame. Engines without `linear()` drop that declaration
+   and keep the cubic-bezier above it, an ordinary overshoot ease.
    ========================================================================= */
 
-@keyframes menuIn {
-  from {
-    opacity: 0;
-    transform: scale(0.94) translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+@keyframes menuSpring {
+  from { transform: scale(0.95, 0.78); }
+  to   { transform: scale(1, 1); }
+}
+
+@keyframes menuFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 .animated.ready {
-  transform-origin: top right;
-  animation: menuIn 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-  /*
-   * Promoted for the duration of the animation only. Left on permanently it
-   * would hold a compositor layer for every menu in a list of cards.
-   */
+  transform-origin: var(--menu-origin-x, 100%) var(--menu-origin-y, 0);
+  animation:
+    menuSpring 0.32s cubic-bezier(0.25, 1.05, 0.5, 1) both,
+    menuFade 0.12s ease-out both;
+  animation:
+    menuSpring 0.32s linear(0, 0.0221, 0.0781, 0.1553, 0.2439, 0.3369, 0.4289, 0.5164, 0.5972, 0.67, 0.7342, 0.7898, 0.8371, 0.8766, 0.9091, 0.9355, 0.9564, 0.9728, 0.9852, 0.9945, 1.0011, 1.0057, 1.0086, 1.0103, 1.011, 1.0111, 1.0106, 1.0099, 1.009, 1.0079, 1) both,
+    menuFade 0.12s ease-out both;
+}
+
+/*
+ * The layer is promoted from MOUNT, not from the first animated frame.
+ *
+ * The menu spends one invisible frame being measured (see `.menu:not(.ready)`).
+ * Promoting it then means the compositor has already created and rasterised
+ * its layer when the spring starts, so the first visible frame is a cheap
+ * transform of a ready texture instead of a raster plus a transform — the
+ * usual source of a hitch at the very start of an open animation. The menu
+ * only exists while it is open or closing, so nothing holds a layer at rest.
+ */
+.animated {
   will-change: transform, opacity;
 }
 
-.animated.ready.start {
-  transform-origin: top left;
+/*
+ * Close: a quick shrink back into the same origin with a fade. Shorter and
+ * eased-in rather than sprung — a dismissal should get out of the way, and a
+ * bounce on the way out reads as the menu resisting. `pointer-events: none`
+ * so a tap that lands on the fading menu reaches the page underneath.
+ */
+@keyframes menuOut {
+  from { opacity: 1; transform: scale(1, 1); }
+  to   { opacity: 0; transform: scale(0.95, 0.8); }
+}
+
+.animated.ready.closing {
+  animation: menuOut 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+/*
+ * The contents fade first. The shell's own fade is eased-in, so it stays
+ * nearly opaque for its first half; the labels and icons instead start
+ * fading on the very first frame of the close and are gone in 90ms, leaving
+ * an empty pane of glass to shrink away. Opacity only, on the menu's direct
+ * children (the items and separators) — a handful of elements, no layout.
+ */
+@keyframes menuContentOut {
+  to { opacity: 0; }
+}
+
+.animated.ready.closing > * {
+  animation: menuContentOut 0.09s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animated.ready {
+  .animated.ready.closing > *,
+  .animated,
+  .animated.ready,
+  .animated.ready.closing {
     animation: none;
     will-change: auto;
   }
 }
 
-/* Same surface as the Settings card groups: white in light, --color-bg-alt in dark. */
-:global([data-theme='dark']) .menu {
-  background: var(--color-bg-alt);
-}

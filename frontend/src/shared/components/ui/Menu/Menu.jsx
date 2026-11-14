@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IS_MOBILE_BUILD } from '@config';
 import useMenuPosition from './useMenuPosition';
 import styles from './Menu.module.css';
 
@@ -33,11 +32,10 @@ import styles from './Menu.module.css';
  * opens the menu, so passing `ref.current` would hand over a stale null and the
  * menu would place itself against nothing exactly once — on the open.
  *
- * MOBILE MOTION ONLY
- * The open/close animation is gated on `IS_MOBILE_BUILD`, the build-time
- * literal the API origin and pull-to-refresh already use, so the website's
- * menus appear the way they always have and the installed app gets the motion.
- * Vite replaces it with a constant, so the class is not even in the web bundle.
+ * MOTION
+ * Every menu, on the website and in the app, opens with a spring stretch from
+ * the point that opened it, and shrinks back into it on close, whichever way
+ * it was closed (see Menu.module.css → MOTION).
  */
 export default function Menu({
   open,
@@ -54,9 +52,44 @@ export default function Menu({
 }) {
   const menuRef = useRef(null);
 
+  /*
+   * Closing is animated, so the menu outlives `open` by one short animation.
+   *
+   * `closing` keeps it mounted (and its position frozen) until the close
+   * animation ends, however it was closed — an outside tap, the trigger, an
+   * item, Escape or back. Reopening mid-close simply cancels the close.
+   * Where there is no animation to wait for (reduced motion, or a test DOM
+   * without matchMedia) it unmounts at once, as it always did.
+   */
+  /*
+   * Derived during render, not in an effect. An effect runs after the browser
+   * has painted, so the render where `open` turned false would return null,
+   * paint one frame with no menu, and then mount it again to play the close
+   * animation — the flicker on close. Setting state while rendering makes
+   * React redo this render before anything is committed.
+   */
+  const [closing, setClosing] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setClosing(!open && motionAllowed());
+  }
+
+  const finishClose = useCallback((e) => {
+    if (e && e.target !== e.currentTarget) return;
+    setClosing(false);
+  }, []);
+
+  // A backstop for an animationend that never arrives (tab hidden mid-close).
+  useEffect(() => {
+    if (!closing) return undefined;
+    const t = setTimeout(finishClose, CLOSE_MS + 120);
+    return () => clearTimeout(t);
+  }, [closing, finishClose]);
+
   // The item count changes the height, and the height changes the placement.
   const sizeSignal = Array.isArray(children) ? children.length : 1;
-  const coords = useMenuPosition({ open, menuRef, anchorRef, point, align, deps: sizeSignal });
+  const coords = useMenuPosition({ open: open || closing, menuRef, anchorRef, point, align, deps: sizeSignal });
 
   /*
    * Dismissal: outside press, Escape, and the Android back button.
@@ -97,7 +130,7 @@ export default function Menu({
     };
   }, [open, onClose, anchorRef]);
 
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   return createPortal(
     <div
@@ -107,22 +140,27 @@ export default function Menu({
       className={[
         styles.menu,
         styles[size],
-        // Drives `transform-origin` so the menu grows out of the corner it is
-        // anchored to rather than from its own middle.
-        align === 'start' ? styles.start : '',
-        // Motion in the app only; the website keeps the appearance it had.
-        IS_MOBILE_BUILD ? styles.animated : '',
+        styles.animated,
         coords.ready ? styles.ready : '',
+        closing ? styles.closing : '',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ left: coords.x, top: coords.y }}
+      style={{
+        left: coords.x,
+        top: coords.y,
+        // The spring grows out of the trigger; see useMenuPosition.
+        '--menu-origin-x': coords.originX != null ? `${coords.originX}px` : undefined,
+        '--menu-origin-y': coords.originY != null ? `${coords.originY}px` : undefined,
+      }}
       /*
        * Stops a press inside the menu reaching the card, row or stage
        * underneath it. Every call site used to do this by hand on every single
        * item; doing it once here is most of why the call sites get shorter.
        */
+      onAnimationEnd={closing ? finishClose : undefined}
+      aria-hidden={closing || undefined}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
     >
@@ -130,6 +168,14 @@ export default function Menu({
     </div>,
     document.body,
   );
+}
+
+/** Matches the close animation in Menu.module.css. */
+const CLOSE_MS = 140;
+
+function motionAllowed() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**

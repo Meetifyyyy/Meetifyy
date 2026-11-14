@@ -123,7 +123,16 @@ export function useMenuPosition({ open, menuRef, anchorRef, point, align = 'end'
         next.y = Math.max(MENU_EDGE_MARGIN, target.flipY - size.height - MENU_GAP);
       }
 
-      setCoords({ ...next, ready: true });
+      /*
+       * Where the menu grows from, in its own pixels: the point that opened it,
+       * held inside the menu's box. A flipped or clamped menu therefore still
+       * springs out of its trigger instead of from a fixed corner.
+       */
+      const clamp = (v, max) => Math.min(Math.max(v, 0), max);
+      const originX = clamp(target.x - next.x, size.width);
+      const originY = next.y < target.y ? size.height : clamp(target.y - next.y, size.height);
+
+      setCoords({ ...next, originX, originY, ready: true });
     };
 
     place();
