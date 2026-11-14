@@ -32,7 +32,7 @@ import { CENTRE_EFFECT } from '@shared/lib/navigation/centreTransition';
 
 import { CollegeRepresentativeBadge } from '@shared/components/badges/CollegeRepresentativeBadge';
 import { getCollegeName } from '@shared/utils/user';
-import Avatar, { getProcessedAvatarUrl } from '@shared/components/avatar/Avatar';
+import Avatar, { getProcessedAvatarUrl, preloadAvatar } from '@shared/components/avatar/Avatar';
 import ReportModal from '@shared/components/modals/ReportModal/LazyReportModal';
 import RichText from '@shared/components/mentions/RichText';
 import { normalizeBodyText, truncateBodyText, clipMentions, COMMENT_LIMITS } from '@shared/utils/bodyText';
@@ -276,6 +276,26 @@ function CommentThreadImpl({ postId, comment }) {
   const visible = isExpanded ? total : Math.min(shown, total);
   const hidden = total - visible;
 
+  // Replies that already existed when the thread mounted are revealed in
+  // place: no entry fade. Only replies posted afterwards animate in.
+  const [initialIds] = useState(() => new Set(replies.map(({ comment: r }) => r.id)));
+
+  // Warm the avatars of the next page before it is asked for, so revealing
+  // it paints complete rows rather than placeholders that fade into pictures.
+  const warmNext = useCallback(() => {
+    for (const { comment: r } of replies.slice(visible, visible + REPLIES_PAGE)) {
+      if (r.author?.avatar) preloadAvatar(r.author.avatar);
+    }
+  }, [replies, visible]);
+
+  useEffect(() => {
+    if (hidden === 0) return undefined;
+    const idle = window.requestIdleCallback ?? ((cb) => window.setTimeout(cb, 200));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(warmNext);
+    return () => cancel(id);
+  }, [hidden, warmNext]);
+
   const showMore = () => setShown(visible + REPLIES_PAGE);
   const hideAll = () => { setShown(0); collapse(comment.id); };
 
@@ -293,6 +313,7 @@ function CommentThreadImpl({ postId, comment }) {
               threadId={comment.id}
               replyTo={replyTo}
               isReply
+              instant={initialIds.has(reply.id)}
             />
           ))}
 
@@ -302,6 +323,9 @@ function CommentThreadImpl({ postId, comment }) {
             type="button"
             className={styles.replyToggle}
             aria-expanded={hidden === 0}
+            onPointerEnter={hidden > 0 ? warmNext : undefined}
+            onPointerDown={hidden > 0 ? warmNext : undefined}
+            onFocus={hidden > 0 ? warmNext : undefined}
             onClick={hidden > 0 ? showMore : hideAll}
           >
             {hidden === 0
@@ -326,7 +350,7 @@ const CommentNode = memo(CommentThreadImpl);
 CommentNode.displayName = 'CommentThread';
 
 // ─── One comment row: a top-level comment or a reply ─────────────────────────
-function CommentItemImpl({ postId, comment, threadId, replyTo = null, isReply }) {
+function CommentItemImpl({ postId, comment, threadId, replyTo = null, isReply, instant = false }) {
   const menuTriggerRef = useRef(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
@@ -413,7 +437,7 @@ function CommentItemImpl({ postId, comment, threadId, replyTo = null, isReply })
   };
 
   const sectionShown = useContext(SectionShownContext);
-  const [entersLate] = useState(() => sectionShown.current);
+  const [entersLate] = useState(() => sectionShown.current && !instant);
   const rowClass = `${styles.comment} ${isReply ? styles.reply : styles.topLevel} ${entersLate ? styles.rowEnter : ''}`;
 
   // ─── Deleted: a placeholder, kept so the replies around it still make sense.

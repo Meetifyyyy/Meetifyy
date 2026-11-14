@@ -76,6 +76,25 @@ const failedAvatarCache = new Set();
 const startsLoaded = (src) =>
   loadedAvatarCache.has(src) || src.startsWith('blob:') || src.startsWith('data:');
 
+/**
+ * Fetch an avatar ahead of the row that will show it, so the row paints it at
+ * once instead of starting the download (and its fade-in) when it mounts.
+ * The URL is the one a non-thumbnail `<Avatar>` asks for first (comment rows
+ * draw at size "100%"). Once loaded it joins the session's loaded set, which
+ * makes `<Avatar>` skip its placeholder and its fade.
+ */
+export function preloadAvatar(src) {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  const full = getProcessedAvatarUrl(src);
+  if (!full || typeof full !== 'string' || isPlatformDefaultAvatar(full)) return;
+  const url = directAvatarUrl(full) || full;
+  if (startsLoaded(url) || failedAvatarCache.has(full)) return;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => { loadedAvatarCache.add(url); };
+  img.src = url;
+}
+
 const Avatar = forwardRef(({
   src,
   name = '',
