@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { IS_MOBILE_BUILD } from '@config';
 import { ChevronLeft } from '@shared/components/icons';
 import { useCollapsingHeader } from '@shared/hooks/useCollapsingHeader';
+import glassStyles from '../ui/GlassPill/GlassPill.module.css';
 import styles from './CollapsingHeader.module.css';
 
 /**
@@ -54,7 +55,8 @@ export default function CollapsingHeader({
       {!coverBackground && <div className={styles.surface} aria-hidden="true" />}
       <button
         type="button"
-        className={`${styles.back} ${backVariant === 'profile' ? styles.backProfile : ''}`}
+        className={`${styles.back} ${backVariant === 'profile' ? `${styles.backProfile} ${glassStyles.glass} ${glassStyles.circle} ${glassStyles.translucent}` : ''}`}
+        data-glass={backVariant === 'profile' ? '' : undefined}
         onClick={onBack}
         aria-label="Go back"
       >

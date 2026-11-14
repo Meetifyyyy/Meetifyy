@@ -73,36 +73,21 @@
   background-color: var(--color-bg-white);
 }
 
+/* The cover's round buttons: the shared GlassPill circle supplies the
+   surface (translucent tone, follows the theme); these place and size them. */
 .editCoverBtn {
   position: absolute;
   bottom: 10px;
   right: 12px;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: 34px;
   height: 34px;
   padding: 0;
-  background: rgba(0, 0, 0, 0.48);
-  border: none;
-  border-radius: 50%;
-  color: #fff;
   cursor: pointer;
   z-index: 10;
-  backdrop-filter: blur(6px);
-  transition: background 0.18s, transform 0.15s;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-.editCoverBtn:hover {
-  background: rgba(0, 0, 0, 0.64);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .editCoverBtn:hover {
-    transform: translateY(-1px);
-  }
-}
-
 
 .mobileMenuBtn,
 .mobileBackBtn {
@@ -110,44 +95,41 @@
 }
 
 @media (max-width: 768px) {
-  .mobileBackBtn {
+  .mobileBackBtn,
+  .mobileMenuBtn {
     display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mobileBackBtn {
     position: absolute;
     top: 12px;
     left: 12px;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    border: none;
-    background: rgba(0, 0, 0, 0.4);
-    color: #FFFFFF !important;
-    cursor: pointer;
     z-index: 10;
-    transition: background 0.18s;
   }
+}
 
-  .mobileBackBtn:hover {
-    background: rgba(0, 0, 0, 0.55);
-  }
+.editCoverBtn:active,
+.mobileBackBtn:active,
+.mobileMenuBtn:active {
+  transform: scale(0.92);
+  transition-duration: 0.12s;
+}
 
-  .mobileMenuBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    border: none;
-    background: rgba(0, 0, 0, 0.4);
-    color: #FFFFFF !important;
-    cursor: pointer;
-    transition: background 0.18s;
-  }
-
-  .mobileMenuBtn:hover {
-    background: rgba(0, 0, 0, 0.55);
+@media (prefers-reduced-motion: reduce) {
+  .editCoverBtn,
+  .editCoverBtn:active,
+  .mobileBackBtn,
+  .mobileBackBtn:active,
+  .mobileMenuBtn,
+  .mobileMenuBtn:active {
+    transition: none;
+    transform: none;
   }
 }
 
@@ -251,42 +233,33 @@
   height: clamp(72px, 20vw, 96px) !important;
 }
 
+/* The avatar's edit pencil: a round GlassPill (white glass in light mode,
+   dark in dark), flat on the avatar: no drop shadow. */
 .editAvatarBtn {
   position: absolute;
   bottom: 0px;
   right: 0px;
+  display: flex;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
-  background: var(--color-bg-white, #ffffff);
-  border: 1.5px solid var(--color-border-subtle, #e2e8f0);
-  color: var(--color-text-main, #0f172a);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  z-index: 10;
   padding: 0;
+  color: var(--color-text-main);
+  cursor: pointer;
+  z-index: 10;
   outline: none;
+  --glass-drop: 0 0 transparent;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.editAvatarBtn:hover {
-  background: var(--color-primary-main, #6366f1);
-  color: #ffffff;
-  border-color: var(--color-primary-main, #6366f1);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .editAvatarBtn:hover {
-    transform: scale(1.08);
-  }
+.editAvatarBtn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .editAvatarBtn:active {
-  transform: scale(0.95);
+  transform: scale(0.92);
+  transition-duration: 0.12s;
 }
 
 .name {
@@ -469,20 +442,31 @@
   box-shadow: 0 4px 16px rgba(var(--color-primary-rgb), 0.32);
 }
 
+/* The surface is the shared GlassPill (shared/components/ui/GlassPill);
+   this is only text and the press. No hover fill: it would fight the glass. */
 .secondaryBtn {
-  background: transparent;
   color: var(--color-text-main);
-  border: 1.5px solid var(--color-border);
 }
 
-.secondaryBtn:hover {
-  background: var(--color-bg-hover);
-  border-color: var(--color-text-muted);
+/* Edit Profile: the orange GlassPill tone, which sets its own white text. */
+.glassPrimaryBtn {
+  composes: secondaryBtn;
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.secondaryBtn:hover {
-  background: var(--color-bg-hover);
-  border-color: var(--color-text-muted);
+.secondaryBtn:active {
+  transform: scale(0.96);
+  transition-duration: 0.12s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .secondaryBtn,
+  .secondaryBtn:active {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* ── Posts ── */
@@ -911,11 +895,9 @@
   }
 
   :global(html[data-collapsing-header]) .editCoverBtn {
+    /* Its GlassPill surface is plain paint, so nothing is recomputed as the
+       cover moves beneath it. */
     transition: none;
-    /* A backdrop blur is recomputed every frame the cover moves beneath it
-       (scroll, pull). A slightly deeper plain background reads the same. */
-    backdrop-filter: none;
-    background: rgba(0, 0, 0, 0.55);
   }
 }
 

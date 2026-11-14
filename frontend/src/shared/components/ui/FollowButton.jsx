@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usersApi } from '@shared/api/apiClient';
 import { PROFILE_KEYS, profileRequestedAt, stampRequestedAt } from '@shared/hooks/useProfile';
 import UnfollowModal from '@shared/components/modals/UnfollowModal';
+import glassStyles from './GlassPill/GlassPill.module.css';
 import styles from './FollowButton.module.css';
 
 /**
@@ -38,7 +39,11 @@ function profileFollowState(profile) {
   return profile?.followRequested === true ? FOLLOW_REQUESTED : false;
 }
 
-const FollowButton = ({ targetUsername, initialFollowing, size = 'md', className, style }) => {
+/**
+ * `glass`: draw the button as the shared GlassPill surface (orange glass for
+ * Follow, white glass for Following / Requested) instead of the flat fills.
+ */
+const FollowButton = ({ targetUsername, initialFollowing, size = 'md', className, style, glass = false }) => {
   const { currentUser } = useAuth();
   const queryClient = useQueryClient();
   const sizeClass = size === 'sm' ? styles.sizeSm : styles.sizeMd;
@@ -188,7 +193,9 @@ const FollowButton = ({ targetUsername, initialFollowing, size = 'md', className
     return (
       <button 
         disabled 
-        className={className || `${styles.followBtn} ${sizeClass} ${styles.following}`}
+        className={className || (glass
+          ? `${styles.followBtn} ${sizeClass} ${glassStyles.glass} ${glassStyles.pill} ${styles.glassText}`
+          : `${styles.followBtn} ${sizeClass} ${styles.following}`)}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -227,7 +234,11 @@ const FollowButton = ({ targetUsername, initialFollowing, size = 'md', className
   };
 
   const label = displayState === true ? 'Following' : displayState === FOLLOW_REQUESTED ? 'Requested' : 'Follow';
-  const stateClass = displayState ? styles.following : styles.notFollowing;
+  const stateClass = glass
+    ? (displayState
+      ? `${glassStyles.glass} ${glassStyles.pill} ${styles.glassText}`
+      : `${glassStyles.glass} ${glassStyles.pill} ${glassStyles.primary}`)
+    : (displayState ? styles.following : styles.notFollowing);
 
   return (
     <>

@@ -30,6 +30,7 @@ import {
   ALLOWED_IMAGE_TYPES as COVER_PHOTO_TYPES,
 } from '@shared/constants/mediaLimits';
 import FollowButton from '@shared/components/ui/FollowButton';
+import GlassPill from '@shared/components/ui/GlassPill';
 import ProfileRightSidebar from '../components/ProfileRightSidebar';
 import ShareProfileModal from '../components/ShareProfileModal';
 import AvatarPickerModal from '@features/auth/signup/components/AvatarPickerModal';
@@ -536,7 +537,10 @@ export default function ProfilePage() {
         </div>
       )}
       {isOwnProfile && (
-        <button
+        <GlassPill
+          as="button"
+          type="button"
+          shape="circle" tone="translucent"
           className={s.editCoverBtn}
           data-exit-track="edit-cover"
           data-exit-inert
@@ -547,7 +551,7 @@ export default function ProfilePage() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
           </svg>
-        </button>
+        </GlassPill>
       )}
     </CoverImage>
   );
@@ -574,9 +578,9 @@ export default function ProfilePage() {
         headerRef={collapsingHeaderRef}
         rightAction={IS_MOBILE_BUILD ? (
           <div className={s.menuWrap}>
-            <button {...profileMenu.triggerProps} className={s.mobileMenuBtn} aria-label="More options">
+            <GlassPill as="button" type="button" shape="circle" tone="translucent" {...profileMenu.triggerProps} className={s.mobileMenuBtn} aria-label="More options">
               <MoreVertical size={20} />
-            </button>
+            </GlassPill>
             <Menu {...profileMenu.menuProps} size="md" ariaLabel="Profile options">
               <MenuItem icon={Settings} onSelect={openSettings}>
                 Settings
@@ -624,14 +628,14 @@ export default function ProfilePage() {
                   </div>
                 </>
               )}
-              <button className={s.mobileBackBtn} onClick={() => goBack('/home')} aria-label="Go back">
+              <GlassPill as="button" type="button" shape="circle" tone="translucent" className={s.mobileBackBtn} onClick={() => goBack('/home')} aria-label="Go back">
                 <ChevronLeft size={20} />
-              </button>
+              </GlassPill>
               {!IS_MOBILE_BUILD && (
                 <div className={s.menuWrap}>
-                  <button {...profileMenu.triggerProps} className={s.mobileMenuBtn} aria-label="More options">
+                  <GlassPill as="button" type="button" shape="circle" tone="translucent" {...profileMenu.triggerProps} className={s.mobileMenuBtn} aria-label="More options">
                     <MoreVertical size={20} />
-                  </button>
+                  </GlassPill>
                   <Menu {...profileMenu.menuProps} size="md" ariaLabel="Profile options">
                     <MenuItem icon={Settings} onSelect={openSettings}>
                       Settings
@@ -667,7 +671,10 @@ export default function ProfilePage() {
                 />
                 {isOwnProfile && (
                   <>
-                    <button
+                    <GlassPill
+                      as="button"
+                      type="button"
+                      shape="circle"
                       className={s.editAvatarBtn}
                       onClick={() => setIsAvatarPickerOpen(true)}
                       title="Edit avatar"
@@ -677,7 +684,7 @@ export default function ProfilePage() {
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                       </svg>
-                    </button>
+                    </GlassPill>
                     <input
                       ref={avatarFileRef}
                       type="file"
@@ -736,19 +743,19 @@ export default function ProfilePage() {
               {/* Action buttons */}
               {!isOwnProfile ? (
                 <div className={s.actionButtons}>
-                  <FollowButton targetUsername={profileUser.username} style={{ height: '42px', width: '100%', flex: '1 1 0%' }} />
-                  <button className={s.secondaryBtn} onClick={handleMessageClick}>
+                  <FollowButton glass targetUsername={profileUser.username} style={{ height: '42px', width: '100%', flex: '1 1 0%' }} />
+                  <GlassPill as="button" type="button" className={s.secondaryBtn} onClick={handleMessageClick}>
                     Message
-                  </button>
+                  </GlassPill>
                 </div>
               ) : (
                 <div className={s.actionButtons}>
-                  <button className={s.primaryBtn} onClick={() => navigate('/settings/profile')}>
+                  <GlassPill as="button" type="button" tone="primary" className={s.glassPrimaryBtn} onClick={() => navigate('/settings/profile')}>
                     Edit Profile
-                  </button>
-                  <button className={s.secondaryBtn} onClick={() => setShareModalOpen(true)}>
+                  </GlassPill>
+                  <GlassPill as="button" type="button" className={s.secondaryBtn} onClick={() => setShareModalOpen(true)}>
                     Share Profile
-                  </button>
+                  </GlassPill>
                 </div>
               )}
             </div>

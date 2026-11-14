@@ -88,16 +88,23 @@
   left: 10px;
 }
 
+/* Profile: a round GlassPill in its translucent tone (follows the theme),
+   matching the page's menu and edit-cover buttons. */
 .backProfile {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.42);
+  width: 36px;
+  height: 36px;
 }
 
 .backProfile svg {
   top: 7px;
   left: 7px;
+}
+
+/* The icon takes the glass's own colour (dark in light mode, white in dark),
+   over a photo or a plain cover alike. */
+.profileHeader .backProfile .iconOnCover,
+.plainCover.profileHeader .backProfile .iconOnCover {
+  color: inherit !important;
 }
 
 .iconOnCover {
@@ -131,20 +138,20 @@
  * chip, the way the rest of the app's headers do. `coverIsPhoto` is false for
  * it (the status-bar icons follow the theme for the same reason).
  */
-.plainCover .back,
-.plainCover .backProfile,
-.plainCover button:not(.back) {
+/* Glass buttons ([data-glass], the shared GlassPill) keep their own
+   surface over either cover. */
+.plainCover .back:not([data-glass]),
+.plainCover button:not(.back):not([data-glass]) {
   background: rgba(0, 0, 0, 0.07) !important;
 }
 
-:global(html[data-theme='dark']) .plainCover .back,
-:global(html[data-theme='dark']) .plainCover .backProfile,
-:global(html[data-theme='dark']) .plainCover button:not(.back) {
+:global(html[data-theme='dark']) .plainCover .back:not([data-glass]),
+:global(html[data-theme='dark']) .plainCover button:not(.back):not([data-glass]) {
   background: rgba(255, 255, 255, 0.12) !important;
 }
 
 .plainCover .iconOnCover,
-.plainCover button:not(.back) {
+.plainCover button:not(.back):not([data-glass]) {
   color: var(--color-text-main) !important;
 }
 

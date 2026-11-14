@@ -90,3 +90,8 @@
   }
 }
 
+
+/* Glass mode: the surface is GlassPill's; this is only the text colour. */
+.glassText {
+  color: var(--color-text-main);
+}
