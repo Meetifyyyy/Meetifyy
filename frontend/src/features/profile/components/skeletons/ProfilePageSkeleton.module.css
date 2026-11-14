@@ -43,6 +43,13 @@
   background: var(--color-bg-white);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
+  /* The real card's lift, so the swap to it does not change the edge. */
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.18);
+}
+
+/* Flat in dark mode, like the real card. */
+:global([data-theme='dark']) .post {
+  box-shadow: none;
 }
 
 .postHead {
@@ -51,11 +58,15 @@
   gap: 0.75rem;
 }
 
+/*
+ * Phones: the same rounded, bordered card as the real post (Post.module.css
+ * keeps its radius at every width, and the page insets the list by 0.5rem).
+ * This used to square the corners and drop the side borders for an
+ * edge-to-edge layout the page no longer has, so the outlines showed sharp
+ * corners until the real posts replaced them.
+ */
 @media (max-width: 768px) {
   .post {
-    border-left: none;
-    border-right: none;
-    border-radius: 0;
     padding: 0.875rem 1rem;
   }
 }
