@@ -360,7 +360,12 @@ export default function ProfilePage() {
   // hook count between renders and threw "rendered more hooks than during the
   // previous render" (#310). Spreading a null profileUser is a no-op, so this is
   // safe to compute before the data has arrived.
-  const isOwnProfile = !profileUsername || profileUsername === currentUserUsername || profileUser?.id === authUser?.id || profileUser?.username === currentUserUsername;
+  // Each comparison needs a real value on both sides: `undefined === undefined`
+  // (no profile loaded yet, or a signed-out viewer) is not ownership.
+  const isOwnProfile = !profileUsername
+    || (Boolean(currentUserUsername) && profileUsername === currentUserUsername)
+    || (Boolean(authUser?.id) && profileUser?.id === authUser.id)
+    || (Boolean(currentUserUsername) && profileUser?.username === currentUserUsername);
   const effectiveUser = isOwnProfile
     ? {
         ...authUser,
@@ -583,14 +588,17 @@ export default function ProfilePage() {
               <MenuItem icon={Bookmark} onSelect={() => navigate('/saved')} onClose={profileMenu.close}>
                 Saved
               </MenuItem>
-              <MenuItem
-                icon={Flag}
-                disabled={hasReported}
-                onSelect={() => setShowReportModal(true)}
-                onClose={profileMenu.close}
-              >
-                {hasReported ? 'Already reported' : 'Report'}
-              </MenuItem>
+              {/* Nobody reports themselves: the menu is shared by both profiles. */}
+              {!isOwnProfile && (
+                <MenuItem
+                  icon={Flag}
+                  disabled={hasReported}
+                  onSelect={() => setShowReportModal(true)}
+                  onClose={profileMenu.close}
+                >
+                  {hasReported ? 'Already reported' : 'Report'}
+                </MenuItem>
+              )}
             </Menu>
           </div>
         ) : null}
@@ -635,14 +643,17 @@ export default function ProfilePage() {
                     <MenuItem icon={Bookmark} onSelect={() => navigate('/saved')} onClose={profileMenu.close}>
                       Saved
                     </MenuItem>
-                    <MenuItem
-                      icon={Flag}
-                      disabled={hasReported}
-                      onSelect={() => setShowReportModal(true)}
-                      onClose={profileMenu.close}
-                    >
-                      {hasReported ? 'Already reported' : 'Report'}
-                    </MenuItem>
+                    {/* Nobody reports themselves: the menu is shared by both profiles. */}
+                    {!isOwnProfile && (
+                      <MenuItem
+                        icon={Flag}
+                        disabled={hasReported}
+                        onSelect={() => setShowReportModal(true)}
+                        onClose={profileMenu.close}
+                      >
+                        {hasReported ? 'Already reported' : 'Report'}
+                      </MenuItem>
+                    )}
                   </Menu>
                 </div>
               )}
@@ -842,7 +853,7 @@ export default function ProfilePage() {
         />
       )}
 
-      {profileUser && (
+      {profileUser && !isOwnProfile && (
         <ReportModal
           isOpen={showReportModal}
           onClose={() => setShowReportModal(false)}

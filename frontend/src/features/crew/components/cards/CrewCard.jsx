@@ -9,6 +9,7 @@ import CalendarIcon from '@shared/components/ui/CalendarIcon';
 import styles from './CrewCard.module.css';
 import { useSavedActivitiesStore } from '@shared/stores/savedActivitiesStore';
 import { getMediaUrl } from '@shared/api/apiClient';
+import { useAuth } from '@shared/context/AuthContext';
 import { Bookmark } from '@shared/components/icons';
 
 import {
@@ -145,6 +146,10 @@ function CrewCard({ activity, onClick, onMouseEnter }) {
    */
 
   const activityId = activity?.id;
+  // A host cannot report their own activity.
+  const { currentUser } = useAuth();
+  const hostId = activity?.hostId || activity?.creatorId || activity?.creator?.id || activity?.host?.id;
+  const isOwnActivity = Boolean(currentUser?.id && hostId && String(hostId) === String(currentUser.id));
 
   // Two narrow store subscriptions instead of the global data hook. Selecting
   // the boolean (not the array) means a card only re-renders when ITS OWN saved
@@ -233,14 +238,16 @@ function CrewCard({ activity, onClick, onMouseEnter }) {
               <MoreHorizontal size={20} />
             </button>
             <Menu {...menu.menuProps} size="md" ariaLabel="Activity options">
-              <MenuItem
-                icon={Flag}
-                disabled={hasReported}
-                onSelect={() => setShowReportModal(true)}
-                onClose={menu.close}
-              >
-                {hasReported ? 'Already reported' : 'Report activity'}
-              </MenuItem>
+              {!isOwnActivity && (
+                <MenuItem
+                  icon={Flag}
+                  disabled={hasReported}
+                  onSelect={() => setShowReportModal(true)}
+                  onClose={menu.close}
+                >
+                  {hasReported ? 'Already reported' : 'Report activity'}
+                </MenuItem>
+              )}
               <MenuItem icon={Share2} onSelect={() => setShowShareModal(true)} onClose={menu.close}>
                 Share
               </MenuItem>
