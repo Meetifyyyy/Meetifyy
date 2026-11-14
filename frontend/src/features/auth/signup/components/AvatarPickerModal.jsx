@@ -43,7 +43,7 @@ export default function AvatarPickerModal({
         if (prev[activeTab] && prev[activeTab].length > 0) return prev;
         const initialBatch =
           activeTab === 'all'
-            ? generateAvatarCollection(8) // 8 per style = 48 mixed avatars
+            ? generateAvatarCollection(4) // 4 per style = 24: half the downloads on open; Refresh gives more
             : generateCategoryAvatars(activeTab, 20); // 20 avatars for specific style
         return {
           ...prev,
@@ -61,7 +61,7 @@ export default function AvatarPickerModal({
       if (prev[newTab] && prev[newTab].length > 0) return prev;
       const batch =
         newTab === 'all'
-          ? generateAvatarCollection(8)
+          ? generateAvatarCollection(4)
           : generateCategoryAvatars(newTab, 20);
       return {
         ...prev,
@@ -98,7 +98,7 @@ export default function AvatarPickerModal({
   const handleRefresh = useCallback(() => {
     const freshBatch =
       activeTab === 'all'
-        ? generateAvatarCollection(8)
+        ? generateAvatarCollection(4)
         : generateCategoryAvatars(activeTab, 20);
 
     setTabAvatars((prev) => ({
@@ -198,6 +198,8 @@ export default function AvatarPickerModal({
                     <img
                       src={item.url}
                       alt=""
+                      width="64"
+                      height="64"
                       loading="lazy"
                       decoding="async"
                     />

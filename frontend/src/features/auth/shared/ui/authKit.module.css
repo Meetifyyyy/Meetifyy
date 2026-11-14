@@ -1280,9 +1280,10 @@
 .avatarModalOverlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.55);
+  /* No backdrop blur: it re-samples the whole page behind it on every frame
+     of the open/close animation, which stutters on Android WebView. A plain
+     dim reads the same. */
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -1398,7 +1399,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .avatarModalClose:hover {
@@ -1430,7 +1431,7 @@
   color: var(--color-text-muted, #64748b);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .avatarTabBtn:hover {

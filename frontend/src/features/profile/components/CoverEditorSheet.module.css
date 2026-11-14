@@ -148,6 +148,9 @@
   cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
   transition: box-shadow 0.15s ease;
+  /* Its pattern's layout and paint stay inside it: picking one tile never
+     re-lays-out or repaints the grid around it. */
+  contain: layout style;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -216,10 +219,30 @@
   cursor: default;
 }
 
+/* Exit: the reverse of the entry, a little quicker (EXIT_MS in the JSX).
+   Opacity and transform only, so the compositor runs it. */
+.closing {
+  animation: fadeOut 0.24s ease forwards;
+  pointer-events: none;
+}
+
+.closing .sheet {
+  animation: slideDown 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (min-width: 769px) {
+  .sheet { animation-name: popIn; }
+  .closing .sheet { animation-name: popOut; }
+}
+
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes slideDown { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes popIn { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes popOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.97); } }
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .backdrop, .sheet { animation: none; }
+  .backdrop, .sheet, .closing, .closing .sheet { animation: none; }
   .sheet { transition: none; }
 }

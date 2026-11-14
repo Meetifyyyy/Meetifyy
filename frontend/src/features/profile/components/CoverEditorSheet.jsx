@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import CoverImage from '@shared/components/ui/CoverImage';
 import Avatar from '@shared/components/avatar/Avatar';
@@ -13,6 +13,9 @@ import {
   selectable,
 } from '@shared/lib/covers/profileCovers';
 import styles from './CoverEditorSheet.module.css';
+
+/** Exit animation length; matches .closing in CoverEditorSheet.module.css. */
+const EXIT_MS = 240;
 
 const PATTERNS = selectable(COVER_PATTERNS);
 const GRADIENTS = selectable(COVER_GRADIENTS);
@@ -48,9 +51,22 @@ const Tile = memo(function Tile({ design, selected, onPick }) {
  * `upload` is that upload's progress (0-100) or null.
  */
 export default function CoverEditorSheet({ isOpen, onClose, cover, avatar, name, upload, onSave, onPhoto }) {
-  useOverlayBack(Boolean(isOpen), onClose);
+  // Button, backdrop and Back play the exit animation, then close. A drag
+  // has already slid the sheet off screen, so it closes straight away.
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef(0);
+  const requestClose = useCallback(() => {
+    if (closeTimer.current) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { onClose(); return; }
+    setClosing(true);
+    closeTimer.current = window.setTimeout(onClose, EXIT_MS);
+  }, [onClose]);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
+  useOverlayBack(Boolean(isOpen), requestClose);
   useScrollLock(Boolean(isOpen));
-  const sheetRef = useSheetDrag(onClose, { enabled: Boolean(isOpen) });
+  const sheetRef = useSheetDrag(onClose, { enabled: Boolean(isOpen) && !closing });
   const fileRef = useRef(null);
 
   // Mounted per opening (ProfilePage renders it only while open), so each
@@ -84,7 +100,7 @@ export default function CoverEditorSheet({ isOpen, onClose, cover, avatar, name,
   );
 
   return createPortal(
-    <div className={styles.backdrop} onClick={onClose}>
+    <div className={`${styles.backdrop} ${closing ? styles.closing : ''}`} onClick={requestClose}>
       <div
         ref={sheetRef}
         className={styles.sheet}
@@ -97,7 +113,7 @@ export default function CoverEditorSheet({ isOpen, onClose, cover, avatar, name,
           <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
           <div className={styles.headerRow}>
             <h2 id="cover-sheet-title" className={styles.title}>Edit cover</h2>
-            <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close">
+            <button type="button" className={styles.closeBtn} onClick={requestClose} aria-label="Close">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
