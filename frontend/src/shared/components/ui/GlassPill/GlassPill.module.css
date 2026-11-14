@@ -1,0 +1,126 @@
+/* ============================================================================
+   Solid liquid glass, the surface the menus use, for pills and round buttons.
+
+   An opaque fill, a soft sheen across the top, a bright rim along the top
+   edge and a soft inner shade around the edge, as if the surface curved into
+   its rim. All paint (gradients and inset shadows): no backdrop-filter, which
+   would re-sample the page under it on every scroll frame.
+
+   Selectors are doubled (.glass.glass) so the surface wins over a caller's
+   own button reset (`background: none; border: …`) whichever stylesheet
+   loads last. Layout (size, padding, gap) is the caller's.
+   ========================================================================= */
+
+.glass.glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 38%),
+    #FFFFFF;
+  border: 1px solid rgba(41, 37, 36, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    inset 0 0 10px rgba(41, 37, 36, 0.06),
+    inset 0 -1px 0 rgba(41, 37, 36, 0.05),
+    /* The outer lift; a caller can turn it off with --glass-drop: none-ish
+       (`0 0 transparent`) where the button sits on something, not the page. */
+    var(--glass-drop, 0 1px 3px rgba(41, 37, 36, 0.06));
+}
+
+:global([data-theme='dark']) .glass.glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
+    var(--color-bg-alt);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 12px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Shapes set no `display`: that is the caller's, so a control hidden at
+   some breakpoint (display: none) stays hidden. */
+.pill.pill {
+  align-items: center;
+  border-radius: 100px;
+}
+
+.circle.circle {
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+/* ---- Tone: primary --------------------------------------------------------
+   Glass over the brand colour, with no hard edge anywhere: every cue is a
+   gradient or a blurred inset, so nothing reads as a drawn line.
+
+     gloss  — white fading evenly from the top to nothing past the middle
+              (eased stops; a two-stop band ending mid-button left a seam)
+     depth  — the fill deepens slightly toward the bottom
+     light  — a soft blurred glow inside the top edge, not a 1px rim
+     glow   — a low, diffuse coloured shadow                                 */
+.glass.primary.primary {
+  color: #fff;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.15) 18%,
+      rgba(255, 255, 255, 0.08) 36%,
+      rgba(255, 255, 255, 0.03) 52%,
+      rgba(255, 255, 255, 0) 64%,
+      rgba(0, 0, 0, 0.05) 100%) padding-box,
+    linear-gradient(135deg, var(--color-primary), var(--color-secondary)) border-box;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.22),
+    inset 0 -2px 5px rgba(120, 40, 0, 0.10),
+    0 6px 16px -8px rgba(var(--color-primary-rgb), 0.5);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
+}
+
+:global([data-theme='dark']) .glass.primary.primary {
+  background:
+    linear-gradient(180deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.10) 18%,
+      rgba(255, 255, 255, 0.05) 36%,
+      rgba(255, 255, 255, 0.02) 52%,
+      rgba(255, 255, 255, 0) 64%,
+      rgba(0, 0, 0, 0.08) 100%) padding-box,
+    linear-gradient(135deg, var(--color-primary), var(--color-secondary)) border-box;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.16),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.16),
+    0 6px 16px -10px rgba(var(--color-primary-rgb), 0.45);
+}
+
+/* ---- Tone: translucent -----------------------------------------------------
+   The theme's glass, mostly clear, for controls over a photo (the profile cover's
+   buttons), 55% fill: white glass and a dark icon in light mode, dark glass and a
+   white icon in dark mode, with the cover showing through. Paint only, no
+   backdrop-filter. */
+.glass.translucent.translucent {
+  color: var(--color-text-main);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 45%),
+    rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.5),
+    inset 0 0 10px rgba(41, 37, 36, 0.06),
+    0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+:global([data-theme='dark']) .glass.translucent.translucent {
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 45%),
+    rgba(30, 30, 30, 0.55);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.10),
+    inset 0 0 10px rgba(0, 0, 0, 0.30),
+    0 2px 8px rgba(0, 0, 0, 0.18);
+}
