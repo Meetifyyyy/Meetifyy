@@ -6,7 +6,9 @@ import { CollegeRepresentativeBadge } from '@shared/components/badges/CollegeRep
 import { getCollegeName } from '@shared/utils/user';
 import RichText from '@shared/components/mentions/RichText';
 import Menu, { MenuItem, useMenu } from '@shared/components/ui/Menu';
-import { Trash2, Flag } from '@shared/components/icons';
+import { Trash2, Flag, Bookmark } from '@shared/components/icons';
+import { useSavePost } from '../../hooks/useSavePost';
+import { toggleRegistry } from '@shared/utils/mutationRegistry';
 import { normalizeBodyText, truncateBodyText, clipMentions, POST_LIMITS } from '@shared/utils/bodyText';
 import { useAuth } from '@shared/context/AuthContext';
 import { usePageTransition } from '@shared/hooks/usePageTransition';
@@ -39,6 +41,7 @@ function Post({ postData, onClick, onCommentClick, onDeleted, isDetailed = false
   const id = postData?.id;
 
   const { mutate: deletePost } = useDeletePost();
+  const { mutate: toggleSave } = useSavePost();
 
   /**
    * Set on the cached post by useDeletePost the instant the request goes out,
@@ -283,6 +286,24 @@ function Post({ postData, onClick, onCommentClick, onDeleted, isDetailed = false
           </button>
 
           <Menu {...menu.menuProps} size="sm" ariaLabel="Post options">
+            {/* Save lives here rather than in the action row. Same intent
+                tracking as the old button, so rapid toggles settle right. */}
+            {(() => {
+              const raw = postData?.hasBookmarked ?? postData?.isBookmarked ?? false;
+              const isSaved = toggleRegistry.getLatestIntent(`savePost:${id}`, !!raw);
+              return (
+                <MenuItem
+                  icon={Bookmark}
+                  onSelect={() => {
+                    const next = toggleRegistry.getNextToggleIntent(`savePost:${id}`, isSaved);
+                    toggleSave({ postId: id, isSaved: next, postData });
+                  }}
+                  onClose={menu.close}
+                >
+                  {isSaved ? 'Unsave' : 'Save'}
+                </MenuItem>
+              );
+            })()}
             {canDeletePost && (
               <MenuItem
                 icon={Trash2}

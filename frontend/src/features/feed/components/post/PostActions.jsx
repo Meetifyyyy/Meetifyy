@@ -1,10 +1,8 @@
 import { useState, memo } from 'react';
 import { useAuth } from '@shared/context/AuthContext';
 import { useLikePost, readPostLike } from '../../hooks/useLikePost';
-import { useSavePost } from '../../hooks/useSavePost';
-import { toggleRegistry } from '@shared/utils/mutationRegistry';
-import { Bookmark } from '@shared/components/icons';
 import { PAGE_FADE_EARLY } from '@shared/lib/navigation/centreTransition';
+import GlassPill from '@shared/components/ui/GlassPill';
 import SharePostModal from '../modals/SharePostModal';
 import styles from './Post.module.css';
 
@@ -36,7 +34,6 @@ function PostActions({
 }) {
   const { currentUser } = useAuth();
   const { toggle: toggleLike } = useLikePost();
-  const { mutate: toggleSave } = useSavePost();
   const [showShareModal, setShowShareModal] = useState(false);
   // Likes made from THIS button since it appeared. The pop belongs to that
   // tap only: tied to the liked state, it replayed every time a liked post's
@@ -45,7 +42,6 @@ function PostActions({
 
   if (!post || !post.id) return null;
 
-  const id = post.id;
   const author = authorOverride || post.author || { id: post.authorId, displayName: 'User', username: 'user', avatar: null };
 
   // Heart and count from one source, so they can never disagree: the tracked
@@ -57,13 +53,6 @@ function PostActions({
     : (post.commentsCount !== undefined
       ? post.commentsCount
       : (post.comments || 0));
-
-  const rawIsSaved = post.hasBookmarked !== undefined
-    ? !!post.hasBookmarked
-    : (post.isBookmarked !== undefined
-      ? !!post.isBookmarked
-      : false);
-  const isSaved = toggleRegistry.getLatestIntent(`savePost:${id}`, rawIsSaved);
 
   const toggleLikeHandler = (e) => {
     e.stopPropagation();
@@ -84,16 +73,11 @@ function PostActions({
     setShowShareModal(true);
   };
 
-  const toggleSaveHandler = (e) => {
-    e.stopPropagation();
-    const entityKey = `savePost:${id}`;
-    const nextSaved = toggleRegistry.getNextToggleIntent(entityKey, isSaved);
-    toggleSave({ postId: id, isSaved: nextSaved, postData: post });
-  };
-
   return (
     <>
       <div className={`${styles.postActions} ${className}`} style={{ marginTop: '0.5rem', paddingTop: '0', ...style }}>
+        {/* Like and comment share one glass pill, styled like the menus. */}
+        <GlassPill className={styles.engageGroup} {...PAGE_FADE_EARLY}>
         <button
           type="button"
           {...PAGE_FADE_EARLY}
@@ -139,11 +123,14 @@ function PostActions({
           </svg>
           <span className={styles.postActionCount}>{comments}</span>
         </button>
+        </GlassPill>
 
-        <button
+        <GlassPill
+          as="button"
+          shape="circle"
           type="button"
           {...PAGE_FADE_EARLY}
-          className={styles.postActionBtn}
+          className={`${styles.postActionBtn} ${styles.glassIconBtn} ${styles.pushRight}`}
           onClick={handleShare}
           {...PRESS_HANDLERS}
           aria-label="Share post"
@@ -158,31 +145,12 @@ function PostActions({
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <circle cx="18" cy="5" r="3" />
-            <circle cx="6" cy="12" r="3" />
-            <circle cx="18" cy="19" r="3" />
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            {/* Curved forward arrow: pass this post on. */}
+            <path d="m15 5 6 6-6 6" />
+            <path d="M21 11H11a7 7 0 0 0-7 7v2" />
           </svg>
-          <span className={styles.shareText} style={{ fontSize: '0.85rem', fontWeight: 600 }}>Share</span>
-        </button>
+        </GlassPill>
 
-        <button
-          type="button"
-          {...PAGE_FADE_EARLY}
-          className={`${styles.postActionBtn} ${isSaved ? styles.saved : ''}`}
-          onClick={toggleSaveHandler}
-          {...PRESS_HANDLERS}
-          aria-label={isSaved ? 'Saved' : 'Save post'}
-        >
-          <Bookmark
-            size={18}
-            strokeWidth={2}
-            color={isSaved ? 'var(--color-primary)' : undefined}
-            fill={isSaved ? 'var(--color-primary)' : 'none'}
-          />
-          <span className={styles.shareText} style={{ fontSize: '0.85rem', fontWeight: 600 }}>{isSaved ? 'Saved' : 'Save'}</span>
-        </button>
       </div>
 
       {showShareModal && (
