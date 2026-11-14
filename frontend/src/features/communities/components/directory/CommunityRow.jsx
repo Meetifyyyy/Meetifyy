@@ -116,7 +116,7 @@ function CommunityRow({ community, from, showMembership = true, highlightOnHover
       )}
 
       <div className={styles.avatar}>
-        <CommunityAvatar community={community} size={84} />
+        <CommunityAvatar community={community} size={64} />
       </div>
 
       <div className={styles.content}>

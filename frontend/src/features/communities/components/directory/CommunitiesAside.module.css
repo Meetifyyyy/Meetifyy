@@ -14,8 +14,8 @@
 
 .cardTitle {
   margin: 0 0 0.6rem;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 550;
   color: var(--color-text-muted);
 }
 
@@ -59,8 +59,8 @@
 }
 
 .suggestionName {
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 550;
   color: var(--color-text-main);
   white-space: nowrap;
   overflow: hidden;
@@ -68,7 +68,7 @@
 }
 
 .suggestionMeta {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   color: var(--color-text-muted);
 }
 

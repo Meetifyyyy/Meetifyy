@@ -41,6 +41,15 @@
   padding: 0 1rem;
 }
 
+/* Large screens: the header's square white corners stood out past the box's
+   rounded top ones. It follows the box's curve, inside its 1px border. */
+@media (min-width: 769px) {
+  .header {
+    border-top-left-radius: calc(var(--radius-lg) - 1px);
+    border-top-right-radius: calc(var(--radius-lg) - 1px);
+  }
+}
+
 .topBar {
   display: flex;
   align-items: center;

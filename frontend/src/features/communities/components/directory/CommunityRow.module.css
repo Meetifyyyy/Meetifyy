@@ -9,12 +9,14 @@
 article.row {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  /* The text block is centred on the icon, not hung from the top of the card
+     with empty space under it. */
+  align-items: center;
   gap: 0.75rem;
-  /* The icon (84px + its 1px border each side) plus the padding above and below,
+  /* The icon (64px + its 1px border each side) plus the padding above and below,
      so there is the same space over and under it. */
-  height: calc(86px + 1.5rem);
-  padding: 0.75rem;
+  height: calc(66px + 1.2rem);
+  padding: 0.6rem;
   /* The border is the list's shared one (CommunityList's `.list > *`). */
   border-radius: var(--community-card-radius);
   background: var(--color-bg-white);
@@ -91,7 +93,7 @@ article.row[data-cover] .avatar [data-community-avatar] {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .titleRow {
@@ -99,16 +101,18 @@ article.row[data-cover] .avatar [data-community-avatar] {
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  min-height: 30px;
+  /* As tall as the name: the join pill overhangs it (negative margins below)
+     rather than pushing the member count down. */
+  min-height: 0;
 }
 
 .name {
   flex: 1;
   min-width: 0;
   font-family: var(--font-family-display);
-  font-size: 1.25rem;
+  font-size: 0.95rem;
   line-height: 1.15;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.01em;
   color: inherit;
   text-decoration: none;
@@ -132,14 +136,20 @@ article.row[data-cover] .avatar [data-community-avatar] {
 
 /* Above the stretched link, so the button takes its own clicks. */
 .action {
+  margin-block: -5px;
   position: relative;
   z-index: 1;
   flex-shrink: 0;
 }
 
 .action > * {
-  min-width: 5rem;
-  height: 28px;
+  min-width: 4.5rem;
+  height: 26px;
+}
+
+/* Outranks JoinAction's own size, whichever stylesheet loads last. */
+article.row .action > * {
+  font-size: 0.75rem;
 }
 
 /* A white pill on a plain card needs an edge on a light page. */
@@ -149,7 +159,7 @@ article.row:not([data-cover]) .action > button {
 
 .meta {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.68rem;
   line-height: 1.3;
   font-weight: 500;
   color: var(--color-text-muted);
@@ -158,10 +168,11 @@ article.row:not([data-cover]) .action > button {
   text-overflow: ellipsis;
 }
 
-/* Two lines at most, right under the member count. */
+/* Two lines at most, right under the member count: the same spacing as
+   between the name and the count. */
 .description {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.7rem;
   line-height: 1.25;
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
@@ -213,6 +224,6 @@ article.row.highlight {
 
 @media (min-width: 769px) {
   .description {
-    font-size: 0.78rem;
+    font-size: 0.72rem;
   }
 }
