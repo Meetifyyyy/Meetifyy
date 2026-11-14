@@ -1,5 +1,7 @@
 .postComposerWrapper {
   position: relative;
+  /* The whole box and everything in it at 97%, like the post cards. */
+  zoom: 0.97;
 }
 
 .postComposer {

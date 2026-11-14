@@ -16,6 +16,9 @@
  */
 
 .treeRoot {
+  /* Every comment and reply, with their thread lines, at 97%. Set once on the
+     tree, not per comment, so nested replies do not compound it. */
+  zoom: 0.97;
   --top-avatar: 40px;
   --top-gap: 8px;
   /* Replies use the top-level size: one avatar size for every comment. */
