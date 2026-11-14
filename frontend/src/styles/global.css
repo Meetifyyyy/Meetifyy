@@ -1074,6 +1074,18 @@ html[data-theme="dark"] {
   background-color: var(--bg-gradient-edge) !important;
 }
 
+/* Phones: Chrome on Android fills the system navigation bar under the page
+   with the root's background colour. The gradient above always covers that
+   colour on screen, so it can be the bottom nav's surface (white in light
+   mode, black in dark) and the system bar continues the nav instead of
+   showing a light-blue strip. */
+@media (max-width: 768px) {
+  html[data-theme="light"],
+  html[data-theme="dark"] {
+    background-color: var(--color-nav-surface) !important;
+  }
+}
+
 html[data-theme]::-webkit-scrollbar-track,
 html[data-theme]::-webkit-scrollbar,
 html[data-theme]::-webkit-scrollbar-corner {

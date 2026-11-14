@@ -4,14 +4,10 @@
   <meta charset="UTF-8" />
 
   <!--
-    viewport-fit=cover, which the web entry deliberately does NOT carry.
-
-    `env(safe-area-inset-*)` is used across global.css and several component
-    stylesheets, and without this it resolves to 0 — so every one of those rules
-    is inert on a notched device. Adding it to index.html instead would activate
-    all of them at once for every already-installed PWA user, which is a live
-    layout change to the website and belongs in its own ticket with a visual
-    check. Here it is simply correct from the start.
+    viewport-fit=cover. `env(safe-area-inset-*)` is used across global.css and
+    several component stylesheets, and without this it resolves to 0. The web
+    entry (index.html) carries it too since 2026-11-15, so the website's bottom
+    nav runs under the phone's navigation bar as the app's does.
   -->
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />

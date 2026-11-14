@@ -19,7 +19,15 @@
     fields styled below 16px by their own component still zoom on focus. See the
     note there for why that floor deliberately does not override components.
   -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+  <!--
+    viewport-fit=cover: the page draws edge to edge, under the phone's own
+    navigation bar. Without it Chrome on Android tinted that bar from the page
+    background (the light-blue gradient), and every env(safe-area-inset-*) rule
+    resolved to 0. With it the bottom nav's own surface (BottomNav.module.css
+    pads it by the inset) runs beneath the system bar: white in light mode,
+    black in dark, with the bar's buttons drawn over it.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <!--
     The one favicon, and deliberately the only `rel="icon"`.
 
