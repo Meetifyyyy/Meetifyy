@@ -947,9 +947,23 @@
   box-shadow: none;
 }
 
-/* The cover is square everywhere: no rounded corners on it, on a phone or a wide screen. */
+/* The cover is square on a phone and rounded on all four corners on a wide
+   screen (the skeleton shares .coverPhoto, so it follows). */
 .coverPhoto {
   border-radius: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 769px) {
+  :global(html:not([data-collapsing-header])) .coverPhoto {
+    border-radius: 20px;
+  }
+
+  /* The card follows the cover, so no square corner sits around it. */
+  :global(html:not([data-collapsing-header])) .profileCard {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+  }
 }
 
 /* Installed app: the cover and its loading placeholder are square, and the

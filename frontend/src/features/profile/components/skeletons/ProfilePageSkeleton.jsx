@@ -40,7 +40,7 @@ export default function ProfilePageSkeleton({ user = null }) {
               {user ? (
                 <CoverImage cover={user.cover} className={s.coverPhoto} />
               ) : (
-                <Skeleton type="rect" className={s.coverPhoto} style={{ display: 'block', height: 'auto', borderRadius: 0 }} />
+                <Skeleton type="rect" className={s.coverPhoto} style={{ display: 'block', height: 'auto', borderRadius: undefined }} />
               )}
             </div>
             <div className={s.profileInfo}>
