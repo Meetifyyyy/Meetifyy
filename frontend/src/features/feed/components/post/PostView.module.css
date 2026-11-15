@@ -62,7 +62,9 @@
 }
 
 .postViewMain {
-  padding: 1rem 1.5rem;
+  /* The bottom matches the post's own 0.75rem gap above the action row, so
+     like/comment/share sit midway between the two dividers around them. */
+  padding: 1rem 1.5rem 0.75rem;
   border-bottom: 1px solid var(--color-border-light);
 }
 
@@ -166,6 +168,11 @@
 @media (min-width: 769px) {
   .postViewContainer {
     padding-bottom: 0;
+    /* Reaches down to the screen's bottom even with no comments, like the
+       Notifications page: it starts 60px down (the top bar) and stops 0.5rem
+       above the bottom edge. */
+    min-height: calc(100dvh - 60px - 0.5rem);
+    margin-bottom: 0.5rem;
   }
 }
 

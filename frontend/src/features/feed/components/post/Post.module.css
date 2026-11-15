@@ -1204,6 +1204,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  /* The feed's 4px spacing between cards; here it only unbalanced the space
+     under the action row. */
+  margin-bottom: 0;
 }
 
 .postDetailed > .postHeader,
@@ -1228,6 +1231,27 @@
 .postDetailed > .postAttachments > * > * {
   margin-top: 0;
   margin-bottom: 0;
+}
+
+/* A post with no media, poll or link still rendered an empty attachments
+   block, and the column's gap counted it: twice the space under the text. */
+.postDetailed > .postAttachments:empty {
+  display: none;
+}
+
+/* The page where a post is read in full: a step up from the feed's size,
+   reading line height, no orphaned last words, and long links wrap. */
+.postDetailed > .postBody {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* A poll ends in its own small grey "votes" line; a little more room keeps
+   it from reading as one block with the timestamp under it. */
+.postDetailed > .postAttachments:has(> [data-poll]:last-child) + .postExactTime {
+  margin-top: 0.25rem;
 }
 
 /* The timestamp's divider sits halfway between it and the actions. */

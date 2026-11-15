@@ -435,7 +435,7 @@ function Post({ postData, onClick, onCommentClick, onDeleted, isDetailed = false
               </div>
             </a>
           )}
-          {poll && <div onClick={(e) => e.stopPropagation()}><PollCard poll={poll} postId={id} /></div>}
+          {poll && <div data-poll onClick={(e) => e.stopPropagation()}><PollCard poll={poll} postId={id} /></div>}
         </div>
       )}
 
