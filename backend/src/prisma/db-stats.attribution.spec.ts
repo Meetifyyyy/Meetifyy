@@ -69,6 +69,18 @@ describe('attributing Prisma operations to a request', () => {
 
   const tick = () => new Promise<void>((r) => setImmediate(r));
 
+  /**
+   * The engine emits the `query` log event asynchronously, from native code;
+   * on a loaded CI runner one tick is not always enough for it to arrive.
+   * Waits for it (bounded), so the test checks what the event saw, not when.
+   */
+  const until = async (done: () => boolean, ms = 2000): Promise<void> => {
+    const end = Date.now() + ms;
+    while (!done() && Date.now() < end) {
+      await new Promise<void>((r) => setTimeout(r, 10));
+    }
+  };
+
   it('keeps two concurrent requests apart, transactions and raw queries included', async () => {
     const a: RequestDbStats = { queries: 0, dbMs: 0 };
     const b: RequestDbStats = { queries: 0, dbMs: 0 };
@@ -113,7 +125,7 @@ describe('attributing Prisma operations to a request', () => {
     await runWithDbStats(async () => {
       await prisma.$queryRawUnsafe('SELECT 1');
     }, stats);
-    await tick();
+    await until(() => seen.events > 0);
 
     // Both fired for the query…
     expect(seen.poolCalls).toBeGreaterThan(0);
