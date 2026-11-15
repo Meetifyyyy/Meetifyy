@@ -327,10 +327,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.9);
+  /* A dark disc behind the triangle, so the button reads on any frame,
+     bright ones included. Plain translucent fill, no backdrop blur: it sits
+     on every video in the feed and has to stay cheap on low-end phones. */
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: #fff;
   pointer-events: none;
   z-index: 4;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -341,8 +346,8 @@
 }
 
 .playIcon {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   fill: currentColor;
   margin-left: 3px;
 }
