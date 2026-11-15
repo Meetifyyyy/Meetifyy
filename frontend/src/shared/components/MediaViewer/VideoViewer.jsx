@@ -125,7 +125,7 @@ function SeekRipple({ direction, visible, seconds = SEEK_STEP_S }) {
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
-export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, onControlsChange, onFullscreenChange, onStageClick, isCurrent = true, gestureHidesControls = false }) {
+export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, onControlsChange, onFullscreenChange, onStageClick, holdControls = false, isCurrent = true, gestureHidesControls = false }) {
   /*
    * The viewer is handed whatever the opener had — usually an unsigned
    * `/api/media/<key>` URL. For a conversation attachment that URL 404s inside
@@ -163,6 +163,11 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
   const videoRef      = useRef(null);
   const progressRef   = useRef(null);
   const hideTimerRef  = useRef(null);
+  /** The pointer is resting on the control bar: it must not hide under it. */
+  const pointerOnControlsRef = useRef(false);
+  /** A menu is open (the viewer's More menu, or Speed): the controls stay up. */
+  const holdRef = useRef(false);
+  const fsSwitchTimerRef = useRef(0);
   const rafRef        = useRef(null);
 
   // Pause video if slide becomes non-current - and leave fullscreen, which
@@ -288,11 +293,19 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
   const touchGuardTimerRef              = useRef(null);
 
   // ─── Auto-hide timer ────────────────────────────────────────────────────────
+  // While a menu is open the controls (and the viewer's top bar, which follows
+  // them) stay up; closing it starts the usual hide countdown again. The ref is
+  // read by resetHideTimer, set below once that exists.
   const resetHideTimer = useCallback(() => {
     clearTimeout(hideTimerRef.current);
     // Auto-hide only when playing and not dragging
     const v = videoRef.current;
-    if (v && !v.paused && !v.ended && !isDraggingRef.current && !hasKeyboardFocusWithin(wrapRef.current)) {
+    // Never while the pointer rests on the bar: hidden controls are inert, so
+    // a click on a button the pointer had been sitting on (fullscreen) fell
+    // through to the video and only brought the bar back.
+    if (v && !v.paused && !v.ended && !isDraggingRef.current && !pointerOnControlsRef.current
+      && !holdRef.current
+      && !hasKeyboardFocusWithin(wrapRef.current)) {
       hideTimerRef.current = setTimeout(() => {
         if (!hasKeyboardFocusWithin(wrapRef.current)) setCtrlVisible(false);
       }, HIDE_DELAY_MS);
@@ -303,6 +316,17 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
     setCtrlVisible(true);
     resetHideTimer();
   }, [resetHideTimer]);
+
+  const hold = holdControls || showSpeedMenu;
+  useEffect(() => {
+    holdRef.current = hold;
+    if (hold) {
+      clearTimeout(hideTimerRef.current);
+      setCtrlVisible(true);
+    } else {
+      resetHideTimer();
+    }
+  }, [hold, resetHideTimer]);
 
   const toggleControls = useCallback(() => {
     // Decided outside the state updater: an updater must be pure, and this one
@@ -557,6 +581,13 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
     const onFsChange     = () => {
       const mine = Boolean(wrapRef.current) && document.fullscreenElement === wrapRef.current;
       setIsFullscreen(mine);
+      // The browser has switched; the black under the player stays a few
+      // frames more, until the resize has painted (see markFsSwitching).
+      const wrap = wrapRef.current;
+      if (wrap) {
+        clearTimeout(fsSwitchTimerRef.current);
+        fsSwitchTimerRef.current = setTimeout(() => wrap.removeAttribute('data-fs-switching'), 250);
+      }
       if (!mine && orientationLockedRef.current) {
         orientationLockedRef.current = false;
         try { window.screen?.orientation?.unlock?.(); } catch { /* not lockable here */ }
@@ -735,11 +766,21 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
       });
       return;
     }
+    // Black under the player from this frame until the switch has painted, so
+    // the page never shows through while it grows or shrinks. Cleared by the
+    // fullscreenchange handler, or here if the browser refuses.
+    const markFsSwitching = () => {
+      el.setAttribute('data-fs-switching', '');
+      clearTimeout(fsSwitchTimerRef.current);
+      fsSwitchTimerRef.current = setTimeout(() => el.removeAttribute('data-fs-switching'), 1500);
+    };
     if (document.fullscreenElement) {
+      markFsSwitching();
       document.exitFullscreen?.().catch(() => {});
       return;
     }
     if (document.fullscreenEnabled && el.requestFullscreen) {
+      markFsSwitching();
       el.requestFullscreen({ navigationUI: 'hide' })
         .then(() => {
           /*
@@ -759,6 +800,8 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
       try { v.webkitEnterFullscreen(); } catch { /* refused outside a user gesture */ }
     }
   }, [canFullscreen, exitAppFullscreen]);
+
+  useEffect(() => () => clearTimeout(fsSwitchTimerRef.current), []);
 
   // Back leaves the app's fullscreen first, before it closes the viewer.
   useOverlayBack(appFullscreen && isCurrent, exitAppFullscreen);
@@ -1533,6 +1576,8 @@ export default function VideoViewer({ src: rawSrc, poster: rawPoster, mediaRef, 
       {canInteract && (
         <div
           data-controls
+          onMouseEnter={() => { pointerOnControlsRef.current = true; clearTimeout(hideTimerRef.current); }}
+          onMouseLeave={() => { pointerOnControlsRef.current = false; resetHideTimer(); }}
           inert={!barShown || !isCurrent ? '' : undefined}
           aria-hidden={!barShown || !isCurrent}
           className={`${styles.videoControlsOverlay} ${barShown ? styles.controlsOverlayVisible : ''}`}

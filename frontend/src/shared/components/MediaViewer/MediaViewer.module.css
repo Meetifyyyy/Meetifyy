@@ -38,12 +38,12 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: rgba(0, 0, 0, 0);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background var(--transition-slow, 0.3s ease);
   outline: none;
+  --mv-open: 320ms;
 }
 
 /* At rest the overlay itself is black: the system-bar sampler reads it there
@@ -52,6 +52,11 @@
    by opacity on the compositor instead of a full repaint per frame. */
 .overlay.visible {
   background: #000000;
+  /* Opening: the black comes from .backdrop's opacity fade (compositor only).
+     The overlay's own background switches to black in one step once that
+     fade is done. Transitioning it, as before, repainted the whole screen
+     every frame of the opening, the same stutter the close had. */
+  transition: background 0s linear var(--mv-open);
 }
 
 .backdrop {
@@ -60,7 +65,7 @@
   background: #000000;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--transition-slow, 0.3s ease);
+  transition: opacity var(--mv-open) cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 .overlay.visible .backdrop {
@@ -207,9 +212,24 @@
   justify-content: center;
   overflow: hidden;
   user-select: none;
-  transition: transform 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.28s ease;
-  transform: scale(0.85);
+  /* Opening: settles from 0.92 on an ease-out, fully opaque well before it
+     lands. Transform and opacity only, on the compositor. */
+  transition:
+    transform var(--mv-open) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity calc(var(--mv-open) * 0.6) cubic-bezier(0.33, 1, 0.68, 1);
+  transform: scale(0.92);
   opacity: 0;
+}
+
+/* Its own layer for the opening only (set by MediaViewer, dropped once it has
+   landed): no layer set-up on the first frame, and no lasting will-change,
+   which would keep the picture rasterised at its starting scale. */
+.overlay[data-opening] .stage {
+  will-change: transform, opacity;
+}
+
+.overlay[data-opening] .backdrop {
+  will-change: opacity;
 }
 
 .overlay.visible .stage {
@@ -709,12 +729,32 @@
   cursor: none;
 }
 
-.videoWrap:fullscreen,
+/* Fullscreen, and the moments either side of it: solid black from the frame
+   the request is made (data-fullscreen) until the browser has finished, so
+   the page never shows through while the player grows or shrinks.
+   Separate rules: a selector list with one pseudo-class a browser does not
+   know (Firefox and -webkit-full-screen) is thrown away whole. */
+.videoWrap[data-fullscreen],
+.videoWrap[data-fs-switching] {
+  background: #000;
+}
+
+.videoWrap:fullscreen {
+  background: #000;
+  width: 100vw;
+  height: 100vh;
+  cursor: default;
+}
+
 .videoWrap:-webkit-full-screen {
   background: #000;
   width: 100vw;
   height: 100vh;
   cursor: default;
+}
+
+.videoWrap:fullscreen::backdrop {
+  background: #000;
 }
 
 /* Video element — never filtered or tinted */
@@ -1788,10 +1828,20 @@
    The speed menu's dark glass rather than the page theme's menu, which was a
    light card over the dark stage. Doubled class so it outranks Menu's own
    theme rules, including the dark-theme ones. */
+/* The viewer is always dark, so its menu is the shared Menu's DARK glass in
+   every theme. Only the fill used to be swapped: in light mode the menu kept
+   its light-glass white rim, and each hovered item its bright 1px bottom
+   highlight, which on this dark surface drew a hard white line. */
 .viewerMenu.viewerMenu {
-  background: rgba(12, 12, 12, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
+    rgba(12, 12, 12, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 16px rgba(0, 0, 0, 0.45),
+    0 4px 14px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   color: #ffffff;
@@ -1808,6 +1858,9 @@
 .viewerMenu.viewerMenu [role='menuitem']:hover:not(:disabled),
 .viewerMenu.viewerMenu [role='menuitem']:focus-visible {
   background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .viewerMenu.viewerMenu [role='menuitem']:active:not(:disabled) {

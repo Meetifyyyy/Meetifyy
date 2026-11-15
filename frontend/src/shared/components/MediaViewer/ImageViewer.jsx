@@ -74,7 +74,7 @@ function applyTransform(imgEl, tx, ty, scale, animated = false) {
 // Component
 // ─────────────────────────────────────────────
 
-export default function ImageViewer({ src: rawSrc, placeholder: rawPlaceholder = '', label = 'Photo', mediaRef, zoomApiRef, onToggleControls, isCurrent = true, closing = false }) {
+export default function ImageViewer({ src: rawSrc, placeholder: rawPlaceholder = '', label = 'Photo', mediaRef, zoomApiRef, onToggleControls, onUnavailableChange, isCurrent = true, closing = false }) {
   /*
    * Same reason as VideoViewer: a conversation attachment's `/api/media/` URL
    * cannot be authorized by an <img> tag inside the app, so it is signed first.
@@ -757,6 +757,10 @@ export default function ImageViewer({ src: rawSrc, placeholder: rawPlaceholder =
    * is still ours, so a neighbouring slide that has already claimed it keeps it.
    */
   const showsError = (error || srcFailed) && !srcPending;
+  // The viewer hides its zoom buttons while there is no picture to zoom.
+  useEffect(() => {
+    onUnavailableChange?.(showsError);
+  }, [showsError, onUnavailableChange]);
   const isVideoSrc = typeof src === 'string' && (/\.(mp4|webm|mov|mkv|avi|flv)/i.test(src) || src.startsWith('data:video/'));
   const showsVideo = isVideoSrc && !showsError;
   useEffect(() => {

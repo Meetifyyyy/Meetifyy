@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useMediaViewer } from '@shared/context/MediaViewerContext';
 import { useOverlayBack } from '@shared/hooks/useOverlayBack';
 import { useScrollLock } from '@shared/hooks/useScrollLock';
+import { useScrimGutter } from '@shared/components/DragSheet/DragSheet';
 import ImageViewer from './ImageViewer';
 import VideoViewer from './VideoViewer';
 import { mediaCache } from '@shared/utils/MediaCacheManager';
@@ -177,6 +178,11 @@ function MediaViewerSession() {
   const closeTimerRef = useRef(null);
   /** Zoom controls of the CURRENT image slide (null on a video or while loading). */
   const zoomApiRef = useRef(null);
+  // The chrome (top bar, counter, arrows, zoom) appears with the opening, not
+  // on the first render: shown from the start it had nothing to fade from and
+  // popped in at full strength over the page while the black was still fading.
+  /** The current image failed to load ("Media unavailable"): no zoom buttons. */
+  const [mediaUnavailable, setMediaUnavailable] = useState(false);
   // The snap-back clears its inline styles after the transition. Tracked so a
   // newer gesture, a close or an unmount can cancel it instead of letting it
   // erase what they wrote (see resetGestureTransforms).
@@ -262,7 +268,11 @@ function MediaViewerSession() {
 
   useOverlayBack(open, handleClose);
   useScrollLock(open);
+  // The window's scrollbar gutter is outside any fixed overlay; switched off
+  // while the viewer is up, so its black reaches the window's right edge.
+  useScrimGutter(open);
 
+  const chromeShown = controlsVisible && visible;
   const currentItem = items[index] || null;
   const isVid       = isVideo(currentItem);
 
@@ -292,8 +302,22 @@ function MediaViewerSession() {
         trackRef.current.style.transition = 'none';
         trackRef.current.style.transform = `translate3d(-${indexRef.current * 100}%, 0, 0)`;
       }
-      const frame = requestAnimationFrame(() => setVisible(true));
-      return () => cancelAnimationFrame(frame);
+      // Two frames, not one: the first lets the closed state (transparent,
+      // 0.92, the layers promoted) reach the screen, so the transition always
+      // starts from it rather than being skipped or starting late on a frame
+      // that is still busy with the viewer's mount.
+      const overlay = overlayRef.current;
+      overlay?.setAttribute('data-opening', '');
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setVisible(true));
+      });
+      // The layers are only needed for the opening (see .overlay[data-opening]).
+      const settle = setTimeout(() => overlay?.removeAttribute('data-opening'), 500);
+      return () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(settle);
+        overlay?.removeAttribute('data-opening');
+      };
     } else {
       setVisible(false);
     }
@@ -1014,13 +1038,13 @@ function MediaViewerSession() {
       <div ref={backdropRef} className={styles.backdrop} aria-hidden="true" />
       {/* ── Counter badge ── */}
       {hasMany && (
-        <div className={`${styles.counterBadge} ${controlsVisible ? styles.controlsVisible : ''}`}>
+        <div className={`${styles.counterBadge} ${chromeShown ? styles.controlsVisible : ''}`}>
           {index + 1} / {items.length}
         </div>
       )}
 
       {/* ── Top bar ── */}
-      <div inert={!controlsVisible ? '' : undefined} aria-hidden={!controlsVisible} className={`${styles.topBar} ${controlsVisible ? styles.controlsVisible : ''}`}>
+      <div inert={!controlsVisible ? '' : undefined} aria-hidden={!controlsVisible} className={`${styles.topBar} ${chromeShown ? styles.controlsVisible : ''}`}>
         <div className={styles.topBarLeft}>
           <button className={styles.iconBtn} onClick={handleClose} aria-label="Close">
             <X size={18} strokeWidth={2} />
@@ -1102,6 +1126,7 @@ function MediaViewerSession() {
                       onControlsChange={isCurrent ? setControlsVisible : undefined}
                       onFullscreenChange={isCurrent ? setVideoFullscreen : undefined}
                       onStageClick={moreMenu.close}
+                      holdControls={isCurrent && moreMenu.open}
                       isCurrent={isCurrent && !closing}
                       gestureHidesControls={isCurrent && gestureHidesControls}
                     />
@@ -1113,6 +1138,7 @@ function MediaViewerSession() {
                       label={hasMany ? `Photo ${i + 1} of ${items.length}` : 'Photo'}
                       mediaRef={isCurrent ? mediaElRef : null}
                       zoomApiRef={isCurrent ? zoomApiRef : null}
+                      onUnavailableChange={isCurrent ? setMediaUnavailable : undefined}
                       onToggleControls={toggleControls}
                       isCurrent={isCurrent && !closing}
                       closing={closing}
@@ -1130,7 +1156,7 @@ function MediaViewerSession() {
         <>
           <button
             type="button"
-            className={`${styles.navBtn} ${styles.navPrev} ${controlsVisible ? styles.controlsVisible : ''}`}
+            className={`${styles.navBtn} ${styles.navPrev} ${chromeShown ? styles.controlsVisible : ''}`}
             onClick={(e) => { e.stopPropagation(); navigate(-1); }}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -1143,7 +1169,7 @@ function MediaViewerSession() {
           </button>
           <button
             type="button"
-            className={`${styles.navBtn} ${styles.navNext} ${controlsVisible ? styles.controlsVisible : ''}`}
+            className={`${styles.navBtn} ${styles.navNext} ${chromeShown ? styles.controlsVisible : ''}`}
             onClick={(e) => { e.stopPropagation(); navigate(1); }}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -1159,13 +1185,13 @@ function MediaViewerSession() {
 
       {/* ── Zoom controls — a keyboard / pointer alternative to pinch and
           double-tap. Hidden on touch screens (see the stylesheet). ── */}
-      {!isVid && currentItem?.url && (
+      {!isVid && currentItem?.url && !mediaUnavailable && (
         <div
           role="group"
           aria-label="Zoom"
           inert={!controlsVisible ? '' : undefined}
           aria-hidden={!controlsVisible}
-          className={`${styles.zoomControls} ${controlsVisible ? styles.controlsVisible : ''}`}
+          className={`${styles.zoomControls} ${chromeShown ? styles.controlsVisible : ''}`}
         >
           <button type="button" className={styles.zoomBtn} aria-label="Zoom out" onClick={() => zoomApiRef.current?.zoomOut()}>
             &minus;
