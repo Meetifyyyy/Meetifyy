@@ -51,7 +51,6 @@ vi.mock('@shared/lib/idb', () => ({
 vi.mock('@shared/utils/toast', () => ({ showToast: vi.fn() }));
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
-vi.mock('@shared/hooks/useSheetDrag', () => ({ useSheetDrag: () => ({ current: null }) }));
 
 import FollowButton from '../FollowButton';
 import { useAnswerFollowRequest } from '@shared/hooks/useFollowRequests';

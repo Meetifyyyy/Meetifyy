@@ -1,14 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supportApi } from '@shared/api/apiClient';
 import { createSubmissionKey } from '@shared/lib/idempotencyKey';
 import { isOnline } from '@shared/lib/networkStatus';
 import { offlineMessage } from '@shared/lib/offlineGuard';
 import { useAuth } from '@shared/context/AuthContext';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import CustomSelect from '@shared/components/ui/CustomSelect';
 import {
   AlertCircle,
@@ -110,16 +107,40 @@ function errorMessage(error) {
  */
 export default function SupportRequestModal({ kind, onClose, onViewRequests }) {
   const open = Boolean(kind);
-  // Remounting the body per opening resets every field, upload and result.
-  return open ? <ModalBody key={kind} kind={kind} onClose={onClose} onViewRequests={onViewRequests} /> : null;
+  const uid = useId();
+  const [submitting, setSubmitting] = useState(false);
+  if (!open) return null;
+  // Remounting per opening resets every field, upload and result. Not
+  // dismissible while the request is going out.
+  return (
+    <DragSheet
+      key={kind}
+      onClose={onClose}
+      dismissible={!submitting}
+      className={styles.sheet}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${uid}-title`}
+      onClick={(e) => e.stopPropagation()}
+      data-kind={kind}
+    >
+      <ModalBody
+        kind={kind}
+        uid={uid}
+        submitting={submitting}
+        setSubmitting={setSubmitting}
+        onViewRequests={onViewRequests}
+      />
+    </DragSheet>
+  );
 }
 
-function ModalBody({ kind, onClose, onViewRequests }) {
+function ModalBody({ kind, uid, submitting, setSubmitting, onViewRequests }) {
+  const sheet = useDragSheet();
   const copy = COPY[kind];
   const { currentUser } = useAuth();
   const guest = !currentUser;
   const queryClient = useQueryClient();
-  const uid = useId();
   const id = (name) => `${uid}-${name}`;
 
   const { data: meta } = useQuery({
@@ -138,7 +159,6 @@ function ModalBody({ kind, onClose, onViewRequests }) {
     frequency: '',
   });
   const [errors, setErrors] = useState({});
-  const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [result, setResult] = useState(null);
 
@@ -155,17 +175,8 @@ function ModalBody({ kind, onClose, onViewRequests }) {
   const pageContext = useRef(typeof window !== 'undefined' ? window.location.pathname : '');
 
   const close = () => {
-    if (!submitting) onClose();
+    if (!submitting) sheet.close();
   };
-  useOverlayBack(true, close);
-  const sheetRef = useSheetDrag(close, { enabled: !submitting });
-  useScrollLock(true);
-
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && close();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  });
 
   useEffect(() => {
     if (result) doneRef.current?.focus();
@@ -245,268 +256,256 @@ function ModalBody({ kind, onClose, onViewRequests }) {
   const Icon = copy.icon;
   const replyTo = guest ? form.email.trim() : accountAddress(currentUser);
 
-  return createPortal(
-    <div className={styles.overlay} onClick={close} role="presentation">
-      <div
-        ref={sheetRef}
-        className={styles.sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={id('title')}
-        onClick={(e) => e.stopPropagation()}
-        data-kind={kind}
-      >
-        <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
-        <header className={styles.header}>
-          <span className={styles.headIcon} aria-hidden="true">
-            <Icon size={18} />
-          </span>
-          <h2 id={id('title')} className={styles.title}>
-            {copy.title}
-          </h2>
-          <button type="button" className={styles.close} onClick={close} aria-label="Close" disabled={submitting}>
-            <X size={18} />
-          </button>
-        </header>
+  return (
+    <>
+    <header className={styles.header}>
+      <span className={styles.headIcon} aria-hidden="true">
+        <Icon size={18} />
+      </span>
+      <h2 id={id('title')} className={styles.title}>
+        {copy.title}
+      </h2>
+      <button type="button" className={styles.close} onClick={close} aria-label="Close" disabled={submitting}>
+        <X size={18} />
+      </button>
+    </header>
 
-        {result ? (
-          <div className={styles.done} ref={doneRef} tabIndex={-1} role="status">
-            <span className={styles.doneIcon} aria-hidden="true">
-              <CheckCircle2 size={30} />
-            </span>
-            <p className={styles.doneTitle}>{copy.doneTitle}</p>
-            <p className={styles.doneText}>
-              {copy.doneText}
-              {replyTo ? ` Replies go to ${replyTo}.` : ''}
-            </p>
-            <p className={styles.ticket}>
-              Request ID <strong>{result.ticketNumber}</strong>
-            </p>
-            {result.redactedSensitiveContent && (
-              <p className={styles.notice}>
-                Part of your message looked like a password or code, so we removed it before saving. Meetifyy will never ask you for one.
-              </p>
-            )}
-            <div className={styles.actions}>
-              {!guest && onViewRequests && (
-                <button type="button" className={styles.secondaryBtn} onClick={onViewRequests}>
-                  View your requests
-                </button>
-              )}
-              <button type="button" className={styles.primaryBtn} onClick={onClose}>
-                Done
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form ref={formRef} className={styles.form} onSubmit={submit} noValidate>
-            <p className={styles.intro}>{copy.intro}</p>
-
-            {submitError && (
-              <div className={styles.errorBox} role="alert" tabIndex={-1} ref={errorRef}>
-                <AlertCircle size={16} aria-hidden="true" />
-                <span>{submitError}</span>
-              </div>
-            )}
-
-            {guest && (
-              <div className={styles.row2}>
-                <Field id={id('name')} label="Your name" error={errors.name}>
-                  <input
-                    id={id('name')}
-                    name="name"
-                    className={styles.input}
-                    value={form.name}
-                    onChange={set('name')}
-                    maxLength={LIMITS.nameMax}
-                    autoComplete="name"
-                    aria-invalid={Boolean(errors.name)}
-                  />
-                </Field>
-                <Field id={id('email')} label="Email for our reply" error={errors.email}>
-                  <input
-                    id={id('email')}
-                    name="email"
-                    type="email"
-                    inputMode="email"
-                    className={styles.input}
-                    value={form.email}
-                    onChange={set('email')}
-                    autoComplete="email"
-                    aria-invalid={Boolean(errors.email)}
-                  />
-                </Field>
-              </div>
-            )}
-
-            <Field id={id('category')} label={copy.categoryLabel} error={errors.category}>
-              <CustomSelect
-                id={id('category')}
-                name="category"
-                value={form.category}
-                onChange={set('category')}
-                options={categories}
-                placeholder={meta ? 'Choose an area' : 'Loading…'}
-                disabled={!meta}
-                error={Boolean(errors.category)}
-                aria-invalid={Boolean(errors.category)}
-              />
-            </Field>
-
-            {form.category === 'SAFETY_REPORTING' && (
-              <p className={styles.safety} role="note">
-                If anyone is in immediate danger, call <a href="tel:112">112</a> first.
-              </p>
-            )}
-
-            <Field id={id('subject')} label={copy.subjectLabel} error={errors.subject}>
-              <input
-                id={id('subject')}
-                name="subject"
-                className={styles.input}
-                value={form.subject}
-                onChange={set('subject')}
-                maxLength={LIMITS.subjectMax}
-                placeholder={copy.subjectPlaceholder}
-                aria-invalid={Boolean(errors.subject)}
-              />
-            </Field>
-
-            <Field
-              id={id('description')}
-              label={copy.descriptionLabel}
-              hint={copy.descriptionHint}
-              error={errors.description}
-              counter={`${form.description.length.toLocaleString()} / ${LIMITS.descriptionMax.toLocaleString()}`}
-            >
-              <textarea
-                id={id('description')}
-                name="description"
-                className={`${styles.input} ${styles.textarea}`}
-                value={form.description}
-                onChange={set('description')}
-                maxLength={LIMITS.descriptionMax}
-                rows={5}
-                aria-invalid={Boolean(errors.description)}
-                aria-describedby={id('description-hint')}
-              />
-            </Field>
-
-            {kind === 'problem' && (
-              <fieldset className={styles.fieldset}>
-                <legend className={styles.label}>
-                  How often does it happen? <span className={styles.optional}>Optional</span>
-                </legend>
-                <div className={styles.chips}>
-                  {FREQUENCIES.map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      className={styles.chip}
-                      aria-pressed={form.frequency === f}
-                      onClick={() => set('frequency')(form.frequency === f ? '' : f)}
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-
-            <div className={styles.field}>
-              <span className={styles.label}>
-                {copy.imagesLabel} <span className={styles.optional}>Optional, up to {attachments.maxFiles}</span>
-              </span>
-              <div className={styles.thumbs}>
-                {attachments.files.map((f) => (
-                  <div key={f.localId} className={styles.thumb} data-status={f.status} title={f.error || f.name}>
-                    {f.preview ? <img src={f.preview} alt={f.name} /> : <AlertCircle size={18} aria-hidden="true" />}
-                    {f.status === 'uploading' && (
-                      <span className={styles.thumbOverlay} aria-label="Uploading">
-                        <Loader2 size={18} className={styles.spin} />
-                      </span>
-                    )}
-                    {f.status === 'error' && <span className={styles.thumbError}>{f.error}</span>}
-                    <button
-                      type="button"
-                      className={styles.thumbRemove}
-                      onClick={() => attachments.remove(f.localId)}
-                      aria-label={`Remove ${f.name}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-                {attachments.canAddMore && (
-                  <label className={styles.addThumb}>
-                    <ImagePlus size={20} aria-hidden="true" />
-                    <span>Add</span>
-                    <input
-                      type="file"
-                      accept={attachments.accept}
-                      multiple
-                      className={styles.fileInput}
-                      onChange={(e) => {
-                        attachments.add(e.target.files ?? []);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            </div>
-
-            {kind === 'problem' && (
-              <details className={styles.diagnostics}>
-                <summary>
-                  <Info size={15} aria-hidden="true" className={styles.diagIcon} />
-                  <span>Your app version and device details are included to help us fix this.</span>
-                  <span className={styles.diagMore}>What&rsquo;s included</span>
-                </summary>
-                <dl className={styles.diagList}>
-                  {diagnosticsRows().map((row) => (
-                    <div key={row.label}>
-                      <dt>{row.label}</dt>
-                      <dd>{row.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>
-            )}
-
-            {/* Honeypot: hidden from people and assistive tech; bots fill it. */}
-            {guest && (
-              <input
-                ref={honeypot}
-                name="website"
-                tabIndex={-1}
-                autoComplete="off"
-                aria-hidden="true"
-                className={styles.honeypot}
-              />
-            )}
-
-            <div className={styles.actions}>
-              <button type="button" className={styles.secondaryBtn} onClick={close} disabled={submitting}>
-                Cancel
-              </button>
-              <button type="submit" className={styles.primaryBtn} disabled={submitting || attachments.uploading}>
-                {submitting ? (
-                  <>
-                    <Loader2 size={16} className={styles.spin} aria-hidden="true" /> Sending…
-                  </>
-                ) : attachments.uploading ? (
-                  'Uploading…'
-                ) : (
-                  copy.submit
-                )}
-              </button>
-            </div>
-          </form>
+    {result ? (
+      <div className={styles.done} ref={doneRef} tabIndex={-1} role="status">
+        <span className={styles.doneIcon} aria-hidden="true">
+          <CheckCircle2 size={30} />
+        </span>
+        <p className={styles.doneTitle}>{copy.doneTitle}</p>
+        <p className={styles.doneText}>
+          {copy.doneText}
+          {replyTo ? ` Replies go to ${replyTo}.` : ''}
+        </p>
+        <p className={styles.ticket}>
+          Request ID <strong>{result.ticketNumber}</strong>
+        </p>
+        {result.redactedSensitiveContent && (
+          <p className={styles.notice}>
+            Part of your message looked like a password or code, so we removed it before saving. Meetifyy will never ask you for one.
+          </p>
         )}
+        <div className={styles.actions}>
+          {!guest && onViewRequests && (
+            <button type="button" className={styles.secondaryBtn} onClick={onViewRequests}>
+              View your requests
+            </button>
+          )}
+          <button type="button" className={styles.primaryBtn} onClick={() => sheet.close()}>
+            Done
+          </button>
+        </div>
       </div>
-    </div>,
-    document.body,
+    ) : (
+      <form ref={formRef} className={styles.form} onSubmit={submit} noValidate>
+        <p className={styles.intro}>{copy.intro}</p>
+
+        {submitError && (
+          <div className={styles.errorBox} role="alert" tabIndex={-1} ref={errorRef}>
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
+        {guest && (
+          <div className={styles.row2}>
+            <Field id={id('name')} label="Your name" error={errors.name}>
+              <input
+                id={id('name')}
+                name="name"
+                className={styles.input}
+                value={form.name}
+                onChange={set('name')}
+                maxLength={LIMITS.nameMax}
+                autoComplete="name"
+                aria-invalid={Boolean(errors.name)}
+              />
+            </Field>
+            <Field id={id('email')} label="Email for our reply" error={errors.email}>
+              <input
+                id={id('email')}
+                name="email"
+                type="email"
+                inputMode="email"
+                className={styles.input}
+                value={form.email}
+                onChange={set('email')}
+                autoComplete="email"
+                aria-invalid={Boolean(errors.email)}
+              />
+            </Field>
+          </div>
+        )}
+
+        <Field id={id('category')} label={copy.categoryLabel} error={errors.category}>
+          <CustomSelect
+            id={id('category')}
+            name="category"
+            value={form.category}
+            onChange={set('category')}
+            options={categories}
+            placeholder={meta ? 'Choose an area' : 'Loading…'}
+            disabled={!meta}
+            error={Boolean(errors.category)}
+            aria-invalid={Boolean(errors.category)}
+          />
+        </Field>
+
+        {form.category === 'SAFETY_REPORTING' && (
+          <p className={styles.safety} role="note">
+            If anyone is in immediate danger, call <a href="tel:112">112</a> first.
+          </p>
+        )}
+
+        <Field id={id('subject')} label={copy.subjectLabel} error={errors.subject}>
+          <input
+            id={id('subject')}
+            name="subject"
+            className={styles.input}
+            value={form.subject}
+            onChange={set('subject')}
+            maxLength={LIMITS.subjectMax}
+            placeholder={copy.subjectPlaceholder}
+            aria-invalid={Boolean(errors.subject)}
+          />
+        </Field>
+
+        <Field
+          id={id('description')}
+          label={copy.descriptionLabel}
+          hint={copy.descriptionHint}
+          error={errors.description}
+          counter={`${form.description.length.toLocaleString()} / ${LIMITS.descriptionMax.toLocaleString()}`}
+        >
+          <textarea
+            id={id('description')}
+            name="description"
+            className={`${styles.input} ${styles.textarea}`}
+            value={form.description}
+            onChange={set('description')}
+            maxLength={LIMITS.descriptionMax}
+            rows={5}
+            aria-invalid={Boolean(errors.description)}
+            aria-describedby={id('description-hint')}
+          />
+        </Field>
+
+        {kind === 'problem' && (
+          <fieldset className={styles.fieldset}>
+            <legend className={styles.label}>
+              How often does it happen? <span className={styles.optional}>Optional</span>
+            </legend>
+            <div className={styles.chips}>
+              {FREQUENCIES.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={styles.chip}
+                  aria-pressed={form.frequency === f}
+                  onClick={() => set('frequency')(form.frequency === f ? '' : f)}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        <div className={styles.field}>
+          <span className={styles.label}>
+            {copy.imagesLabel} <span className={styles.optional}>Optional, up to {attachments.maxFiles}</span>
+          </span>
+          <div className={styles.thumbs}>
+            {attachments.files.map((f) => (
+              <div key={f.localId} className={styles.thumb} data-status={f.status} title={f.error || f.name}>
+                {f.preview ? <img src={f.preview} alt={f.name} /> : <AlertCircle size={18} aria-hidden="true" />}
+                {f.status === 'uploading' && (
+                  <span className={styles.thumbOverlay} aria-label="Uploading">
+                    <Loader2 size={18} className={styles.spin} />
+                  </span>
+                )}
+                {f.status === 'error' && <span className={styles.thumbError}>{f.error}</span>}
+                <button
+                  type="button"
+                  className={styles.thumbRemove}
+                  onClick={() => attachments.remove(f.localId)}
+                  aria-label={`Remove ${f.name}`}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+            {attachments.canAddMore && (
+              <label className={styles.addThumb}>
+                <ImagePlus size={20} aria-hidden="true" />
+                <span>Add</span>
+                <input
+                  type="file"
+                  accept={attachments.accept}
+                  multiple
+                  className={styles.fileInput}
+                  onChange={(e) => {
+                    attachments.add(e.target.files ?? []);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        </div>
+
+        {kind === 'problem' && (
+          <details className={styles.diagnostics}>
+            <summary>
+              <Info size={15} aria-hidden="true" className={styles.diagIcon} />
+              <span>Your app version and device details are included to help us fix this.</span>
+              <span className={styles.diagMore}>What&rsquo;s included</span>
+            </summary>
+            <dl className={styles.diagList}>
+              {diagnosticsRows().map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        )}
+
+        {/* Honeypot: hidden from people and assistive tech; bots fill it. */}
+        {guest && (
+          <input
+            ref={honeypot}
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className={styles.honeypot}
+          />
+        )}
+
+        <div className={styles.actions}>
+          <button type="button" className={styles.secondaryBtn} onClick={close} disabled={submitting}>
+            Cancel
+          </button>
+          <button type="submit" className={styles.primaryBtn} disabled={submitting || attachments.uploading}>
+            {submitting ? (
+              <>
+                <Loader2 size={16} className={styles.spin} aria-hidden="true" /> Sending…
+              </>
+            ) : attachments.uploading ? (
+              'Uploading…'
+            ) : (
+              copy.submit
+            )}
+          </button>
+        </div>
+      </form>
+    )}
+    </>
   );
 }
 

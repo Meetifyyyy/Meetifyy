@@ -4,7 +4,9 @@
 
 .im-fab-dock {
   position: fixed;
-  right: max(18px, env(safe-area-inset-right));
+  /* + the gutter a sheet or the media viewer switches off (useScrimGutter),
+     so the button holds still behind it. 0 otherwise. */
+  right: calc(max(18px, env(safe-area-inset-right)) + var(--scrim-gutter, 0px));
   bottom: calc(60px + var(--bottom-nav-gap, 12px) + env(safe-area-inset-bottom) + 16px);
   z-index: 880;
   display: flex;
@@ -233,7 +235,7 @@
 }
 
 @media (min-width: 900px) {
-  .im-fab-dock { bottom: max(28px, env(safe-area-inset-bottom)); right: 28px; }
+  .im-fab-dock { bottom: max(28px, env(safe-area-inset-bottom)); right: calc(28px + var(--scrim-gutter, 0px)); }
 }
 
 @media (hover: none) {

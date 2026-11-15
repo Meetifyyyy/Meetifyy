@@ -120,8 +120,12 @@ describe('Messages chat with an overlaying keyboard', () => {
     // useKeyboardInset finds and slides with the keyboard (keyboardSheetRise).
     const base = 'src/features/messages/shared/components/modals/';
     expect(read(`${base}InviteModal.jsx`)).toMatch(/from '@shared\/components\/share\/ShareSheet\.module\.css'/);
+    // The scrim is DragSheet's, for every sheet: fixed, full screen, padded by --kb-inset.
+    expect(read(`${base}InviteModal.jsx`)).toMatch(/<DragSheet/);
+    const scrim = squash(read('src/shared/components/DragSheet/DragSheet.module.css'));
+    expect(scrim).toMatch(/\.overlay \{[^}]*position: fixed; inset: 0;[^}]*padding-bottom: calc\(1\.5rem \+ var\(--kb-inset, 0px\)\);/);
+    expect(scrim).toMatch(/\.overlay:not\(\.centered\) \{ align-items: flex-end; padding: 0 0 var\(--kb-inset, 0px\); \}/);
     const css = squash(read('src/shared/components/share/ShareSheet.module.css'));
-    expect(css).toMatch(/\.backdrop \{ position: fixed; inset: 0;[^}]*padding-bottom: var\(--kb-inset, 0px\); \}/);
     expect(css).toContain('height: min(78dvh, calc(100dvh - var(--kb-inset, 0px)');
   });
 
@@ -132,8 +136,8 @@ describe('Messages chat with an overlaying keyboard', () => {
     expect(jsx).toMatch(/data-keyboard-dock=\{KEYBOARD_OVERLAYS_PAGE \? '' : undefined\}/);
     const css = squash(read(`${base}NewMessageModal.module.css`));
     // The sheet itself never moves or resizes for the keyboard.
-    expect(css).not.toMatch(/\.overlay\[data-keyboard-overlay\] \{ padding-bottom/);
-    expect(css).toContain(':global(html[data-keyboard-open]) .overlay[data-keyboard-overlay] .scroller { padding-bottom: var(--kb-inset, 0px); }');
+    expect(css).not.toMatch(/\.panel\[data-keyboard-overlay\] \{ padding-bottom/);
+    expect(css).toContain(':global(html[data-keyboard-open]) .panel[data-keyboard-overlay] .scroller { padding-bottom: var(--kb-inset, 0px); }');
     expect(css).toContain('translate: 0 calc(-1 * var(--kb-inset, 0px));');
   });
 });

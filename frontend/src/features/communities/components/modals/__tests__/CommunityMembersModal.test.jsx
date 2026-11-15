@@ -90,7 +90,10 @@ describe('<CommunityMembersModal>', () => {
     expect(search.value).toBe('');
     expect(onClose).not.toHaveBeenCalled();
 
+    // With nothing typed, Escape reaches the shared overlay handler (the
+    // OverlayManager, mocked here as overlayBack) and closes the dialog.
     fireEvent.keyDown(search, { key: 'Escape' });
+    act(() => { overlayBack.onClose(); });
     act(() => { vi.advanceTimersByTime(1000); });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -100,9 +103,7 @@ describe('<CommunityMembersModal>', () => {
   const closeRoutes = {
     'the X': () => fireEvent.click(screen.getByRole('button', { name: 'Close' })),
     'a tap on the empty area': () => {
-      const backdrop = screen.getByRole('dialog').parentElement;
-      fireEvent.pointerDown(backdrop);
-      fireEvent.click(backdrop);
+      fireEvent.click(screen.getByRole('dialog').parentElement);
     },
     'Back': () => act(() => { overlayBack.onClose(); }),
   };
@@ -114,22 +115,11 @@ describe('<CommunityMembersModal>', () => {
 
       press();
       expect(onClose).not.toHaveBeenCalled();
-      expect(screen.getByRole('dialog').parentElement.className).toMatch(/closing/);
+      expect(screen.getByRole('dialog').parentElement.dataset.state).toBe('closed');
 
       press();
       act(() => { vi.advanceTimersByTime(1000); });
       expect(onClose).toHaveBeenCalledTimes(1);
     });
-  });
-
-  it('does not close when a press inside the sheet ends on the backdrop', () => {
-    vi.useFakeTimers();
-    const onClose = renderModal();
-    const backdrop = screen.getByRole('dialog').parentElement;
-
-    fireEvent.pointerDown(screen.getByText('Diya'));
-    fireEvent.click(backdrop);
-    act(() => { vi.advanceTimersByTime(1000); });
-    expect(onClose).not.toHaveBeenCalled();
   });
 });

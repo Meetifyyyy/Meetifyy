@@ -323,37 +323,15 @@ html[data-keyboard-open] .im-chat-root.chat-pans-keyboard .im-chat-ended {
 
 /* ── Leave confirmation ──────────────────────────────────────────────────── */
 
-.im-leave-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1300;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.5);
-  font-family: var(--im-font);
-  animation: im-leave-scrim-in 0.2s var(--im-ease-out) both;
-}
-
-/* Mobile: a bottom sheet. */
-.im-leave-card {
-  width: 100%;
-  padding: 10px 20px calc(20px + env(safe-area-inset-bottom));
-  border-radius: var(--im-radius-lg) var(--im-radius-lg) 0 0;
+/* Chrome (backdrop, surface, handle, motion) is DragSheet's. */
+.im-scope .im-leave-card {
   background: var(--im-surface);
   color: var(--im-text);
+  font-family: var(--im-font);
   box-shadow: var(--im-shadow-lg);
-  animation: im-leave-sheet-in 0.32s var(--im-ease-out) both;
 }
-
-.im-leave-card::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 4px;
-  margin: 0 auto 18px;
-  border-radius: 999px;
-  background: var(--im-line);
+@media (min-width: 769px) {
+  .im-scope .im-leave-card { width: min(420px, 100%); }
 }
 
 .im-leave-title {
@@ -373,26 +351,9 @@ html[data-keyboard-open] .im-chat-root.chat-pans-keyboard .im-chat-ended {
 }
 .im-leave-actions .im-btn { width: 100%; }
 
-/* Desktop / tablet: a centred card. */
-@media (min-width: 640px) {
-  .im-leave-overlay { align-items: center; padding: 24px; }
-  .im-leave-card {
-    width: min(420px, 100%);
-    padding: 24px;
-    border-radius: var(--im-radius-lg);
-    animation-name: im-leave-card-in;
-    animation-duration: 0.22s;
-  }
-  .im-leave-card::before { display: none; }
+@media (min-width: 769px) {
   .im-leave-actions { flex-direction: row; justify-content: flex-end; }
   .im-leave-actions .im-btn { width: auto; }
-}
-
-@keyframes im-leave-scrim-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes im-leave-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes im-leave-card-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: none; }
 }
 
 /* ── Desktop: a window, not a takeover ───────────────────────────────────── */
@@ -443,9 +404,7 @@ html[data-keyboard-open] .im-chat-root.chat-pans-keyboard .im-chat-ended {
 
 @media (prefers-reduced-motion: reduce) {
   .im-chat-root,
-  .im-chat-window,
-  .im-leave-overlay,
-  .im-leave-card { animation: none; }
+  .im-chat-window { animation: none; }
   .im-chat-starter,
   .im-chat-back { transition: none; }
 }
@@ -458,7 +417,7 @@ html[data-keyboard-open] .im-chat-root.chat-pans-keyboard .im-chat-ended {
 
 /* ── Match request confirmation (RequestMatchModal) ─────────────────────── */
 
-.im-request-card {
+.im-request-body {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -466,10 +425,7 @@ html[data-keyboard-open] .im-chat-root.chat-pans-keyboard .im-chat-ended {
   text-align: center;
 }
 .im-request-card .im-leave-actions { width: 100%; margin-top: 8px; }
-/* No grab bar: this dialog is not draggable, so it should not look it. */
-.im-request-card::before { content: none; }
-.im-request-card { padding-top: 24px; }
-@media (min-width: 640px) {
+@media (min-width: 769px) {
   .im-request-card .im-leave-actions { justify-content: center; }
 }
 .im-request-card .im-leave-title { overflow-wrap: anywhere; }

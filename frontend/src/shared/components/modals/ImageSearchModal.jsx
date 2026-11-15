@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, memo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import styles from './ImageSearchModal.module.css';
 import { X, Upload, Loader2 } from '@shared/components/icons';
 import {
@@ -9,8 +8,7 @@ import {
 } from '@shared/constants/mediaLimits';
 import { compressAndCacheDraftImage } from '@shared/utils/draftImageCache';
 import MediaCropper from '@shared/components/media/MediaCropper';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import { showToast } from '@shared/utils/toast';
 import { PRESET_IMAGES, PRESET_GIFS } from '@shared/constants/presetMedia';
 
@@ -130,7 +128,7 @@ const MediaGridItem = memo(function MediaGridItem({
 });
 
 /**
- * `theme` re-applies a colour scope to the portalled content. Portalling to
+ * `theme` re-applies a colour scope to the sheet's surface. Portalling to
  * <body> escapes any `data-theme` wrapper at the call site, so a caller that
  * forces its own scheme (e.g. the always-dark Create Activity page) must say so
  * explicitly or the modal would render with the app's default tokens.
@@ -146,18 +144,6 @@ export default function ImageSearchModal({ onClose, onSelect, theme }) {
   // Only the most recent selection may call onSelect.
   const selectionTokenRef = useRef(0);
   const isCurrent = (token) => token === selectionTokenRef.current;
-
-  // Back dismisses this dialog rather than navigating the page behind it.
-  useOverlayBack(true, onClose);
-  useScrollLock(true);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   const handleUploadClick = () => {
     fileInputRef.current?.click();
@@ -234,91 +220,91 @@ export default function ImageSearchModal({ onClose, onSelect, theme }) {
   const items = activeTab === 'images' ? PRESET_IMAGES : PRESET_GIFS;
   const isGifTab = activeTab === 'gifs';
 
-  return createPortal(
-    <div data-theme={theme} style={{ display: 'contents' }}>
-      <div className={styles.modalOverlay} onClick={onClose}>
-        <div className={styles.isModal} onClick={(e) => e.stopPropagation()}>
-          <div className={styles.isHeader}>
-            <div className={styles.isTitleRow}>
-              <span className={styles.dtTitle}>Pick a cover</span>
-              <button
-                type="button"
-                className={styles.dtClose}
-                onClick={onClose}
-                aria-label="Close modal"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className={styles.isTabs}>
-              <button
-                type="button"
-                className={`${styles.isTab} ${activeTab === 'images' ? styles.isTabActive : ''}`}
-                onClick={() => setActiveTab('images')}
-              >
-                Images
-              </button>
-              <button
-                type="button"
-                className={`${styles.isTab} ${activeTab === 'gifs' ? styles.isTabActive : ''}`}
-                onClick={() => setActiveTab('gifs')}
-              >
-                GIFs
-              </button>
-            </div>
-
-            <input
-              type="file"
-              accept={ALLOWED_IMAGE_ACCEPT}
-              ref={fileInputRef}
-              style={{ display: 'none' }}
-              onChange={handleCustomUpload}
-            />
-
+  return (
+    <>
+      <DragSheet
+        onClose={onClose}
+        data-theme={theme}
+        className={styles.isModal}
+      >
+        <div className={styles.isHeader}>
+          <div className={styles.isTitleRow}>
+            <span className={styles.dtTitle}>Pick a cover</span>
             <button
               type="button"
-              className={styles.uploadBtn}
-              onClick={handleUploadClick}
-              disabled={isCompressingRemote}
+              className={styles.dtClose}
+              onClick={onClose}
+              aria-label="Close modal"
             >
-              {isCompressingRemote ? (
-                <>
-                  <Loader2
-                    size={14}
-                    style={{
-                      marginRight: '6px',
-                      animation: 'spin 1s linear infinite',
-                    }}
-                  />
-                  Uploading...
-                </>
-              ) : (
-                <>
-                  <Upload size={14} style={{ marginRight: '6px' }} />
-                  Upload Image
-                </>
-              )}
+              <X size={16} />
+            </button>
+          </div>
+          <div className={styles.isTabs}>
+            <button
+              type="button"
+              className={`${styles.isTab} ${activeTab === 'images' ? styles.isTabActive : ''}`}
+              onClick={() => setActiveTab('images')}
+            >
+              Images
+            </button>
+            <button
+              type="button"
+              className={`${styles.isTab} ${activeTab === 'gifs' ? styles.isTabActive : ''}`}
+              onClick={() => setActiveTab('gifs')}
+            >
+              GIFs
             </button>
           </div>
 
-          <div className={styles.isBody} ref={bodyScrollRef}>
-            <div className={styles.isGrid}>
-              {items.map((item, idx) => (
-                <MediaGridItem
-                  key={item.id}
-                  item={item}
-                  isGif={isGifTab}
-                  priority={idx < 6}
-                  isLowMemory={isLowMemory}
-                  onSelect={handleSelectItem}
-                  observerRootRef={bodyScrollRef}
+          <input
+            type="file"
+            accept={ALLOWED_IMAGE_ACCEPT}
+            ref={fileInputRef}
+            style={{ display: 'none' }}
+            onChange={handleCustomUpload}
+          />
+
+          <button
+            type="button"
+            className={styles.uploadBtn}
+            onClick={handleUploadClick}
+            disabled={isCompressingRemote}
+          >
+            {isCompressingRemote ? (
+              <>
+                <Loader2
+                  size={14}
+                  style={{
+                    marginRight: '6px',
+                    animation: 'spin 1s linear infinite',
+                  }}
                 />
-              ))}
-            </div>
+                Uploading...
+              </>
+            ) : (
+              <>
+                <Upload size={14} style={{ marginRight: '6px' }} />
+                Upload Image
+              </>
+            )}
+          </button>
+        </div>
+        <div className={styles.isBody} ref={bodyScrollRef}>
+          <div className={styles.isGrid}>
+            {items.map((item, idx) => (
+              <MediaGridItem
+                key={item.id}
+                item={item}
+                isGif={isGifTab}
+                priority={idx < 6}
+                isLowMemory={isLowMemory}
+                onSelect={handleSelectItem}
+                observerRootRef={bodyScrollRef}
+              />
+            ))}
           </div>
         </div>
-      </div>
+      </DragSheet>
 
       {cropTarget && (
         <MediaCropper
@@ -328,7 +314,6 @@ export default function ImageSearchModal({ onClose, onSelect, theme }) {
           onCancel={() => setCropTarget(null)}
         />
       )}
-    </div>,
-    document.body,
+    </>
   );
 }

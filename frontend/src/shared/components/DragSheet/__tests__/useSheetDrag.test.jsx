@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
-import { useSheetDrag } from '../useSheetDrag';
+import { useSheetDrag } from '../DragSheet';
 
 function Sheet({ onClose }) {
   const ref = useSheetDrag(onClose);

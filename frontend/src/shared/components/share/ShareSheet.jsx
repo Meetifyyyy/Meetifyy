@@ -26,7 +26,6 @@
  * than merely hidden.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { IS_MOBILE_BUILD } from '@config';
 import ShareModalAvatar, { isGroupTarget } from '@shared/components/avatar/ShareModalAvatar';
@@ -34,9 +33,7 @@ import ShareTargets from '@shared/components/share/ShareTargets';
 import { Check, Instagram } from '@shared/components/icons';
 import { useRecipientConversations } from '@shared/hooks/useRecipientConversations';
 import { useMessageActions } from '@shared/hooks/useMessageActions';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import { matchesRecipientSearch, sendableConversations } from '@shared/lib/conversationTargets';
 import {
   SHARE_KIND,
@@ -129,10 +126,6 @@ const LIST_REFRESHED_ONCE = Object.freeze({ deferListRefresh: true });
  *   operation id per opening, so the server recognises a retry as a repeat.
  */
 export default function ShareSheet({ isOpen, onClose, kind, entity, author, forward }) {
-  useOverlayBack(Boolean(isOpen), onClose);
-  useScrollLock(Boolean(isOpen));
-  const sheetRef = useSheetDrag(onClose, { enabled: Boolean(isOpen) });
-
   const [view, setView] = useState('main');
   const [searchTerm, setSearchTerm] = useState('');
   const [selected, setSelected] = useState([]);
@@ -227,8 +220,6 @@ export default function ShareSheet({ isOpen, onClose, kind, entity, author, forw
     [],
   );
 
-  if (!isOpen) return null;
-
   const label = forward ? 'Message' : SHARE_KIND_LABEL[kind] || 'Item';
   const title = forward ? 'Forward' : `Share ${label.toLowerCase()}`;
   const close = (e) => {
@@ -238,18 +229,16 @@ export default function ShareSheet({ isOpen, onClose, kind, entity, author, forw
   };
   const failedCount = selected.filter((id) => status[id] === 'failed').length;
 
-  return createPortal(
-    <div className={styles.backdrop} onClick={close}>
-      <div
-        ref={sheetRef}
-        className={styles.sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="share-sheet-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+  return (
+    <DragSheet
+      open={Boolean(isOpen)}
+      onClose={onClose}
+      className={styles.sheet}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="share-sheet-title"
+    >
         <div className={styles.header}>
-          <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
           <div className={styles.headerRow}>
             {/* No visible title on the main view. The dialog keeps its name
                 for screen readers. */}
@@ -358,8 +347,6 @@ export default function ShareSheet({ isOpen, onClose, kind, entity, author, forw
             )}
           </div>
         )}
-      </div>
-    </div>,
-    document.body,
+    </DragSheet>
   );
 }

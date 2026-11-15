@@ -17,7 +17,6 @@ vi.mock('@shared/api/apiClient', () => ({
 vi.mock('@shared/context/AuthContext', () => ({ useAuth: () => ({ currentUser }) }));
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
-vi.mock('@shared/hooks/useSheetDrag', () => ({ useSheetDrag: () => ({ current: null }) }));
 
 const { RequestCollegeCard, requestCollegeErrorMessage } = await import('../RequestCollege');
 

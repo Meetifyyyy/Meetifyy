@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { UserX, Ban, Flag, ShieldPlus, ShieldMinus, UserCheck } from '@shared/components/icons';
@@ -15,8 +15,7 @@ import { showToast } from '@shared/utils/toast';
 import ReportModal from '@shared/components/modals/ReportModal/LazyReportModal';
 import { sortGroupMembers } from '@shared/utils/memberSort';
 import { useCommunityActions } from '@shared/hooks/useCommunityActions';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import PromoteModeratorModal from '../moderation/PromoteModeratorModal';
 import { getProcessedAvatarUrl } from '@shared/components/avatar/Avatar';
 
@@ -397,17 +396,6 @@ function MemberActionMenu({
   );
 }
 
-/** Longest exit animation in the stylesheet (the phone sheet's slide down). */
-const EXIT_MS = 240;
-
-function prefersReducedMotion() {
-  try {
-    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
-  } catch {
-    return false;
-  }
-}
-
 /** Lower-cased and trimmed, so "  Diya" finds "diya". */
 const normalise = (value) => String(value || '').trim().toLowerCase();
 
@@ -419,60 +407,6 @@ export default function CommunityMembersModal({
   const { currentUser } = useAuth();
   const [members, setMembers] = useState(initialMembers || []);
   const [query, setQuery] = useState('');
-
-  // Every way out (the X, a tap on the backdrop, Back, Escape) goes through
-  // here: the exit animation plays, then the parent unmounts the dialog. A
-  // second request while it plays is ignored, so a double tap or a Back press
-  // mid-animation cannot close it twice.
-  const [closing, setClosing] = useState(false);
-  const closingRef = useRef(false);
-  const closeTimerRef = useRef(0);
-  const onCloseRef = useRef(onClose);
-  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
-  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
-
-  const requestClose = useCallback(() => {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    if (prefersReducedMotion()) {
-      onCloseRef.current?.();
-      return;
-    }
-    setClosing(true);
-    closeTimerRef.current = window.setTimeout(() => onCloseRef.current?.(), EXIT_MS);
-  }, []);
-
-  // Back dismisses this dialog rather than navigating the page behind it.
-  useOverlayBack(true, requestClose);
-
-  const modalRef = useRef(null);
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key !== 'Escape') return;
-      // Not while focus is in something opened on top of this dialog (the
-      // report or block dialog): Escape belongs to that one.
-      const active = document.activeElement;
-      if (active && active !== document.body && modalRef.current && !modalRef.current.contains(active)) return;
-      requestClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [requestClose]);
-
-  // A backdrop tap closes only when the press also STARTED on the backdrop:
-  // a text selection or scroll that began in the sheet and ended outside it
-  // is not a tap on the empty area.
-  const pressStartedOnBackdropRef = useRef(false);
-  const handleBackdropPointerDown = (e) => {
-    pressStartedOnBackdropRef.current = e.target === e.currentTarget;
-  };
-  const handleBackdropClick = (e) => {
-    if (e.target !== e.currentTarget || !pressStartedOnBackdropRef.current) return;
-    requestClose();
-  };
-  // Background stays put while this dialog is open. Counted, so a
-  // dialog opened on top of another cannot unlock the page when it closes.
-  useScrollLock(true);
 
   useEffect(() => {
     if (initialMembers) setMembers(initialMembers);
@@ -545,143 +479,152 @@ export default function CommunityMembersModal({
     return ok;
   };
 
-  return createPortal(
-    <div
-      className={closing ? `${styles.overlay} ${styles.closing}` : styles.overlay}
-      onPointerDown={handleBackdropPointerDown}
-      onClick={handleBackdropClick}
+  return (
+    <DragSheet
+      onClose={onClose}
+      className={styles.modal}
+      overlayClassName={styles.overlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || 'Members'}
     >
-      <div ref={modalRef} className={styles.modal} role="dialog" aria-modal="true" aria-label={title || 'Members'}>
-        <div className={styles.header}>
-          <h3 className={styles.title}>{title || 'Members'}</h3>
-          <button type="button" onClick={requestClose} className={styles.closeBtn} aria-label="Close">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+      <div className={styles.header}>
+        <h3 className={styles.title}>{title || 'Members'}</h3>
+        <CloseButton />
+      </div>
+
+      <div className={styles.searchWrap}>
+        <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="20" y1="20" x2="16.65" y2="16.65" />
+        </svg>
+        <input
+          type="search"
+          className={styles.searchInput}
+          placeholder="Search members"
+          aria-label="Search members"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // Escape clears a search first; with nothing typed it closes.
+            if (e.key === 'Escape' && query) {
+              e.stopPropagation();
+              setQuery('');
+            }
+          }}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="search"
+        />
+        {query && (
+          <button type="button" className={styles.searchClear} onClick={() => setQuery('')} aria-label="Clear search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
-        </div>
+        )}
+      </div>
 
-        <div className={styles.searchWrap}>
-          <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <line x1="20" y1="20" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="search"
-            className={styles.searchInput}
-            placeholder="Search members"
-            aria-label="Search members"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              // Escape clears a search first; with nothing typed it closes.
-              if (e.key === 'Escape' && query) {
-                e.stopPropagation();
-                setQuery('');
-              }
-            }}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            enterKeyHint="search"
-          />
-          {query && (
-            <button type="button" className={styles.searchClear} onClick={() => setQuery('')} aria-label="Clear search">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          )}
-        </div>
+      <div className={styles.body}>
+        {rows.length === 0 ? (
+          <div className={styles.empty}>
+            No members found.
+          </div>
+        ) : visibleRows.length === 0 ? (
+          <div className={styles.empty}>
+            <p className={styles.emptyTitle}>No matches</p>
+            <p className={styles.emptyText}>No member matches “{query.trim()}”.</p>
+          </div>
+        ) : (
+          visibleRows.map(({ member, matchedUser, username }, i) => {
+            const isSelf = currentUser?.id === member.id || currentUser?.username === username;
 
-        <div className={styles.body}>
-          {rows.length === 0 ? (
-            <div className={styles.empty}>
-              No members found.
-            </div>
-          ) : visibleRows.length === 0 ? (
-            <div className={styles.empty}>
-              <p className={styles.emptyTitle}>No matches</p>
-              <p className={styles.emptyText}>No member matches “{query.trim()}”.</p>
-            </div>
-          ) : (
-            visibleRows.map(({ member, matchedUser, username }, i) => {
-              const isSelf = currentUser?.id === member.id || currentUser?.username === username;
+            const roleUpper = String(member.role || '').toUpperCase();
+            const isOwner = member.admin || roleUpper === 'OWNER' || roleUpper === 'CREATOR' || (ownerId && String(member.id) === String(ownerId));
+            const isMod = roleUpper === 'MODERATOR';
+            const isRep = Boolean(matchedUser?.isCampusRep || member?.isCampusRep);
 
-              const roleUpper = String(member.role || '').toUpperCase();
-              const isOwner = member.admin || roleUpper === 'OWNER' || roleUpper === 'CREATOR' || (ownerId && String(member.id) === String(ownerId));
-              const isMod = roleUpper === 'MODERATOR';
-              const isRep = Boolean(matchedUser?.isCampusRep || member?.isCampusRep);
-
-              return (
-                <div key={member.id ?? `${member.username || member.name}-${i}`} className={styles.userItem}>
-                  {/* Avatar and name both open the profile. The
-                      representative badge sits on the avatar's edge, in a
-                      notch cut out of it as in the campus directory, and is
-                      its own control beside them, not inside them. */}
-                  <span className={isRep ? `${styles.avatarWrap} ${styles.avatarWrapRep}` : styles.avatarWrap}>
-                    <button
-                      type="button"
-                      className={styles.userAvatar}
-                      onClick={(e) => openProfile(e, username, member.name)}
-                      tabIndex={-1}
-                      aria-hidden="true"
-                    >
-                      {isImageUrl(member.avatar || matchedUser?.avatar) ? (
-                        <img src={getProcessedAvatarUrl(member.avatar || matchedUser?.avatar)} alt="" className={styles.avatarImg} onError={(e) => { e.target.onerror = null; e.target.src = '/default_avatar.svg'; }} />
-                      ) : (
-                        <DefaultAvatar style={{ width: '100%', height: '100%' }} />
-                      )}
-                    </button>
-                    {isRep && (
-                      <span className={styles.repBadgeSlot}>
-                        <CollegeRepresentativeBadge isCampusRep user={matchedUser || member} size="md" className={styles.repBadge} />
-                      </span>
-                    )}
-                  </span>
+            return (
+              <div key={member.id ?? `${member.username || member.name}-${i}`} className={styles.userItem}>
+                {/* Avatar and name both open the profile. The
+                    representative badge sits on the avatar's edge, in a
+                    notch cut out of it as in the campus directory, and is
+                    its own control beside them, not inside them. */}
+                <span className={isRep ? `${styles.avatarWrap} ${styles.avatarWrapRep}` : styles.avatarWrap}>
                   <button
                     type="button"
-                    className={styles.userInfo}
+                    className={styles.userAvatar}
                     onClick={(e) => openProfile(e, username, member.name)}
+                    tabIndex={-1}
+                    aria-hidden="true"
                   >
-                    <span className={styles.userNameRow}>
-                      <span className={styles.userName}>{member.name}</span>
-                      {isOwner ? (
-                        <span className={`${styles.userBadge} ${styles.badgeOwner}`}>Owner</span>
-                      ) : isMod ? (
-                        <span className={`${styles.userBadge} ${styles.badgeMod}`}>Moderator</span>
-                      ) : null}
-                    </span>
-                    {username && (
-                      <span className={styles.userUsername}>@{username}</span>
-                    )}
-                    {(member.branch || member.year) && (
-                      <span className={styles.userRole}>
-                        {[member.branch, member.year].filter(Boolean).join(' • ')}
-                      </span>
+                    {isImageUrl(member.avatar || matchedUser?.avatar) ? (
+                      <img src={getProcessedAvatarUrl(member.avatar || matchedUser?.avatar)} alt="" className={styles.avatarImg} onError={(e) => { e.target.onerror = null; e.target.src = '/default_avatar.svg'; }} />
+                    ) : (
+                      <DefaultAvatar style={{ width: '100%', height: '100%' }} />
                     )}
                   </button>
-                  <MemberActionMenu
-                    member={member}
-                    communityId={communityId}
-                    isCurrentUser={isSelf}
-                    isAdmin={isAdmin}
-                    isOwner={Boolean(viewerIsOwner)}
-                    isTargetOwner={isOwner}
-                    isTargetMod={isMod}
-                    onRoleChanged={handleRoleChanged}
-                    onMakeOwner={handleMakeOwner}
-                    onRemoved={handleMemberRemoved}
-                  />
-                </div>
-              );
-            })
-          )}
-        </div>
+                  {isRep && (
+                    <span className={styles.repBadgeSlot}>
+                      <CollegeRepresentativeBadge isCampusRep user={matchedUser || member} size="md" className={styles.repBadge} />
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className={styles.userInfo}
+                  onClick={(e) => openProfile(e, username, member.name)}
+                >
+                  <span className={styles.userNameRow}>
+                    <span className={styles.userName}>{member.name}</span>
+                    {isOwner ? (
+                      <span className={`${styles.userBadge} ${styles.badgeOwner}`}>Owner</span>
+                    ) : isMod ? (
+                      <span className={`${styles.userBadge} ${styles.badgeMod}`}>Moderator</span>
+                    ) : null}
+                  </span>
+                  {username && (
+                    <span className={styles.userUsername}>@{username}</span>
+                  )}
+                  {(member.branch || member.year) && (
+                    <span className={styles.userRole}>
+                      {[member.branch, member.year].filter(Boolean).join(' • ')}
+                    </span>
+                  )}
+                </button>
+                <MemberActionMenu
+                  member={member}
+                  communityId={communityId}
+                  isCurrentUser={isSelf}
+                  isAdmin={isAdmin}
+                  isOwner={Boolean(viewerIsOwner)}
+                  isTargetOwner={isOwner}
+                  isTargetMod={isMod}
+                  onRoleChanged={handleRoleChanged}
+                  onMakeOwner={handleMakeOwner}
+                  onRemoved={handleMemberRemoved}
+                />
+              </div>
+            );
+          })
+        )}
       </div>
-    </div>,
-    document.body
+    </DragSheet>
   );
 }
+
+/** The X: leaves with the sheet's exit animation, like the backdrop and Back. */
+function CloseButton() {
+  const { close } = useDragSheet();
+  return (
+    <button type="button" onClick={() => close()} className={styles.closeBtn} aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  );
+}
+

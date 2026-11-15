@@ -1,10 +1,6 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2050;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Backdrop, portal, motion and surface are DragSheet's. Doubled classes outrank
+   DragSheet's own rules whatever the stylesheet load order. */
+.backdrop.backdrop {
   padding: max(1.25rem, env(safe-area-inset-top))
            max(1rem, env(safe-area-inset-right))
            max(1.25rem, env(safe-area-inset-bottom), var(--kb-inset, 0px))
@@ -14,24 +10,21 @@
   background: rgba(15, 23, 42, 0.6);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  box-sizing: border-box;
 }
 
-:global([data-theme="dark"]) .backdrop {
+:global([data-theme="dark"]) .backdrop.backdrop {
   background: rgba(0, 0, 0, 0.75);
 }
 
-.dialog {
+.dialog.dialog {
   width: 100%;
   max-width: 440px;
   padding: 1.5rem;
-  box-sizing: border-box;
-  background: var(--color-bg-white, #ffffff);
   border-radius: var(--radius-xl, 20px);
   box-shadow: var(--shadow-lg, 0 12px 32px rgba(15, 23, 42, 0.18));
 }
 
-:global([data-theme="dark"]) .dialog {
+:global([data-theme="dark"]) .dialog.dialog {
   background: var(--color-bg-alt, #1e293b);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }

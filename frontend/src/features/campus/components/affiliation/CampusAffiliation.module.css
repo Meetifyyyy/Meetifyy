@@ -1065,37 +1065,20 @@
 
 /* ── Request dialog ──
    A bottom sheet on phones (header and buttons stay put, the fields scroll),
-   a centred dialog from 641px. The keyboard is the app-wide one: --kb-inset
+   a centred dialog from 769px. The keyboard is the app-wide one: --kb-inset
    pads the backdrop and caps the sheet, so it sits in the space above it. */
-.sheetBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2100;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0 0 var(--kb-inset, 0px);
-  background: rgba(15, 23, 42, 0.55);
-  box-sizing: border-box;
-  animation: sheetFade 0.18s ease-out;
+.sheetBackdrop.sheetBackdrop.sheetBackdrop {
+  padding-bottom: var(--kb-inset, 0px);
 }
 
-:global([data-theme="dark"]) .sheetBackdrop {
-  background: rgba(0, 0, 0, 0.7);
-}
-
-.sheet {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
+.sheet.sheet.sheet.sheet {
   max-width: 520px;
   max-height: calc(100dvh - max(env(safe-area-inset-top, 0px), var(--status-bar-inset, 0px)) - var(--kb-inset, 0px) - 0.75rem);
-  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
   overflow: hidden;
-  background: var(--color-bg-white, #ffffff);
   border-radius: 32px 32px 0 0;
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
-  animation: sheetRise 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :global([data-theme="dark"]) .sheet {
@@ -1103,17 +1086,14 @@
   border-bottom: none;
 }
 
-@media (min-width: 641px) {
-  .sheetBackdrop {
-    align-items: center;
-    padding: 1.25rem 1rem calc(1.25rem + var(--kb-inset, 0px));
+@media (min-width: 769px) {
+  .sheetBackdrop.sheetBackdrop.sheetBackdrop {
+    padding-bottom: calc(1.25rem + var(--kb-inset, 0px));
   }
 
-  .sheet {
+  .sheet.sheet.sheet.sheet {
     max-height: calc(100dvh - 2.5rem - var(--kb-inset, 0px));
     border-radius: 32px;
-    box-shadow: var(--shadow-lg, 0 12px 32px rgba(15, 23, 42, 0.18));
-    animation: sheetPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   :global([data-theme="dark"]) .sheet {
@@ -1121,33 +1101,10 @@
   }
 }
 
-/* The drag handle: a 36px bar in a full-width, 24px-tall touch target (the
-   sheet follows a finger that starts here; see useSheetDrag). */
-.sheetGrip {
-  position: relative;
+/* DragSheet's grab handle, flush at the top of the padding-less sheet. */
+.sheet.sheet.sheet.sheet > :global(.sheet-handle) {
   flex-shrink: 0;
-  width: 100%;
-  height: 24px;
-  cursor: grab;
-  touch-action: none;
-}
-
-.sheetGrip::before {
-  content: '';
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  width: 36px;
-  height: 4px;
-  margin-left: -18px;
-  border-radius: 999px;
-  background: var(--color-border, rgba(0, 0, 0, 0.14));
-}
-
-@media (min-width: 641px) {
-  .sheetGrip {
-    display: none;
-  }
+  margin: 6px 0 0;
 }
 
 .sheetHeader {
@@ -1158,9 +1115,9 @@
   padding: 0.5rem 1.25rem 1.1rem 1.5rem;
 }
 
-/* No drag handle above it here, so the header keeps its own top space, the
-   same as its sides. */
-@media (min-width: 641px) {
+/* No drag handle above it on a dialog, so the header keeps its own top space,
+   the same as its sides. */
+@media (min-width: 769px) {
   .sheetHeader {
     padding-top: 1.5rem;
   }
@@ -1218,7 +1175,7 @@
 
 /* A phone's sheet closes by dragging it down (the handle above), by Cancel, or
    by the system back button, so the cross is for larger screens only. */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .sheetClose {
     display: none;
   }
@@ -1415,7 +1372,7 @@
   gap: 0.4rem;
 }
 
-@media (min-width: 641px) {
+@media (min-width: 769px) {
   .sheetFoot {
     justify-content: flex-end;
     padding-bottom: 1rem;
@@ -1473,29 +1430,12 @@
   animation: doneIn 0.34s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes sheetFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes sheetRise {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-
-@keyframes sheetPop {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
 @keyframes doneIn {
   from { opacity: 0; transform: scale(0.8); }
   to { opacity: 1; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheetBackdrop,
-  .sheet,
   .doneIcon {
     animation: none;
   }

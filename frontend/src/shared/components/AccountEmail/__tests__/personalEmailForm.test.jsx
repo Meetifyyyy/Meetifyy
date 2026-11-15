@@ -11,7 +11,6 @@ vi.mock('@shared/context/AuthContext', () => ({
 }));
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
-vi.mock('@shared/hooks/useSheetDrag', () => ({ useSheetDrag: () => null }));
 
 const { default: PersonalEmailForm } = await import('../PersonalEmailForm');
 const { resetReauthMethodsCache } = await import('../ReauthModal');

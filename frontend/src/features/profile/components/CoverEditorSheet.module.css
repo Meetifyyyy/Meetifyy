@@ -2,47 +2,35 @@
    a bottom sheet on phones with the shared drag handle, a centred card on
    wider screens. Theme tokens only. */
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  animation: fadeIn 0.18s ease;
-}
-
-.sheet {
-  width: 100%;
+/* Backdrop, handle, motion and the phone frame come from DragSheet; the
+   repeated classes only out-rank its own rules. */
+.sheet.sheet.sheet.sheet {
   max-width: 480px;
   max-height: min(88dvh, calc(100dvh - var(--status-bar-inset, 0px) - 1rem));
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-white);
+  padding: 0;
   color: var(--color-text-main);
   border-radius: 28px 28px 0 0;
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.12);
-  animation: slideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: hidden;
 }
 
 @media (min-width: 769px) {
-  .backdrop { align-items: center; }
-  .sheet {
+  .sheet.sheet.sheet.sheet {
     max-width: 600px;
     max-height: min(800px, 90vh);
     border-radius: 28px;
   }
 }
 
-.header {
+.sheet.sheet.sheet.sheet > :global(.sheet-handle) {
   flex-shrink: 0;
-  padding: 8px 12px 4px;
+  margin: 8px 0 6px;
 }
 
-.header > :global(.sheet-handle) {
-  margin: 0 auto 6px;
+.header {
+  flex-shrink: 0;
+  padding: 0 12px 4px;
 }
 
 .headerRow {
@@ -217,32 +205,4 @@
 .saveBtn:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-/* Exit: the reverse of the entry, a little quicker (EXIT_MS in the JSX).
-   Opacity and transform only, so the compositor runs it. */
-.closing {
-  animation: fadeOut 0.24s ease forwards;
-  pointer-events: none;
-}
-
-.closing .sheet {
-  animation: slideDown 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-@media (min-width: 769px) {
-  .sheet { animation-name: popIn; }
-  .closing .sheet { animation-name: popOut; }
-}
-
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
-@keyframes slideDown { from { transform: translateY(0); } to { transform: translateY(100%); } }
-@keyframes popIn { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
-@keyframes popOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.97); } }
-@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .backdrop, .sheet, .closing, .closing .sheet { animation: none; }
-  .sheet { transition: none; }
 }

@@ -13,7 +13,9 @@
   z-index: 9999999;
   top: 12px;
   left: 0;
-  right: 0;
+  /* Keeps the island centred where it was while a sheet or the media viewer
+     has switched the scrollbar gutter off (useScrimGutter). 0 otherwise. */
+  right: var(--scrim-gutter, 0px);
   display: flex;
   justify-content: center;
   pointer-events: none;

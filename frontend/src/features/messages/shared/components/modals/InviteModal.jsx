@@ -27,19 +27,16 @@
  * at once and failures came back as toasts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { config } from '@config';
 import { dmApi, groupApi, usersApi } from '@shared/api/apiClient';
 import ShareModalAvatar, { isGroupTarget } from '@shared/components/avatar/ShareModalAvatar';
 import { Check } from '@shared/components/icons';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import ShareTargets from '@shared/components/share/ShareTargets';
 import styles from '@shared/components/share/ShareSheet.module.css';
 import { useAuth } from '@shared/context/AuthContext';
 import { useDebounce } from '@shared/hooks/useDebounce';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
 import { selectableUsers } from '@shared/lib/conversationTargets';
 import { publicOrigin } from '@shared/utils/publicOrigin';
 import { newForwardOperationId } from '@features/messages/shared/utils/forwardDelivery';
@@ -105,9 +102,6 @@ function legacyInviteData(group) {
 
 export default function InviteModal({ isOpen, onClose, group }) {
   const open = Boolean(isOpen);
-  useOverlayBack(open, onClose);
-  useScrollLock(open);
-  const sheetRef = useSheetDrag(onClose, { enabled: open });
 
   const { currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -254,8 +248,6 @@ export default function InviteModal({ isOpen, onClose, group }) {
     };
   }, [group, linkCode]);
 
-  if (!open) return null;
-
   const close = (e) => {
     e?.stopPropagation();
     e?.preventDefault();
@@ -275,18 +267,16 @@ export default function InviteModal({ isOpen, onClose, group }) {
           ? 'Invite'
           : `Invite ${pending}`;
 
-  return createPortal(
-    <div className={styles.backdrop} onClick={close}>
-      <div
-        ref={sheetRef}
-        className={styles.sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="group-invite-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+  return (
+    <DragSheet
+      open={open}
+      onClose={onClose}
+      className={styles.sheet}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="group-invite-title"
+    >
         <div className={styles.header}>
-          <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
           <div className={styles.headerRow}>
             {/* As on the share sheet: no visible title, still announced. */}
             <h2 id="group-invite-title" className={`${styles.title} ${styles.srOnly}`}>
@@ -399,8 +389,6 @@ export default function InviteModal({ isOpen, onClose, group }) {
             </div>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </DragSheet>
   );
 }

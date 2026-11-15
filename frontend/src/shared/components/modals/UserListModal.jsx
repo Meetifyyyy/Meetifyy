@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import { useNavigate } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useDebounce } from '@shared/hooks/useDebounce';
@@ -250,143 +249,142 @@ export default function UserListModal({ type, profileUsername, profileUser, onCl
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  /*
-   * The page behind stays put while the list scrolls. This modal used to render
-   * in place inside the profile page with no lock, so scrolling the list — and
-   * every fling past its end — scrolled the profile underneath. The shared lock
-   * freezes everything under #root and cancels stray touch scrolls; it lets
-   * overlays portalled to <body> keep scrolling, which is why this is now one.
-   */
-  useScrollLock(true);
-
-  return createPortal(
-    <div
-      className={styles.overlay}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
+  // `backable={false}`: the URL owns this sheet (see the note above), so it
+  // takes no history entry of its own. The page behind is scroll-locked by
+  // DragSheet. Backdrop and X leave with the exit animation, then `onClose`.
+  return (
+    <DragSheet
+      backable={false}
+      handle={false}
+      drag={false}
+      onClose={onClose}
+      className={styles.modal}
+      overlayClassName={styles.overlay}
     >
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.header}>
-          <h3 className={styles.title}>{profileUsername ? `@${profileUsername}` : 'Connections'}</h3>
-          <button onClick={onClose} className={styles.closeBtn} aria-label="Close modal">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+      <div className={styles.header}>
+        <h3 className={styles.title}>{profileUsername ? `@${profileUsername}` : 'Connections'}</h3>
+        <CloseButton />
+      </div>
+
+      <div className={styles.tabs} role="tablist" aria-label="Connections">
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={type === tab.id}
+            className={`${styles.tab} ${type === tab.id ? styles.tabActive : ''}`}
+            onClick={() => type !== tab.id && onTypeChange?.(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.searchWrap}>
+        <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="20" y1="20" x2="16.65" y2="16.65" />
+        </svg>
+        <input
+          type="search"
+          className={styles.searchInput}
+          placeholder="Search"
+          aria-label={`Search ${listKind}`}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {searchInput && (
+          <button type="button" className={styles.searchClear} onClick={() => setSearchInput('')} aria-label="Clear search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
-        </div>
-
-        <div className={styles.tabs} role="tablist" aria-label="Connections">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={type === tab.id}
-              className={`${styles.tab} ${type === tab.id ? styles.tabActive : ''}`}
-              onClick={() => type !== tab.id && onTypeChange?.(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className={styles.searchWrap}>
-          <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <line x1="20" y1="20" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="search"
-            className={styles.searchInput}
-            placeholder="Search"
-            aria-label={`Search ${listKind}`}
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          {searchInput && (
-            <button type="button" className={styles.searchClear} onClick={() => setSearchInput('')} aria-label="Clear search">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          )}
-        </div>
-
-        <div className={styles.body} role="tabpanel">
-          {showLoading ? (
-            <RowSkeleton
-              count={6}
-              avatarSize="42px"
-              className={styles.loadingState}
-              rowStyle={{ padding: '0.65rem 0.85rem', gap: '0.85rem' }}
-              label={`Loading ${listKind}`}
-            />
-          ) : isError ? (
-            <div className={styles.empty}>
-              <p className={styles.emptyTitle}>Could not load list</p>
-              <p className={styles.emptySubtitle}>Please check your connection and try again.</p>
-            </div>
-          ) : usersList.length === 0 ? (
-            <div className={styles.empty}>
-              <svg
-                width="44"
-                height="44"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={styles.emptyIcon}
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-              <p className={styles.emptyTitle}>
-                {hiddenFromViewer ? 'This account is private' : search ? 'No matches' : `No ${type} yet`}
-              </p>
-              <p className={styles.emptySubtitle}>
-                {hiddenFromViewer
-                  ? 'Follow this account to see who follows them and who they follow.'
-                  : search
-                  ? `Nobody in ${listKind} matches “${search}”.`
-                  : isFollowers
-                  ? "When someone follows this account, they'll show up here."
-                  : "When this account follows someone, they'll show up here."}
-              </p>
-            </div>
-          ) : (
-            <>
-              {usersList.map((user) => (
-                <UserRow
-                  key={user.id || user.username}
-                  user={user}
-                  isSelf={user.username?.toLowerCase() === cleanCurrentUsername}
-                  onOpenProfile={openProfile}
-                />
-              ))}
-
-              <div ref={observerTargetRef} className={styles.loadMoreTrigger}>
-                {isFetchingNextPage && (
-                  <div className={styles.spinnerWrap} role="status" aria-label={`Loading more ${listKind}`}>
-                    <div className="spinner" aria-hidden="true" />
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        )}
       </div>
-    </div>,
-    document.body,
+
+      <div className={styles.body} role="tabpanel">
+        {showLoading ? (
+          <RowSkeleton
+            count={6}
+            avatarSize="42px"
+            className={styles.loadingState}
+            rowStyle={{ padding: '0.65rem 0.85rem', gap: '0.85rem' }}
+            label={`Loading ${listKind}`}
+          />
+        ) : isError ? (
+          <div className={styles.empty}>
+            <p className={styles.emptyTitle}>Could not load list</p>
+            <p className={styles.emptySubtitle}>Please check your connection and try again.</p>
+          </div>
+        ) : usersList.length === 0 ? (
+          <div className={styles.empty}>
+            <svg
+              width="44"
+              height="44"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={styles.emptyIcon}
+            >
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            <p className={styles.emptyTitle}>
+              {hiddenFromViewer ? 'This account is private' : search ? 'No matches' : `No ${type} yet`}
+            </p>
+            <p className={styles.emptySubtitle}>
+              {hiddenFromViewer
+                ? 'Follow this account to see who follows them and who they follow.'
+                : search
+                ? `Nobody in ${listKind} matches “${search}”.`
+                : isFollowers
+                ? "When someone follows this account, they'll show up here."
+                : "When this account follows someone, they'll show up here."}
+            </p>
+          </div>
+        ) : (
+          <>
+            {usersList.map((user) => (
+              <UserRow
+                key={user.id || user.username}
+                user={user}
+                isSelf={user.username?.toLowerCase() === cleanCurrentUsername}
+                onOpenProfile={openProfile}
+              />
+            ))}
+
+            <div ref={observerTargetRef} className={styles.loadMoreTrigger}>
+              {isFetchingNextPage && (
+                <div className={styles.spinnerWrap} role="status" aria-label={`Loading more ${listKind}`}>
+                  <div className="spinner" aria-hidden="true" />
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </DragSheet>
   );
 }
+
+function CloseButton() {
+  const { close } = useDragSheet();
+  return (
+    <button onClick={() => close()} className={styles.closeBtn} aria-label="Close modal">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  );
+}
+

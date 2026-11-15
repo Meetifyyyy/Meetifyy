@@ -3,38 +3,26 @@
    round select marks, and a sticky action bar once someone is picked.
    Centred panel on desktop, bottom sheet on phones (drag down to dismiss). Colours come from the theme tokens only. */
 
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.5);
-  animation: nmFade 0.2s ease;
-  /* A drag that ends up on the scrim never chains to the page behind it. */
-  overscroll-behavior: contain;
-}
-
 .panel {
   --nm-fill: var(--action-secondary-bg, rgba(15, 23, 42, 0.06));
   --nm-fill-hover: var(--action-secondary-bg-hover, rgba(15, 23, 42, 0.1));
-  position: relative;
-  width: 100%;
+}
+
+/* Surface chrome and motion come from DragSheet; the repeated classes only
+   out-rank its own rules. */
+.panel.panel.panel.panel {
   max-width: 440px;
   height: min(640px, 86dvh);
+  padding: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-bg-white);
   color: var(--color-text-main);
   border-radius: 24px;
   box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.08);
-  animation: nmPop 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-:global([data-theme='dark']) .panel {
+:global([data-theme='dark']) .panel.panel.panel.panel {
   background: var(--color-bg-alt);
   box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.7);
 }
@@ -548,24 +536,19 @@
 
 /* ── Phones: bottom sheet ── */
 @media (max-width: 768px) {
-  .overlay {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .panel {
+  .panel.panel.panel.panel {
     max-width: none;
     height: min(88dvh, 720px);
     border-radius: 24px 24px 0 0;
-    animation: nmSheet 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .header {
-    padding-top: 10px;
+    padding-top: 0;
   }
 
-  .header > :global(.sheet-handle) {
-    margin: 0 0 4px;
+  .panel.panel.panel.panel > :global(.sheet-handle) {
+    flex-shrink: 0;
+    margin: 10px 0 4px;
   }
 
   /* No ✕ on phones: the sheet closes by dragging down, the backdrop or Back.
@@ -580,26 +563,7 @@
   }
 }
 
-@keyframes nmFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes nmPop {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes nmSheet {
-  from { transform: translateY(100%); }
-  to { transform: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .overlay,
-  .panel {
-    animation: none;
-  }
   .actionBar {
     transition: none;
   }
@@ -623,11 +587,11 @@
  * it as well.
  */
 @media (max-width: 768px) {
-  :global(html[data-keyboard-open]) .overlay[data-keyboard-overlay] .scroller {
+  :global(html[data-keyboard-open]) .panel[data-keyboard-overlay] .scroller {
     padding-bottom: var(--kb-inset, 0px);
   }
 
-  .overlay[data-keyboard-overlay] .actionBar {
+  .panel[data-keyboard-overlay] .actionBar {
     translate: 0 calc(-1 * var(--kb-inset, 0px));
     transition: max-height 0.24s cubic-bezier(0.16, 1, 0.3, 1),
       padding 0.24s cubic-bezier(0.16, 1, 0.3, 1),
@@ -636,7 +600,7 @@
       translate var(--kb-duration, 0ms) var(--kb-easing, ease-out) var(--kb-delay, 0ms);
   }
 
-  :global(html:not([data-keyboard-open])) .overlay[data-keyboard-overlay] .actionBar {
+  :global(html:not([data-keyboard-open])) .panel[data-keyboard-overlay] .actionBar {
     translate: none;
   }
 }

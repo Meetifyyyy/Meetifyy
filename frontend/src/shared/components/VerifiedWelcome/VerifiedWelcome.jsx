@@ -8,8 +8,7 @@ import {
   Send,
 } from '@shared/components/icons';
 import { resolveVerificationCelebration } from '@shared/lib/verificationCelebration';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import styles from './VerifiedWelcome.module.css';
 
 /** Per-account record of the last verification status this browser observed. */
@@ -98,32 +97,25 @@ export default function VerifiedWelcome({ preview = false, onPreviewClose } = {}
     if (preview) onPreviewClose?.();
     else setOpen(false);
   }, [preview, onPreviewClose]);
-  const sheetRef = useSheetDrag(dismiss, { enabled: open });
-  // The page behind stays put while this is open; only the sheet scrolls.
-  useScrollLock(open);
-
-  // Escape closes, matching every other dialog in the app.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') dismiss();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, dismiss]);
-
-  if (!open) return null;
 
   return (
-    <div
-      className={styles.backdrop}
-      onClick={dismiss}
+    <DragSheet
+      open={open}
+      onClose={dismiss}
+      className={styles.card}
       role="dialog"
       aria-modal="true"
       aria-labelledby="verified-welcome-title"
     >
-      <div ref={sheetRef} className={styles.card} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
+      <WelcomeBody />
+    </DragSheet>
+  );
+}
+
+function WelcomeBody() {
+  const sheet = useDragSheet();
+  return (
+    <>
         <div className={styles.badge} aria-hidden="true">
           <CheckCircle2 size={30} />
         </div>
@@ -152,13 +144,12 @@ export default function VerifiedWelcome({ preview = false, onPreviewClose } = {}
         <button
           type="button"
           className={styles.primaryBtn}
-          onClick={dismiss}
+          onClick={() => sheet.close()}
           autoFocus
         >
           Continue
         </button>
-      </div>
-    </div>
+    </>
   );
 }
 

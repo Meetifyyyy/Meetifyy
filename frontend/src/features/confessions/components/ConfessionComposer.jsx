@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useOverlayBack } from '@shared/hooks/useOverlayBack';
 import { useScrollLock } from '@shared/hooks/useScrollLock';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
+import { useSheetDrag, useScrimGutter } from '@shared/components/DragSheet/DragSheet';
 import { useQueryClient } from '@tanstack/react-query';
 import { CONFESSION_KEYS, useCreateConfession } from '@shared/hooks/useConfessions';
 import { showToast } from '@shared/utils/toast';
@@ -83,6 +83,7 @@ export default function ConfessionComposer({ open, onClose }) {
 
   useOverlayBack(open, close);
   useScrollLock(open);
+  useScrimGutter(open);
 
   // Drag down to dismiss, like the app's other sheets (phones only). The drag
   // already slides the sheet away, so it ends straight in `onClose` rather

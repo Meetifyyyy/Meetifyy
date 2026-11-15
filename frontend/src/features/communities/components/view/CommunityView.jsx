@@ -23,7 +23,7 @@ import { isImageUrl, resolveCommunityAvatar } from '@shared/utils/avatar';
 import CollapsingHeader from '@shared/components/CollapsingHeader/CollapsingHeader';
 import PullToRefresh from '@shared/components/PullToRefresh';
 import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import { useSystemBars } from '@shared/hooks/useSystemBars';
 import { useTheme } from '@shared/context/ThemeContext';
 import BlurredCover from '@shared/components/ui/BlurredCover';
@@ -768,9 +768,6 @@ export default function CommunityView({ communityId, onBack, onPostClick, onComm
   const mobileMenu = useMenu();
   const [showMuteModal, setShowMuteModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
-  // The page behind a dialog stays put. Counted, so it composes with the
-  // other overlays this page opens.
-  useScrollLock(showMuteModal || showLeaveModal);
   const [showMobileAbout, setShowMobileAbout] = useState(false);
   const [isMobileAboutClosing, setIsMobileAboutClosing] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
@@ -1483,81 +1480,79 @@ export default function CommunityView({ communityId, onBack, onPostClick, onComm
         document.body
       )}
 
-      {showMuteModal && (
-        <div className={styles.muteModalOverlay} onClick={() => setShowMuteModal(false)}>
-          <div className={styles.muteModal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.muteModalHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0, flex: 1 }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: 'var(--color-primary)' }}>
-                  <path d="M10.268 21a2 2 0 0 0 3.464 0" />
-                  <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742" />
-                  <path d="m2 2 20 20" />
-                  <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" />
-                </svg>
-                <h3 className={styles.muteModalTitle}>Mute this community?</h3>
-              </div>
-              <button onClick={() => setShowMuteModal(false)} className={styles.muteModalClose}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-            <div className={styles.muteModalBody}>
-              <p className={styles.muteModalDesc}>
-                We'll stop showing posts from this community in your Home feed and recommendations.
-              </p>
-              <label className={styles.switchToggle}>
-                <input
-                  type="checkbox"
-                  checked={isMuted}
-                  onChange={handleToggleMute}
-                />
-                <span className={styles.switchSlider}></span>
-              </label>
-            </div>
+      <DragSheet
+        open={showMuteModal}
+        centered
+        onClose={() => setShowMuteModal(false)}
+        className={styles.muteModal}
+      >
+        <div className={styles.muteModalHeader}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0, flex: 1 }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: 'var(--color-primary)' }}>
+              <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+              <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742" />
+              <path d="m2 2 20 20" />
+              <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" />
+            </svg>
+            <h3 className={styles.muteModalTitle}>Mute this community?</h3>
           </div>
+          <button onClick={() => setShowMuteModal(false)} className={styles.muteModalClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
-      )}
+        <div className={styles.muteModalBody}>
+          <p className={styles.muteModalDesc}>
+            We'll stop showing posts from this community in your Home feed and recommendations.
+          </p>
+          <label className={styles.switchToggle}>
+            <input
+              type="checkbox"
+              checked={isMuted}
+              onChange={handleToggleMute}
+            />
+            <span className={styles.switchSlider}></span>
+          </label>
+        </div>
+      </DragSheet>
 
-
-      {showLeaveModal && (
-        <div className={styles.muteModalOverlay} onClick={() => setShowLeaveModal(false)}>
-          <div
-            className={styles.muteModal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="leave-community-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.muteModalHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0, flex: 1 }}>
-                <LogOut size={20} style={{ flexShrink: 0, color: 'var(--color-primary)' }} />
-                <h3 id="leave-community-title" className={styles.muteModalTitle}>Leave this community?</h3>
-              </div>
-              <button onClick={() => setShowLeaveModal(false)} className={styles.muteModalClose} aria-label="Close">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-            <p className={styles.muteModalDesc}>
-              {(comm.isPrivate || comm.privacy === 'private')
-                ? `You'll lose access to "${comm.name}" and its posts. You'll need to request to join again to come back.`
-                : `You'll stop seeing posts from "${comm.name}" in your Home feed. You can rejoin any time.`}
-            </p>
-            <div className={styles.leaveModalActions}>
-              <button type="button" className={`${styles.leaveBtn} action-btn action-btn--secondary`} onClick={() => setShowLeaveModal(false)}>
-                Stay
-              </button>
-              <button type="button" className={`${styles.leaveBtn} action-btn action-btn--danger`} onClick={handleConfirmLeave}>
-                Leave
-              </button>
-            </div>
+      <DragSheet
+        open={showLeaveModal}
+        centered
+        onClose={() => setShowLeaveModal(false)}
+        className={styles.muteModal}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="leave-community-title"
+      >
+        <div className={styles.muteModalHeader}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0, flex: 1 }}>
+            <LogOut size={20} style={{ flexShrink: 0, color: 'var(--color-primary)' }} />
+            <h3 id="leave-community-title" className={styles.muteModalTitle}>Leave this community?</h3>
           </div>
+          <button onClick={() => setShowLeaveModal(false)} className={styles.muteModalClose} aria-label="Close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
-      )}
+        <p className={styles.muteModalDesc}>
+          {(comm.isPrivate || comm.privacy === 'private')
+            ? `You'll lose access to "${comm.name}" and its posts. You'll need to request to join again to come back.`
+            : `You'll stop seeing posts from "${comm.name}" in your Home feed. You can rejoin any time.`}
+        </p>
+        <div className={styles.leaveModalActions}>
+          <button type="button" className={`${styles.leaveBtn} action-btn action-btn--secondary`} onClick={() => setShowLeaveModal(false)}>
+            Stay
+          </button>
+          <button type="button" className={`${styles.leaveBtn} action-btn action-btn--danger`} onClick={handleConfirmLeave}>
+            Leave
+          </button>
+        </div>
+      </DragSheet>
 
       {comm && (
         <ReportModal

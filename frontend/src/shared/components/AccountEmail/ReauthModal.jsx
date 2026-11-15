@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { AlertCircle, Loader2, ShieldCheck } from '@shared/components/icons';
 import OtpCodeInput, { useResendCountdown } from '@shared/components/OtpCodeInput';
 import { reauthApi } from '@shared/api/apiClient';
 import { describeReauthError } from '@shared/lib/campusAccess';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import modal from '@shared/components/modals/ConfirmModal.module.css';
 import styles from './AccountEmail.module.css';
 
@@ -38,7 +36,6 @@ const FRESHNESS_MARGIN_MS = 30 * 1000;
  * The password lives in component state only while the dialog is open.
  */
 export default function ReauthModal({ visible, purpose, title = "Confirm it's you", description, onSuccess, onCancel }) {
-  const overlayRef = useRef(null);
   const live = useRef(true);
   const [methods, setMethods] = useState(null);
   const [password, setPassword] = useState('');
@@ -51,12 +48,7 @@ export default function ReauthModal({ visible, purpose, title = "Confirm it's yo
   // A centred dialog on every screen size, not a bottom sheet: it holds a
   // password field, and a sheet that could be dragged away (or slid under the
   // keyboard) mid-check is the wrong shape for that. While a check is running
-  // nothing dismisses it — not Back (which stays on this dialog), not the
-  // backdrop — so a response cannot land on a screen that has moved on.
-  const busyRef = useRef(false);
-  busyRef.current = busy;
-  useOverlayBack(visible, onCancel, { onBack: () => busyRef.current });
-  useScrollLock(visible);
+  // nothing dismisses it, so a response cannot land on a screen that has moved on.
 
   useEffect(() => {
     live.current = true;
@@ -74,7 +66,6 @@ export default function ReauthModal({ visible, purpose, title = "Confirm it's yo
     setError(null);
     setBusy(false);
     setMethods(methodsCache);
-    requestAnimationFrame(() => overlayRef.current?.classList.add(modal.open));
     if (methodsCache) return;
     reauthApi
       .methods()
@@ -151,8 +142,7 @@ export default function ReauthModal({ visible, purpose, title = "Confirm it's yo
     }
   };
 
-  if (!visible) return null;
-
+  // No early return when closed: DragSheet plays the exit before unmounting.
   const method = methods?.[0] ?? null;
   const errorRow = (
     <div className={styles.error} role="alert" aria-live="polite">
@@ -293,37 +283,33 @@ export default function ReauthModal({ visible, purpose, title = "Confirm it's yo
     );
   }
 
-  return createPortal(
-    <div
-      className={`${modal.confirmOverlay} ${modal.centered}`}
-      ref={overlayRef}
-      onClick={(e) => {
-        if (e.target === overlayRef.current && !busy) onCancel?.();
-      }}
+  return (
+    <DragSheet
+      open={visible}
+      centered
+      onClose={onCancel}
+      dismissible={!busy}
+      className={`${modal.confirmModal} ${styles.reauthModal}`}
+      overlayClassName={modal.centeredOverlay}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reauth-title"
+      aria-describedby="reauth-desc"
     >
-      <div
-        className={`${modal.confirmModal} ${styles.reauthModal}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reauth-title"
-        aria-describedby="reauth-desc"
-      >
-        <div className={`${modal.confirmIcon} ${modal.confirmIconPrimary}`}>
-          <ShieldCheck size={24} strokeWidth={2} />
-        </div>
-        <div id="reauth-title" className={modal.confirmTitle}>
-          {title}
-        </div>
-        <div id="reauth-desc" className={modal.confirmDesc}>
-          {description ||
-            (method === 'email_code'
-              ? 'For your security, confirm with a code sent to your sign-in email.'
-              : 'For your security, enter your password to continue.')}
-        </div>
-        {body}
+      <div className={`${modal.confirmIcon} ${modal.confirmIconPrimary}`}>
+        <ShieldCheck size={24} strokeWidth={2} />
       </div>
-    </div>,
-    document.body,
+      <div id="reauth-title" className={modal.confirmTitle}>
+        {title}
+      </div>
+      <div id="reauth-desc" className={modal.confirmDesc}>
+        {description ||
+          (method === 'email_code'
+            ? 'For your security, confirm with a code sent to your sign-in email.'
+            : 'For your security, enter your password to continue.')}
+      </div>
+      {body}
+    </DragSheet>
   );
 }
 

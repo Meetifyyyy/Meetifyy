@@ -1,6 +1,4 @@
-import { createPortal } from 'react-dom';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import { Shield } from '@shared/components/icons';
 import ModeratorPermissionList from './ModeratorPermissionList';
 import styles from './PromotionModals.module.css';
@@ -14,38 +12,43 @@ import styles from './PromotionModals.module.css';
  * arrives with the page rather than popping in a moment later.
  */
 export default function ModeratorWelcomeModal({ communityName, permissions, onAcknowledge }) {
-  useScrollLock(true);
-  useOverlayBack(true, onAcknowledge);
-
-  return createPortal(
-    <div
-      className={styles.overlay}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onAcknowledge(); }}
+  return (
+    <DragSheet
+      centered
+      onClose={onAcknowledge}
+      className={styles.card}
       role="dialog"
       aria-modal="true"
       aria-labelledby="mod-welcome-title"
     >
-      <div className={styles.card}>
-        <div className={styles.badge} aria-hidden="true">
-          <Shield size={24} strokeWidth={2} />
-        </div>
+      <WelcomeBody communityName={communityName} permissions={permissions} onAcknowledge={onAcknowledge} />
+    </DragSheet>
+  );
+}
 
-        <h2 id="mod-welcome-title" className={styles.title}>
-          You&apos;re now a moderator{communityName ? ` of ${communityName}` : ''}
-        </h2>
-        <p className={styles.lede}>Here&apos;s what you can do:</p>
+function WelcomeBody({ communityName, permissions, onAcknowledge }) {
+  const { close } = useDragSheet();
 
-        <div className={styles.listWrap}>
-          <ModeratorPermissionList permissions={permissions} />
-        </div>
-
-        <div className={styles.actions}>
-          <button type="button" className={styles.primaryWide} onClick={onAcknowledge}>
-            Got it
-          </button>
-        </div>
+  return (
+    <>
+      <div className={styles.badge} aria-hidden="true">
+        <Shield size={24} strokeWidth={2} />
       </div>
-    </div>,
-    document.body,
+
+      <h2 id="mod-welcome-title" className={styles.title}>
+        You&apos;re now a moderator{communityName ? ` of ${communityName}` : ''}
+      </h2>
+      <p className={styles.lede}>Here&apos;s what you can do:</p>
+
+      <div className={styles.listWrap}>
+        <ModeratorPermissionList permissions={permissions} />
+      </div>
+
+      <div className={styles.actions}>
+        <button type="button" className={styles.primaryWide} onClick={() => close(onAcknowledge)}>
+          Got it
+        </button>
+      </div>
+    </>
   );
 }

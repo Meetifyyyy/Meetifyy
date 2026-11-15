@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@shared/context/AuthContext';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import { GENDER_OPTIONS } from '@shared/constants/gender';
 import { showToast } from '@shared/utils/toast';
 import { usersApi } from '@shared/api/apiClient';
@@ -82,8 +82,6 @@ export default function ProfileCompletionModal() {
   const open =
     Boolean(userId) && serverConfirmed && !dismissed && !snoozed && !inSignup && (needsGender || needsPersonalEmail);
 
-  useScrollLock(open);
-
   const later = useCallback(() => {
     if (userId) writeDismissed(userId);
     setDismissed(true);
@@ -144,75 +142,80 @@ export default function ProfileCompletionModal() {
     }
   };
 
+  // Not dismissible by the backdrop or Back: "Later" snoozes the prompt for ten
+  // days, so it must be a deliberate press (Escape is handled above).
+  //
+  // data-profile-prompt: the cookie banner hides while this is open (it is
+  // fixed to the bottom above every dialog and covered Save/Later on short
+  // phones); see CookieBanner.module.css.
   return (
-    // data-profile-prompt: the cookie banner hides while this is open (it is
-    // fixed to the bottom above every dialog and covered Save/Later on short
-    // phones); see CookieBanner.module.css.
-    <div
-      className={styles.backdrop}
+    <DragSheet
+      centered
+      dismissible={false}
+      onClose={later}
+      className={styles.dialog}
+      overlayClassName={styles.backdrop}
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-completion-title"
       data-profile-prompt=""
     >
-      <div className={styles.dialog}>
-        {totalSteps > 1 ? (
-          <div className={styles.dots} role="img" aria-label={`Step ${stepIndex + 1} of ${totalSteps}`}>
-            {Array.from({ length: totalSteps }, (_, i) => (
-              <span key={i} className={`${styles.dot} ${i === stepIndex ? styles.dotActive : ''}`} />
+      {totalSteps > 1 ? (
+        <div className={styles.dots} role="img" aria-label={`Step ${stepIndex + 1} of ${totalSteps}`}>
+          {Array.from({ length: totalSteps }, (_, i) => (
+            <span key={i} className={`${styles.dot} ${i === stepIndex ? styles.dotActive : ''}`} />
+          ))}
+        </div>
+      ) : null}
+      {step === 'gender' ? (
+        <>
+          <h2 id="profile-completion-title" className={styles.title}>
+            How do you identify?
+          </h2>
+          <p className={styles.lead}>Add your gender to finish your profile.</p>
+          <div className={styles.options} role="radiogroup" aria-label="Gender">
+            {GENDER_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={gender === o.value}
+                className={`${styles.option} ${gender === o.value ? styles.optionActive : ''}`}
+                onClick={() => setGender(o.value)}
+              >
+                {o.label}
+              </button>
             ))}
           </div>
-        ) : null}
-        {step === 'gender' ? (
-          <>
-            <h2 id="profile-completion-title" className={styles.title}>
-              How do you identify?
-            </h2>
-            <p className={styles.lead}>Add your gender to finish your profile.</p>
-            <div className={styles.options} role="radiogroup" aria-label="Gender">
-              {GENDER_OPTIONS.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={gender === o.value}
-                  className={`${styles.option} ${gender === o.value ? styles.optionActive : ''}`}
-                  onClick={() => setGender(o.value)}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            <div className={styles.actions}>
-              <button type="button" className={styles.secondaryBtn} onClick={later}>
-                Later
-              </button>
-              <button type="button" className={styles.primaryBtn} onClick={saveGender} disabled={!gender || savingGender}>
-                {savingGender ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h2 id="profile-completion-title" className={styles.title}>
-              Add a personal email
-            </h2>
-            <p className={styles.lead}>
-              You sign in with your college email. Add a personal one so you keep your account after
-              you graduate.
-            </p>
-            <PersonalEmailForm
-              submitLabel="Add personal email"
-              onCancel={later}
-              cancelLabel="Later"
-              alignActionsEnd
-              onDone={(email) => {
-                showToast(email ? `You now sign in with ${email}` : 'Email updated', 'success');
-              }}
-            />
-          </>
-        )}
-      </div>
-    </div>
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondaryBtn} onClick={later}>
+              Later
+            </button>
+            <button type="button" className={styles.primaryBtn} onClick={saveGender} disabled={!gender || savingGender}>
+              {savingGender ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 id="profile-completion-title" className={styles.title}>
+            Add a personal email
+          </h2>
+          <p className={styles.lead}>
+            You sign in with your college email. Add a personal one so you keep your account after
+            you graduate.
+          </p>
+          <PersonalEmailForm
+            submitLabel="Add personal email"
+            onCancel={later}
+            cancelLabel="Later"
+            alignActionsEnd
+            onDone={(email) => {
+              showToast(email ? `You now sign in with ${email}` : 'Email updated', 'success');
+            }}
+          />
+        </>
+      )}
+    </DragSheet>
   );
 }

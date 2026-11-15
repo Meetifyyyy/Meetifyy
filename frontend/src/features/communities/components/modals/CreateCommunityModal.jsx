@@ -1,8 +1,6 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { normalizeMultilineText } from '@shared/utils/communityText';
-import { createPortal } from 'react-dom';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import { showToast } from '@shared/utils/toast';
 import { blockIfOffline, submitErrorMessage } from '@shared/lib/offlineGuard';
 import { isNetworkLevelFailure } from '@shared/utils/networkErrors';
@@ -117,11 +115,6 @@ export default function CreateCommunityModal({ onClose, onCreated, isCampusCommu
     setStep((s) => s - 1);
     return true;
   }, [step]);
-
-  useOverlayBack(true, onClose, { onBack: handleWizardBack });
-  // Background stays put while this dialog is open. Counted, so a
-  // dialog opened on top of another cannot unlock the page when it closes.
-  useScrollLock(true);
 
   useEffect(() => {
     if (currentUser?.verificationStatus !== 'VERIFIED') {
@@ -527,294 +520,308 @@ export default function CreateCommunityModal({ onClose, onCreated, isCampusCommu
     }
   };
 
-  return createPortal(
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        {/* Absolute-positioned Close Button */}
-        <button onClick={onClose} className={styles.closeButton} aria-label="Close modal">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
+  // Back steps through the wizard (onBack) and only closes from step one.
+  // No grab handle or drag: it is a form, and a stray swipe must not lose it.
+  return (
+    <DragSheet
+      onClose={onClose}
+      onBack={handleWizardBack}
+      handle={false}
+      drag={false}
+      className={styles.modal}
+      overlayClassName={styles.overlay}
+    >
+      <CloseButton />
 
-        {/* Steps Body */}
-        <div className={styles.stepWrapper}>
-          {step === 1 && (
-            <>
-              <div className={styles.stepTitleGroup}>
-                <h3 className={styles.stepTitle}>What will your community be about?</h3>
-                <p className={styles.stepSubtitle}>Choose a topic to help people discover your community.</p>
-              </div>
+      {/* Steps Body */}
+      <div className={styles.stepWrapper}>
+        {step === 1 && (
+          <>
+            <div className={styles.stepTitleGroup}>
+              <h3 className={styles.stepTitle}>What will your community be about?</h3>
+              <p className={styles.stepSubtitle}>Choose a topic to help people discover your community.</p>
+            </div>
 
-              <div className={styles.fieldGroup}>
-                <div className={styles.categoryGrid}>
-                  {categories.map((cat, idx) => {
-                    const isSelected = selectedCat?.label === cat.label;
-                    return (
-                      <button
-                        key={`${cat.label}-${idx}`}
-                        type="button"
-                        onClick={() => setSelectedCat(cat)}
-                        aria-pressed={isSelected}
-                        className={`${styles.categoryCard} ${isSelected ? styles.categoryCardSelected : ''}`}
-                      >
-                        <span>{cat.icon}</span>
-                        <span>{cat.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              <div className={styles.stepTitleGroup}>
-                <h3 className={styles.stepTitle}>Create your community</h3>
-                <p className={styles.stepSubtitle}>Choose a name and description that clearly explains your community.</p>
-              </div>
-
-              <div className={styles.fieldGroup}>
-                <div className={styles.inputWrap}>
-                  <input
-                    ref={nameInputRef}
-                    type="text"
-                    placeholder=" "
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    maxLength={30}
-                    aria-invalid={nameProblem ? true : undefined}
-                    aria-describedby={nameProblem ? 'community-name-problem' : undefined}
-                    className={styles.textInput}
-                  />
-                  <label className={styles.fieldLabel}>Name</label>
-                </div>
-                <div className={styles.counterRow}>
-                  {nameProblem && (
-                    <span id="community-name-problem" className={styles.fieldProblem} role="alert">{nameProblem}</span>
-                  )}
-                  {name.length}/30
-                </div>
-              </div>
-
-              <div className={styles.fieldGroup}>
-                <div className={styles.inputWrap}>
-                  <textarea
-                    placeholder=" "
-                    value={desc}
-                    onChange={(e) => setDesc(limitLineBreaks(e.target.value))}
-                    rows={3}
-                    maxLength={COMMUNITY_DESCRIPTION_MAX}
-                    className={styles.textareaInput}
-                  />
-                  <label className={styles.textareaLabel}>Description</label>
-                </div>
-                <div className={styles.counterRow}>{normalizeMultilineText(desc).length}/{COMMUNITY_DESCRIPTION_MAX}</div>
-              </div>
-            </>
-          )}
-
-          {step === 3 && (
-            <>
-              <div className={styles.stepTitleGroup}>
-                <h3 className={styles.stepTitle}>Set an icon for your community</h3>
-                <p className={styles.stepSubtitle}>Upload an image or keep the default gradient icon.</p>
-              </div>
-
-              <div className={styles.fieldGroup} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={ALLOWED_IMAGE_ACCEPT}
-                  style={{ display: 'none' }}
-                  onChange={handleFileChange}
-                />
-
-                {!avatarPreview ? (
-                  <div className={styles.avatarSection}>
-                    <div
-                      className={styles.letterAvatar}
-                      style={{ background: gradient, cursor: 'pointer' }}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {name.trim() ? name.trim().charAt(0).toUpperCase() : '?'}
-                    </div>
-                    <button type="button" className={styles.uploadTriggerButton} onClick={() => fileInputRef.current?.click()}>
-                      <svg className={styles.uploadTriggerIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                      Upload Image
-                    </button>
-                  </div>
-                ) : (
-                  <div className={styles.avatarSection}>
-                    <div
-                      ref={cropperRef}
-                      className={styles.cropperWrapper}
-                      // The drag owns every touch here: no page scroll, no zoom.
-                      style={{ touchAction: 'none' }}
-                      onPointerDown={handleCropPointerDown}
-                      onPointerMove={handleCropPointerMove}
-                      onPointerUp={handleCropPointerEnd}
-                      onPointerCancel={handleCropPointerEnd}
-                    >
-                      <img
-                        ref={cropImgRef}
-                        draggable={false}
-                        src={avatarPreview}
-                        alt="Crop preview"
-                        className={styles.cropperImage}
-                        style={{
-                          width: `${baseDimensions.w}px`,
-                          height: `${baseDimensions.h}px`,
-                          transform: `translate(-50%, -50%) translate(${cropState.x}px, ${cropState.y}px) scale(${cropState.zoom})`
-                        }}
-                       onError={(e) => { e.target.onerror = null; e.target.src = '/default_avatar.svg'; }} />
-                    </div>
-                    <div className={styles.zoomSliderRow}>
-                      <span className={styles.zoomIcon}>🔍</span>
-                      <input
-                        type="range"
-                        min="1"
-                        max="3"
-                        step="0.05"
-                        value={cropState.zoom}
-                        onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
-                        className={styles.zoomInput}
-                      />
-                    </div>
+            <div className={styles.fieldGroup}>
+              <div className={styles.categoryGrid}>
+                {categories.map((cat, idx) => {
+                  const isSelected = selectedCat?.label === cat.label;
+                  return (
                     <button
-                        type="button"
-                        onClick={() => {
-                          setAvatarPreview(null);
-                          setAvatarFile(null);
-                        }}
-                        className={styles.removePhotoBtn}
-                      >
-                        Remove photo
-                      </button>
-                  </div>
+                      key={`${cat.label}-${idx}`}
+                      type="button"
+                      onClick={() => setSelectedCat(cat)}
+                      aria-pressed={isSelected}
+                      className={`${styles.categoryCard} ${isSelected ? styles.categoryCardSelected : ''}`}
+                    >
+                      <span>{cat.icon}</span>
+                      <span>{cat.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <div className={styles.stepTitleGroup}>
+              <h3 className={styles.stepTitle}>Create your community</h3>
+              <p className={styles.stepSubtitle}>Choose a name and description that clearly explains your community.</p>
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <div className={styles.inputWrap}>
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  placeholder=" "
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  maxLength={30}
+                  aria-invalid={nameProblem ? true : undefined}
+                  aria-describedby={nameProblem ? 'community-name-problem' : undefined}
+                  className={styles.textInput}
+                />
+                <label className={styles.fieldLabel}>Name</label>
+              </div>
+              <div className={styles.counterRow}>
+                {nameProblem && (
+                  <span id="community-name-problem" className={styles.fieldProblem} role="alert">{nameProblem}</span>
                 )}
+                {name.length}/30
               </div>
-            </>
-          )}
+            </div>
 
-          {step === 4 && (
-            <>
-              <div className={styles.stepTitleGroup}>
-                <h3 className={styles.stepTitle}>Who can join?</h3>
-                <p className={styles.stepSubtitle}>Choose privacy settings for your community.</p>
+            <div className={styles.fieldGroup}>
+              <div className={styles.inputWrap}>
+                <textarea
+                  placeholder=" "
+                  value={desc}
+                  onChange={(e) => setDesc(limitLineBreaks(e.target.value))}
+                  rows={3}
+                  maxLength={COMMUNITY_DESCRIPTION_MAX}
+                  className={styles.textareaInput}
+                />
+                <label className={styles.textareaLabel}>Description</label>
               </div>
+              <div className={styles.counterRow}>{normalizeMultilineText(desc).length}/{COMMUNITY_DESCRIPTION_MAX}</div>
+            </div>
+          </>
+        )}
 
-              <div className={styles.privacyContainer}>
-                <button
-                  type="button"
-                  onClick={() => setPrivacy('public')}
-                  className={`${styles.privacyCard} ${privacy === 'public' ? styles.privacyCardSelected : ''}`}
-                >
-                  <div className={styles.privacyIcon}>🌐</div>
-                  <div className={styles.privacyText}>
-                    <div className={styles.privacyLabel}>Public</div>
-                    <div className={styles.privacyDesc}>Anyone can view and join this community.</div>
-                  </div>
-                  <div className={styles.radioCircle}>
-                    <div className={styles.radioDot} />
-                  </div>
-                </button>
+        {step === 3 && (
+          <>
+            <div className={styles.stepTitleGroup}>
+              <h3 className={styles.stepTitle}>Set an icon for your community</h3>
+              <p className={styles.stepSubtitle}>Upload an image or keep the default gradient icon.</p>
+            </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPrivacy('private')}
-                  className={`${styles.privacyCard} ${privacy === 'private' ? styles.privacyCardSelected : ''}`}
-                >
-                  <div className={styles.privacyIcon}>🔒</div>
-                  <div className={styles.privacyText}>
-                    <div className={styles.privacyLabel}>Private</div>
-                    <div className={styles.privacyDesc}>Only approved members can view posts and join.</div>
-                  </div>
-                  <div className={styles.radioCircle}>
-                    <div className={styles.radioDot} />
-                  </div>
-                </button>
+            <div className={styles.fieldGroup} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ALLOWED_IMAGE_ACCEPT}
+                style={{ display: 'none' }}
+                onChange={handleFileChange}
+              />
 
-                {/* Campus restricts the community to the creator's college, so it
-                    is offered only to someone with a verified one (the server
-                    refuses it otherwise). */}
-                {hasVerifiedCollege && (
-                <button
-                  type="button"
-                  onClick={() => setPrivacy('campus')}
-                  className={`${styles.privacyCard} ${privacy === 'campus' ? styles.privacyCardSelected : ''}`}
-                >
-                  <div className={styles.privacyIcon}>🎓</div>
-                  <div className={styles.privacyText}>
-                    <div className={styles.privacyLabel}>Campus</div>
-                    <div className={styles.privacyDesc}>Visible only to students in your college. Appears on the Campus page.</div>
+              {!avatarPreview ? (
+                <div className={styles.avatarSection}>
+                  <div
+                    className={styles.letterAvatar}
+                    style={{ background: gradient, cursor: 'pointer' }}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {name.trim() ? name.trim().charAt(0).toUpperCase() : '?'}
                   </div>
-                  <div className={styles.radioCircle}>
-                    <div className={styles.radioDot} />
+                  <button type="button" className={styles.uploadTriggerButton} onClick={() => fileInputRef.current?.click()}>
+                    <svg className={styles.uploadTriggerIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    Upload Image
+                  </button>
+                </div>
+              ) : (
+                <div className={styles.avatarSection}>
+                  <div
+                    ref={cropperRef}
+                    className={styles.cropperWrapper}
+                    // The drag owns every touch here: no page scroll, no zoom.
+                    style={{ touchAction: 'none' }}
+                    onPointerDown={handleCropPointerDown}
+                    onPointerMove={handleCropPointerMove}
+                    onPointerUp={handleCropPointerEnd}
+                    onPointerCancel={handleCropPointerEnd}
+                  >
+                    <img
+                      ref={cropImgRef}
+                      draggable={false}
+                      src={avatarPreview}
+                      alt="Crop preview"
+                      className={styles.cropperImage}
+                      style={{
+                        width: `${baseDimensions.w}px`,
+                        height: `${baseDimensions.h}px`,
+                        transform: `translate(-50%, -50%) translate(${cropState.x}px, ${cropState.y}px) scale(${cropState.zoom})`
+                      }}
+                     onError={(e) => { e.target.onerror = null; e.target.src = '/default_avatar.svg'; }} />
                   </div>
-                </button>
-                )}
-              </div>
-            </>
+                  <div className={styles.zoomSliderRow}>
+                    <span className={styles.zoomIcon}>🔍</span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="3"
+                      step="0.05"
+                      value={cropState.zoom}
+                      onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+                      className={styles.zoomInput}
+                    />
+                  </div>
+                  <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarPreview(null);
+                        setAvatarFile(null);
+                      }}
+                      className={styles.removePhotoBtn}
+                    >
+                      Remove photo
+                    </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {step === 4 && (
+          <>
+            <div className={styles.stepTitleGroup}>
+              <h3 className={styles.stepTitle}>Who can join?</h3>
+              <p className={styles.stepSubtitle}>Choose privacy settings for your community.</p>
+            </div>
+
+            <div className={styles.privacyContainer}>
+              <button
+                type="button"
+                onClick={() => setPrivacy('public')}
+                className={`${styles.privacyCard} ${privacy === 'public' ? styles.privacyCardSelected : ''}`}
+              >
+                <div className={styles.privacyIcon}>🌐</div>
+                <div className={styles.privacyText}>
+                  <div className={styles.privacyLabel}>Public</div>
+                  <div className={styles.privacyDesc}>Anyone can view and join this community.</div>
+                </div>
+                <div className={styles.radioCircle}>
+                  <div className={styles.radioDot} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPrivacy('private')}
+                className={`${styles.privacyCard} ${privacy === 'private' ? styles.privacyCardSelected : ''}`}
+              >
+                <div className={styles.privacyIcon}>🔒</div>
+                <div className={styles.privacyText}>
+                  <div className={styles.privacyLabel}>Private</div>
+                  <div className={styles.privacyDesc}>Only approved members can view posts and join.</div>
+                </div>
+                <div className={styles.radioCircle}>
+                  <div className={styles.radioDot} />
+                </div>
+              </button>
+
+              {/* Campus restricts the community to the creator's college, so it
+                  is offered only to someone with a verified one (the server
+                  refuses it otherwise). */}
+              {hasVerifiedCollege && (
+              <button
+                type="button"
+                onClick={() => setPrivacy('campus')}
+                className={`${styles.privacyCard} ${privacy === 'campus' ? styles.privacyCardSelected : ''}`}
+              >
+                <div className={styles.privacyIcon}>🎓</div>
+                <div className={styles.privacyText}>
+                  <div className={styles.privacyLabel}>Campus</div>
+                  <div className={styles.privacyDesc}>Visible only to students in your college. Appears on the Campus page.</div>
+                </div>
+                <div className={styles.radioCircle}>
+                  <div className={styles.radioDot} />
+                </div>
+              </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Footer Navigation */}
+      <div className={styles.footer}>
+        <div className={styles.footerLeft}>
+          {step > 1 && (
+            <button type="button" onClick={() => setStep(step - 1)} className={styles.buttonBack}>
+              Back
+            </button>
           )}
         </div>
 
-        {/* Footer Navigation */}
-        <div className={styles.footer}>
-          <div className={styles.footerLeft}>
-            {step > 1 && (
-              <button type="button" onClick={() => setStep(step - 1)} className={styles.buttonBack}>
-                Back
-              </button>
-            )}
+        <div className={styles.footerCenter}>
+          <div className={styles.dotsProgress}>
+            {[1, 2, 3, 4].map((s) => (
+              <div key={s} className={`${styles.dot} ${step === s ? styles.dotActive : ''}`} />
+            ))}
           </div>
+        </div>
 
-          <div className={styles.footerCenter}>
-            <div className={styles.dotsProgress}>
-              {[1, 2, 3, 4].map((s) => (
-                <div key={s} className={`${styles.dot} ${step === s ? styles.dotActive : ''}`} />
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.footerRight}>
-            {step < 4 ? (
-              <button
-                type="button"
-                onClick={handleContinue}
-                disabled={step === 1 ? !isCategoryValid : !isStep2Valid}
-                className={styles.buttonContinue}
-              >
-                Continue
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-                className={styles.buttonCreate}
-              >
-                {isSubmitting ? (
-                  <>
-                    <div className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px', borderColor: 'currentColor', borderTopColor: 'transparent' }} />
-                    Creating...
-                  </>
-                ) : (
-                  'Create'
-                )}
-              </button>
-            )}
-          </div>
+        <div className={styles.footerRight}>
+          {step < 4 ? (
+            <button
+              type="button"
+              onClick={handleContinue}
+              disabled={step === 1 ? !isCategoryValid : !isStep2Valid}
+              className={styles.buttonContinue}
+            >
+              Continue
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSubmitting}
+              className={styles.buttonCreate}
+            >
+              {isSubmitting ? (
+                <>
+                  <div className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px', borderColor: 'currentColor', borderTopColor: 'transparent' }} />
+                  Creating...
+                </>
+              ) : (
+                'Create'
+              )}
+            </button>
+          )}
         </div>
       </div>
-    </div>,
-    document.body
+    </DragSheet>
   );
 }
+
+/** The X: leaves with the sheet's exit animation, like the backdrop and Back. */
+function CloseButton() {
+  const { close } = useDragSheet();
+  return (
+    <button type="button" onClick={() => close()} className={styles.closeButton} aria-label="Close modal">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  );
+}
+

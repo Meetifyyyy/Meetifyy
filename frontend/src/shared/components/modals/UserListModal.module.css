@@ -1,40 +1,26 @@
-.overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 100dvh;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 99999;
-  padding: 1rem;
-  animation: fadeIn 0.2s ease-out forwards;
-}
-
-.modal {
-  background: var(--color-bg-surface, var(--color-bg-white, #ffffff));
+/* Backdrop, portal, motion and dismissal are DragSheet's. Doubled classes (and
+   `body`) outrank DragSheet's own `.sheet` / `.overlay` rules whatever the
+   stylesheet load order. */
+.modal.modal {
   color: var(--color-text-main, #111827);
+  background: var(--color-bg-surface, var(--color-bg-white, #ffffff));
   border-radius: 20px;
   width: 100%;
   max-width: 440px;
   height: 520px;
   max-height: 85dvh;
+  padding: 0;
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
   overflow: hidden;
-  animation: scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* On a desktop-sized window the list gets a little more room: enough to read
    more of a long list at once without becoming a page. Phones and tablets keep
    the sizes above (the phone sheet is set in the 640px query below). */
 @media (min-width: 769px) {
-  .modal {
+  .modal.modal {
     max-width: 500px;
     height: 600px;
     max-height: min(85dvh, 680px);
@@ -310,28 +296,12 @@
 }
 
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes scaleUp {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
 @media (max-width: 640px) {
   /* The keyboard overlays the page in the app (--kb-inset, useKeyboardInset)
      instead of shrinking it: the sheet stands on its top edge, capped to the
      space left above it, so the search field and the results under it stay
      reachable. One layout change per keyboard transition. The home-indicator
      padding gives way to the keyboard, which covers that area. */
-  .overlay {
-    padding: 0;
-    padding-bottom: var(--kb-inset, 0px);
-    align-items: flex-end;
-  }
-
   .modal {
     width: 100% !important;
     max-width: 100% !important;
@@ -341,12 +311,7 @@
     border-bottom-right-radius: 0 !important;
     border-top-left-radius: 24px !important;
     border-top-right-radius: 24px !important;
-    animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     padding-bottom: max(0px, calc(env(safe-area-inset-bottom, 1rem) - var(--kb-inset, 0px)));
   }
 
-  @keyframes slideUp {
-    from { transform: translateY(100%); }
-    to { transform: translateY(0); }
-  }
 }

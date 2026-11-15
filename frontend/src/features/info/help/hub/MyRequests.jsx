@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supportApi } from '@shared/api/apiClient';
 import { useAuth } from '@shared/context/AuthContext';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import SafeHtml from '@shared/components/richtext/SafeHtml';
 import { AlertCircle, ChevronRight, Inbox, RefreshCw, X } from '@shared/components/icons';
 import { REQUEST_STATUS } from './helpHub';
@@ -142,14 +139,21 @@ export default function MyRequests({ onNewRequest }) {
 const AUTHOR = { USER: 'You', ADMIN: 'Meetifyy support', SYSTEM: 'Update' };
 
 function RequestDetail({ ticketNumber, onClose }) {
-  useOverlayBack(true, onClose);
-  const sheetRef = useSheetDrag(onClose, { enabled: true });
-  useScrollLock(true);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  return (
+    <DragSheet
+      onClose={onClose}
+      className={sheet.sheet}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Request ${ticketNumber}`}
+    >
+      <RequestDetailBody ticketNumber={ticketNumber} />
+    </DragSheet>
+  );
+}
+
+function RequestDetailBody({ ticketNumber }) {
+  const dragSheet = useDragSheet();
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['support', 'my-request', ticketNumber],
@@ -159,80 +163,69 @@ function RequestDetail({ ticketNumber, onClose }) {
 
   const status = data ? statusOf(data.status) : null;
 
-  return createPortal(
-    <div className={sheet.overlay} onClick={onClose} role="presentation">
-      <div
-        ref={sheetRef}
-        className={sheet.sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Request ${ticketNumber}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
-        <header className={sheet.header}>
-          <h2 className={sheet.title}>{data?.subject ?? ticketNumber}</h2>
-          <button type="button" className={sheet.close} onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </header>
-        <div className={sheet.form}>
-          {isLoading && <div className={styles.skeletonRow} aria-busy="true" aria-label="Loading request" />}
-          {isError && (
-            <div className={sheet.errorBox} role="alert">
-              <AlertCircle size={16} aria-hidden="true" />
-              <span>
-                This request could not be loaded.{' '}
-                <button type="button" className={styles.inlineLink} onClick={() => refetch()}>
-                  Try again
-                </button>
-              </span>
-            </div>
-          )}
-          {data && (
-            <>
-              <div className={styles.detailMeta}>
-                <span className={styles.status} data-tone={status.tone}>{status.label}</span>
-                <span>
-                  {data.type === 'IDEA' ? 'Idea' : 'Problem'} · {data.categoryLabel}
-                </span>
-                <span>{data.ticketNumber}</span>
-                <span>Sent {DATE_TIME.format(new Date(data.createdAt))}</span>
-              </div>
-              <section>
-                <h3 className={styles.blockTitle}>What you sent</h3>
-                <p className={styles.detailBody}>{data.description}</p>
-              </section>
-              <section>
-                <h3 className={styles.blockTitle}>Replies</h3>
-                {data.messages.length === 0 ? (
-                  <p className={styles.note}>
-                    No replies yet. The team replies by email, and replies also appear here.
-                  </p>
-                ) : (
-                  <ol className={styles.thread}>
-                    {data.messages.map((m) => (
-                      <li key={m.id} className={styles.message} data-from={m.from}>
-                        <span className={styles.messageMeta}>
-                          {AUTHOR[m.from] ?? 'Meetifyy'} · {DATE_TIME.format(new Date(m.createdAt))}
-                        </span>
-                        {/* Team replies are rich text, sanitized when written and
-                            again by SafeHtml; anything else is shown as text. */}
-                        {m.from === 'ADMIN' ? (
-                          <SafeHtml html={m.body} className={styles.detailBody} />
-                        ) : (
-                          <p className={styles.detailBody}>{m.body}</p>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </section>
-            </>
-          )}
+  return (
+    <>
+    <header className={sheet.header}>
+      <h2 className={sheet.title}>{data?.subject ?? ticketNumber}</h2>
+      <button type="button" className={sheet.close} onClick={() => dragSheet.close()} aria-label="Close">
+        <X size={18} />
+      </button>
+    </header>
+    <div className={sheet.form}>
+      {isLoading && <div className={styles.skeletonRow} aria-busy="true" aria-label="Loading request" />}
+      {isError && (
+        <div className={sheet.errorBox} role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>
+            This request could not be loaded.{' '}
+            <button type="button" className={styles.inlineLink} onClick={() => refetch()}>
+              Try again
+            </button>
+          </span>
         </div>
-      </div>
-    </div>,
-    document.body,
+      )}
+      {data && (
+        <>
+          <div className={styles.detailMeta}>
+            <span className={styles.status} data-tone={status.tone}>{status.label}</span>
+            <span>
+              {data.type === 'IDEA' ? 'Idea' : 'Problem'} · {data.categoryLabel}
+            </span>
+            <span>{data.ticketNumber}</span>
+            <span>Sent {DATE_TIME.format(new Date(data.createdAt))}</span>
+          </div>
+          <section>
+            <h3 className={styles.blockTitle}>What you sent</h3>
+            <p className={styles.detailBody}>{data.description}</p>
+          </section>
+          <section>
+            <h3 className={styles.blockTitle}>Replies</h3>
+            {data.messages.length === 0 ? (
+              <p className={styles.note}>
+                No replies yet. The team replies by email, and replies also appear here.
+              </p>
+            ) : (
+              <ol className={styles.thread}>
+                {data.messages.map((m) => (
+                  <li key={m.id} className={styles.message} data-from={m.from}>
+                    <span className={styles.messageMeta}>
+                      {AUTHOR[m.from] ?? 'Meetifyy'} · {DATE_TIME.format(new Date(m.createdAt))}
+                    </span>
+                    {/* Team replies are rich text, sanitized when written and
+                        again by SafeHtml; anything else is shown as text. */}
+                    {m.from === 'ADMIN' ? (
+                      <SafeHtml html={m.body} className={styles.detailBody} />
+                    ) : (
+                      <p className={styles.detailBody}>{m.body}</p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+    </>
   );
 }

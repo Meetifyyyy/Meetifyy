@@ -10,7 +10,6 @@ vi.mock('@shared/hooks/useFollowState', () => ({ useFollowState: () => h.state }
 vi.mock('@shared/api/apiClient', () => ({ usersApi: { getByUsername: vi.fn() } }));
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
-vi.mock('@shared/hooks/useSheetDrag', () => ({ useSheetDrag: () => ({ current: null }) }));
 
 import FollowButton from '../FollowButton';
 import { toggleRegistry } from '@shared/utils/mutationRegistry';

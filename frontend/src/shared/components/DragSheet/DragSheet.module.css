@@ -1,0 +1,100 @@
+/*
+ * DragSheet — the only place sheet/modal chrome and motion are defined.
+ * Phones: a bottom sheet that slides up; wider screens and `centered`: a
+ * dialog that fades and settles. Entrance/exit are keyframe animations, not
+ * transitions, so useSheetDrag's inline transform is never transitioned
+ * (it sets animation: none when a drag starts).
+ */
+.overlay {
+  --ds-enter: 380ms;
+  --ds-exit: 240ms;
+  --ds-ease-in: cubic-bezier(0.32, 0.72, 0, 1);
+  --ds-ease-out: cubic-bezier(0.4, 0, 1, 1);
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: 1000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  /* The on-screen keyboard overlays the page in the installed app
+     (--kb-inset, useKeyboardInset). Padding the fixed scrim by it is what
+     keyboardSheetRise looks for: the sheet stands on the keyboard and slides
+     with it. 0 everywhere else. */
+  padding-bottom: calc(1.5rem + var(--kb-inset, 0px));
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: dsFadeIn var(--ds-enter) var(--ds-ease-in) both;
+}
+
+.overlay[data-state='closed'] {
+  /* The blur clears in under half the exit, ahead of the dim. */
+  animation: dsFadeOut var(--ds-exit) var(--ds-ease-out) both,
+    dsBlurOut calc(var(--ds-exit) * 0.4) linear both;
+  pointer-events: none;
+}
+
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 440px;
+  max-width: 100%;
+  max-height: calc(100dvh - 3rem - var(--kb-inset, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem;
+  background: var(--color-bg-white, #fff);
+  color: var(--color-text, inherit);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: var(--shadow-lg, 0 10px 25px -5px rgba(0, 0, 0, 0.3));
+  animation: dsPopIn var(--ds-enter) var(--ds-ease-in) both;
+}
+
+.sheet[data-state='closed'] {
+  animation: dsPopOut var(--ds-exit) var(--ds-ease-out) both;
+}
+
+@media (max-width: 768px) {
+  .overlay:not(.centered) {
+    align-items: flex-end;
+    padding: 0 0 var(--kb-inset, 0px);
+  }
+
+  .overlay:not(.centered) > .sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - max(2rem, env(safe-area-inset-top)) - var(--kb-inset, 0px));
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(1.25rem + max(0px, env(safe-area-inset-bottom, 0px) - var(--kb-inset, 0px)));
+    animation-name: dsSlideIn;
+  }
+
+  .overlay:not(.centered) > .sheet[data-state='closed'] {
+    animation-name: dsSlideOut;
+  }
+}
+
+/* A sheet marked data-keyboard-dock lets the keyboard slide over it and
+   handles the keyboard inside itself (NewMessageModal): the scrim must not
+   stand it on the keyboard, nor cap it. */
+.overlay.overlay.overlay:has(> [data-keyboard-dock]) {
+  padding-bottom: 0;
+}
+
+.overlay.overlay.overlay > .sheet[data-keyboard-dock] {
+  max-height: calc(100dvh - max(2rem, env(safe-area-inset-top)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .sheet, .overlay > .sheet { animation: none !important; }
+}
+
+@keyframes dsFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dsFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes dsBlurOut { to { backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
+@keyframes dsPopIn { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes dsPopOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.97) translateY(4px); } }
+@keyframes dsSlideIn { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes dsSlideOut { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 100%, 0); } }

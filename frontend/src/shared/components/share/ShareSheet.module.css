@@ -2,24 +2,14 @@
    light and dark with the rest of the app. Hierarchy comes from spacing,
    type and one accent — no gradients, no glass. */
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  animation: fadeIn 0.18s ease;
-  /* The keyboard overlays the page in the app (--kb-inset, useKeyboardInset)
-     instead of shrinking it. While the chat search is typed into, the sheet
-     stands on the keyboard's top edge, capped to the space above it, so the
-     results and the Send button stay reachable. One layout change per
-     keyboard transition; 0 everywhere without an overlaying keyboard. */
-  padding-bottom: var(--kb-inset, 0px);
-}
-
-.sheet {
+/* The keyboard overlays the page in the app (--kb-inset, useKeyboardInset)
+   instead of shrinking it. While the chat search is typed into, the sheet
+   stands on the keyboard's top edge, capped to the space above it, so the
+   results and the Send button stay reachable. One layout change per
+   keyboard transition; 0 everywhere without an overlaying keyboard.
+   Backdrop, surface chrome and motion come from DragSheet; the repeated
+   classes only out-rank its phone rules. */
+.sheet.sheet.sheet.sheet {
   width: 100%;
   max-width: 480px;
   height: 78vh;
@@ -27,20 +17,14 @@
   height: min(78dvh, calc(100dvh - var(--kb-inset, 0px) - var(--status-bar-inset, 0px) - 1rem));
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-white);
+  padding: 0;
   color: var(--color-text-main);
   border-radius: 28px 28px 0 0;
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.12);
-  animation: slideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: hidden;
 }
 
 @media (min-width: 769px) {
-  .backdrop {
-    align-items: center;
-  }
-
-  .sheet {
+  .sheet.sheet.sheet.sheet {
     height: min(640px, 86vh);
     border-radius: 28px;
   }
@@ -48,13 +32,47 @@
 
 /* Header ------------------------------------------------------------------ */
 
-.header {
+.sheet.sheet.sheet.sheet > :global(.sheet-handle) {
   flex-shrink: 0;
-  padding: 8px 12px 4px;
+  margin: 8px 0 6px;
 }
 
-.header > :global(.sheet-handle) {
-  margin: 0 auto 6px;
+.header {
+  flex-shrink: 0;
+  padding: 0 12px 4px;
+}
+
+/* Wider screens show no grab handle, so the header keeps its own top
+   spacing and the close button sits inset from the corner. */
+@media (min-width: 769px) {
+  .header {
+    padding-top: 12px;
+  }
+
+  /* No visible title (the main share view, the group invite): the ✕ sits at
+     the end of the search row instead of on an empty row of its own. The
+     search is 42px tall from the body's 16px top padding, so the 36px button
+     centres on it at 19px. */
+  .header:has(.srOnly) {
+    position: absolute;
+    top: 19px;
+    right: 12px;
+    z-index: 1;
+    padding: 0;
+  }
+
+  .header:has(.srOnly) .headerRow {
+    display: block;
+    min-height: 0;
+  }
+
+  .header:has(.srOnly) + .body {
+    padding-top: 16px;
+  }
+
+  .header:has(.srOnly) + .body .search {
+    margin-right: 44px;
+  }
 }
 
 .headerRow {
@@ -360,24 +378,12 @@
   color: var(--color-text-muted);
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideUp {
-  from { transform: translate3d(0, 100%, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-
 @keyframes rise {
   from { opacity: 0; transform: translate3d(0, 6px, 0); }
   to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .backdrop,
-  .sheet,
   .sendBtn {
     animation: none;
   }

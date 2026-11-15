@@ -12,7 +12,6 @@ vi.mock('@shared/api/apiClient', () => ({ reauthApi: api }));
 // The overlay plumbing is exercised by ConfirmModal's own tests.
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
-vi.mock('@shared/hooks/useSheetDrag', () => ({ useSheetDrag: () => null }));
 
 const { default: ReauthModal, useReauth, REAUTH_CANCELLED, resetReauthMethodsCache } = await import(
   '../ReauthModal'

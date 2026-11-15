@@ -6,24 +6,13 @@
  * person standing where your routes meet.
  */
 
-.im-match-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0;
-  background: rgba(15, 23, 42, 0.5);
-  animation: im-match-scrim 0.24s ease both;
-}
+/* Backdrop, portal, motion and surface are DragSheet's (the overlay carries
+   `.im-scope`). Longer selectors outrank DragSheet's own `.sheet` rules
+   whatever the stylesheet load order. */
 [data-theme='dark'] .im-match-overlay { background: rgba(0, 0, 0, 0.66); }
 
-@keyframes im-match-scrim { from { opacity: 0; } to { opacity: 1; } }
-
-.im-match-card {
-  position: relative;
-  padding-top: 6px;
+.im-scope .im-match-card.im-match-card.im-match-card {
+  padding: 6px 0 0;
   width: 100%;
   max-width: 440px;
   max-height: calc(100dvh - var(--status-bar-inset, 0px) - 12px);
@@ -32,29 +21,15 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
   background: var(--im-surface);
-  border-radius: var(--im-radius-lg) var(--im-radius-lg) 0 0;
+  border-radius: var(--im-radius-lg);
   box-shadow: var(--im-shadow-lg);
-  animation: im-match-rise 0.42s var(--im-ease) both;
+}
+@media (max-width: 768px) {
+  body .im-scope .im-match-card.im-match-card.im-match-card {
+    border-radius: var(--im-radius-lg) var(--im-radius-lg) 0 0;
+  }
 }
 .im-match-card:focus { outline: none; }
-
-@keyframes im-match-rise {
-  from { transform: translate3d(0, 100%, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-
-@media (min-width: 640px) {
-  .im-match-overlay { align-items: center; padding: 24px; }
-  .im-match-card {
-    border-radius: var(--im-radius-lg);
-    animation-name: im-match-pop;
-    animation-duration: 0.36s;
-  }
-  @keyframes im-match-pop {
-    from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.97); }
-    to { opacity: 1; transform: none; }
-  }
-}
 
 /* ── Countdown ───────────────────────────────────────────────────────────── */
 

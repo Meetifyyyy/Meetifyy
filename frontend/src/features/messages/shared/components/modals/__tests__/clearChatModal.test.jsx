@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react';
 
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
@@ -54,7 +54,7 @@ describe('ClearChatModal', () => {
       request.resolve(true);
       await request.promise;
     });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it('cannot be dismissed while the request is out', () => {
@@ -82,15 +82,16 @@ describe('ClearChatModal', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }));
     });
     expect(onConfirm).toHaveBeenCalledTimes(2);
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('Cancel closes without clearing', () => {
+  it('Cancel closes without clearing', async () => {
     const onConfirm = vi.fn();
     const onClose = vi.fn();
     render(<ClearChatModal conversation={dm} onConfirm={onConfirm} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    // The sheet plays its exit animation first.
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(onConfirm).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createGestureSpring, rubberBand } from '@shared/lib/gestureSpring';
+import { useOverlayBack } from '@shared/hooks/useOverlayBack';
+import { useScrollLock } from '@shared/hooks/useScrollLock';
+import styles from './DragSheet.module.css';
+
+/*
+ * DragSheet — the single source of truth for every bottom sheet / modal:
+ * backdrop, surface, grab handle, open and close animation, and the
+ * drag-to-dismiss gesture (useSheetDrag, below). Modals render only their
+ * content inside it. useSheetDrag stays exported for the rare layout that
+ * cannot use the component (a full-page sheet); everything else uses
+ * <DragSheet>.
+ */
 
 /**
  * Drag-down-to-dismiss for a bottom sheet, like a native app's.
@@ -103,6 +116,9 @@ export function useSheetDrag(onClose, { enabled = true, media = '(max-width: 768
     let skirtOn = false;
     /** The backdrop's dim, lifted onto its own layer for this drag. */
     let dim = null;
+    /** The backdrop's blur, on its own layer so it can lead the dim's fade. */
+    let blur = null;
+    const BLUR_GONE = 0.4;
     let backdropSaved = null;
 
     // True when some scroller between the finger and the sheet's container is
@@ -184,19 +200,28 @@ export function useSheetDrag(onClose, { enabled = true, media = '(max-width: 768
     const liftDim = () => {
       if (dim || !backdrop || !backdrop.isConnected) return;
       const cs = getComputedStyle(backdrop);
-      // The layer sits at z-index -1 inside the backdrop's stacking context,
-      // which a fixed backdrop always is; anything else is left alone.
-      if (cs.position !== 'fixed') return;
+      // The layer is the backdrop's sibling, directly behind it at the same
+      // z-index. Not its child: the backdrop's opacity animation makes it a
+      // "backdrop root", and a backdrop-filter inside one sees only the
+      // backdrop's own (empty) content, so the blur vanished the moment a
+      // drag began instead of fading with the dim.
+      if (cs.position !== 'fixed' || !backdrop.parentNode) return;
       const color = cs.backgroundColor;
       const filter = cs.backdropFilter || cs.webkitBackdropFilter || 'none';
       if (!isOpaque(color) && filter === 'none') return;
       dim = document.createElement('div');
       dim.setAttribute('aria-hidden', 'true');
-      dim.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;will-change:opacity;';
+      dim.style.cssText = 'position:fixed;inset:0;pointer-events:none;will-change:opacity;';
+      dim.style.zIndex = cs.zIndex === 'auto' ? '0' : cs.zIndex;
       dim.style.background = color;
       if (filter !== 'none') {
-        dim.style.backdropFilter = filter;
-        dim.style.webkitBackdropFilter = filter;
+        // The blur gets a layer of its own so it can fade faster than the dim.
+        blur = document.createElement('div');
+        blur.setAttribute('aria-hidden', 'true');
+        blur.style.cssText = dim.style.cssText;
+        blur.style.background = 'transparent';
+        blur.style.backdropFilter = filter;
+        blur.style.webkitBackdropFilter = filter;
       }
       backdropSaved = {
         background: backdrop.style.background,
@@ -204,7 +229,8 @@ export function useSheetDrag(onClose, { enabled = true, media = '(max-width: 768
         webkitBackdropFilter: backdrop.style.webkitBackdropFilter,
         transition: backdrop.style.transition,
       };
-      backdrop.prepend(dim);
+      if (blur) backdrop.parentNode.insertBefore(blur, backdrop);
+      backdrop.parentNode.insertBefore(dim, backdrop);
       backdrop.style.transition = 'none';
       backdrop.style.background = 'transparent';
       backdrop.style.backdropFilter = 'none';
@@ -216,6 +242,8 @@ export function useSheetDrag(onClose, { enabled = true, media = '(max-width: 768
       if (!dim) return;
       dim.remove();
       dim = null;
+      blur?.remove();
+      blur = null;
       if (backdropSaved) {
         backdrop.style.background = backdropSaved.background;
         backdrop.style.backdropFilter = backdropSaved.backdropFilter;
@@ -230,6 +258,8 @@ export function useSheetDrag(onClose, { enabled = true, media = '(max-width: 768
       if (dim) {
         const shown = 1 - Math.min(1, Math.max(0, y) / (height || 1));
         dim.style.opacity = shown.toFixed(3);
+        // The blur is gone by the time the sheet is BLUR_GONE of the way down.
+        if (blur) blur.style.opacity = Math.max(0, 1 - (1 - shown) / BLUR_GONE).toFixed(3);
       }
     };
 
@@ -383,4 +413,221 @@ export function useSheetDrag(onClose, { enabled = true, media = '(max-width: 768
   return sheetRef;
 }
 
-export default useSheetDrag;
+
+/**
+ * The window's scrollbar gutter (html has scrollbar-gutter: stable) lies
+ * outside the viewport, so no fixed backdrop can cover it and a pale strip
+ * stayed down the right of every sheet. While a backdrop is up the gutter is
+ * switched off, so the viewport (and the backdrop) spans the whole window, and
+ * <body> is padded by the same width, so the page behind does not move.
+ * Counted: sheets can stack. Phones have no gutter: nothing changes there.
+ */
+let scrimCount = 0;
+let scrimSaved = null;
+export function useScrimGutter(active) {
+  useLayoutEffect(() => {
+    if (!active || typeof document === 'undefined') return undefined;
+    const html = document.documentElement;
+    const { body } = document;
+    if (scrimCount === 0) {
+      // Measured with a fixed probe, the box a backdrop gets, not
+      // clientWidth: the scroll lock may already have clipped <html>, after
+      // which clientWidth reports the full window while the stable gutter is
+      // still reserved, and this read 0 and did nothing.
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;';
+      body.appendChild(probe);
+      const gutter = Math.round(window.innerWidth - probe.getBoundingClientRect().width);
+      probe.remove();
+      if (gutter > 0) {
+        scrimSaved = {
+          gutter: html.style.scrollbarGutter,
+          padding: body.style.paddingRight,
+        };
+        const base = parseFloat(getComputedStyle(body).paddingRight) || 0;
+        html.style.scrollbarGutter = 'auto';
+        body.style.paddingRight = `${base + gutter}px`;
+        // Fixed elements do not follow <body>'s padding: the viewport they
+        // sit in just grew by the gutter. The ones anchored to the right or
+        // centred on the window (Instant Match button, notification island,
+        // toasts) add this back so nothing behind the sheet moves.
+        html.style.setProperty('--scrim-gutter', `${gutter}px`);
+      }
+    }
+    scrimCount += 1;
+    return () => {
+      scrimCount -= 1;
+      if (scrimCount === 0 && scrimSaved) {
+        html.style.scrollbarGutter = scrimSaved.gutter;
+        body.style.paddingRight = scrimSaved.padding;
+        html.style.removeProperty('--scrim-gutter');
+        scrimSaved = null;
+      }
+    };
+  }, [active]);
+}
+
+/** Exit duration; matches --ds-exit in DragSheet.module.css. */
+const EXIT_MS = 240;
+
+const DragSheetContext = createContext(null);
+
+/**
+ * Inside a <DragSheet>: `close(after?)` plays the exit animation, then runs
+ * `after` (default: the sheet's onClose). Use it for buttons that should
+ * leave with the animation — Cancel, Confirm, Done.
+ */
+export function useDragSheet() {
+  return useContext(DragSheetContext);
+}
+
+/**
+ * Props:
+ * - open (default true): render it. Going false plays the exit, then unmounts.
+ *   A parent that unmounts the sheet directly skips the exit; such a parent
+ *   should close through `useDragSheet().close` instead.
+ * - onClose: called once the sheet has left (backdrop, Back, Escape, drag,
+ *   or `close()`).
+ * - centered: a centred dialog on phones too (no drag, no handle).
+ * - handle (default true), drag (default true), dismissible (default true:
+ *   backdrop tap, Back and drag close it).
+ * - className: extra class for the surface (size, padding, colours).
+ * - overlayClassName: extra class for the backdrop (z-index etc.).
+ * - onDragStart: forwarded to useSheetDrag.
+ * - onBack: multi-step Back (useOverlayBack's onBack): return true to stay open.
+ * - backable (default true): false skips Back/history registration entirely,
+ *   for a sheet owned by the URL.
+ * - surfaceRef: receives the surface element (focus traps, measuring).
+ * - overlayProps: extra attributes for the backdrop (data-*, style).
+ * While not dismissible, Back is swallowed (the sheet stays, the page stays).
+ * - Any other prop (role, aria-*) goes on the surface.
+ */
+export default function DragSheet({
+  open = true,
+  onClose,
+  centered = false,
+  handle = true,
+  drag = true,
+  dismissible = true,
+  className = '',
+  overlayClassName = '',
+  onDragStart,
+  onBack,
+  backable = true,
+  surfaceRef,
+  overlayProps,
+  children,
+  ...rest
+}) {
+  const [mounted, setMounted] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+  const onCloseRef = useRef(onClose);
+  const timerRef = useRef(0);
+  const leavingRef = useRef(false);
+  /** The exit already played (close() or a drag): a later open=false unmounts at once. */
+  const exitedRef = useRef(false);
+
+  useLayoutEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
+  const reduceMotion = () => typeof window !== 'undefined'
+    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  const close = useCallback((after) => {
+    if (leavingRef.current) return;
+    const done = typeof after === 'function' ? after : () => onCloseRef.current?.();
+    if (reduceMotion()) { exitedRef.current = true; leavingRef.current = true; done(); return; }
+    leavingRef.current = true;
+    setLeaving(true);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = 0;
+      exitedRef.current = true;
+      done();
+    }, EXIT_MS);
+  }, []);
+
+  // Driven by `open`: entering mounts at once; leaving animates first.
+  useEffect(() => {
+    if (open) {
+      if (timerRef.current) { window.clearTimeout(timerRef.current); timerRef.current = 0; }
+      leavingRef.current = false;
+      exitedRef.current = false;
+      setLeaving(false);
+      setMounted(true);
+    } else if (mounted && exitedRef.current) {
+      exitedRef.current = false;
+      leavingRef.current = false;
+      setLeaving(false);
+      setMounted(false);
+    } else if (mounted && !leavingRef.current) {
+      if (reduceMotion()) { setMounted(false); return; }
+      leavingRef.current = true;
+      setLeaving(true);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = 0;
+        leavingRef.current = false;
+        setLeaving(false);
+        setMounted(false);
+      }, EXIT_MS);
+    }
+  }, [open, mounted]);
+
+  useEffect(() => () => { if (timerRef.current) window.clearTimeout(timerRef.current); }, []);
+
+  // Stays registered for Back through the exit: unregistering pops the
+  // overlay's history entry, and doing that before the button's own action
+  // (often a navigation) runs lets the late pop undo that navigation.
+  // A Back during the exit is ignored by close()'s leaving guard.
+  const active = mounted && open;
+  const dismissibleRef = useRef(dismissible);
+  const onBackRef = useRef(onBack);
+  useLayoutEffect(() => {
+    dismissibleRef.current = dismissible;
+    onBackRef.current = onBack;
+  }, [dismissible, onBack]);
+  const handleBack = useCallback(
+    () => !dismissibleRef.current || onBackRef.current?.() === true,
+    [],
+  );
+  const handleOverlayClose = useCallback(() => { if (dismissibleRef.current) close(); }, [close]);
+  useOverlayBack(active && backable, handleOverlayClose, { onBack: handleBack });
+  useScrollLock(mounted);
+  useScrimGutter(mounted);
+
+  // A drag close has already slid the sheet off screen: no second exit.
+  const onDragClose = useCallback(() => {
+    leavingRef.current = true;
+    exitedRef.current = true;
+    onCloseRef.current?.();
+  }, []);
+  const sheetRef = useSheetDrag(onDragClose, {
+    enabled: mounted && !leaving && drag && dismissible && !centered,
+    onDragStart,
+  });
+
+  const setSurface = useCallback((el) => {
+    sheetRef.current = el;
+    if (typeof surfaceRef === 'function') surfaceRef(el);
+    else if (surfaceRef) surfaceRef.current = el;
+  }, [sheetRef, surfaceRef]);
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <DragSheetContext.Provider value={{ close, leaving }}>
+      <div
+        {...overlayProps}
+        className={`${styles.overlay} ${centered ? styles.centered : ''} ${overlayClassName}`}
+        data-state={leaving ? 'closed' : 'open'}
+        // Portals bubble React events to React ancestors; a tap in the sheet
+        // must never reach whatever the sheet was opened from.
+        onClick={(e) => { e.stopPropagation(); if (dismissible && e.target === e.currentTarget) close(); }}
+      >
+        <div ref={setSurface} className={`${styles.sheet} ${className}`} data-state={leaving ? 'closed' : 'open'} {...rest}>
+          {handle && !centered && <div className="sheet-handle" data-sheet-handle aria-hidden="true" />}
+          {children}
+        </div>
+      </div>
+    </DragSheetContext.Provider>,
+    document.body,
+  );
+}

@@ -43,6 +43,9 @@ body {
   --width: 380px !important;
   --gap: 10px !important;
   z-index: 9999999 !important;
+  /* Centred on the window: half the gutter a sheet switches off
+     (useScrimGutter) keeps it where it was. 0 otherwise. */
+  translate: calc(var(--scrim-gutter, 0px) / -2) 0;
 }
 
 [data-sonner-toaster][data-y-position="top"] {

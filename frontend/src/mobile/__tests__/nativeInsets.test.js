@@ -39,10 +39,20 @@ describe('the Create Community sheet on phones', () => {
   it('clears the system navigation bar at its bottom edge', async () => {
     const css = read('features/communities/components/modals/CreateCommunityModal.module.css');
     const out = await postcss([safeAreaPostcss()]).process(css, { from: undefined });
-    const rule = await ruleIn(out.css, 'max-width: 640px', '.modal');
+    const rule = await ruleIn(out.css, 'max-width: 640px', '.modal.modal.modal');
     const padding = rule.nodes.find((n) => n.prop === 'padding').value;
 
     // After the mobile build's PostCSS the bottom padding includes the native bar.
+    expect(padding).toContain(NATIVE_BOTTOM);
+  });
+});
+
+describe('every DragSheet on phones', () => {
+  it('clears the system navigation bar at its bottom edge', async () => {
+    const css = read('shared/components/DragSheet/DragSheet.module.css');
+    const out = await postcss([safeAreaPostcss()]).process(css, { from: undefined });
+    const rule = await ruleIn(out.css, 'max-width: 768px', '.overlay:not(.centered) > .sheet');
+    const padding = rule.nodes.find((n) => n.prop === 'padding-bottom').value;
     expect(padding).toContain(NATIVE_BOTTOM);
   });
 });

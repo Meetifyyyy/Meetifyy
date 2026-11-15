@@ -1,11 +1,10 @@
 import { useRef, useMemo, useId } from 'react';
-import { createPortal } from 'react-dom';
 import {
   useInstantMatch, isRequestSent, isPartnerIn, matchTagLabel,
 } from '../../context/InstantMatchContext';
 import { useMatchTimer } from '../../hooks/useMatchTimer';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import { useAuth } from '@shared/context/AuthContext';
 import {
   getActivity, getActivityVerb, getAreaLabel, accentVars,
@@ -20,6 +19,8 @@ import Face, { firstName } from '../art/Face';
 import { CountdownHalo, CountdownPill } from './Countdown';
 import '../../styles/instant-match.css';
 import '../../styles/match-popup.css';
+
+const noop = () => {};
 
 const LIVE_STATUSES = new Set(['match_found', 'waiting', 'timed_out', 'matched']);
 
@@ -53,7 +54,6 @@ function MatchCard() {
   const fallbackSecs = timer || getAcceptTimer(activity, null);
   const { timeLeft } = useMatchTimer(expiresAt, fallbackSecs, handleMatchTimeout);
 
-  useScrollLock(true);
   // No Escape handler: a live match is a decision, not something to dismiss.
   useFocusTrap(cardRef, true, undefined);
 
@@ -76,119 +76,127 @@ function MatchCard() {
   const responding = status === 'match_found';
   const success = status === 'matched';
 
-  return createPortal(
-    <div className="im-scope im-match-overlay" style={accentVars(activityMeta)}>
-      <div
-        className={`im-match-card im-match-${status}`}
-        ref={cardRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-      >
-        <div className="im-match-hero">
-          {/* Straddles the map's top edge: half on the card, half on the art. */}
-          {!success && (
-            <span className="im-match-tag">
-              <MatchMark />
-              {matchTagLabel(activeMatch)}
+  // A live match is a decision, not something to dismiss: no backdrop, Back,
+  // Escape or drag closes it (and, as before, it takes no history entry), and
+  // it leaves when the match status changes. The focus trap needs the card.
+  return (
+    <DragSheet
+      onClose={noop}
+      dismissible={false}
+      backable={false}
+      handle={false}
+      drag={false}
+      surfaceRef={cardRef}
+      overlayClassName="im-scope im-match-overlay"
+      className={`im-match-card im-match-${status}`}
+      style={accentVars(activityMeta)}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+    >
+      <div className="im-match-hero">
+        {/* Straddles the map's top edge: half on the card, half on the art. */}
+        {!success && (
+          <span className="im-match-tag">
+            <MatchMark />
+            {matchTagLabel(activeMatch)}
+          </span>
+        )}
+        <MeetScene variant="match" className="im-match-scene">
+          {success ? (
+            <span className="im-pair im-pair-joined">
+              <Face
+                className="im-pair-face im-pair-you"
+                avatar={currentUser?.avatar || currentUser?.avatarUrl}
+                name={currentUser?.displayName || currentUser?.username || 'You'}
+                size={84}
+              />
+              <span className="im-pair-node"><MatchMark /></span>
+              <Face className="im-pair-face im-pair-them" avatar={candidate?.avatar} name={name} size={84} />
             </span>
-          )}
-          <MeetScene variant="match" className="im-match-scene">
-            {success ? (
-              <span className="im-pair im-pair-joined">
-                <Face
-                  className="im-pair-face im-pair-you"
-                  avatar={currentUser?.avatar || currentUser?.avatarUrl}
-                  name={currentUser?.displayName || currentUser?.username || 'You'}
-                  size={84}
-                />
-                <span className="im-pair-node"><MatchMark /></span>
-                <Face className="im-pair-face im-pair-them" avatar={candidate?.avatar} name={name} size={84} />
-              </span>
-            ) : (
-              <span className="im-match-portrait">
-                <CountdownHalo
-                  timeLeft={timeLeft}
-                  total={fallbackSecs}
-                  // A request we sent is still their decision against the
-                  // clock, so the ring keeps running while we wait.
-                  running={responding || Boolean(activeMatch.awaitingOther)}
-                  size={136}
-                />
-                <Face avatar={candidate?.avatar} name={name} size={108} />
-                <span className="im-match-badge im-icon-tile" aria-hidden="true">
-                  <ActivityIcon id={activity} />
-                </span>
-              </span>
-            )}
-          </MeetScene>
-        </div>
-
-        {success ? (
-          <div className="im-match-body im-match-success">
-            <span className="im-eyebrow im-eyebrow-blue">It&apos;s a match</span>
-            <h2 id={titleId} className="im-title im-title-lg">You&apos;re matched</h2>
-            <p className="im-lede" role="status" aria-live="polite">
-              Opening your chat with {firstName(name) || 'them'}…
-            </p>
-          </div>
-        ) : (
-          <div className="im-match-body">
-            <div className="im-match-identity">
-              <div className="im-match-nameline">
-                <h2 id={titleId} className="im-title im-title-lg">{name}</h2>
-                {responding && <CountdownPill timeLeft={timeLeft} />}
-              </div>
-              {subline && <p className="im-match-sub">{subline}</p>}
-            </div>
-
-            <div className="im-match-intent">
-              <span className="im-icon-tile" aria-hidden="true">
+          ) : (
+            <span className="im-match-portrait">
+              <CountdownHalo
+                timeLeft={timeLeft}
+                total={fallbackSecs}
+                // A request we sent is still their decision against the
+                // clock, so the ring keeps running while we wait.
+                running={responding || Boolean(activeMatch.awaitingOther)}
+                size={136}
+              />
+              <Face avatar={candidate?.avatar} name={name} size={108} />
+              <span className="im-match-badge im-icon-tile" aria-hidden="true">
                 <ActivityIcon id={activity} />
               </span>
-              <span className="im-match-intent-text">
-                <span className="im-match-intent-title">
-                  Wants to {getActivityVerb(activity)}
-                </span>
-                <span className="im-match-intent-where">
-                  {areaLabel ? (
-                    <>
-                      <AreaIcon id={area} />
-                      Near {areaLabel}
-                    </>
-                  ) : 'Anywhere on campus'}
-                </span>
-              </span>
-            </div>
-
-            {sharedInterests.length > 0 && (
-              <div className="im-match-shared">
-                <span className="im-eyebrow">You both like</span>
-                <ul className="im-match-tags">
-                  {sharedInterests.slice(0, 4).map((interest) => (
-                    <li key={interest} className="im-chip">{interest}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <MatchFooter
-              status={status}
-              busy={busy}
-              timeLeft={timeLeft}
-              requestSent={isRequestSent(activeMatch)}
-              partnerIn={isPartnerIn(activeMatch)}
-              name={firstName(name) || 'them'}
-              onRespond={respondToMatch}
-            />
-          </div>
-        )}
+            </span>
+          )}
+        </MeetScene>
       </div>
-    </div>,
-    document.body,
+
+      {success ? (
+        <div className="im-match-body im-match-success">
+          <span className="im-eyebrow im-eyebrow-blue">It&apos;s a match</span>
+          <h2 id={titleId} className="im-title im-title-lg">You&apos;re matched</h2>
+          <p className="im-lede" role="status" aria-live="polite">
+            Opening your chat with {firstName(name) || 'them'}…
+          </p>
+        </div>
+      ) : (
+        <div className="im-match-body">
+          <div className="im-match-identity">
+            <div className="im-match-nameline">
+              <h2 id={titleId} className="im-title im-title-lg">{name}</h2>
+              {responding && <CountdownPill timeLeft={timeLeft} />}
+            </div>
+            {subline && <p className="im-match-sub">{subline}</p>}
+          </div>
+
+          <div className="im-match-intent">
+            <span className="im-icon-tile" aria-hidden="true">
+              <ActivityIcon id={activity} />
+            </span>
+            <span className="im-match-intent-text">
+              <span className="im-match-intent-title">
+                Wants to {getActivityVerb(activity)}
+              </span>
+              <span className="im-match-intent-where">
+                {areaLabel ? (
+                  <>
+                    <AreaIcon id={area} />
+                    Near {areaLabel}
+                  </>
+                ) : 'Anywhere on campus'}
+              </span>
+            </span>
+          </div>
+
+          {sharedInterests.length > 0 && (
+            <div className="im-match-shared">
+              <span className="im-eyebrow">You both like</span>
+              <ul className="im-match-tags">
+                {sharedInterests.slice(0, 4).map((interest) => (
+                  <li key={interest} className="im-chip">{interest}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <MatchFooter
+            status={status}
+            busy={busy}
+            timeLeft={timeLeft}
+            requestSent={isRequestSent(activeMatch)}
+            partnerIn={isPartnerIn(activeMatch)}
+            name={firstName(name) || 'them'}
+            onRespond={respondToMatch}
+          />
+        </div>
+      )}
+    </DragSheet>
   );
 }
+
 
 function MatchFooter({ status, busy, timeLeft, name, requestSent, partnerIn, onRespond }) {
   if (status === 'waiting') {

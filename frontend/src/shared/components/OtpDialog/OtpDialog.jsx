@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { AlertCircle, Loader2, X } from '@shared/components/icons';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import styles from './OtpDialog.module.css';
 
 const DIGITS = 6;
@@ -32,8 +32,6 @@ export default function OtpDialog({
   onClose,
   busy,
 }) {
-  useScrollLock(true);
-
   const [code, setCode] = useState(() => Array(DIGITS).fill(''));
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -43,15 +41,6 @@ export default function OtpDialog({
   useEffect(() => {
     inputsRef.current[0]?.focus({ preventScroll: true });
   }, []);
-
-  // Escape closes, matching every other dialog in the app.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !submitting) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, submitting]);
 
   const resendAt = challenge?.resendAvailableAt
     ? new Date(challenge.resendAvailableAt).getTime()
@@ -143,122 +132,125 @@ export default function OtpDialog({
     }
   };
 
+  // Backdrop, Back and Escape close it, as in every other dialog, but not while
+  // a request is out.
   return (
-    <div
-      className={styles.backdrop}
-      onClick={() => !disabled && onClose()}
+    <DragSheet
+      centered
+      onClose={onClose}
+      dismissible={!disabled}
+      className={styles.dialog}
+      overlayClassName={styles.backdrop}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.header}>
-          <h2 className={styles.title}>{title}</h2>
-          <button
-            type="button"
-            className={styles.closeBtn}
-            onClick={onClose}
-            disabled={disabled}
-            aria-label="Close"
-          >
-            <X size={18} />
-          </button>
+      <div className={styles.header}>
+        <h2 className={styles.title}>{title}</h2>
+        <button
+          type="button"
+          className={styles.closeBtn}
+          onClick={onClose}
+          disabled={disabled}
+          aria-label="Close"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <p className={styles.description}>
+        {description}{' '}
+        {maskedEmail && (
+          <>
+            We sent a {DIGITS}-digit code to{' '}
+            <span className={styles.email}>{maskedEmail}</span>.
+          </>
+        )}
+      </p>
+
+      <form onSubmit={handleSubmit} noValidate>
+        <div className={styles.digits}>
+          {code.map((digit, idx) => (
+            <input
+              // Index is the identity here: these are fixed positions, not a
+              // reorderable list.
+              key={idx}
+              ref={(el) => {
+                inputsRef.current[idx] = el;
+              }}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              // Lets iOS and Android offer the code straight from the SMS or
+              // mail notification.
+              autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleChange(e, idx)}
+              onKeyDown={(e) => handleKeyDown(e, idx)}
+              onPaste={handlePaste}
+              disabled={disabled}
+              aria-label={`Digit ${idx + 1}`}
+              className={`${styles.digit} ${error ? styles.digitError : ''}`}
+            />
+          ))}
         </div>
 
-        <p className={styles.description}>
-          {description}{' '}
-          {maskedEmail && (
-            <>
-              We sent a {DIGITS}-digit code to{' '}
-              <span className={styles.email}>{maskedEmail}</span>.
-            </>
+        {/* Reserved height, so an error appearing does not shift the buttons
+            out from under a finger already on its way down. */}
+        <div className={styles.errorRow}>
+          {error && (
+            <span className={styles.error} role="alert">
+              <AlertCircle size={14} />
+              {error}
+            </span>
           )}
-        </p>
+        </div>
 
-        <form onSubmit={handleSubmit} noValidate>
-          <div className={styles.digits}>
-            {code.map((digit, idx) => (
-              <input
-                // Index is the identity here: these are fixed positions, not a
-                // reorderable list.
-                key={idx}
-                ref={(el) => {
-                  inputsRef.current[idx] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                // Lets iOS and Android offer the code straight from the SMS or
-                // mail notification.
-                autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                maxLength={1}
-                value={digit}
-                onChange={(e) => handleChange(e, idx)}
-                onKeyDown={(e) => handleKeyDown(e, idx)}
-                onPaste={handlePaste}
-                disabled={disabled}
-                aria-label={`Digit ${idx + 1}`}
-                className={`${styles.digit} ${error ? styles.digitError : ''}`}
-              />
-            ))}
-          </div>
-
-          {/* Reserved height, so an error appearing does not shift the buttons
-              out from under a finger already on its way down. */}
-          <div className={styles.errorRow}>
-            {error && (
-              <span className={styles.error} role="alert">
-                <AlertCircle size={14} />
-                {error}
-              </span>
-            )}
-          </div>
-
-          <div className={styles.meta}>
-            {expiresIn !== null && expiresIn > 0 && (
-              <span>Code expires in {expiresIn} min</span>
-            )}
-            {cooldownLeft > 0 ? (
-              <span>Resend in {cooldownLeft}s</span>
-            ) : (
-              <button
-                type="button"
-                className={styles.linkBtn}
-                onClick={handleResend}
-                disabled={disabled}
-              >
-                {resending ? 'Sending…' : 'Send a new code'}
-              </button>
-            )}
-          </div>
-
-          <div className={styles.actions}>
+        <div className={styles.meta}>
+          {expiresIn !== null && expiresIn > 0 && (
+            <span>Code expires in {expiresIn} min</span>
+          )}
+          {cooldownLeft > 0 ? (
+            <span>Resend in {cooldownLeft}s</span>
+          ) : (
             <button
               type="button"
-              className={styles.secondaryBtn}
-              onClick={onClose}
+              className={styles.linkBtn}
+              onClick={handleResend}
               disabled={disabled}
             >
-              Cancel
+              {resending ? 'Sending…' : 'Send a new code'}
             </button>
-            <button
-              type="submit"
-              className={`${styles.primaryBtn} ${tone === 'danger' ? styles.dangerBtn : ''}`}
-              disabled={!isComplete || disabled}
-            >
-              {submitting ? (
-                <>
-                  <Loader2 size={16} className="spin" />
-                  <span>Verifying…</span>
-                </>
-              ) : (
-                <span>{submitLabel}</span>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          )}
+        </div>
+
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={onClose}
+            disabled={disabled}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={`${styles.primaryBtn} ${tone === 'danger' ? styles.dangerBtn : ''}`}
+            disabled={!isComplete || disabled}
+          >
+            {submitting ? (
+              <>
+                <Loader2 size={16} className="spin" />
+                <span>Verifying…</span>
+              </>
+            ) : (
+              <span>{submitLabel}</span>
+            )}
+          </button>
+        </div>
+      </form>
+    </DragSheet>
   );
 }
 

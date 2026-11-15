@@ -1,33 +1,15 @@
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-  padding: 1.25rem;
-  box-sizing: border-box;
-  animation: fadeIn 0.2s ease-out;
-}
-
-.modal {
-  position: relative;
-  background: var(--color-bg-white, #ffffff);
-  border: none;
-  border-radius: var(--radius-2xl, 24px);
+/* Backdrop, motion and dismissal are DragSheet's. Doubled class so it outranks
+   DragSheet's `.sheet` whatever the stylesheet load order. */
+.modal.modal {
   width: 100%;
   max-width: 420px;
   padding: 2.25rem 1.75rem 2rem;
-  box-sizing: border-box;
+  border-radius: var(--radius-2xl, 24px);
   box-shadow: var(--shadow-premium, 0 20px 40px rgba(0, 0, 0, 0.2));
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .closeButton {
@@ -238,28 +220,8 @@
   color: var(--color-text-main, #0f172a) !important;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes scaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.94) translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
 @media (max-width: 480px) {
-  .modal {
+  .modal.modal {
     padding: 2rem 1.25rem 1.75rem;
     border-radius: 20px;
   }

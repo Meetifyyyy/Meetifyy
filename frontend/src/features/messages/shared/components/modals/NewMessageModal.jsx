@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { usersApi } from '@shared/api/apiClient';
 import { useDebounce } from '@shared/hooks/useDebounce';
@@ -7,9 +6,7 @@ import { selectableUsers } from '@shared/lib/conversationTargets';
 import { useAuth } from '@shared/context/AuthContext';
 import { isImageUrl } from '@shared/utils/avatar';
 import DefaultAvatar from '@shared/components/avatar/DefaultAvatar';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import styles from './NewMessageModal.module.css';
 import { useUsersMap } from '@shared/hooks/useUsersMap';
 import { getProcessedAvatarUrl } from '@shared/components/avatar/Avatar';
@@ -65,14 +62,37 @@ function SelectMark({ selected }) {
  * centred panel.
  */
 export default function NewMessageModal({ onClose, onStartChat, onCreateGroup }) {
-  // Rendered only while open, so `true` is the open state.
-  useOverlayBack(true, onClose);
-  // Background stays put while this dialog is open. Counted, so a
-  // dialog opened on top of another cannot unlock the page when it closes.
-  useScrollLock(true);
+  // Rendered only while open. DragSheet portals it to <body>, like every other
+  // overlay the scroll lock expects: rendered in place it sat inside the
+  // Messages screen's pull-to-refresh wrapper, where a transformed ancestor
+  // re-anchored its `position: fixed` and a drag inside it pulled the whole
+  // screen down behind it.
+  return (
+    <DragSheet
+      onClose={onClose}
+      className={styles.panel}
+      // `data-scroll-lock-ignore`: the list scrolls inside, so the page's
+      // scroll lock must leave touches in it alone. The keyboard marker and the
+      // dock marker are read by the stylesheet: the sheet slides with the
+      // keyboard by its own CSS transition, and the dock marker keeps the
+      // app-wide sheet slide and focus scrolling from moving it a second time.
+      data-scroll-lock-ignore
+      data-keyboard-overlay={KEYBOARD_OVERLAYS_PAGE ? '' : undefined}
+      data-keyboard-dock={KEYBOARD_OVERLAYS_PAGE ? '' : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-message-title"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <NewMessageBody onStartChat={onStartChat} onCreateGroup={onCreateGroup} />
+    </DragSheet>
+  );
+}
 
-  // Phones: drag the sheet down to dismiss.
-  const sheetRef = useSheetDrag(onClose);
+function NewMessageBody({ onStartChat, onCreateGroup }) {
+  // Closes with the exit animation, then the sheet's own onClose.
+  const { close: closeSheet } = useDragSheet();
+  const onClose = useCallback(() => closeSheet(), [closeSheet]);
 
   const { currentUser } = useAuth();
   const users = useUsersMap();
@@ -236,240 +256,218 @@ export default function NewMessageModal({ onClose, onStartChat, onCreateGroup })
   const primaryLabel =
     selected.length === 1 ? `Chat with ${firstName(selected[0])}` : `Create group · ${selected.length}`;
 
-  /*
-   * Portalled to <body>, like every other overlay the scroll lock expects.
-   * Rendered in place it sat inside the Messages screen's pull-to-refresh
-   * wrapper: a transformed ancestor re-anchored its `position: fixed` to the
-   * page, its z-index lost to the bottom nav's, and a drag inside it pulled
-   * the whole screen down behind it.
-   */
-  return createPortal(
-    <div className={styles.overlay} data-scroll-lock-ignore data-keyboard-overlay={KEYBOARD_OVERLAYS_PAGE ? '' : undefined} onClick={onClose}>
-      <div
-        ref={sheetRef}
-        className={styles.panel}
-        // Slides with the keyboard by its own CSS transition (see the
-        // stylesheet); the dock marker keeps the app-wide sheet slide and
-        // focus scrolling from moving it a second time.
-        data-keyboard-dock={KEYBOARD_OVERLAYS_PAGE ? '' : undefined}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="new-message-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={styles.header}>
-          <div className="sheet-handle" data-sheet-handle aria-hidden="true" />
-          <div className={styles.headerRow}>
-            {step === 'name' ? (
-              <button type="button" className={styles.iconBtn} onClick={goBack} aria-label="Back">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15 18l-6-6 6-6" />
-                </svg>
-              </button>
-            ) : (
-              <span className={styles.iconSpacer} aria-hidden="true" />
-            )}
-            <h2 id="new-message-title" className={styles.title}>
-              {step === 'name' ? 'Name your group' : 'New message'}
-            </h2>
-            <button type="button" className={`${styles.iconBtn} ${styles.closeBtnDesktop}`} onClick={onClose} aria-label="Close">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+  return (
+    <>
+    <div className={styles.header}>
+      <div className={styles.headerRow}>
+        {step === 'name' ? (
+          <button type="button" className={styles.iconBtn} onClick={goBack} aria-label="Back">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+        ) : (
+          <span className={styles.iconSpacer} aria-hidden="true" />
+        )}
+        <h2 id="new-message-title" className={styles.title}>
+          {step === 'name' ? 'Name your group' : 'New message'}
+        </h2>
+        <button type="button" className={`${styles.iconBtn} ${styles.closeBtnDesktop}`} onClick={onClose} aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    {step === 'pick' ? (
+      <>
+        <div className={styles.searchBar}>
+          <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            ref={searchRef}
+            type="search"
+            className={styles.searchInput}
+            placeholder="Search..."
+            aria-label="Search people"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {searchQuery && (
+            <button type="button" className={styles.clearBtn} onClick={() => { setSearchQuery(''); searchRef.current?.focus(); }} aria-label="Clear search">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
             </button>
-          </div>
+          )}
         </div>
 
-        {step === 'pick' ? (
-          <>
-            <div className={styles.searchBar}>
-              <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <line x1="20" y1="20" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                ref={searchRef}
-                type="search"
-                className={styles.searchInput}
-                placeholder="Search..."
-                aria-label="Search people"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {searchQuery && (
-                <button type="button" className={styles.clearBtn} onClick={() => { setSearchQuery(''); searchRef.current?.focus(); }} aria-label="Clear search">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              )}
-            </div>
+        <div className={styles.scroller}>
+          {!searching && recentUsers.length > 0 && (
+            <section aria-label="Recent">
+              <h3 className={styles.sectionLabel}>Recent</h3>
+              <div className={styles.recentStrip}>
+                {recentUsers.map((user) => {
+                  const on = selectedIds.has(String(user.id));
+                  return (
+                    <button
+                      key={`recent-${user.id}`}
+                      type="button"
+                      className={`${styles.recentItem} ${on ? styles.recentItemOn : ''}`}
+                      onClick={() => toggle(user)}
+                      aria-pressed={on}
+                      aria-label={nameOf(user)}
+                    >
+                      <span className={styles.recentAvatarWrap}>
+                        <UserAvatar user={user} className={styles.recentAvatar} />
+                        {on && <span className={styles.recentCheck}><SelectMark selected /></span>}
+                      </span>
+                      <span className={styles.recentName}>{firstName(user)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-            <div className={styles.scroller}>
-              {!searching && recentUsers.length > 0 && (
-                <section aria-label="Recent">
-                  <h3 className={styles.sectionLabel}>Recent</h3>
-                  <div className={styles.recentStrip}>
-                    {recentUsers.map((user) => {
-                      const on = selectedIds.has(String(user.id));
-                      return (
-                        <button
-                          key={`recent-${user.id}`}
-                          type="button"
-                          className={`${styles.recentItem} ${on ? styles.recentItemOn : ''}`}
-                          onClick={() => toggle(user)}
-                          aria-pressed={on}
-                          aria-label={nameOf(user)}
-                        >
-                          <span className={styles.recentAvatarWrap}>
-                            <UserAvatar user={user} className={styles.recentAvatar} />
-                            {on && <span className={styles.recentCheck}><SelectMark selected /></span>}
-                          </span>
-                          <span className={styles.recentName}>{firstName(user)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              <section aria-label={searching ? 'Search results' : 'All people'}>
-                <h3 className={styles.sectionLabel}>{searching ? 'Results' : 'All people'}</h3>
-                {filteredUsers.length === 0 ? (
-                  <div className={styles.empty}>
-                    {isFetching ? (
-                      <div className="spinner" aria-label="Searching" />
-                    ) : (
-                      <p>
-                        {searching
-                          ? `No accounts found matching "${searchQuery.trim()}".`
-                          : 'People you follow and message will appear here. Search to find anyone else.'}
-                      </p>
-                    )}
-                  </div>
+          <section aria-label={searching ? 'Search results' : 'All people'}>
+            <h3 className={styles.sectionLabel}>{searching ? 'Results' : 'All people'}</h3>
+            {filteredUsers.length === 0 ? (
+              <div className={styles.empty}>
+                {isFetching ? (
+                  <div className="spinner" aria-label="Searching" />
                 ) : (
-                  <ul className={styles.list}>
-                    {filteredUsers.map((user, i) => {
-                      const on = selectedIds.has(String(user.id));
-                      if (user.contactable === false) {
-                        const open = noticeFor === String(user.id);
-                        const noteId = `nm-unverified-${user.id}`;
-                        return (
-                          <li key={user.id || i}>
-                            <button
-                              type="button"
-                              className={`${styles.userItem} ${styles.userItemUnavailable}`}
-                              onClick={() => setNoticeFor(open ? null : String(user.id))}
-                              aria-expanded={open}
-                              aria-controls={noteId}
-                            >
-                              <UserAvatar user={user} className={styles.userAvatar} />
-                              <span className={styles.userInfo}>
-                                <span className={styles.userName}>{nameOf(user)}</span>
-                                <span className={styles.userUsername}>@{user.username}</span>
-                              </span>
-                              <span className={styles.infoMark} aria-label="Why this account can’t be messaged">
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
-                                  <path d="M12 11v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                                  <circle cx="12" cy="7.9" r="1.1" fill="currentColor" />
-                                </svg>
-                              </span>
-                            </button>
-                            {open && (
-                              <p id={noteId} className={styles.unverifiedNote} role="status">
-                                {nameOf(user)} hasn’t verified their account yet, so they can’t receive
-                                messages. You’ll be able to message them once their verification is complete.
-                              </p>
-                            )}
-                          </li>
-                        );
-                      }
-                      return (
-                        <li key={user.id || i}>
-                          <button
-                            type="button"
-                            className={`${styles.userItem} ${on ? styles.userItemOn : ''}`}
-                            onClick={() => toggle(user)}
-                            aria-pressed={on}
-                          >
-                            <UserAvatar user={user} className={styles.userAvatar} />
-                            <span className={styles.userInfo}>
-                              <span className={styles.userName}>{nameOf(user)}</span>
-                              <span className={styles.userUsername}>@{user.username}</span>
-                            </span>
-                            <SelectMark selected={on} />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <p>
+                    {searching
+                      ? `No accounts found matching "${searchQuery.trim()}".`
+                      : 'People you follow and message will appear here. Search to find anyone else.'}
+                  </p>
                 )}
-              </section>
-            </div>
+              </div>
+            ) : (
+              <ul className={styles.list}>
+                {filteredUsers.map((user, i) => {
+                  const on = selectedIds.has(String(user.id));
+                  if (user.contactable === false) {
+                    const open = noticeFor === String(user.id);
+                    const noteId = `nm-unverified-${user.id}`;
+                    return (
+                      <li key={user.id || i}>
+                        <button
+                          type="button"
+                          className={`${styles.userItem} ${styles.userItemUnavailable}`}
+                          onClick={() => setNoticeFor(open ? null : String(user.id))}
+                          aria-expanded={open}
+                          aria-controls={noteId}
+                        >
+                          <UserAvatar user={user} className={styles.userAvatar} />
+                          <span className={styles.userInfo}>
+                            <span className={styles.userName}>{nameOf(user)}</span>
+                            <span className={styles.userUsername}>@{user.username}</span>
+                          </span>
+                          <span className={styles.infoMark} aria-label="Why this account can’t be messaged">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                              <path d="M12 11v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                              <circle cx="12" cy="7.9" r="1.1" fill="currentColor" />
+                            </svg>
+                          </span>
+                        </button>
+                        {open && (
+                          <p id={noteId} className={styles.unverifiedNote} role="status">
+                            {nameOf(user)} hasn’t verified their account yet, so they can’t receive
+                            messages. You’ll be able to message them once their verification is complete.
+                          </p>
+                        )}
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={user.id || i}>
+                      <button
+                        type="button"
+                        className={`${styles.userItem} ${on ? styles.userItemOn : ''}`}
+                        onClick={() => toggle(user)}
+                        aria-pressed={on}
+                      >
+                        <UserAvatar user={user} className={styles.userAvatar} />
+                        <span className={styles.userInfo}>
+                          <span className={styles.userName}>{nameOf(user)}</span>
+                          <span className={styles.userUsername}>@{user.username}</span>
+                        </span>
+                        <SelectMark selected={on} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
 
-            <div className={`${styles.actionBar} ${selected.length ? styles.actionBarShown : ''}`} aria-hidden={!selected.length}>
-              {atLimit && (
-                <p className={styles.limitNote} role="status">
-                  A group can have up to {MAX_GROUP_MEMBERS} members, you included.
-                </p>
-              )}
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                onClick={handlePrimary}
-                disabled={!selected.length}
-                tabIndex={selected.length ? 0 : -1}
-              >
-                {selected.length ? primaryLabel : 'Chat'}
-              </button>
-            </div>
-          </>
-        ) : (
-          <form className={styles.nameStep} onSubmit={handleCreate}>
-            <div className={styles.memberStack} aria-label={`${selected.length} members`}>
-              {selected.slice(0, 5).map((user) => (
-                <UserAvatar key={`stack-${user.id}`} user={user} className={styles.stackAvatar} />
-              ))}
-              {selected.length > 5 && <span className={styles.stackMore}>+{selected.length - 5}</span>}
-            </div>
-            <p className={styles.memberNames}>
-              {selected.map(firstName).slice(0, 3).join(', ')}
-              {selected.length > 3 ? ` and ${selected.length - 3} more` : ''}
+        <div className={`${styles.actionBar} ${selected.length ? styles.actionBarShown : ''}`} aria-hidden={!selected.length}>
+          {atLimit && (
+            <p className={styles.limitNote} role="status">
+              A group can have up to {MAX_GROUP_MEMBERS} members, you included.
             </p>
+          )}
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            onClick={handlePrimary}
+            disabled={!selected.length}
+            tabIndex={selected.length ? 0 : -1}
+          >
+            {selected.length ? primaryLabel : 'Chat'}
+          </button>
+        </div>
+      </>
+    ) : (
+      <form className={styles.nameStep} onSubmit={handleCreate}>
+        <div className={styles.memberStack} aria-label={`${selected.length} members`}>
+          {selected.slice(0, 5).map((user) => (
+            <UserAvatar key={`stack-${user.id}`} user={user} className={styles.stackAvatar} />
+          ))}
+          {selected.length > 5 && <span className={styles.stackMore}>+{selected.length - 5}</span>}
+        </div>
+        <p className={styles.memberNames}>
+          {selected.map(firstName).slice(0, 3).join(', ')}
+          {selected.length > 3 ? ` and ${selected.length - 3} more` : ''}
+        </p>
 
-            <label className={styles.nameLabel} htmlFor="new-group-name">Group name</label>
-            <input
-              ref={nameRef}
-              id="new-group-name"
-              type="text"
-              className={styles.nameInput}
-              placeholder="E.g., Weekend Hike"
-              value={groupName}
-              maxLength={GROUP_NAME_MAX}
-              onChange={(e) => { setGroupName(e.target.value); setCreateError(''); }}
-              aria-invalid={Boolean(createError)}
-              aria-describedby="new-group-name-hint"
-            />
-            <div id="new-group-name-hint" className={styles.nameHint}>
-              {createError ? (
-                <span className={styles.nameError} role="alert">{createError}</span>
-              ) : (
-                <span>{groupName.length}/{GROUP_NAME_MAX}</span>
-              )}
-            </div>
+        <label className={styles.nameLabel} htmlFor="new-group-name">Group name</label>
+        <input
+          ref={nameRef}
+          id="new-group-name"
+          type="text"
+          className={styles.nameInput}
+          placeholder="E.g., Weekend Hike"
+          value={groupName}
+          maxLength={GROUP_NAME_MAX}
+          onChange={(e) => { setGroupName(e.target.value); setCreateError(''); }}
+          aria-invalid={Boolean(createError)}
+          aria-describedby="new-group-name-hint"
+        />
+        <div id="new-group-name-hint" className={styles.nameHint}>
+          {createError ? (
+            <span className={styles.nameError} role="alert">{createError}</span>
+          ) : (
+            <span>{groupName.length}/{GROUP_NAME_MAX}</span>
+          )}
+        </div>
 
-            <button type="submit" className={styles.primaryBtn} disabled={!trimmedName || creating}>
-              {creating ? 'Creating…' : 'Create group'}
-            </button>
-          </form>
-        )}
-      </div>
-    </div>,
-    document.body,
+        <button type="submit" className={styles.primaryBtn} disabled={!trimmedName || creating}>
+          {creating ? 'Creating…' : 'Create group'}
+        </button>
+      </form>
+    )}
+    </>
   );
 }

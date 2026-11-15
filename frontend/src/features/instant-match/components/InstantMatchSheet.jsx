@@ -9,7 +9,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useAnimatedHeight } from '../hooks/useAnimatedHeight';
 import { useSearchingNow } from '../hooks/useSearchingNow';
 import { useScrollLock } from '@shared/hooks/useScrollLock';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
+import { useSheetDrag, useScrimGutter } from '@shared/components/DragSheet/DragSheet';
 import { useOverlayBack } from '@shared/hooks/useOverlayBack';
 import { KEYBOARD_OVERLAYS_PAGE } from '@shared/utils/keyboardOverlay';
 import PeopleStep from './steps/PeopleStep';
@@ -99,6 +99,7 @@ export default function InstantMatchSheet() {
   const hasPeople = Boolean(roster.people?.length);
 
   useScrollLock(sheetActive);
+  useScrimGutter(sheetActive);
   useFocusTrap(sheetRef, sheetActive, closeSheet);
 
   /**

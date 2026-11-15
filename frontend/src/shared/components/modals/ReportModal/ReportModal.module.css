@@ -1,33 +1,15 @@
-.overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 100dvh;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  z-index: 99999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  animation: fadeIn 0.2s ease-out forwards;
-}
-
-.container {
+/* Backdrop, handle, motion and the phone sheet frame come from DragSheet. The
+   container has no padding of its own (the header carries it). */
+.container.container.container.container {
   width: 100%;
   max-width: 480px;
-  max-height: 90dvh;
-  background: var(--color-bg-surface, var(--color-bg-white, #ffffff));
+  padding: 0;
   color: var(--color-text-main, #111827);
+  background: var(--color-bg-surface, var(--color-bg-white, #ffffff));
   border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-  border-radius: 20px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .header {
@@ -251,52 +233,20 @@
   composes: action-btn action-btn--primary from global;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes scaleUp {
-  from { opacity: 0; transform: scale(0.95) translateY(10px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-/* Mobile Bottom Sheet Adaptation */
 @media (max-width: 768px) {
-  /* The keyboard overlays the page in the app (--kb-inset, useKeyboardInset)
-     instead of shrinking it, so the sheet is stood on the keyboard's top edge
-     and capped to the space left above it. One layout change per keyboard
-     transition, and the details field then scrolls inside `.form`. The
-     home-indicator padding gives way to the keyboard, which covers that area,
-     rather than being added on top of it. */
-  .overlay {
-    padding: 0;
-    padding-bottom: var(--kb-inset, 0px);
-    align-items: flex-end;
-  }
-
-  .container {
+  /* The home-indicator padding gives way to the keyboard, which covers that
+     area, rather than being added on top of it. The details field then
+     scrolls inside `.form`. */
+  .container.container.container.container {
     max-width: 100%;
     height: min(65dvh, calc(100dvh - var(--kb-inset, 0px) - var(--status-bar-inset, 0px) - 1rem));
     max-height: min(65dvh, calc(100dvh - var(--kb-inset, 0px) - var(--status-bar-inset, 0px) - 1rem));
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-    border-top-left-radius: 24px;
-    border-top-right-radius: 24px;
-    animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     padding-bottom: max(0px, calc(env(safe-area-inset-bottom, 1rem) - var(--kb-inset, 0px)));
   }
 
-  @keyframes slideUp {
-    from { transform: translateY(100%); }
-    to { transform: translateY(0); }
-  }
-}
-
-/* The container has no padding of its own (the header carries it), so the
-   shared handle sits flush at the top instead of pulling up into it. */
-@media (max-width: 768px) {
-  .container > :global(.sheet-handle) {
+  /* The shared handle sits flush at the top instead of pulling up into the
+     padding-less container. */
+  .container.container.container.container > :global(.sheet-handle) {
     margin: 0;
     padding-top: 8px;
     height: 20px;

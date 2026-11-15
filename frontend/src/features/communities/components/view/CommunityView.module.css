@@ -13,18 +13,6 @@
   position: relative;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* ============================================================
    MOBILE HEADER
    ============================================================ */
@@ -692,18 +680,6 @@
 
 .statsRow::-webkit-scrollbar {
   display: none;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .statItem {
@@ -1707,24 +1683,9 @@
   border-color: rgba(24, 24, 27, 0.3);
 }
 
-.muteModalOverlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-  padding: 1rem;
-}
-
-.muteModal {
-  background: var(--color-bg-white);
+/* Backdrop, portal, motion and dismissal are DragSheet's. Doubled class so the
+   frame outranks DragSheet's `.sheet` whatever the stylesheet load order. */
+.muteModal.muteModal {
   border-radius: var(--radius-xl);
   border: 1px solid var(--color-border-light);
   padding: 1.5rem;
@@ -1734,19 +1695,6 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  animation: modalEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes modalEnter {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
 }
 
 .muteModalHeader {

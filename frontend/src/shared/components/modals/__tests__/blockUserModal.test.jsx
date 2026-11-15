@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@shared/hooks/useOverlayBack', () => ({ useOverlayBack: () => {} }));
 vi.mock('@shared/hooks/useScrollLock', () => ({ useScrollLock: () => {} }));
-vi.mock('@shared/hooks/useSheetDrag', () => ({ useSheetDrag: () => ({ current: null }) }));
 
 import BlockUserModal from '../BlockUserModal';
 
@@ -49,6 +48,9 @@ describe('BlockUserModal', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
 
+    // The sheet has played its exit; a fresh opening for the confirm.
+    cleanup();
+    render(<BlockUserModal name="Asha" onConfirm={onConfirm} onCancel={onCancel} />);
     fireEvent.click(screen.getByRole('button', { name: 'Block' }));
     vi.runAllTimers();
     expect(onConfirm).toHaveBeenCalledTimes(1);

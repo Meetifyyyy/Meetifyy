@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { AlertCircle, Loader2, Trash2 } from '@shared/components/icons';
-import { useOverlayBack } from '@shared/hooks/useOverlayBack';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
+import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import modal from '@shared/components/modals/ConfirmModal.module.css';
 import styles from './ClearChatModal.module.css';
 
@@ -20,8 +18,6 @@ import styles from './ClearChatModal.module.css';
  * with the reason and the same button to try again.
  */
 export default function ClearChatModal({ conversation, onConfirm, onClose }) {
-  const overlayRef = useRef(null);
-  const cancelRef = useRef(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
   const pendingRef = useRef(false);
@@ -34,32 +30,15 @@ export default function ClearChatModal({ conversation, onConfirm, onClose }) {
     };
   }, []);
 
-  const close = useCallback(() => {
-    if (pendingRef.current) return;
-    onClose?.();
-  }, [onClose]);
-
-  useOverlayBack(true, close, { onBack: () => pendingRef.current });
-  useScrollLock(true);
-
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      overlayRef.current?.classList.add(modal.open);
-      cancelRef.current?.focus();
-    });
-  }, []);
-
-  const isGroup = Boolean(conversation?.isGroup || conversation?.type === 'GROUP');
-  const otherName = conversation?.targetUser?.displayName || conversation?.name || 'The other person';
-
-  const confirm = async () => {
+  // `leave` is the sheet's close(): it plays the exit, then runs onClose.
+  const confirm = async (leave) => {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
     setError(null);
     try {
       await onConfirm?.();
-      if (live.current) onClose?.();
+      if (live.current) leave(onClose);
     } catch (err) {
       if (!live.current) return;
       const offline = err instanceof Error && typeof err.status !== 'number';
@@ -74,71 +53,88 @@ export default function ClearChatModal({ conversation, onConfirm, onClose }) {
     }
   };
 
-  return createPortal(
-    <div
-      className={`${modal.confirmOverlay} ${modal.centered}`}
-      ref={overlayRef}
-      onClick={(e) => {
-        if (e.target === overlayRef.current) close();
-      }}
+  // While the request is out nothing dismisses the dialog.
+  return (
+    <DragSheet
+      centered
+      onClose={onClose}
+      dismissible={!pending}
+      className={modal.confirmModal}
+      overlayClassName={modal.centeredOverlay}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="clear-chat-title"
+      aria-describedby="clear-chat-desc"
+      aria-busy={pending}
     >
-      <div
-        className={modal.confirmModal}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="clear-chat-title"
-        aria-describedby="clear-chat-desc"
-        aria-busy={pending}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') close();
-        }}
-      >
-        <div className={`${modal.confirmIcon} ${modal.confirmIconDestructive}`}>
-          <Trash2 size={24} strokeWidth={2} aria-hidden="true" />
-        </div>
-        <div id="clear-chat-title" className={modal.confirmTitle}>
-          Clear this chat?
-        </div>
-        <div id="clear-chat-desc" className={modal.confirmDesc}>
-          The messages, photos and videos in this chat will be removed for you only.{' '}
-          {isGroup ? 'Other members will still see them.' : `${otherName} will still see them.`}{' '}
-          New messages will still appear here.
-        </div>
-        {error && (
-          <div className={styles.error} role="alert">
-            <AlertCircle size={14} aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
-        <div className={modal.confirmActions}>
-          <button
-            ref={cancelRef}
-            type="button"
-            className={`${modal.confirmBtn} ${modal.confirmBtnCancel}`}
-            onClick={close}
-            disabled={pending}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={`${modal.confirmBtn} ${modal.confirmBtnLeave}`}
-            onClick={confirm}
-            disabled={pending}
-          >
-            {pending ? (
-              <>
-                <Loader2 size={16} className="spin" aria-hidden="true" />
-                <span>Clearing…</span>
-              </>
-            ) : (
-              'Clear chat'
-            )}
-          </button>
-        </div>
+      <ClearBody
+        conversation={conversation}
+        pending={pending}
+        error={error}
+        onConfirm={confirm}
+        onCancel={onClose}
+      />
+    </DragSheet>
+  );
+}
+
+function ClearBody({ conversation, pending, error, onConfirm, onCancel }) {
+  const { close } = useDragSheet();
+  const cancelRef = useRef(null);
+
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
+
+  const isGroup = Boolean(conversation?.isGroup || conversation?.type === 'GROUP');
+  const otherName = conversation?.targetUser?.displayName || conversation?.name || 'The other person';
+
+  return (
+    <>
+      <div className={`${modal.confirmIcon} ${modal.confirmIconDestructive}`}>
+        <Trash2 size={24} strokeWidth={2} aria-hidden="true" />
       </div>
-    </div>,
-    document.body,
+      <div id="clear-chat-title" className={modal.confirmTitle}>
+        Clear this chat?
+      </div>
+      <div id="clear-chat-desc" className={modal.confirmDesc}>
+        The messages, photos and videos in this chat will be removed for you only.{' '}
+        {isGroup ? 'Other members will still see them.' : `${otherName} will still see them.`}{' '}
+        New messages will still appear here.
+      </div>
+      {error && (
+        <div className={styles.error} role="alert">
+          <AlertCircle size={14} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+      <div className={modal.confirmActions}>
+        <button
+          ref={cancelRef}
+          type="button"
+          className={`${modal.confirmBtn} ${modal.confirmBtnCancel}`}
+          onClick={() => { if (!pending) close(onCancel); }}
+          disabled={pending}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={`${modal.confirmBtn} ${modal.confirmBtnLeave}`}
+          onClick={() => onConfirm(close)}
+          disabled={pending}
+        >
+          {pending ? (
+            <>
+              <Loader2 size={16} className="spin" aria-hidden="true" />
+              <span>Clearing…</span>
+            </>
+          ) : (
+            'Clear chat'
+          )}
+        </button>
+      </div>
+    </>
   );
 }
 

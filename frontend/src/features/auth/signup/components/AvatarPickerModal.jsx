@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { useScrollLock } from '@shared/hooks/useScrollLock';
-import { useSheetDrag } from '@shared/hooks/useSheetDrag';
+import DragSheet from '@shared/components/DragSheet/DragSheet';
 import { X, RefreshCw, Check, Upload } from '@shared/components/icons';
 import {
   SUPPORTED_DICEBEAR_STYLES,
@@ -21,22 +19,16 @@ export default function AvatarPickerModal({
 }) {
   const [activeTab, setActiveTab] = useState('all');
   const [tempSelected, setTempSelected] = useState('');
-  const [isClosing, setIsClosing] = useState(false);
   const prevOpenRef = useRef(false);
 
   // Tab cache: stores avatars generated per category tab to avoid re-fetching
   const [tabAvatars, setTabAvatars] = useState({});
 
   // When modal opens (transition from closed to open), initialize cleanly
-  // Background stays put while the picker is open. Counted, so a dialog opened
-  // on top of another cannot unlock the page when it closes.
-  useScrollLock(Boolean(isOpen));
-  const sheetRef = useSheetDrag(onClose, { enabled: Boolean(isOpen) });
 
   useEffect(() => {
     if (isOpen && !prevOpenRef.current) {
       setTempSelected('');
-      setIsClosing(false);
 
       // Lazily populate current active tab if empty
       setTabAvatars((prev) => {
@@ -70,25 +62,15 @@ export default function AvatarPickerModal({
     });
   }, []);
 
-  // Smooth close helper with exit animation
-  const handleClose = useCallback(() => {
-    if (isClosing) return;
-    setIsClosing(true);
-    setTimeout(() => {
-      onClose();
-      setIsClosing(false);
-    }, 340);
-  }, [isClosing, onClose]);
-
   // Confirm selection
   const handleConfirmSelect = () => {
     if (!tempSelected) return;
     onSelect(tempSelected);
-    handleClose();
+    onClose();
   };
 
   const handleUploadClick = () => {
-    handleClose();
+    onClose();
     if (typeof onUpload === 'function') {
       onUpload();
     }
@@ -107,152 +89,132 @@ export default function AvatarPickerModal({
     }));
   }, [activeTab]);
 
-  // Handle ESC key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') handleClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleClose]);
-
   // Current visible avatars for active tab
   const currentAvatars = useMemo(() => {
     return tabAvatars[activeTab] || [];
   }, [tabAvatars, activeTab]);
 
-  if (!isOpen && !isClosing) return null;
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      className={`${s.avatarModalOverlay} ${isClosing ? s.avatarModalOverlayClosing : ''} ${forceLight ? s.forceLightMode : ''}`}
-      onClick={handleClose}
+  return (
+    <DragSheet
+      open={Boolean(isOpen)}
+      onClose={onClose}
+      className={s.avatarModalCard}
+      overlayClassName={`${s.avatarModalOverlay} ${forceLight ? s.forceLightMode : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="avatar-picker-title"
     >
-      <div
-        ref={sheetRef}
-        className={`${s.avatarModalCard} ${isClosing ? s.avatarModalCardClosing : ''}`}
-        onClick={(e) => e.stopPropagation()}
+    {/* Header */}
+    <div className={s.avatarModalHeader}>
+      <h3 id="avatar-picker-title" className={s.avatarModalTitle}>
+        Choose an Avatar
+      </h3>
+      <button
+        type="button"
+        className={s.avatarModalClose}
+        onClick={onClose}
+        aria-label="Close modal"
       >
-        <div className={s.avatarModalHandle} data-sheet-handle aria-hidden="true" />
+        <X size={20} />
+      </button>
+    </div>
 
-        {/* Header */}
-        <div className={s.avatarModalHeader}>
-          <h3 id="avatar-picker-title" className={s.avatarModalTitle}>
-            Choose an Avatar
-          </h3>
-          <button
-            type="button"
-            className={s.avatarModalClose}
-            onClick={handleClose}
-            aria-label="Close modal"
-          >
-            <X size={20} />
-          </button>
-        </div>
+    {/* Style Category Tabs */}
+    <div className={s.avatarModalTabs} role="tablist">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'all'}
+        className={`${s.avatarTabBtn} ${activeTab === 'all' ? s.avatarTabBtnActive : ''}`}
+        onClick={() => handleTabChange('all')}
+      >
+        All
+      </button>
+      {SUPPORTED_DICEBEAR_STYLES.map((styleKey) => (
+        <button
+          key={styleKey}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === styleKey}
+          className={`${s.avatarTabBtn} ${activeTab === styleKey ? s.avatarTabBtnActive : ''}`}
+          onClick={() => handleTabChange(styleKey)}
+        >
+          {DICEBEAR_STYLE_LABELS[styleKey] || styleKey}
+        </button>
+      ))}
+    </div>
 
-        {/* Style Category Tabs */}
-        <div className={s.avatarModalTabs} role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'all'}
-            className={`${s.avatarTabBtn} ${activeTab === 'all' ? s.avatarTabBtnActive : ''}`}
-            onClick={() => handleTabChange('all')}
-          >
-            All
-          </button>
-          {SUPPORTED_DICEBEAR_STYLES.map((styleKey) => (
+    {/* Avatar Grid */}
+    <div className={s.avatarModalBody}>
+      <div className={s.avatarModalGrid}>
+        {currentAvatars.map((item) => {
+          const isSelected = tempSelected === item.url;
+          return (
             <button
-              key={styleKey}
+              key={item.id}
               type="button"
-              role="tab"
-              aria-selected={activeTab === styleKey}
-              className={`${s.avatarTabBtn} ${activeTab === styleKey ? s.avatarTabBtnActive : ''}`}
-              onClick={() => handleTabChange(styleKey)}
+              className={`${s.avatarGridItem} ${isSelected ? s.avatarGridItemActive : ''}`}
+              onClick={() => setTempSelected(item.url)}
+              aria-label={`Select ${item.styleLabel} avatar`}
+              aria-pressed={isSelected}
             >
-              {DICEBEAR_STYLE_LABELS[styleKey] || styleKey}
+              <div className={s.avatarGridImgCircle}>
+                <img
+                  src={item.url}
+                  alt=""
+                  width="64"
+                  height="64"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              {isSelected && (
+                <span className={s.avatarGridCheck}>
+                  <Check size={12} />
+                </span>
+              )}
             </button>
-          ))}
-        </div>
-
-        {/* Avatar Grid */}
-        <div className={s.avatarModalBody}>
-          <div className={s.avatarModalGrid}>
-            {currentAvatars.map((item) => {
-              const isSelected = tempSelected === item.url;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`${s.avatarGridItem} ${isSelected ? s.avatarGridItemActive : ''}`}
-                  onClick={() => setTempSelected(item.url)}
-                  aria-label={`Select ${item.styleLabel} avatar`}
-                  aria-pressed={isSelected}
-                >
-                  <div className={s.avatarGridImgCircle}>
-                    <img
-                      src={item.url}
-                      alt=""
-                      width="64"
-                      height="64"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                  {isSelected && (
-                    <span className={s.avatarGridCheck}>
-                      <Check size={12} />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className={s.avatarModalFooter}>
-          <div className={s.avatarModalFooterLeft}>
-            <button
-              type="button"
-              className={s.avatarRefreshBtn}
-              onClick={handleRefresh}
-              aria-label="Generate new avatars"
-              title="Generate new avatars"
-            >
-              <RefreshCw size={18} />
-            </button>
-
-            {typeof onUpload === 'function' && (
-              <button
-                type="button"
-                className={s.avatarUploadModalBtn}
-                onClick={handleUploadClick}
-                aria-label="Upload custom photo"
-                title="Upload custom photo"
-              >
-                <Upload size={16} />
-                <span>Upload</span>
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className={s.avatarSelectBtn}
-            onClick={handleConfirmSelect}
-            disabled={!tempSelected}
-          >
-            <span>Select</span>
-          </button>
-        </div>
+          );
+        })}
       </div>
-    </div>,
-    document.body
+    </div>
+
+    {/* Footer */}
+    <div className={s.avatarModalFooter}>
+      <div className={s.avatarModalFooterLeft}>
+        <button
+          type="button"
+          className={s.avatarRefreshBtn}
+          onClick={handleRefresh}
+          aria-label="Generate new avatars"
+          title="Generate new avatars"
+        >
+          <RefreshCw size={18} />
+        </button>
+
+        {typeof onUpload === 'function' && (
+          <button
+            type="button"
+            className={s.avatarUploadModalBtn}
+            onClick={handleUploadClick}
+            aria-label="Upload custom photo"
+            title="Upload custom photo"
+          >
+            <Upload size={16} />
+            <span>Upload</span>
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className={s.avatarSelectBtn}
+        onClick={handleConfirmSelect}
+        disabled={!tempSelected}
+      >
+        <span>Select</span>
+      </button>
+    </div>
+    </DragSheet>
   );
 }
