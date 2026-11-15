@@ -4,7 +4,7 @@
   zoom: 0.97;
   border-radius: 24px;
   /* Same space above the title as below the names. */
-  padding: 0.65rem 0 0.45rem;
+  padding: 0.65rem 0 0.55rem;
   /* The post card's glass shell: hairline edge, top sheen, inner rim,
      soft wide lift. Dark mode keeps only the rim. */
   border: 1px solid rgba(41, 37, 36, 0.06);
@@ -70,7 +70,7 @@
      side padding puts the first avatar on the title's left edge. */
   padding: 0 calc(1rem - 6px);
   display: flex;
-  gap: 0.125rem;
+  gap: 0.25rem;
   scroll-padding-inline: calc(1rem - 6px);
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -83,11 +83,19 @@
 }
 
 .item {
-  /* The 56px avatar plus the tile's 6px inset on each side. */
-  flex: 0 0 68px;
+  /* Wider than the 47.5px avatar plus the tile's 6px
+     inset, so a name keeps a readable number of letters. */
+  flex: 0 0 64px;
   /* Without this a flex item grows to fit its unbreakable name. */
   min-width: 0;
   scroll-snap-align: start;
+}
+
+/* Large screens have the room: wider tiles, so names show more letters. */
+@media (min-width: 769px) {
+  .item {
+    flex-basis: 76px;
+  }
 }
 
 .tile {
@@ -95,9 +103,10 @@
   flex-direction: column;
   align-items: center;
   gap: 0.3rem;
-  padding: 6px;
-  /* Concentric with the 56px avatar's rounded square. */
-  border-radius: 18px;
+  /* Even inset all round, so the hover pill wraps avatar and name alike. */
+  padding: 6px 6px 5px;
+  /* Concentric with the 47.5px avatar's rounded square. */
+  border-radius: 16px;
   text-decoration: none;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
@@ -147,10 +156,10 @@
   width: calc(100% + 0.5rem);
   margin-inline: -0.25rem;
   text-align: center;
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1.25;
-  color: var(--color-text-main);
+  color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -165,21 +174,21 @@
 }
 
 .ghostAvatar {
-  width: 56px;
-  height: 56px;
+  width: 47.5px;
+  height: 47.5px;
   margin-top: 6px;
   border-radius: var(--community-avatar-radius);
 }
 
-/* The name is one 0.75rem line at line-height 1.25 (0.9375rem) under the
-   tile's 0.4rem gap, above its 4px padding. The bar is 0.75rem tall, so
+/* The name is one 0.6875rem line at line-height 1.25 (0.859375rem) under the
+   tile's 0.3rem gap, above its 5px padding. The bar is 0.6875rem tall, so
    the half-leading goes on each side; without it the loaded strip was 6px
    taller than the loading one and pushed the feed down as it arrived. */
 .ghostName {
   width: 48px;
-  height: 0.75rem;
-  margin-top: calc(0.3rem + 0.09375rem);
-  margin-bottom: calc(6px + 0.09375rem);
+  height: 0.6875rem;
+  margin-top: calc(0.3rem + 0.0859375rem);
+  margin-bottom: calc(5px + 0.0859375rem);
   border-radius: 4px;
 }
 
