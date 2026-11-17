@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+        The launch themes again, for Android 13 and later, with the splash
+        icon asked for explicitly.
+
+        Android shows the splash icon by default only when the app starts in a
+        new task. Coming back to an app the system killed in the background
+        reopens its EXISTING task, so the splash had no logo: about three
+        seconds of plain theme colour before the page appeared (measured on
+        the I2208, 2026-11-17). icon_preferred shows the logo on that path too.
+
+        Kept in step with values/styles.xml; only the behaviour item differs.
+    -->
+
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/launchBackground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/meetifyy_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch.Light" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/colorWhite</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/meetifyy_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar.Light</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch.Dark" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/colorBlack</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/meetifyy_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar.Dark</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+
+</resources>

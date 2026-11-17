@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.view.Choreographer;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
@@ -51,6 +52,13 @@ public class MainActivity extends BridgeActivity {
     private static final long SPLASH_BACKGROUND_EXIT_MS = 170L;
     /** Longest wait for the WebView to report it has drawn the page (see exitSplashOncePainted). */
     private static final long SPLASH_PAINT_WAIT_MS = 250L;
+    /**
+     * Away this long, the WebView has lost what it drew and the page's last
+     * frame is put back over it (ReturnCover). Without it, 6 s away was always
+     * clean and 15 s never was on the I2208 (2026-11-17), which fits Android
+     * freeing an app's graphics memory about 10 s after its last frame.
+     */
+    private static final long RETURN_COVER_AFTER_MS = 8000L;
 
     private boolean contentPainted = false;
     private boolean fullyDrawnReported = false;
@@ -67,6 +75,14 @@ public class MainActivity extends BridgeActivity {
      */
     private SplashScreenViewProvider exitingSplash = null;
     private long visualStateRequestId = 0;
+    /** When the activity was last stopped (uptime), or 0 while it is not; see onRestart. */
+    private long stoppedAt = 0;
+    /** The system asked for memory back while the activity was stopped (onTrimMemory). */
+    private boolean trimmedWhileStopped = false;
+    /** The page's last frame, put back over it on a return (see onRestart). */
+    private ReturnCover returnCover = null;
+    /** Cover the next return whatever the time away (a WebView that has not drawn yet). */
+    private boolean coverNextReturn = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /*
@@ -84,6 +100,8 @@ public class MainActivity extends BridgeActivity {
     private static long recoveryStartedAt = 0;
     /** The page to reopen in the recreated activity, or null for the start page. */
     private static String restoreUrl = null;
+    /** The page's last frame, for the recreated activity to cover the return with (ReturnCover). */
+    private static ReturnCover.Frame carriedFrame = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -103,6 +121,13 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaFullscreenPlugin.class);
 
         super.onCreate(savedInstanceState);
+
+        returnCover = new ReturnCover(this, handler, isDebuggable());
+        // Recreated for a renderer lost in the background (onRendererLost): this
+        // WebView has never drawn, so the next return is covered however short.
+        coverNextReturn = carriedFrame != null;
+        returnCover.adopt(carriedFrame);
+        carriedFrame = null;
 
         // The perf build is not debuggable, so Capacitor leaves WebView
         // inspection off; the page's own launch marks are read through it.
@@ -161,6 +186,13 @@ public class MainActivity extends BridgeActivity {
          * (pinSplashIcon).
          */
         splashScreen.setOnExitAnimationListener(provider -> {
+            if (provider != null && contentPainted && returnCover != null && returnCover.isShowing()) {
+                // A warm return with no snapshot brought the splash back, but
+                // the page's last frame is already over everything (ReturnCover):
+                // the splash would only appear between that frame and the page.
+                provider.remove();
+                return;
+            }
             if (provider == null) {
                 // Nothing to hold or animate: the page is uncovered as it is.
                 splashRevealing = true;
@@ -586,6 +618,63 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onRestart() {
+        super.onRestart();
+        // Back from the background (onStop was called); not a first launch.
+        final long away = stoppedAt == 0 ? 0 : SystemClock.uptimeMillis() - stoppedAt;
+        // Recreated after a renderer loss: the page may still be loading, and
+        // the old activity's frame covers it until it has painted (or settled
+        // on the start page, where a crashed renderer reopens).
+        final boolean recreated = coverNextReturn;
+        final boolean drawingLikelyLost = recreated || trimmedWhileStopped || away >= RETURN_COVER_AFTER_MS;
+        stoppedAt = 0;
+        trimmedWhileStopped = false;
+        coverNextReturn = false;
+        if (!drawingLikelyLost || !(contentPainted || recreated)) {
+            if (returnCover != null) returnCover.discard();
+            return;
+        }
+        // The page's last frame over the page until it has painted again; the
+        // window draws at once, so taps reach the page. Without a frame
+        // (Android 7, or the copy failed) the return is as it always was.
+        final boolean covered = returnCover != null && returnCover.show(getWindow());
+        if (isDebuggable()) {
+            Log.i("MeetifyyResume", (covered ? "cover shown" : "no frame to cover with") + " (away " + away + "ms)");
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        // A touch while the cover is up: what the finger does has to show at
+        // once, so the live page is uncovered even if it is still painting.
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+            && returnCover != null && returnCover.isShowing()) {
+            returnCover.dismiss("touched");
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public void onPause() {
+        if (returnCover != null) {
+            // Leaving again before the page came back: the cover goes now, and
+            // the window, half painted, is not worth keeping.
+            if (returnCover.isShowing()) returnCover.dismiss("left again");
+            // The page is on screen: painted, and no splash over it (one was
+            // never handed to this activity, or it has begun to leave).
+            else if (contentPainted && (heldSplash == null || splashRevealing)) returnCover.capture(getWindow());
+        }
+        super.onPause();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // The WebView lets go of what it has drawn on this level and above.
+        if (stoppedAt != 0 && level >= TRIM_MEMORY_BACKGROUND) trimmedWhileStopped = true;
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         // Once the page is up it owns the bars (each continues the page edge
@@ -654,6 +743,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
+        stoppedAt = SystemClock.uptimeMillis();
+        trimmedWhileStopped = false;
         final android.content.SharedPreferences prefs =
             getSharedPreferences(SystemUiHelper.PREFS, MODE_PRIVATE);
         final boolean chosen = prefs.getBoolean(SystemUiHelper.KEY_PREFERENCE_SET, false);
@@ -711,6 +802,14 @@ public class MainActivity extends BridgeActivity {
         restoreUrl = !crashed && rendererLosses.size() == 1 ? sameOriginUrl(view) : null;
         recoveryStartedAt = now;
         if (isDebuggable()) Log.i(WEBVIEW_TAG, restoreUrl != null ? "reopening the page it was on" : "reopening at the start");
+
+        // Lost in the background: the frame captured as the app left goes to the
+        // new activity, which covers the return with it while the page loads
+        // again (an extra 13 frames of white on the I2208 without it).
+        if (returnCover != null) {
+            returnCover.dismiss("renderer lost");
+            carriedFrame = stoppedAt != 0 ? returnCover.take() : null;
+        }
 
         discardWebView(view);
         handler.removeCallbacksAndMessages(null);
@@ -784,6 +883,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (returnCover != null) {
+            returnCover.dismiss("destroyed");
+            returnCover.discard();
+        }
         super.onDestroy();
     }
 }

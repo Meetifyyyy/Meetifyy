@@ -209,6 +209,75 @@ the tap lands on the keyboard and types into the focused field.
 
 ---
 
+### White flash on returning to the app — 2026-11-17
+
+Measured on the I2208 (Android 14, WebView 157, debug build, light theme)
+with `screenrecord` + per-frame analysis, an in-page CDP sampler, and a real
+launcher-icon tap for every return. One run per case unless stated.
+
+**What it was.** Every "flicker" found was the same thing: a whole-screen
+blank between Android's snapshot of the app and the WebView's first real
+frame. Never images, refetches, skeletons or layout shift — the sampler saw
+no newly hidden image, skeleton, remount or shift in any run.
+
+| Return after | Before | After (ReturnCover + icon splash) |
+|---|---|---|
+| 6 s | clean | clean (no cover) |
+| 15 / 30 / 60 s | ~0.2 s white | 0 white frames |
+| 2 minutes | ~0.36 s white | 0 white frames |
+| 6 minutes | 0.85-1.3 s white (two runs) | 0 white frames |
+| `am send-trim-memory … BACKGROUND` | 0.1-0.25 s white | 0 white frames |
+| renderer reclaimed / crashed in the background | ~0.2-0.3 s white | 0 white frames |
+| process killed (`am kill`) | ~3 s plain white, no logo | logo splash, same ~3 s |
+
+**Causes.** (1) A WebView away for more than about 10 s has lost what it drew
+(6 s was always clean, 15 s never; this fits Android freeing an app's
+graphics memory ~10 s after its last frame — no trim was recorded in the
+natural runs, and this phone has the app freezer off), and it only
+rasterises again once it draws. The snapshot is removed on the window's first
+draw, so that first draw — the bare page background — showed. (2) Android
+shows the splash icon by default only for a launch into a new task; a killed
+app restored into its existing task got the empty style.
+
+**Fixes (`frontend/android`).**
+- `values-v33/styles.xml`: the launch themes with
+  `android:windowSplashScreenBehavior="icon_preferred"`.
+- `ReturnCover.java`, wired from `MainActivity`: the window is copied
+  (PixelCopy, RGB_565, ~5 MB) as the activity pauses; on a return after
+  ≥ 8 s away, a trim while stopped, or into an activity recreated after a
+  renderer loss (the frame is carried across `recreate()`), the frame is drawn
+  into a `setZOrderOnTop` SurfaceView over the window. The window draws at
+  once and the WebView repaints underneath; the window alone (not the
+  SurfaceView) is sampled at 54x120 every other frame, and the cover goes when
+  it matches the saved frame, has settled on new content, on the first touch,
+  or after 2 s. It came off after 0.17-1.3 s in the runs above.
+
+**Rejected.** Holding the window's draw (`OnPreDrawListener` → false) until
+`postVisualStateCallback`: the callback means committed, not rasterised, so
+~0.1 s of blank still followed (6 min: 1.3 s → 0.1 s), and the held snapshot
+**took the user's taps** — a tap 200 ms into a return was lost 2/2 with the
+hold and landed 2/2 without it (300 ms landed in both).
+
+**Dark theme.** Without the cover the gap is the page's dark grey instead of
+white (15 s away: 11 blank frames); with it, 0 at 15 s, after a trim and
+after a renderer kill. A killed app comes back to the logo on black.
+
+**Memory.** One frame is 1080 x 2408 x 2 bytes, 5.2 MB. Measured in the
+background (PSS, three or four samples each): 125-127 MB without the cover,
+134-148 MB with the first version — frames waited for a garbage collection a
+backgrounded app rarely runs, so one piled up per time the app was left —
+and 130-136 MB once each frame is `recycle()`d the moment it is replaced,
+discarded or shown. lmkd here is PSI-based with `ro.lmk.kill_heaviest_task`
+true: it kills by `oom_score_adj` first and by size only among processes at
+the same adj. The app sat at adj 430, then 700 (previous app), for its first
+minute in the background, below every cached app (900+). Whether the extra
+~5 MB changes how often it is killed once cached was not measured.
+
+**Not verified:** any other device; Android 8-12; a release build; kill
+frequency under real memory pressure.
+
+---
+
 ### Sentry audit, dev-site errors and dev/production isolation — 2026-10-27
 
 Sentry connector access: the `meetifyy-dev` org only. The production org
