@@ -500,7 +500,7 @@ export function useGlobalSocketSync() {
           // this is the one feed case where a refetch is warranted. It's marked
           // stale rather than eagerly refetched (refetchType: 'none') so a user
           // actively reading the feed doesn't get it silently reshuffled under
-          // them — the next natural revisit or a pull-to-refresh picks it up.
+          // them — a pull-to-refresh, the logo or the next launch picks it up.
           const commId = event.data?.communityId || event.communityId;
           queryClient.invalidateQueries({ queryKey: ['posts'], refetchType: 'none' });
           queryClient.invalidateQueries({ queryKey: ['feed'], refetchType: 'none' });

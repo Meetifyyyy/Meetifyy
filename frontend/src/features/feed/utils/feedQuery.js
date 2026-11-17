@@ -13,14 +13,33 @@ import { postsApi } from '@shared/api/apiClient';
 export const FEED_PAGE_SIZE = 20;
 export const FEED_STALE_MS = 60_000;
 
+/**
+ * Whether the feed has come from the network at least once since the app (or
+ * the page) was loaded. Until it has, what Home shows is the saved copy from
+ * the last session, and fetching the real one is still part of opening the
+ * app. After it has, the feed changes only when the person asks: a pull, or
+ * the logo. Module state on purpose: it lives exactly as long as the process.
+ */
+let fetchedThisLaunch = false;
+export const feedFetchedThisLaunch = () => fetchedThisLaunch;
+/** Tests only: start a new "launch". */
+export const resetFeedLaunchForTests = () => { fetchedThisLaunch = false; };
+
 export function feedQueryOptions(searchQuery, userId) {
   return {
     // Scoped to the user and search query.
     queryKey: ['feed', searchQuery, userId],
-    queryFn: ({ pageParam = undefined }) => postsApi.getFeed(FEED_PAGE_SIZE, pageParam),
+    queryFn: async ({ pageParam = undefined }) => {
+      const page = await postsApi.getFeed(FEED_PAGE_SIZE, pageParam);
+      fetchedThisLaunch = true;
+      return page;
+    },
     getNextPageParam: (lastPage) => lastPage?.nextCursor || undefined,
     staleTime: FEED_STALE_MS,
-    gcTime: 10 * 60_000,
+    // Kept for the life of the app (sign-out clears the whole cache). Dropped
+    // after ten minutes away from Home, the next visit loaded a new ranking —
+    // the reorder this feed must not do unless asked.
+    gcTime: Infinity,
     // Each of these would refetch EVERY loaded page in sequence; Home asks for
     // the first page alone instead — see `refreshStaleFeedHead`. A query with
     // no data still fetches on mount regardless.
@@ -46,15 +65,16 @@ export const FEED_HEAD_REFRESH_MAX_Y = 600;
  * data, and because a ranked feed's pages are recomputed, the rows the user was
  * looking at moved under their thumb when the batch landed.
  *
- * So `feedQueryOptions` turns those refetches off, and Home calls this on
- * return and on focus instead:
+ * So `feedQueryOptions` turns those refetches off, and Home calls this when
+ * the person asks (a pull, the logo: `force`) and for the first network load
+ * of a launch, over the saved copy — never on focus, reconnect or a return to
+ * Home, which each reordered a feed nobody had refreshed:
  *
  * - near the top, the cached list is cut to its first page and that page is
  *   refetched — one request; the old rows stay painted until it lands, and
  *   further pages load as the user scrolls, as on first visit;
- * - further down, nothing happens. Keeping their place matters more than
- *   freshness there; pull-to-refresh is one gesture away, and the cache is
- *   dropped after `gcTime` anyway.
+ * - further down (unforced), nothing happens. Keeping their place matters
+ *   more than freshness there; pull-to-refresh is one gesture away.
  *
  * Returns the refetch promise, or null when nothing was done.
  */

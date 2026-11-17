@@ -1,6 +1,6 @@
 import { useCallback, memo, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import useUIStore from '@stores/uiStore';
-import { focusManager, onlineManager, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { postsApi } from '@shared/api/apiClient';
 import { createSubmissionKey } from '@shared/lib/idempotencyKey';
 import { EmptyState, ErrorState, OfflineState } from '@shared/components/ui/StateViews';
@@ -12,7 +12,7 @@ import PullToRefresh from '@shared/components/PullToRefresh';
 import styles from './Feed.module.css';
 import { useAuth } from '@shared/context/AuthContext';
 import { addCreatedPostToCaches } from '../utils/postCache';
-import { feedQueryOptions, refreshStaleFeedHead } from '../utils/feedQuery';
+import { feedFetchedThisLaunch, feedQueryOptions, refreshStaleFeedHead } from '../utils/feedQuery';
 import { useViewedPosts } from '../hooks/useViewedPosts';
 import {
   readSavedFeedScroll,
@@ -65,11 +65,14 @@ function Feed({ onPostClick, onCommentClick }) {
     refetch,
   } = useInfiniteQuery(feedQueryOptions(searchQuery, currentUser?.id));
 
-  // A stale feed is refreshed by its first page, and only near the top — on
-  // arriving back on Home and when the app or tab regains focus. TanStack's
-  // own refetch would re-request every loaded page; see `refreshStaleFeedHead`.
-  // On arrival the position about to be restored decides, not the current
-  // scroll, which the route change has already reset.
+  // The feed changes only when the person asks for it — a pull, or the logo —
+  // or as part of opening the app: the first network load of each launch.
+  // Nothing else reorders it: not coming back to the app, not the network
+  // returning after the phone slept, not coming back to Home from another
+  // page. The feed is ranked, so every refetch is a new order, and each of
+  // those used to reshuffle the posts under someone who had not refreshed.
+  // (Before the first load of a launch, Home is showing the saved copy from
+  // the last session; fetching the real one then is the app loading.)
   const userId = currentUser?.id;
   // Arrived from the logo on another page: start at the top with the newest
   // posts instead of restoring the old position. Read once, on mount.
@@ -88,21 +91,15 @@ function Feed({ onPostClick, onCommentClick }) {
       const trigger = refreshTriggerRef.current;
       return trigger ? trigger(headRefresh) : headRefresh();
     };
+    // Fire-and-forget: a failed head refresh leaves the cached list on screen.
     if (arrivedForTop) {
       clearFeedTopRequest();
       void visibleHeadRefresh();
-    } else {
+    } else if (!feedFetchedThisLaunch()) {
+      // The launch's load, over the saved copy. The position about to be
+      // restored decides, not the current scroll, which the route has reset.
       void refreshStaleFeedHead(queryClient, key, { scrollY: readSavedFeedScroll() });
     }
-    // Fire-and-forget: a failed head refresh leaves the cached list on screen.
-    const unsubscribeFocus = focusManager.subscribe((focused) => {
-      if (focused) void refreshStaleFeedHead(queryClient, key, { scrollY: window.scrollY });
-    });
-    // And on coming back online, which the feed's own refetchOnReconnect (now
-    // off, for the same every-page reason) used to cover.
-    const unsubscribeOnline = onlineManager.subscribe((online) => {
-      if (online) void refreshStaleFeedHead(queryClient, key, { scrollY: window.scrollY });
-    });
     // The logo tapped while Home is already showing: back to the top and
     // fetch the newest first page.
     const handleFeedTop = () => {
@@ -114,8 +111,6 @@ function Feed({ onPostClick, onCommentClick }) {
     };
     window.addEventListener(FEED_TOP_EVENT, handleFeedTop);
     return () => {
-      unsubscribeFocus();
-      unsubscribeOnline();
       window.removeEventListener(FEED_TOP_EVENT, handleFeedTop);
     };
   // `arrivedForTop` is fixed at mount, so listing it never re-runs this.
@@ -239,14 +234,17 @@ function Feed({ onPostClick, onCommentClick }) {
       ?? queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: false });
   }, [queryClient, searchQuery, currentUser?.id]);
 
-  // Back online: fetch the newest posts by themselves, the way a pull would,
-  // keeping what is on screen (the saved feed) until they arrive. Only on the
-  // change from offline to online, not on every render while online.
+  // Back online before this launch ever reached the server: the app opened
+  // offline on the saved feed, so the network returning finishes opening it —
+  // fetch the newest posts, the way a pull would, keeping what is on screen
+  // until they arrive. Once the feed has loaded this launch, the network
+  // coming back changes nothing: on Android it "comes back" on nearly every
+  // return from the background, and refreshing then reordered the feed.
   const wasOnlineRef = useRef(online);
   useEffect(() => {
     const was = wasOnlineRef.current;
     wasOnlineRef.current = online;
-    if (online && !was) void handlePullToRefresh();
+    if (online && !was && !feedFetchedThisLaunch()) void handlePullToRefresh();
   }, [online, handlePullToRefresh]);
 
   // Home only: the posts actually looked at are what the app keeps for

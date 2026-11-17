@@ -65,13 +65,47 @@ export function normalizeCreatedPost(post) {
 }
 
 /**
+ * Whether the list cached under `queryKey` is one the server would return
+ * `post` in, so a new post is only ever added where a refetch would keep it.
+ *
+ * It used to go into EVERY post list: a home post showed at the top of each
+ * joined community's page until a refresh took it away again, and the same
+ * happened on bookmarks and on other people's profiles.
+ *
+ * - `['feed', …]`: the home feed carries the author's own posts and the posts
+ *   of communities they belong to, which includes the one just posted into.
+ * - `['community-posts', id]`: only the community it was posted into.
+ * - `['user-posts', username]`: only the author's own profile, and only a
+ *   post outside a community (the profile query excludes community posts).
+ * - `['bookmarks']`, `['posts']`: never; a new post is not bookmarked, and
+ *   nothing lists posts under the bare `posts` key.
+ */
+export function createdPostBelongsIn(queryKey, post) {
+  const [prefix, scope] = queryKey;
+  const communityId = post?.communityId ?? post?.community?.id ?? null;
+  switch (prefix) {
+    case 'feed':
+      return true;
+    case 'community-posts':
+      return communityId !== null && scope === communityId;
+    case 'user-posts':
+      return communityId === null && !!post?.author?.username && scope === post.author.username;
+    default:
+      return false;
+  }
+}
+
+/**
  * Put a freshly created post into every list that should already be showing it,
- * for the author, right now.
+ * for the author, right now — and into no other.
  */
 export function addCreatedPostToCaches(queryClient, created) {
   const post = normalizeCreatedPost(created);
   if (!post?.id) return post;
-  queryClient.setQueriesData({ predicate: isPostListQuery }, (old) => prependPost(old, post));
+  queryClient.setQueriesData(
+    { predicate: (query) => isPostListQuery(query) && createdPostBelongsIn(query.queryKey, post) },
+    (old) => prependPost(old, post),
+  );
   queryClient.setQueryData(['post', post.id], post);
   return post;
 }

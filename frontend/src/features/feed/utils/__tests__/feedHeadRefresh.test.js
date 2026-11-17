@@ -4,7 +4,13 @@ import { QueryClient, InfiniteQueryObserver } from '@tanstack/query-core';
 const getFeed = vi.fn();
 vi.mock('@shared/api/apiClient', () => ({ postsApi: { getFeed: (...a) => getFeed(...a) } }));
 
-const { feedQueryOptions, refreshStaleFeedHead, FEED_HEAD_REFRESH_MAX_Y } = await import('../feedQuery');
+const {
+  feedQueryOptions,
+  refreshStaleFeedHead,
+  FEED_HEAD_REFRESH_MAX_Y,
+  feedFetchedThisLaunch,
+  resetFeedLaunchForTests,
+} = await import('../feedQuery');
 
 let round = 0;
 const page = (cursor) => {
@@ -89,6 +95,27 @@ describe('feed refresh on return', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(getFeed).not.toHaveBeenCalled();
     expect(client.getQueryData(key).pages).toHaveLength(3);
+  });
+
+  it('keeps the feed cached after Home unmounts, so a return does not load a new ranking', () => {
+    expect(feedQueryOptions('', 'u1').gcTime).toBe(Infinity);
+  });
+
+  it('records the first network load of a launch, and only a real fetch counts', async () => {
+    resetFeedLaunchForTests();
+    const { client, key } = loadedFeed(1);
+    // The saved copy from the last session is in the cache, not a fetch.
+    expect(feedFetchedThisLaunch()).toBe(false);
+    await refreshStaleFeedHead(client, key, { scrollY: 0 });
+    expect(feedFetchedThisLaunch()).toBe(true);
+  });
+
+  it('a failed load leaves the launch unloaded, so the network returning can still finish it', async () => {
+    resetFeedLaunchForTests();
+    const { client, key } = loadedFeed(1);
+    getFeed.mockRejectedValueOnce(new Error('offline'));
+    await refreshStaleFeedHead(client, key, { scrollY: 0 });
+    expect(feedFetchedThisLaunch()).toBe(false);
   });
 
   it('pull-to-refresh (reset) still starts over from one page', async () => {

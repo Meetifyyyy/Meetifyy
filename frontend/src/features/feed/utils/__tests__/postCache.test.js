@@ -47,14 +47,34 @@ describe('addCreatedPostToCaches', () => {
     qc.setQueryData(['unrelated'], { pages: [{ posts: [post('old')] }], pageParams: [undefined] });
   });
 
-  it('reaches every post-list surface, not just the home feed', () => {
-    // The bug: creation prepended to ['feed'] only, so a new post was missing
-    // from the author's own profile and from the community it was posted into.
-    addCreatedPostToCaches(qc, post('new'));
+  const ids = (data) => (data.pages ? data.pages[0].posts : data).map((p) => p.id);
 
-    expect(qc.getQueryData(['feed', '', 'me']).pages[0].posts[0].id).toBe('new');
-    expect(qc.getQueryData(['user-posts', 'me']).pages[0].posts[0].id).toBe('new');
-    expect(qc.getQueryData(['community-posts', 'c1'])[0].id).toBe('new');
+  it('puts a home post on the home feed and the author profile only', () => {
+    addCreatedPostToCaches(qc, post('new', { communityId: null, author: { username: 'me' } }));
+
+    expect(ids(qc.getQueryData(['feed', '', 'me']))).toEqual(['new', 'old']);
+    expect(ids(qc.getQueryData(['user-posts', 'me']))).toEqual(['new', 'old']);
+    // The bug: it also landed at the top of every joined community until a
+    // refresh, and in bookmarks.
+    expect(ids(qc.getQueryData(['community-posts', 'c1']))).toEqual(['old']);
+    expect(ids(qc.getQueryData(['bookmarks']))).toEqual([]);
+  });
+
+  it('puts a community post on the home feed and that community only', () => {
+    qc.setQueryData(['community-posts', 'c2'], [post('old')]);
+    addCreatedPostToCaches(qc, post('new', { communityId: 'c1', author: { username: 'me' } }));
+
+    expect(ids(qc.getQueryData(['feed', '', 'me']))).toEqual(['new', 'old']);
+    expect(ids(qc.getQueryData(['community-posts', 'c1']))).toEqual(['new', 'old']);
+    expect(ids(qc.getQueryData(['community-posts', 'c2']))).toEqual(['old']);
+    // The profile query excludes community posts.
+    expect(ids(qc.getQueryData(['user-posts', 'me']))).toEqual(['old']);
+  });
+
+  it("never puts the author's post on someone else's profile", () => {
+    qc.setQueryData(['user-posts', 'someone'], { pages: [{ posts: [post('old')] }], pageParams: [undefined] });
+    addCreatedPostToCaches(qc, post('new', { communityId: null, author: { username: 'me' } }));
+    expect(ids(qc.getQueryData(['user-posts', 'someone']))).toEqual(['old']);
   });
 
   it('does not touch caches outside the known post-list keys', () => {
