@@ -1,0 +1,18 @@
+name: meetifyy_api
+description: >-
+  The Meetifyy API client: transport (native identity, session headers,
+  single-flight refresh, typed failures), endpoints and models. Pure Dart.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  dio: ^5.9.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  test: ^1.26.0
