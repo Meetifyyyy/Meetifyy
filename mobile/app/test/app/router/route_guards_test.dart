@@ -39,6 +39,13 @@ void main() {
   group('signed in', () {
     const s = SessionStatus.signedIn;
 
+    test('after signing in, the remembered destination wins over /home', () {
+      final intent = ['/messages/abc'];
+      String? take() => intent.isEmpty ? null : intent.removeLast();
+      expect(guardRedirect(s, Uri.parse('/login'), rememberIntent: remembered.add, takeIntent: take), '/messages/abc');
+      expect(guardRedirect(s, Uri.parse('/login'), rememberIntent: remembered.add, takeIntent: take), Routes.home);
+    });
+
     test('public-only pages send you home', () {
       for (final path in ['/', '/login', '/signup', '/forgot-password']) {
         expect(guard(s, path), Routes.home, reason: path);

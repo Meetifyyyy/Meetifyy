@@ -27,7 +27,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.opening,
     refreshListenable: status,
-    redirect: (context, state) => guardRedirect(status.value, state.uri, rememberIntent: intent.remember),
+    redirect: (context, state) =>
+        guardRedirect(status.value, state.uri, rememberIntent: intent.remember, takeIntent: intent.take),
     errorBuilder: (context, state) => _NotFound(location: state.uri.path),
     routes: buildAppRoutes(),
   );
@@ -47,7 +48,10 @@ List<RouteBase> buildAppRoutes() => [
         path: Routes.opening,
         pageBuilder: (context, state) => MeetifyyPage.of(state, const AppOpenScreen()),
       ),
-      _bare(Routes.login, 'Log in', 'Username or email and password, inline errors, return to the page you were going to.', 'P1'),
+      GoRoute(
+        path: Routes.login,
+        pageBuilder: (context, state) => MeetifyyPage.of(state, const LoginScreen()),
+      ),
       _bare(Routes.signup, 'Sign up', 'Six steps with live username check, emailed code, photo, and resume after the app is closed.', 'P3'),
       _bare(Routes.forgotPassword, 'Reset your password', 'Email field; always answers "sent".', 'P3'),
 

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../core/system_ui/system_bars.dart';
@@ -26,6 +27,9 @@ class MeetifyyApp extends ConsumerWidget {
       title: 'Meetifyy',
       color: MeetifyyColors.light.primary,
       debugShowCheckedModeBanner: false,
+      // Text selection handles and the copy/paste toolbar (D-018) read
+      // Material's strings; nothing else of Material is used.
+      localizationsDelegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
       builder: (context, child) {
         // The device's setting is followed live while the user has not chosen.
         final brightness = preference.resolve(MediaQuery.platformBrightnessOf(context));

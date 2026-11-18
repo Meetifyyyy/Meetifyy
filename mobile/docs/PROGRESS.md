@@ -6,11 +6,11 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 **Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
 system foundation, the app entry, config, theme controller, system bars, the
 router with guards, the tab shell, the real bottom nav and the page transitions are built and tested
-(101 tests: 19 design system, 22 API, 60 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
-I2208 beside the Capacitor DEV APP. The API package and the session layer are built and tested, and the opening
-screen is the first real screen. Next: Login, then header and drawer. The phone
-disconnected from adb during this step, so the device checks of the session
-layer and the opening screen are pending.
+(109 tests: 19 design system, 22 API, 68 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
+I2208 beside the Capacitor DEV APP. The API package and the session layer are built and tested; the opening
+screen and Login are real screens, Login built from measurements of the shipped bundle (D-048).
+Next: header and drawer. The phone is still disconnected from adb, so the device
+checks of the session layer, the opening screen, Login and the first push transition are pending.
 
 ---
 
@@ -91,7 +91,7 @@ layer and the opening screen are pending.
 | Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |
 | `meetifyy_realtime` (spike S2) | Pending | |
 | App opening screen (`features/auth/screens/app_open_screen.dart`): three slides with the web's spring pager (stiffness 120, critical damping, 8 px slop, 0.35 rubber band, turn at 20 % or 450 px/s), 4 s auto-advance (paused while dragging, backgrounded, leaving, or with reduced motion), travelling blobs that never overlap, stage parallax, photo fan, badge, tiles, accent-word underline drawn on first view, dots, actions with press feedback; launch fade + staggered entrance; leaving fades the content (170 ms) then opens with no motion and replays the entrance on return; display text follows the system size up to 1.3×, body up to 1.5× | Done (tests); **side-by-side device check pending** (phone disconnected); the signup-resume redirect arrives with sign-up (P3) | `test/features/auth/` (13 tests); the tests caught that auto-advance never started on mount (fixed) |
-| Login | Next | |
+| Login (`features/auth/screens/login_screen.dart` + `widgets/auth_{shell,field,button,alert,palette}.dart`): measured phone layout (hero with the 13-stop mask, frosted back button, 104 px top spacer and footer, content centred between), fields with focus ring / invalid tint / inline errors, password eye that keeps the caret, brand button with the label-up / spinner-in loading swap, bottom alert with the 4 s countdown, lower-case-unless-email, trimmed submit, the web's error texts, keyboard overlays and reveals the button, Android autofill, return to the remembered destination | Done (tests); **device check pending** (phone disconnected) | `test/features/auth/login_screen_test.dart` (7 tests: both measured layouts, disabled until filled, lower-casing, refused login → alert that hides after 4 s, offline message, good login stores the session); `route_guards_test.dart` (intent after sign-in); reference in `docs/reference/login.md` |
 
 ## Placeholders in use
 
@@ -99,7 +99,6 @@ Removed in the phase named; none may ship (test at P12).
 
 | What | Where | Replaced in |
 |---|---|---|
-| Login | `/login` | P1 |
 | Sign up, Reset password | `/signup`, `/forgot-password` | P3 |
 | Home, Saved, Post (+ public shared-post view) | `/home`, `/saved`, `/post/:id` | P4 |
 | Own and other profiles | `/profile`, `/profile/:username` | P5 |

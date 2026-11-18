@@ -7,12 +7,14 @@ import 'routes.dart';
 /// public-only pages send a signed-in user to /home; a signed-out user on an
 /// app page is sent to the opening screen with the destination remembered
 /// ([rememberIntent]), except a shared post, which has a public view, and an
-/// unknown path, which shows "not found". While the session is initializing
-/// nothing is redirected (the first frame is held until it is decided).
+/// unknown path, which shows "not found". A user who has just signed in on a
+/// public page goes to the remembered destination ([takeIntent]) or /home.
+/// While the session is initializing nothing is redirected.
 String? guardRedirect(
   SessionStatus status,
   Uri uri, {
   required void Function(String location) rememberIntent,
+  String? Function()? takeIntent,
 }) {
   final path = Routes.normalise(uri.path);
   String withRest(String target) => uri.replace(path: target).toString();
@@ -24,7 +26,7 @@ String? guardRedirect(
   if (Routes.isStatic(path)) return null;
 
   final signedIn = status == SessionStatus.signedIn;
-  if (Routes.isPublicOnly(path)) return signedIn ? Routes.home : null;
+  if (Routes.isPublicOnly(path)) return signedIn ? (takeIntent?.call() ?? Routes.home) : null;
   if (signedIn) return null;
 
   if (!Routes.isKnown(path) || Routes.isPublicView(path)) return null;

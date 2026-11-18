@@ -20,7 +20,7 @@ mobile/
 ├── analysis_options.yaml         # shared lints: flutter_lints + strict-casts/inference/raw-types, zero infos
 ├── .gitignore                    # build outputs, config/*.json, google-services.json, key.properties, *.jks
 ├── .flutter-version              # pinned SDK version (read by scripts and docs)
-├── docs/                         # this documentation
+├── docs/                         # this documentation; docs/reference/ holds measured screen references (D-048)
 ├── tool/                         # developer tooling, never shipped
 │   ├── check_imports.dart        # fails on imports that break architecture §3
 │   ├── icons/
@@ -30,6 +30,7 @@ mobile/
 │   │   └── build_fonts.py        # upstream variable fonts → web-coverage subsets, verified glyph-for-glyph against public/fonts/*.woff2
 │   ├── config/
 │   │   └── make_config.py        # frontend .env.<environment> → app/config/<flavour>.json (public keys only; refuses to cross environments)
+│   ├── parity/web_reference/     # serve.mjs + capture.mjs: measure a route of the shipped Capacitor bundle in headless Chrome (D-048)
 │   ├── parity/
 │   │   ├── capture.sh            # named-state screenshots / screen recordings on the I2208 (either app)
 │   │   ├── compare.py            # side-by-side + pixel diff HTML report per state
@@ -397,7 +398,8 @@ shared/
 ### 5.5 `lib/features/`
 
 Each feature has `<feature>.dart` (public surface) plus `data/`, `application/`,
-`presentation/{screens,widgets,sheets}/` (and `domain/` when needed).
+`screens/`, `widgets/`, `sheets/` (and `domain/` when needed), flat (D-049; the
+tree below still shows the planned `presentation/` level, read it as flat).
 
 ```
 features/
@@ -412,6 +414,7 @@ features/
 │       ├── screens/ app_open_screen.dart (← mobile/AppOpenScreen.jsx), login_screen.dart, signup_screen.dart (← SignupFlow.jsx),
 │       │            forgot_password_screen.dart
 │       ├── widgets/ auth_shell.dart (← AuthShell.jsx, authStories.js), auth_field.dart, auth_alert.dart, auth_heading.dart,
+│       │            auth_button.dart (← AuthButton.jsx), auth_palette.dart (the kit's own colours, D-048),
 │       │            auth_status.dart, step_progress.dart, legal_link.dart, animated_step.dart, open_screen_motion.dart
 │       │            (← openScreenMotion.js), open_screen_pager.dart
 │       │   └── signup/ step_intro.dart, step_profile.dart, step_college.dart, step_password.dart, step_verify.dart,

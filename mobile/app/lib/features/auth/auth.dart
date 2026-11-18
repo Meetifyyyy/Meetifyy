@@ -3,3 +3,4 @@
 library;
 
 export 'screens/app_open_screen.dart' show AppOpenScreen, OpenScreenOrigin;
+export 'screens/login_screen.dart' show LoginScreen;
