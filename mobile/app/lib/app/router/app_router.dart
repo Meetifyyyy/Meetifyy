@@ -6,6 +6,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../core/session/redirect_intent.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
+import '../../features/auth/auth.dart';
 import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';
 import 'route_guards.dart';
@@ -42,7 +43,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 /// mobile/docs/PROGRESS.md).
 List<RouteBase> buildAppRoutes() => [
       // Signed out.
-      _bare(Routes.opening, 'Meetifyy', 'App opening screen: three-slide carousel, ambient blobs, Create your account and Log in.', 'P1'),
+      GoRoute(
+        path: Routes.opening,
+        pageBuilder: (context, state) => MeetifyyPage.of(state, const AppOpenScreen()),
+      ),
       _bare(Routes.login, 'Log in', 'Username or email and password, inline errors, return to the page you were going to.', 'P1'),
       _bare(Routes.signup, 'Sign up', 'Six steps with live username check, emailed code, photo, and resume after the app is closed.', 'P3'),
       _bare(Routes.forgotPassword, 'Reset your password', 'Email field; always answers "sent".', 'P3'),

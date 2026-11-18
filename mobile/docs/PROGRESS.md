@@ -6,10 +6,11 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 **Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
 system foundation, the app entry, config, theme controller, system bars, the
 router with guards, the tab shell, the real bottom nav and the page transitions are built and tested
-(88 tests: 19 design system, 22 API, 47 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
-I2208 beside the Capacitor DEV APP. Every screen is still a placeholder. The API package and the session layer
-are built and tested. Next: the opening and Login screens (first real
-screens), then header and drawer.
+(101 tests: 19 design system, 22 API, 60 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
+I2208 beside the Capacitor DEV APP. The API package and the session layer are built and tested, and the opening
+screen is the first real screen. Next: Login, then header and drawer. The phone
+disconnected from adb during this step, so the device checks of the session
+layer and the opening screen are pending.
 
 ---
 
@@ -89,7 +90,8 @@ screens), then header and drawer.
 | `meetifyy_api` transport + auth (login, session with boot profile, launch refresh, logout) + app version (D-047) | Done | `packages/meetifyy_api/test/` (22 tests) |
 | Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |
 | `meetifyy_realtime` (spike S2) | Pending | |
-| App opening screen, Login | Pending | |
+| App opening screen (`features/auth/screens/app_open_screen.dart`): three slides with the web's spring pager (stiffness 120, critical damping, 8 px slop, 0.35 rubber band, turn at 20 % or 450 px/s), 4 s auto-advance (paused while dragging, backgrounded, leaving, or with reduced motion), travelling blobs that never overlap, stage parallax, photo fan, badge, tiles, accent-word underline drawn on first view, dots, actions with press feedback; launch fade + staggered entrance; leaving fades the content (170 ms) then opens with no motion and replays the entrance on return; display text follows the system size up to 1.3×, body up to 1.5× | Done (tests); **side-by-side device check pending** (phone disconnected); the signup-resume redirect arrives with sign-up (P3) | `test/features/auth/` (13 tests); the tests caught that auto-advance never started on mount (fixed) |
+| Login | Next | |
 
 ## Placeholders in use
 
@@ -97,7 +99,7 @@ Removed in the phase named; none may ship (test at P12).
 
 | What | Where | Replaced in |
 |---|---|---|
-| Opening screen, Login | `/`, `/login` | P1 |
+| Login | `/login` | P1 |
 | Sign up, Reset password | `/signup`, `/forgot-password` | P3 |
 | Home, Saved, Post (+ public shared-post view) | `/home`, `/saved`, `/post/:id` | P4 |
 | Own and other profiles | `/profile`, `/profile/:username` | P5 |

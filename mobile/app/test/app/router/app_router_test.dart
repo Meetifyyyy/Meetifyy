@@ -9,12 +9,17 @@ import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/core/session/redirect_intent.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_status.dart';
+import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 void main() {
   late ProviderContainer container;
 
   Future<GoRouter> pumpApp(WidgetTester tester, SessionStatus status) async {
+    // Reduced motion: the opening screen then neither auto-advances nor
+    // animates in, so nothing is left running when a test ends.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     container = ProviderContainer(overrides: [sessionStatusProvider.overrideWithValue(status)]);
     addTearDown(container.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MeetifyyApp()));
@@ -24,10 +29,10 @@ void main() {
 
   testWidgets('signed out: starts on the opening screen; app pages bounce there', (tester) async {
     final router = await pumpApp(tester, SessionStatus.signedOut);
-    expect(find.text('Meetifyy'), findsOneWidget);
+    expect(find.byType(AppOpenScreen), findsOneWidget);
     router.go('/messages/abc');
     await tester.pumpAndSettle();
-    expect(find.text('Meetifyy'), findsOneWidget);
+    expect(find.byType(AppOpenScreen), findsOneWidget);
     expect(container.read(redirectIntentProvider).pending, '/messages/abc');
     expect(find.byType(BottomNav), findsNothing);
   });
