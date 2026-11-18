@@ -3,14 +3,15 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-18):** Phase 0 done; P1 built and waiting for the
-owner's G1 review (below). P2 started meanwhile (D-062): the shared sheet
-(`DragSheet`), the confirm sheet, the action buttons and the dev-only
-Component Lab are built, tested and checked on the I2208 beside the shipped
-app (docs/reference/drag-sheet.md). Keyboard surfaces now move with the keyboard
-(predicted inset, D-066, measured frame by frame). Open: the first frame of a
-blurred backdrop after an idle spell is slow (R-03). Tests: 61 design system,
-36 API, 22 realtime, 166 app.
+**Current state (2026-11-19):** Phase 0 done; P1 built and waiting for the
+owner's G1 review (below). P2 in progress meanwhile (D-062): the shared sheet
+(`DragSheet`), confirm sheet, menus, toasts, glass action buttons and the
+dev-only Component Lab (now also in the drawer, D-071) are built, tested and
+checked on the I2208 beside the shipped app. Keyboard surfaces move with the
+keyboard (D-066). Glass painting made cheap (R-17, D-072: 50–100 ms → 5 ms
+raster per frame). Next: pull-to-refresh and its spinner, then the rest of P2.
+Open: the first frame of a blurred backdrop after an idle spell is slow
+(R-03). Tests: 84 design system, 36 API, 22 realtime, 167 app.
 
 ---
 
@@ -159,7 +160,11 @@ Capacitor users signed in across the update) can wait until P12.
 | Component Lab (D-065) | Done (device) | `/dev/lab` from the route extra on the I2208; `test/core/dev/dev_tools_test.dart` (dev builds only; the route exists only with dev tools) |
 | Predicted keyboard inset and `KeyboardLift` (R-16, D-066): IME animations reported natively at their start, the inset computed per frame on the IME's curve with a 31 ms lag, `KeyboardInset` scope read by `DragSheet` and `KeyboardLift` | Done (tests + device) | `test/core/system_ui/keyboard_motion_test.dart` (8), sheet and `keyboard_lift_test.dart` (3); screen recordings at five lag values on the I2208: opening +0.5 ms mean (−1…+2), closing −1…−2 ms from its third frame (docs/reference/keyboard.md) |
 | Menus (D-067): anchored and at a point, sizes sm/md/lg, rows with icon / danger / disabled, separator, placement and flip rules, spring open and quick close, press-through, Back | Done (tests + device) | `test/components/popover_menu_test.dart` (10); on the I2208 against the capture: 1.5–1.6 levels mean difference inside the menu, light and dark (docs/reference/menu.md) |
-| Toasts, pull-to-refresh, collapsing header, tabs, inputs incl. OTP, state views, skeleton, avatar frame; query toolkit; shared domain widgets; not-found state | Not started | |
+| Toasts (D-068, D-069): types, repeat window, replace, duration, placement above the nav / composer / keyboard, centred notices for offline and copy, motion, reduced motion, live region, large screens; `toastsProvider` and the host over every route | Done (tests + device) | `test/components/toast_test.dart` (21, four checked by mutation); geometry against the rig capture (reference/toast.md); on the I2208 the two-line toast sits where the shipped one does |
+| Glass action buttons and red glass (D-070); every glass recipe in `glass_surface.dart` | Done (tests + device) | the shipped-pixel glass test still passes; on the I2208 in the Lab |
+| Glass painting cost (R-17, D-072) | Done (tests + device) | cached vs live within 2 levels (`glass_and_wordmark_test.dart`); Lab scroll raster p50 5 ms (was 50–100) |
+| Component Lab in the drawer (D-071, temporary) | Done (tests + device) | `test/app/shell/app_drawer_test.dart` (row only with the callback, above Settings) |
+| Pull-to-refresh and its spinner, collapsing header, tabs, inputs incl. OTP, state views, skeleton, avatar frame; query toolkit; shared domain widgets; not-found state | Not started (pull-to-refresh next) | |
 
 ## Placeholders in use
 

@@ -32,13 +32,15 @@ class InsetShadow {
 
 /// Paints [shadows] inside [box] (the padding box: inside the border), as a
 /// browser does: the shadow is everything outside the box moved by the offset
-/// and shrunk by the spread, blurred, and clipped to the box.
-void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows) {
+/// and shrunk by the spread, blurred, and clipped to the box. The first in
+/// the list is on top, as in CSS. [clip] false leaves the clip to the caller
+/// (a cached drawing, clipped where it is drawn).
+void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows, {bool clip = true}) {
   if (shadows.isEmpty) return;
   canvas.save();
-  canvas.clipRRect(box);
+  if (clip) canvas.clipRRect(box);
   final outer = box.outerRect.inflate(box.outerRect.longestSide + 64);
-  for (final s in shadows) {
+  for (final s in shadows.reversed) {
     final hole = box.shift(Offset(s.dx, s.dy)).deflate(s.spread);
     final path = Path()
       ..fillType = PathFillType.evenOdd
@@ -54,15 +56,18 @@ void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows) {
 /// Paints CSS outer [shadows] for [box] with the box itself cut out, as a
 /// browser never draws a box's shadow beneath the box (it shows through a
 /// translucent background otherwise). [BoxDecoration] does not cut it out.
-void paintOuterShadows(Canvas canvas, RRect box, List<BoxShadow> shadows) {
+/// [cutOut] false skips the cut (a clip pass) for a box that is opaque.
+void paintOuterShadows(Canvas canvas, RRect box, List<BoxShadow> shadows, {bool cutOut = true}) {
   if (shadows.isEmpty) return;
   canvas.save();
-  final cut = Path()
-    ..fillType = PathFillType.evenOdd
-    ..addRect(box.outerRect.inflate(box.outerRect.longestSide + 96))
-    ..addRRect(box);
-  canvas.clipPath(cut);
-  for (final s in shadows) {
+  if (cutOut) {
+    final cut = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(box.outerRect.inflate(box.outerRect.longestSide + 96))
+      ..addRRect(box);
+    canvas.clipPath(cut);
+  }
+  for (final s in shadows.reversed) {
     final paint = Paint()
       ..color = s.color
       ..maskFilter = s.blurSigma > 0 ? MaskFilter.blur(BlurStyle.normal, s.blurSigma) : null;

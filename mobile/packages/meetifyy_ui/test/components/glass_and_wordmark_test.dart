@@ -103,4 +103,66 @@ void main() {
     addTearDown(image.dispose);
     expect(image.width, 60);
   });
+
+  group('the cached glass (R-17)', () {
+    Future<Uint8List> pills(WidgetTester tester, Brightness brightness, {required bool cached}) async {
+      GlassPainter.cacheEnabled = cached;
+      addTearDown(() => GlassPainter.cacheEnabled = true);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MeetifyyTheme(
+            data: MeetifyyThemeData.of(brightness),
+            child: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: ColoredBox(
+                  color: const Color(0xFFEFF3FA),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final tone in GlassTone.values)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 20),
+                            child: SizedBox(width: 160, height: 46, child: GlassSurface(tone: tone, child: const SizedBox())),
+                          ),
+                        const SizedBox.square(
+                          dimension: 40,
+                          child: GlassSurface(shape: GlassShape.circle, child: SizedBox()),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+      final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2.75));
+      final bytes = await tester.runAsync(() => image!.toByteData(format: ui.ImageByteFormat.rawRgba));
+      return bytes!.buffer.asUint8List();
+    }
+
+    for (final brightness in Brightness.values) {
+      testWidgets('draws what the live painting draws (${brightness.name})', (tester) async {
+        final live = await pills(tester, brightness, cached: false);
+        final cached = await pills(tester, brightness, cached: true);
+        expect(cached.length, live.length);
+        var worst = 0;
+        for (var i = 0; i < live.length; i++) {
+          final d = (live[i] - cached[i]).abs();
+          if (d > worst) worst = d;
+        }
+        // Whole-pixel placement: the same pixels, give or take rounding.
+        expect(worst, lessThanOrEqualTo(2));
+      });
+    }
+  });
 }

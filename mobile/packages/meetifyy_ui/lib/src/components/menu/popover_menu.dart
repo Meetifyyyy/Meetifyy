@@ -8,13 +8,9 @@ import '../../icons/icon_path_data.dart';
 import '../../icons/meetifyy_icon.dart';
 import '../../motion/keyboard_inset.dart';
 import '../../motion/sampled_curve.dart';
-import '../../painting/inset_shadow.dart';
 import '../../primitives/pressable.dart';
 import '../../theme/theme_x.dart';
-import '../../tokens/colors.dart';
-import '../../tokens/css.dart';
 import '../../tokens/motion.dart';
-import '../../tokens/shape.dart';
 import '../../tokens/typography.dart';
 import '../glass/glass_surface.dart';
 
@@ -415,7 +411,12 @@ class _MenuSurface extends StatelessWidget {
       explicitChildNodes: true,
       label: route.semanticLabel,
       child: CustomPaint(
-        painter: GlassPainter(spec: _menuGlass(colors), shape: GlassShape.pill, radius: 18),
+        painter: GlassPainter(
+          spec: GlassSpec.menu(colors),
+          shape: GlassShape.pill,
+          radius: 18,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: route.size.minWidth, maxHeight: maxHeight),
           child: Padding(
@@ -442,39 +443,6 @@ class _MenuSurface extends StatelessWidget {
     );
   }
 }
-
-/// Menu.module.css `.menu`, light and dark.
-GlassSpec _menuGlass(MeetifyyColors c) => c.isDark ? (_darkGlass ??= _build(c)) : (_lightGlass ??= _build(c));
-GlassSpec? _lightGlass;
-GlassSpec? _darkGlass;
-
-GlassSpec _build(MeetifyyColors c) => c.isDark
-    ? GlassSpec(
-        fill: c.bgAlt,
-        highlight: rgba(255, 255, 255, 0.07),
-        highlightEnd: 0.40,
-        border: rgba(255, 255, 255, 0.08),
-        insets: [
-          InsetShadow(0, 1, 0, rgba(255, 255, 255, 0.14)),
-          InsetShadow(0, 0, 0, rgba(255, 255, 255, 0.04), spread: 1),
-          InsetShadow(0, 0, 16, rgba(0, 0, 0, 0.45)),
-          InsetShadow(0, -1, 0, rgba(0, 0, 0, 0.35)),
-        ],
-        drop: Shadows.lg(c),
-      )
-    : GlassSpec(
-        fill: const Color(0xFFFFFFFF),
-        highlight: rgba(255, 255, 255, 0.85),
-        highlightEnd: 0.38,
-        border: rgba(41, 37, 36, 0.09),
-        insets: [
-          InsetShadow(0, 1, 0, rgba(255, 255, 255, 0.95)),
-          InsetShadow(0, 0, 0, rgba(255, 255, 255, 0.45), spread: 1),
-          InsetShadow(0, 0, 14, rgba(41, 37, 36, 0.07)),
-          InsetShadow(0, -1, 0, rgba(41, 37, 36, 0.05)),
-        ],
-        drop: Shadows.lg(c),
-      );
 
 /// One row of a menu (`MenuItem`): an 18 px icon in the row's colour, the
 /// label truncated on one line, at least 42 px tall. Choosing it closes the

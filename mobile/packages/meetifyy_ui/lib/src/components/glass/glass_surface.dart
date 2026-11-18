@@ -1,15 +1,27 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../painting/inset_shadow.dart';
 import '../../theme/theme_x.dart';
 import '../../tokens/colors.dart';
 import '../../tokens/css.dart';
+import '../../tokens/shape.dart';
 
-/// GlassPill.jsx `tone`.
-enum GlassTone { neutral, primary, translucent }
+/// GlassPill.jsx `tone`, plus [danger]: the primary recipe over the
+/// destructive red (`--action-danger-bg` to its hover shade), for a
+/// destructive action button (D-070; the web has no red glass).
+enum GlassTone { neutral, primary, translucent, danger }
 
 /// GlassPill.jsx `shape`: a 100 px-radius pill or a circle.
 enum GlassShape { pill, circle }
+
+// Every glass surface in the app is defined in this file and painted by
+// [GlassPainter]: the tones of [GlassSurface] (pills, round buttons, the
+// action buttons) and the menus' slab ([GlassSpec.menu]). A change to how
+// glass looks belongs here, and reaches all of them.
 
 /// The app's glass material (GlassPill.module.css): a soft top highlight over
 /// the surface, a hairline border, four inset shadows (a lit top edge, an
@@ -38,7 +50,11 @@ class GlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return CustomPaint(
-      painter: GlassPainter(spec: GlassSpec.of(tone, colors, drop: drop), shape: shape),
+      painter: GlassPainter(
+        spec: GlassSpec.of(tone, colors, drop: drop),
+        shape: shape,
+        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      ),
       child: Padding(padding: padding, child: child),
     );
   }
@@ -67,6 +83,44 @@ class GlassSpec {
   }
 
   static final _cache = <(GlassTone, bool, Color, Color, Color), GlassSpec>{};
+
+  /// The menus' slab (Menu.module.css `.menu`): the neutral glass with a
+  /// deeper inner shade (14 px light, 16 px dark) and the large drop, as the
+  /// web draws it; painted at an 18 px radius by the menu.
+  factory GlassSpec.menu(MeetifyyColors c) => c.isDark
+      ? (_menuDark ??= GlassSpec(
+          fill: c.bgAlt,
+          highlight: rgba(255, 255, 255, 0.07),
+          highlightEnd: 0.40,
+          border: rgba(255, 255, 255, 0.08),
+          insets: [
+            InsetShadow(0, 1, 0, rgba(255, 255, 255, 0.14)),
+            InsetShadow(0, 0, 0, rgba(255, 255, 255, 0.04), spread: 1),
+            InsetShadow(0, 0, 16, rgba(0, 0, 0, 0.45)),
+            InsetShadow(0, -1, 0, rgba(0, 0, 0, 0.35)),
+          ],
+          drop: Shadows.lg(c),
+        ))
+      : (_menuLight ??= GlassSpec(
+          fill: const Color(0xFFFFFFFF),
+          highlight: rgba(255, 255, 255, 0.85),
+          highlightEnd: 0.38,
+          border: rgba(41, 37, 36, 0.09),
+          insets: [
+            InsetShadow(0, 1, 0, rgba(255, 255, 255, 0.95)),
+            InsetShadow(0, 0, 0, rgba(255, 255, 255, 0.45), spread: 1),
+            InsetShadow(0, 0, 14, rgba(41, 37, 36, 0.07)),
+            InsetShadow(0, -1, 0, rgba(41, 37, 36, 0.05)),
+          ],
+          drop: Shadows.lg(c),
+        ));
+
+  static GlassSpec? _menuLight;
+  static GlassSpec? _menuDark;
+
+  /// `--action-danger-bg-hover`: where the red glass deepens to (white text
+  /// on it stays above 4.5:1, as on `#DC2626`).
+  static const _dangerDeep = Color(0xFFC81E1E);
 
   factory GlassSpec._build(GlassTone tone, MeetifyyColors c, {List<BoxShadow>? drop}) {
     final dark = c.isDark;
@@ -99,18 +153,19 @@ class GlassSpec {
                 ],
                 drop: drop ?? [cssShadow(0, 1, 3, rgba(41, 37, 36, 0.06))],
               );
-      case GlassTone.primary:
+      case GlassTone.primary || GlassTone.danger:
         // The colour gradient fills the border box (transparent border); the
         // sheen is a six-stop highlight inside it.
+        final (from, to) = tone == GlassTone.danger ? (c.actionDangerBg, _dangerDeep) : (c.primary, c.secondary);
         return GlassSpec(
-          fill: c.primary,
+          fill: from,
           highlight: const Color(0x00000000),
           highlightEnd: 1,
           border: const Color(0x00000000),
           borderGradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [c.primary, c.secondary],
+            colors: [from, to],
           ),
           highlightStops: const [0, 0.18, 0.36, 0.52, 0.64, 1],
           highlightColors: dark
@@ -136,8 +191,8 @@ class GlassSpec {
           drop: drop ??
               [
                 dark
-                    ? cssShadow(0, 6, 16, c.primary.withValues(alpha: 0.45), spread: -10)
-                    : cssShadow(0, 6, 16, c.primary.withValues(alpha: 0.5), spread: -8),
+                    ? cssShadow(0, 6, 16, from.withValues(alpha: 0.45), spread: -10)
+                    : cssShadow(0, 6, 16, from.withValues(alpha: 0.5), spread: -8),
               ],
         );
       case GlassTone.translucent:
@@ -172,13 +227,49 @@ class GlassSpec {
   final Gradient? borderGradient;
   final List<double>? highlightStops;
   final List<Color>? highlightColors;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlassSpec &&
+          other.fill == fill &&
+          other.highlight == highlight &&
+          other.highlightEnd == highlightEnd &&
+          other.border == border &&
+          listEquals(other.insets, insets) &&
+          listEquals(other.drop, drop) &&
+          other.borderGradient == borderGradient &&
+          listEquals(other.highlightStops, highlightStops) &&
+          listEquals(other.highlightColors, highlightColors);
+
+  @override
+  int get hashCode => Object.hash(
+    fill,
+    highlight,
+    highlightEnd,
+    border,
+    Object.hashAll(insets),
+    Object.hashAll(drop),
+    borderGradient,
+    highlightStops == null ? null : Object.hashAll(highlightStops!),
+    highlightColors == null ? null : Object.hashAll(highlightColors!),
+  );
 }
 
 /// Paints a [GlassSpec] in CSS order: outer shadow (never beneath the box),
 /// background layers over the border box, inset shadows inside the border,
 /// then the 1 px border.
+///
+/// The blurred inner shades are drawn once per recipe, shape, size and pixel
+/// density into an image, and that image is drawn after (R-17): Impeller
+/// keeps no raster cache, and each blurred shade is an offscreen blur pass,
+/// so painting them live cost 50-100 ms a frame with a dozen surfaces on
+/// screen (Component Lab, 2026-11-19), against 3 ms without. Everything crisp
+/// (the outline, sheen, 1 px rims, border) and the drop shadow (an analytic
+/// rounded-rect blur) stay live, so nothing sharp is ever resampled. Without
+/// [devicePixelRatio] it all paints live.
 class GlassPainter extends CustomPainter {
-  const GlassPainter({required this.spec, required this.shape, this.radius});
+  const GlassPainter({required this.spec, required this.shape, this.radius, this.devicePixelRatio});
 
   final GlassSpec spec;
   final GlassShape shape;
@@ -186,14 +277,64 @@ class GlassPainter extends CustomPainter {
   /// A corner radius instead of [shape]'s (the menu's 18 px slab).
   final double? radius;
 
+  /// The screen's density, for the cached image; null paints live.
+  final double? devicePixelRatio;
+
+  /// Off only to compare the cached drawing with the live one in tests.
+  @visibleForTesting
+  static bool cacheEnabled = true;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
+    final dpr = devicePixelRatio;
+    if (!cacheEnabled || dpr == null || size.isEmpty) {
+      paintLive(canvas, size);
+      return;
+    }
+    _paint(canvas, size, blurred: (canvas, padding) {
+      final image = _GlassImages.instance.lookup(this, size, dpr);
+      if (image == null) return;
+      // Clipped here, live, so the edge stays sharp wherever the box lands.
+      canvas
+        ..save()
+        ..clipRRect(padding)
+        ..drawImageRect(
+          image,
+          Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+          Offset.zero & Size(image.width / dpr, image.height / dpr),
+          Paint()..filterQuality = FilterQuality.low,
+        )
+        ..restore();
+    });
+  }
+
+  /// The whole drawing, straight onto [canvas] (the reference the cached
+  /// drawing is tested against).
+  void paintLive(Canvas canvas, Size size) => _paint(canvas, size);
+
+  RRect _box(Size size) {
     final corner = radius ?? (shape == GlassShape.circle ? size.shortestSide / 2 : 100.0);
-    final box = RRect.fromRectAndRadius(rect, Radius.circular(corner));
+    return RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(corner));
+  }
+
+  /// The blurred inner shades, the costly part (each is an offscreen blur on
+  /// Impeller), drawn into [canvas] for the cached image.
+  void _paintBlurred(Canvas canvas, Size size) =>
+      paintInsetShadows(canvas, _box(size).deflate(1), [for (final s in spec.insets) if (s.blur > 0) s], clip: false);
+
+  bool get _hasBlurred => spec.insets.any((s) => s.blur > 0);
+
+  /// Paints in CSS order. With [blurred] the blurred inner shades are drawn by
+  /// it (the cached image) under the sharp ones; with the same colours, as
+  /// every glass recipe has, the order of the two makes no difference.
+  void _paint(Canvas canvas, Size size, {void Function(Canvas canvas, RRect padding)? blurred}) {
+    final rect = Offset.zero & size;
+    final box = _box(size);
     final padding = box.deflate(1);
 
-    paintOuterShadows(canvas, box, spec.drop);
+    // Under an opaque box its own shadow cannot show: no cut-out (a stencil
+    // pass) needed.
+    paintOuterShadows(canvas, box, spec.drop, cutOut: spec.fill.a < 1);
 
     final base = Paint();
     final gradient = spec.borderGradient;
@@ -226,7 +367,12 @@ class GlassPainter extends CustomPainter {
     // others paint the border box (the default background-clip).
     canvas.drawRRect(colors != null ? padding : box, Paint()..shader = sheen.createShader(padding.outerRect));
 
-    paintInsetShadows(canvas, padding, spec.insets);
+    if (blurred == null) {
+      paintInsetShadows(canvas, padding, spec.insets);
+    } else {
+      blurred(canvas, padding);
+      paintInsetShadows(canvas, padding, [for (final s in spec.insets) if (s.blur <= 0) s]);
+    }
 
     if (spec.border.a > 0) {
       canvas.drawRRect(
@@ -240,5 +386,71 @@ class GlassPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GlassPainter old) => old.spec != spec || old.shape != shape || old.radius != radius;
+  bool shouldRepaint(GlassPainter old) =>
+      old.spec != spec || old.shape != shape || old.radius != radius || old.devicePixelRatio != devicePixelRatio;
+}
+
+/// The blurred-shade images [GlassPainter] draws, least recently used dropped
+/// first beyond [_maxBytes]. An image still on screen when dropped stays
+/// alive in the frames that use it (the engine counts its users).
+class _GlassImages {
+  _GlassImages._();
+
+  static final instance = _GlassImages._();
+
+  static const _maxBytes = 16 << 20;
+
+  /// Insertion-ordered (a map literal is a LinkedHashMap): oldest first.
+  final _images = <_GlassKey, ui.Image>{};
+  int _bytes = 0;
+
+  /// Null when the recipe has no blurred shade.
+  ui.Image? lookup(GlassPainter painter, Size size, double dpr) {
+    if (!painter._hasBlurred) return null;
+    final key = _GlassKey(painter.spec, painter.shape, painter.radius, size, dpr);
+    final hit = _images.remove(key);
+    if (hit != null) {
+      _images[key] = hit;
+      return hit;
+    }
+    final width = math.max(1, (size.width * dpr).ceil());
+    final height = math.max(1, (size.height * dpr).ceil());
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(dpr);
+    painter._paintBlurred(canvas, size);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    _images[key] = image;
+    _bytes += width * height * 4;
+    while (_bytes > _maxBytes && _images.length > 1) {
+      final dropped = _images.remove(_images.keys.first)!;
+      _bytes -= dropped.width * dropped.height * 4;
+      dropped.dispose();
+    }
+    return image;
+  }
+}
+
+@immutable
+class _GlassKey {
+  const _GlassKey(this.spec, this.shape, this.radius, this.size, this.dpr);
+
+  final GlassSpec spec;
+  final GlassShape shape;
+  final double? radius;
+  final Size size;
+  final double dpr;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _GlassKey &&
+      other.spec == spec &&
+      other.shape == shape &&
+      other.radius == radius &&
+      other.size == size &&
+      other.dpr == dpr;
+
+  @override
+  int get hashCode => Object.hash(spec, shape, radius, size, dpr);
 }

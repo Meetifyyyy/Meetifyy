@@ -59,6 +59,7 @@ class AppDrawerActions {
     required this.onCommunity,
     required this.onAllCommunities,
     required this.onBrand,
+    this.onComponentLab,
   });
 
   /// The profile card (null) or one of its counts (`followers`, `following`).
@@ -67,6 +68,11 @@ class AppDrawerActions {
   final ValueChanged<String> onCommunity;
   final ValueChanged<bool> onAllCommunities;
   final VoidCallback onBrand;
+
+  /// Opens the Component Lab; null hides its row. Development builds only, a
+  /// temporary shortcut until the screens are reviewed (the owner's request,
+  /// 2026-11-19).
+  final VoidCallback? onComponentLab;
 }
 
 /// The phone navigation drawer (Header.jsx `mobileDrawer`, measured in the
@@ -286,46 +292,71 @@ class _Panel extends ConsumerWidget {
                     color: colors.surfaceScreenCompact,
                     border: Border(top: BorderSide(color: colors.borderLight)),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Pressable(
-                          onTap: actions.onSettings,
-                          semanticLabel: 'Settings',
-                          pressedScale: 1,
-                          pressedOpacity: 1,
-                          duration: const Duration(milliseconds: 60),
-                          builder: (context, pressed) => Container(
-                            constraints: const BoxConstraints(minHeight: 52),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: pressed ? colors.borderLight : const Color(0x00000000),
-                              borderRadius: BorderRadius.circular(Radii.md),
-                            ),
-                            child: Row(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: MeetifyyIcon(MeetifyyIcons.heroCog6ToothOutline, size: 22, color: colors.iconBase),
-                                ),
-                                const SizedBox(width: 14),
-                                Text(
-                                  'Settings',
-                                  style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w500, color: colors.iconBase),
-                                ),
-                              ],
+                      if (actions.onComponentLab case final openLab?)
+                        _FooterRow(icon: MeetifyyIcons.grid, label: 'Component Lab', onTap: openLab),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _FooterRow(
+                              icon: MeetifyyIcons.heroCog6ToothOutline,
+                              label: 'Settings',
+                              onTap: actions.onSettings,
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          const _ThemeToggle(),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      const _ThemeToggle(),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A link in the drawer's footer (Settings; the Component Lab in development
+/// builds): a 52 px row, its icon and label in the icon colour, a light wash
+/// while held.
+class _FooterRow extends StatelessWidget {
+  const _FooterRow({required this.icon, required this.label, required this.onTap});
+
+  final IconPathData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      pressedScale: 1,
+      pressedOpacity: 1,
+      duration: const Duration(milliseconds: 60),
+      builder: (context, pressed) => Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: pressed ? colors.borderLight : const Color(0x00000000),
+          borderRadius: BorderRadius.circular(Radii.md),
+        ),
+        child: Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: MeetifyyIcon(icon, size: 22, color: colors.iconBase),
+            ),
+            const SizedBox(width: 14),
+            Text(label, style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w500, color: colors.iconBase)),
+          ],
         ),
       ),
     );

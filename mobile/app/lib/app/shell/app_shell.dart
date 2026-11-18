@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../core/dev/dev_tools.dart';
 import '../../core/session/session_controller.dart';
 import '../../features/feed/feed.dart';
 import '../router/routes.dart';
@@ -97,6 +98,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         onAllCommunities: (any) =>
             unawaited(context.openPage<void>(any ? Routes.communities : '${Routes.communities}?tab=explore')),
         onBrand: () => ref.read(feedTopProvider.notifier).request(),
+        onComponentLab: ref.read(devToolsProvider) ? () => unawaited(context.openPage<void>(Routes.devLab)) : null,
       );
 
   @override

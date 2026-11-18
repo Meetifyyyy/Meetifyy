@@ -188,7 +188,7 @@ meetifyy_ui/
 │       │   └── skeleton.dart          # ← skeletons/Skeleton.jsx
 │       └── components/
 │           ├── buttons/       action_button.dart (built: `.action-btn` primary/secondary/danger), icon_circle_button.dart, link_text.dart, button_spinner.dart
-│           ├── glass_pill.dart                    # ← ui/GlassPill
+│           ├── glass/         glass_surface.dart (built: every glass recipe — tones neutral/primary/translucent/danger and the menu slab — and GlassPainter with its shade cache, D-070, D-072)   # ← ui/GlassPill
 │           ├── action_dot.dart · count_badge.dart · calendar_tile.dart (← ui/CalendarIcon)
 │           ├── page_header.dart                   # ← layout/PageHeader.jsx
 │           ├── collapsing_header.dart             # ← CollapsingHeader, useCollapsingHeader.js
@@ -197,7 +197,8 @@ meetifyy_ui/
 │           │                  confirm_sheet.dart (built ← modals/ConfirmModal.jsx; a confirm is a DragSheet, D-063)   # ← DragSheet
 │           ├── menu/          popover_menu.dart (built: route, placement, glass, items, anchor)           # ← ui/Menu
 │           ├── inputs/        text_input.dart, password_input.dart, otp_code_input.dart, search_input.dart, select_input.dart, char_counter.dart
-│           ├── feedback/      toast.dart, toast_overlay.dart, spinner.dart, pull_to_refresh.dart, offline_banner.dart
+│           ├── toast/         toast.dart (built: ToastController, ToastHost, ToastClearanceRegion; D-068, D-069)   # ← utils/toast.js, .custom-toast
+│           ├── feedback/      spinner.dart, pull_to_refresh.dart, offline_banner.dart
 │           ├── states/        empty_state.dart, error_state.dart, not_found_state.dart, critical_error_view.dart, placeholder_screen.dart
 │           ├── media/         image_placeholder.dart, cover_frame.dart, blurred_cover.dart
 │           ├── avatar/        avatar_frame.dart, default_avatar_glyph.dart
@@ -286,6 +287,7 @@ lib/
 ```
 core/
 ├── config/   app_config.dart (the only reader of build defines), flavor.dart
+├── feedback/ toasts.dart                    # built: toastsProvider, the app's ToastController (D-068)
 ├── providers.dart                          # infrastructure providers: api, realtime, db, prefs, secure storage
 ├── session/
 │   ├── session_vault.dart                  # built (D-061): launch snapshot + slots over app.meetifyy/session (background

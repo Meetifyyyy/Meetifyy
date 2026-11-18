@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/dev/dev_tools.dart';
+import '../../../core/feedback/toasts.dart';
 import '../../../core/system_ui/keyboard_motion.dart';
 import '../../../core/theme/theme_reveal.dart';
 
@@ -26,6 +27,24 @@ class ComponentLabScreen extends ConsumerStatefulWidget {
 class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
   String _last = 'Nothing opened yet.';
   final _themeKey = GlobalKey();
+
+  /// Toasts clear a bottom navigation while this is on (the Lab has none).
+  bool _navClearance = false;
+  Timer? _laterToast;
+
+  @override
+  void dispose() {
+    _laterToast?.cancel();
+    super.dispose();
+  }
+
+  ToastController get _toasts => ref.read(toastsProvider);
+
+  void _toastLater() {
+    _laterToast?.cancel();
+    _laterToast = Timer(const Duration(seconds: 2), () => _toasts.info('Shown 2 s after the tap'));
+    _report('A toast in 2 s: open a field to see it over the keyboard.');
+  }
 
   void _report(String what) {
     if (mounted) setState(() => _last = what);
@@ -217,6 +236,7 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
                     Text('Keyboard lag', style: context.text.label),
                     for (final ms in const [16, 24, 31, 39, 47])
                       _Chip(
+                        group: 'Keyboard lag',
                         label: '$ms',
                         selected: ref.read(keyboardMotionProvider).lag.inMilliseconds == ms,
                         onTap: () => setState(() => ref.read(keyboardMotionProvider).lag = Duration(milliseconds: ms)),
@@ -225,6 +245,7 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
                     Text('Text size', style: context.text.label),
                     for (final (label, value) in const [('System', null), ('1.0', 1.0), ('1.3', 1.3), ('2.0', 2.0)])
                       _Chip(
+                        group: 'Text size',
                         label: label,
                         selected: scale == value,
                         onTap: () => ref.read(labTextScaleProvider.notifier).set(value),
@@ -333,6 +354,130 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
             ],
           ),
           _Section(
+            title: 'Toasts',
+            children: [
+              _Row(title: 'Success', detail: 'Post saved', onTap: () => _toasts.success('Post saved')),
+              _Row(
+                title: 'Error',
+                detail: 'Could not send the message',
+                onTap: () => _toasts.error('Could not send the message'),
+              ),
+              _Row(
+                title: 'Warning',
+                detail: "You're sending messages too fast",
+                onTap: () => _toasts.warning("You're sending messages too fast"),
+              ),
+              _Row(title: 'Info', detail: 'Link copied', onTap: () => _toasts.info('Link copied')),
+              _Row(
+                title: 'Plain, long',
+                detail: 'No tile; clamped to two lines',
+                onTap: () => _toasts.show(
+                  'This is a much longer notice that keeps going so it has to wrap onto a second line '
+                  'and then be clamped after it',
+                ),
+              ),
+              _Row(
+                title: 'Notice: offline',
+                detail: "Centred, text only, 2 s: You're offline",
+                onTap: () => _toasts.notice("You're offline"),
+              ),
+              _Row(title: 'Notice: copied', detail: 'Centred, like the offline one', onTap: () => _toasts.notice('Copied')),
+              _Row(
+                title: 'Same text again',
+                detail: 'Ignored within 1.5 s of the last',
+                onTap: () => _report(_toasts.success('Post saved') ? 'Shown.' : 'Ignored: a repeat.'),
+              ),
+              _Row(title: 'In 2 seconds', detail: 'Open a field meanwhile', onTap: _toastLater),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Bottom navigation', style: context.text.label),
+                    for (final (label, on) in const [('Off', false), ('On', true)])
+                      _Chip(
+                        group: 'Bottom navigation',
+                        label: label,
+                        selected: _navClearance == on,
+                        onTap: () => setState(() => _navClearance = on),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: 'Glass',
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Pills (a post\'s actions, Follow)', style: context.text.label),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _GlassSample(tone: GlassTone.neutral, icon: MeetifyyIcons.heart, label: '132', onTap: _report),
+                        _GlassSample(
+                          tone: GlassTone.neutral,
+                          icon: MeetifyyIcons.messageCircle,
+                          label: '18',
+                          onTap: _report,
+                        ),
+                        _GlassSample(tone: GlassTone.primary, icon: MeetifyyIcons.userPlus, label: 'Follow', onTap: _report),
+                        _GlassSample(tone: GlassTone.danger, icon: MeetifyyIcons.trash2, label: 'Remove', onTap: _report),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Circles (header, post menu, share)', style: context.text.label),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      children: [
+                        _GlassSample(tone: GlassTone.neutral, icon: MeetifyyIcons.menu, onTap: _report),
+                        _GlassSample(tone: GlassTone.neutral, icon: MeetifyyIcons.share2, onTap: _report),
+                        _GlassSample(tone: GlassTone.primary, icon: MeetifyyIcons.plus, onTap: _report),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Translucent, over a cover', style: context.text.label),
+                    const SizedBox(height: 10),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFF6C85F), Color(0xFFF08A5D), Color(0xFF6A4C93)],
+                        ),
+                        borderRadius: BorderRadius.circular(Radii.md),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            _GlassSample(tone: GlassTone.translucent, icon: MeetifyyIcons.camera, onTap: _report),
+                            const SizedBox(width: 10),
+                            _GlassSample(
+                              tone: GlassTone.translucent,
+                              icon: MeetifyyIcons.pencil,
+                              label: 'Edit cover',
+                              onTap: _report,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _Section(
             title: 'Action buttons',
             children: [
               Padding(
@@ -372,13 +517,16 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
         ],
       );
     // The status bar keeps the page colour; the list scrolls under it.
-    return ColoredBox(
-      color: colors.bgMain,
-      child: Stack(
-        children: [
-          Positioned.fill(child: list),
-          Positioned(top: 0, left: 0, right: 0, height: padding.top, child: ColoredBox(color: colors.bgMain)),
-        ],
+    return ToastClearanceRegion(
+      clearance: _navClearance ? const ToastClearance(bar: LayoutTokens.bottomNavHeight) : ToastClearance.none,
+      child: ColoredBox(
+        color: colors.bgMain,
+        child: Stack(
+          children: [
+            Positioned.fill(child: list),
+            Positioned(top: 0, left: 0, right: 0, height: padding.top, child: ColoredBox(color: colors.bgMain)),
+          ],
+        ),
       ),
     );
   }
@@ -453,8 +601,10 @@ class _Row extends StatelessWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.selected, required this.onTap});
+  const _Chip({required this.group, required this.label, required this.selected, required this.onTap});
 
+  /// What the chip sets, for screen readers ("Text size 1.3, selected").
+  final String group;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -464,7 +614,7 @@ class _Chip extends StatelessWidget {
     final colors = context.colors;
     return Pressable(
       onTap: onTap,
-      semanticLabel: 'Text size $label${selected ? ', selected' : ''}',
+      semanticLabel: '$group $label${selected ? ', selected' : ''}',
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 36, minWidth: 48),
         child: DecoratedBox(
@@ -576,6 +726,52 @@ class _KeyboardReadout extends StatelessWidget {
           style: context.text.caption,
         ),
       ),
+    );
+  }
+}
+
+/// One glass surface as the app uses it: a pill with an icon and a label, or
+/// a 40 px circle with an icon. Pressing it reports its label.
+class _GlassSample extends StatelessWidget {
+  const _GlassSample({required this.tone, required this.icon, this.label, required this.onTap});
+
+  final GlassTone tone;
+  final IconPathData icon;
+  final String? label;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final coloured = tone == GlassTone.primary || tone == GlassTone.danger;
+    final foreground = coloured ? const Color(0xFFFFFFFF) : colors.textMain;
+    final label = this.label;
+    final name = '${tone.name} ${label ?? 'circle'}';
+    return Pressable(
+      onTap: () => onTap('Glass: $name.'),
+      semanticLabel: name,
+      pressedScale: 0.96,
+      child: label == null
+          ? SizedBox.square(
+              dimension: 40,
+              child: GlassSurface(
+                tone: tone,
+                shape: GlassShape.circle,
+                child: Center(child: MeetifyyIcon(icon, size: 18, color: foreground)),
+              ),
+            )
+          : GlassSurface(
+              tone: tone,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MeetifyyIcon(icon, size: 18, color: foreground),
+                  const SizedBox(width: 6),
+                  Text(label, style: context.text.button.copyWith(color: foreground)),
+                ],
+              ),
+            ),
     );
   }
 }

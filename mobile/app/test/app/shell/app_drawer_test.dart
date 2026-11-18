@@ -40,7 +40,7 @@ void main() {
   late AppDrawerController controller;
   late List<String> events;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool lab = false}) async {
     tester.view.physicalSize = const Size(1080.75, 2409);
     tester.view.devicePixelRatio = 2.75;
     tester.view.padding = const FakeViewPadding(top: 30 * 2.75, bottom: 48 * 2.75);
@@ -86,6 +86,7 @@ void main() {
                 onCommunity: (id) => events.add('community:$id'),
                 onAllCommunities: (any) => events.add('all:$any'),
                 onBrand: () => events.add('brand'),
+                onComponentLab: lab ? () => events.add('lab') : null,
               ),
             ),
           ),
@@ -139,5 +140,22 @@ void main() {
     expect(find.text('You haven’t joined any yet'), findsOneWidget);
     await tester.tap(find.text('Explore communities'));
     expect(events.last, 'all:false');
+  });
+
+  testWidgets('development builds: a Component Lab row above Settings', (tester) async {
+    await pump(tester);
+    controller.open();
+    await tester.pumpAndSettle();
+    expect(find.text('Component Lab'), findsNothing, reason: 'absent without the callback');
+    await tester.pumpWidget(const SizedBox());
+
+    await pump(tester, lab: true);
+    controller.open();
+    await tester.pumpAndSettle();
+    // The footer grows by one 52 px row; Settings keeps its place at the bottom.
+    expect(tester.getRect(find.bySemanticsLabel(RegExp('^Component Lab'))), const Rect.fromLTWH(12, 712, 275, 52));
+    expect(tester.getRect(find.bySemanticsLabel(RegExp('^Settings'))), const Rect.fromLTWH(12, 764, 227, 52));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Component Lab')));
+    expect(events, ['lab']);
   });
 }

@@ -10,6 +10,7 @@ export 'src/components/sheet/confirm_sheet.dart';
 export 'src/components/sheet/drag_sheet.dart';
 export 'src/components/sheet/sheet_drag_gesture.dart' show rubberBand;
 export 'src/components/states/placeholder_screen.dart';
+export 'src/components/toast/toast.dart';
 export 'src/icons/icon_path_data.dart';
 export 'src/icons/meetifyy_icon.dart';
 export 'src/icons/meetifyy_icons.g.dart';

@@ -59,6 +59,12 @@ class MeetifyyColors {
     required this.confirmIconDanger,
     required this.menuItemPressed,
     required this.menuSeparator,
+    required this.toastBg,
+    required this.toastBorder,
+    required this.toastTintSuccess,
+    required this.toastTintError,
+    required this.toastTintWarning,
+    required this.toastTintInfo,
   });
 
   /// `:root` (light).
@@ -110,6 +116,12 @@ class MeetifyyColors {
     confirmIconDanger: Color(0xFFEF4444),
     menuItemPressed: Color(0xFFE7E5E4),
     menuSeparator: Color(0xFFE7E5E4),
+    toastBg: Color(0xFFFFFFFF),
+    toastBorder: Color(0xFFE2E8F0),
+    toastTintSuccess: Color.fromRGBO(22, 163, 74, 0.12),
+    toastTintError: Color.fromRGBO(220, 38, 38, 0.11),
+    toastTintWarning: Color.fromRGBO(217, 119, 6, 0.13),
+    toastTintInfo: Color.fromRGBO(92, 71, 250, 0.11),
   );
 
   /// `[data-theme="dark"]`, plus the phone-width rule that takes full-screen
@@ -162,6 +174,12 @@ class MeetifyyColors {
     confirmIconDanger: Color(0xFFF87171),
     menuItemPressed: Color(0xFF404040),
     menuSeparator: Color(0xFF4D4D4D),
+    toastBg: Color(0xFF262626),
+    toastBorder: Color.fromRGBO(255, 255, 255, 0.08),
+    toastTintSuccess: Color.fromRGBO(34, 197, 94, 0.16),
+    toastTintError: Color.fromRGBO(248, 113, 113, 0.16),
+    toastTintWarning: Color.fromRGBO(251, 191, 36, 0.16),
+    toastTintInfo: Color.fromRGBO(139, 125, 255, 0.18),
   );
 
   final Brightness brightness;
@@ -248,6 +266,15 @@ class MeetifyyColors {
   // Menu.module.css: a row while pressed (`.item:active`), the separator.
   final Color menuItemPressed;
   final Color menuSeparator;
+
+  // global.css `.custom-toast`: the card (dark: #262626 with a faint white
+  // edge) and the tinted tile behind each type's glyph.
+  final Color toastBg;
+  final Color toastBorder;
+  final Color toastTintSuccess;
+  final Color toastTintError;
+  final Color toastTintWarning;
+  final Color toastTintInfo;
 
   bool get isDark => brightness == Brightness.dark;
 
@@ -348,6 +375,12 @@ class MeetifyyColors {
       confirmIconDanger: c(a.confirmIconDanger, b.confirmIconDanger),
       menuItemPressed: c(a.menuItemPressed, b.menuItemPressed),
       menuSeparator: c(a.menuSeparator, b.menuSeparator),
+      toastBg: c(a.toastBg, b.toastBg),
+      toastBorder: c(a.toastBorder, b.toastBorder),
+      toastTintSuccess: c(a.toastTintSuccess, b.toastTintSuccess),
+      toastTintError: c(a.toastTintError, b.toastTintError),
+      toastTintWarning: c(a.toastTintWarning, b.toastTintWarning),
+      toastTintInfo: c(a.toastTintInfo, b.toastTintInfo),
     );
   }
 }

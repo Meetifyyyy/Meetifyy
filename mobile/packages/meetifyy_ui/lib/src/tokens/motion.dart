@@ -106,6 +106,23 @@ abstract final class Motion {
   static const menuCloseCurve = Cubic(0.4, 0, 1, 1);
   static const menuContentOut = Duration(milliseconds: 90);
 
+  // -- Toast --------------------------------------------------------------------
+
+  /// global.css `.custom-toast`: opacity over 0.32 s and the transform over
+  /// 0.42 s, both `cubic-bezier(0.22, 1, 0.36, 1)`, each way. A toast is
+  /// removed when its opacity transition ends (the first `transitionend`).
+  static const toastFade = Duration(milliseconds: 320);
+  static const toastMove = Duration(milliseconds: 420);
+  static const toastCurve = Cubic(0.22, 1, 0.36, 1);
+
+  /// How far a phone toast rises into place (`translateY(24px)`), and the
+  /// size a centred one grows from.
+  static const double toastTravel = 24;
+  static const double toastCentreScale = 0.94;
+
+  /// prefers-reduced-motion: opacity only, 0.2 s linear.
+  static const toastReducedFade = Duration(milliseconds: 200);
+
   // -- Keyboard -----------------------------------------------------------------
 
   /// mobile.css --kb-easing default (replaced by the IME's own curve when known).

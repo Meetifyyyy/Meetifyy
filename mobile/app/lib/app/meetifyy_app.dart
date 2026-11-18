@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../core/dev/dev_tools.dart';
+import '../core/feedback/toasts.dart';
 import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
@@ -48,9 +49,6 @@ class MeetifyyApp extends ConsumerWidget {
   }
 }
 
-/// The theme, chosen from the running reveal or the preference: the device's
-/// setting is followed live while the user has not chosen; a running reveal
-/// holds the theme it is revealing. Only this subtree rebuilds on a switch.
 /// The Component Lab's text size over the whole app, sheets included (dev
 /// builds only; nothing is set otherwise).
 class _LabTextScale extends ConsumerWidget {
@@ -66,6 +64,11 @@ class _LabTextScale extends ConsumerWidget {
   }
 }
 
+/// The theme, chosen from the running reveal or the preference: the device's
+/// setting is followed live while the user has not chosen; a running reveal
+/// holds the theme it is revealing. Only this subtree rebuilds on a switch.
+/// Toasts are drawn here, over the navigator (every page and sheet) and
+/// inside the theme.
 class _ThemedApp extends ConsumerWidget {
   const _ThemedApp({required this.child});
 
@@ -75,6 +78,7 @@ class _ThemedApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final reveal = ref.watch(themeRevealProvider);
     final preference = ref.watch(themeControllerProvider);
+    final toasts = ref.watch(toastsProvider);
     return ListenableBuilder(
       listenable: reveal,
       builder: (context, _) {
@@ -84,7 +88,10 @@ class _ThemedApp extends ConsumerWidget {
           data: theme,
           child: ScrollConfiguration(
             behavior: const MeetifyyScrollBehavior(),
-            child: SystemBarsRegion(dark: theme.isDark, child: UpdateGate(child: child)),
+            child: SystemBarsRegion(
+              dark: theme.isDark,
+              child: ToastHost(controller: toasts, child: UpdateGate(child: child)),
+            ),
           ),
         );
       },

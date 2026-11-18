@@ -4,19 +4,20 @@ import '../../icons/icon_path_data.dart';
 import '../../icons/meetifyy_icon.dart';
 import '../../primitives/pressable.dart';
 import '../../theme/theme_x.dart';
-import '../../tokens/colors.dart';
-import '../../tokens/css.dart';
 import '../../tokens/typography.dart';
+import '../glass/glass_surface.dart';
 
-/// The three looks of `.action-btn` (global.css).
+/// The three looks of `.action-btn` (global.css), each drawn on the app's
+/// glass (GlassPill.module.css) at the owner's request (D-070).
 enum ActionButtonTone {
-  /// `--primary`: the primary colour, white label, a soft coloured shadow.
+  /// `--primary`: the brand glass (blue to violet), white label, a soft
+  /// coloured glow.
   primary,
 
-  /// `--secondary`: a faint wash of the text colour; darker while held.
+  /// `--secondary`: the neutral glass (white; the raised surface in dark).
   secondary,
 
-  /// `--danger`: `#DC2626` (keeps the white label above 4.5:1).
+  /// `--danger`: red glass from `#DC2626` (keeps the white label above 4.5:1).
   danger,
 }
 
@@ -57,12 +58,13 @@ class ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final enabled = onPressed != null;
-    final (foreground, shadow) = switch (tone) {
-      ActionButtonTone.primary => (const Color(0xFFFFFFFF), _shadow(colors.primary, 0.28)),
-      ActionButtonTone.danger => (const Color(0xFFFFFFFF), _shadow(colors.actionDangerBg, 0.26)),
-      ActionButtonTone.secondary => (colors.textMain, null),
+    final (foreground, glass) = switch (tone) {
+      ActionButtonTone.primary => (const Color(0xFFFFFFFF), GlassTone.primary),
+      ActionButtonTone.danger => (const Color(0xFFFFFFFF), GlassTone.danger),
+      ActionButtonTone.secondary => (colors.textMain, GlassTone.neutral),
     };
-    final style = MeetifyyFonts.interStyle(size: _fontSize, weight: TypeScale.semibold, height: 1.2, color: foreground);
+    final style = MeetifyyFonts.interStyle(size: _fontSize, weight: TypeScale.semibold, height: 1.2, color: foreground)
+        .copyWith(shadows: glass == GlassTone.neutral ? null : _labelShadow);
     final icon = this.icon;
     final labelText = Text(label, style: style, textAlign: TextAlign.center);
     final content = icon == null
@@ -82,12 +84,10 @@ class ActionButton extends StatelessWidget {
       pressedScale: 0.97,
       pressedOpacity: 1,
       duration: const Duration(milliseconds: 100),
-      builder: (context, pressed) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: _background(colors, pressed && enabled),
-          borderRadius: const BorderRadius.all(Radius.circular(9999)),
-          boxShadow: enabled && shadow != null ? [shadow] : null,
-        ),
+      child: GlassSurface(
+        tone: glass,
+        // Disabled: no shadow, as `.action-btn:disabled`.
+        drop: enabled ? null : const <BoxShadow>[],
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: minHeight),
           child: Padding(
@@ -100,12 +100,6 @@ class ActionButton extends StatelessWidget {
     return enabled ? button : Opacity(opacity: 0.5, child: button);
   }
 
-  Color _background(MeetifyyColors colors, bool pressed) => switch (tone) {
-    ActionButtonTone.primary => colors.primary,
-    ActionButtonTone.danger => colors.actionDangerBg,
-    ActionButtonTone.secondary => pressed ? colors.actionSecondaryBgActive : colors.actionSecondaryBg,
-  };
-
-  /// `0 4px 14px rgba(<tone>, alpha)`.
-  static BoxShadow _shadow(Color color, double alpha) => cssShadow(0, 4, 14, color.withValues(alpha: alpha));
+  /// GlassPill's `text-shadow: 0 1px 1px rgba(0, 0, 0, 0.1)` on coloured glass.
+  static const _labelShadow = [Shadow(offset: Offset(0, 1), color: Color(0x1A000000))];
 }

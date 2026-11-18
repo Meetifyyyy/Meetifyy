@@ -27,6 +27,18 @@ abstract final class Shadows {
   static List<BoxShadow> lg(MeetifyyColors c) => c.isDark ? _lgDark : _lgLight;
   static List<BoxShadow> premium(MeetifyyColors c) => c.isDark ? _premiumDark : _premiumLight;
 
+  /// global.css `.custom-toast`: a close, light shadow (black in dark).
+  static List<BoxShadow> toast(MeetifyyColors c) => c.isDark ? _toastDark : _toastLight;
+
+  static final _toastLight = [
+    cssShadow(0, 1, 2, rgba(15, 23, 42, 0.06)),
+    cssShadow(0, 3, 8, rgba(15, 23, 42, 0.08)),
+  ];
+  static final _toastDark = [
+    cssShadow(0, 1, 2, rgba(0, 0, 0, 0.4)),
+    cssShadow(0, 3, 8, rgba(0, 0, 0, 0.35)),
+  ];
+
   static final _smLight = [cssShadow(0, 1, 3, rgba(15, 23, 42, 0.05))];
   static final _mdLight = [
     cssShadow(0, 4, 12, rgba(15, 23, 42, 0.06)),
