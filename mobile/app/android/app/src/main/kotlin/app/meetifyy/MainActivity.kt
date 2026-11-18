@@ -59,12 +59,14 @@ class MainActivity : FlutterActivity() {
         if (renderer.isDisplayingFlutterUi) flutterUiDisplayed = true
         SystemUiChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         SessionChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        KeyboardChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         flutterEngine.renderer.removeIsDisplayingFlutterUiListener(uiDisplayListener)
         SystemUiChannel.unregister(flutterEngine.dartExecutor.binaryMessenger)
         SessionChannel.unregister(flutterEngine.dartExecutor.binaryMessenger)
+        KeyboardChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

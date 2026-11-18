@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -27,13 +28,20 @@ void _phone(WidgetTester tester, {double width = _width, double keyboard = 0, bo
 
 late BuildContext _home;
 
-Future<void> _app(WidgetTester tester, {Brightness brightness = Brightness.light}) async {
+Future<void> _app(
+  WidgetTester tester, {
+  Brightness brightness = Brightness.light,
+  ValueListenable<double>? keyboard,
+}) async {
   await tester.pumpWidget(
     WidgetsApp(
       color: const Color(0xFF000000),
       pageRouteBuilder: <T>(settings, builder) =>
           PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
-      builder: (context, child) => MeetifyyTheme(data: MeetifyyThemeData.of(brightness), child: child!),
+      builder: (context, child) {
+        final themed = MeetifyyTheme(data: MeetifyyThemeData.of(brightness), child: child!);
+        return keyboard == null ? themed : KeyboardInset(inset: keyboard, child: themed);
+      },
       home: Builder(
         builder: (context) {
           _home = context;
@@ -307,6 +315,19 @@ void main() {
       await _open<void>(tester);
       // The keyboard covers the navigation bar: 20 px of padding are left.
       expect(_contentRect(tester).bottom, closeTo(_height - 300 - 20, 0.01));
+    });
+
+    testWidgets('stands on the predicted keyboard, not the reported one, and follows it', (tester) async {
+      // The app's prediction (KeyboardInset) leads Flutter's own inset.
+      _phone(tester, keyboard: 120);
+      final keyboard = ValueNotifier<double>(300);
+      addTearDown(keyboard.dispose);
+      await _app(tester, keyboard: keyboard);
+      await _open<void>(tester);
+      expect(_contentRect(tester).bottom, closeTo(_height - 300 - 20, 0.01));
+      keyboard.value = 200;
+      await tester.pump();
+      expect(_contentRect(tester).bottom, closeTo(_height - 200 - 20, 0.01));
     });
 
     testWidgets('a keyboard-docked sheet lets the keyboard cover it', (tester) async {

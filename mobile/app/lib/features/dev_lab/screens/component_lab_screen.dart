@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/dev/dev_tools.dart';
+import '../../../core/system_ui/keyboard_motion.dart';
 import '../../../core/theme/theme_reveal.dart';
 
 /// The Component Lab (development builds only, `devToolsProvider`): every
@@ -213,6 +214,14 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    Text('Keyboard lag', style: context.text.label),
+                    for (final ms in const [16, 24, 31, 39, 47])
+                      _Chip(
+                        label: '$ms',
+                        selected: ref.read(keyboardMotionProvider).lag.inMilliseconds == ms,
+                        onTap: () => setState(() => ref.read(keyboardMotionProvider).lag = Duration(milliseconds: ms)),
+                      ),
+                    _KeyboardReadout(motion: ref.read(keyboardMotionProvider)),
                     Text('Text size', style: context.text.label),
                     for (final (label, value) in const [('System', null), ('1.0', 1.0), ('1.3', 1.3), ('2.0', 2.0)])
                       _Chip(
@@ -228,6 +237,7 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
           _Section(
             title: 'Sheets',
             children: [
+              _Row(title: 'A text field', detail: 'Stands on the keyboard', onTap: () => unawaited(_field())),
               _Row(
                 title: 'Confirm, destructive',
                 detail: 'Post → Delete Post',
@@ -245,7 +255,6 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
               ),
               _Row(title: 'Long content', detail: 'The sheet scrolls', onTap: () => unawaited(_long())),
               _Row(title: 'A list', detail: 'Scrolls inside; the handle drags', onTap: () => unawaited(_list())),
-              _Row(title: 'A text field', detail: 'Stands on the keyboard', onTap: () => unawaited(_field())),
               _Row(title: 'Not dismissible', detail: 'Only its button closes it', onTap: () => unawaited(_locked())),
               _Row(title: 'Two steps', detail: 'Back goes back a step', onTap: () => unawaited(_steps())),
             ],
@@ -466,6 +475,38 @@ class _FieldSheetState extends State<_FieldSheet> {
         const SizedBox(height: 20),
         ActionButton(label: 'Save', onPressed: () => DragSheet.of(context).close()),
       ],
+    );
+  }
+}
+
+/// The last keyboard animations as Android reported them: duration and the
+/// curve at a few points (development diagnostics for R-16).
+class _KeyboardReadout extends StatelessWidget {
+  const _KeyboardReadout({required this.motion});
+
+  final KeyboardMotion motion;
+
+  static String _describe(String name, ImeAnimation? animation) {
+    if (animation == null) return '$name: none yet';
+    final curve = animation.curve;
+    final points = curve == null
+        ? 'default curve'
+        : [for (final t in const [0.0625, 0.125, 0.25, 0.375, 0.5, 0.75, 0.875]) curve.transform(t).toStringAsFixed(3)]
+            .join(' ');
+    return '$name ${animation.duration.inMilliseconds} ms: $points';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: motion,
+      builder: (context, _) => SizedBox(
+        width: double.infinity,
+        child: Text(
+          '${_describe('show', motion.lastShow)}\n${_describe('hide', motion.lastHide)}',
+          style: context.text.caption,
+        ),
+      ),
     );
   }
 }

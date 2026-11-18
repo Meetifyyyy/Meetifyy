@@ -7,10 +7,10 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 owner's G1 review (below). P2 started meanwhile (D-062): the shared sheet
 (`DragSheet`), the confirm sheet, the action buttons and the dev-only
 Component Lab are built, tested and checked on the I2208 beside the shipped
-app (docs/reference/drag-sheet.md). Open from that check: keyboard surfaces
-trail the keyboard by 1–2 frames (R-16, next), and the first frame of a
-blurred backdrop after an idle spell is slow (R-03). Tests: 48 design system,
-36 API, 22 realtime, 158 app.
+app (docs/reference/drag-sheet.md). Keyboard surfaces now move with the keyboard
+(predicted inset, D-066, measured frame by frame). Open: the first frame of a
+blurred backdrop after an idle spell is slow (R-03). Tests: 51 design system,
+36 API, 22 realtime, 166 app.
 
 ---
 
@@ -152,12 +152,12 @@ Capacitor users signed in across the update) can wait until P12.
 
 | Item | Status | Evidence |
 |---|---|---|
-| `DragSheet` (D-063): bottom sheet / centred dialog route above everything; entrance, exit, drag to dismiss with the web's thresholds and springs, rubber band with skirt, dim and blur that follow the drag, handle, scrolled-content and text-field rules, Back / not dismissible / multi-step Back, tap outside, stands on the keyboard, reduced motion, content scrolls when too tall | Done (tests + device), except following the keyboard frame by frame (R-16) | `packages/meetifyy_ui/test/components/drag_sheet_test.dart` (25, each drag rule fails when broken: checked by mutation for the scroll and stale-release rules); on the I2208: geometry beside the capture, a short drag springs back, a long one closes, Back hides the keyboard first; frame times in docs/reference/drag-sheet.md |
+| `DragSheet` (D-063): bottom sheet / centred dialog route above everything; entrance, exit, drag to dismiss with the web's thresholds and springs, rubber band with skirt, dim and blur that follow the drag, handle, scrolled-content and text-field rules, Back / not dismissible / multi-step Back, tap outside, stands on the keyboard and moves with it (D-066), reduced motion, content scrolls when too tall | Done (tests + device) | `packages/meetifyy_ui/test/components/drag_sheet_test.dart` (25, each drag rule fails when broken: checked by mutation for the scroll and stale-release rules); on the I2208: geometry beside the capture, a short drag springs back, a long one closes, Back hides the keyboard first; frame times in docs/reference/drag-sheet.md |
 | `showConfirmSheet` (ConfirmModal) | Done (tests + device) | positions within 0.7 px of the capture with the real Inter; on the device within one device pixel (title glyphs 0.9 px, R-02) |
 | `ActionButton` (`.action-btn` primary / secondary / danger, disabled, icon) and its colour tokens | Done (tests + device) | used by the confirm sheet tests; held state per the CSS |
 | CSS blur sigma (D-064) | Done | measured in Chrome; the auth back button's blur corrected |
 | Component Lab (D-065) | Done (device) | `/dev/lab` from the route extra on the I2208; `test/core/dev/dev_tools_test.dart` (dev builds only; the route exists only with dev tools) |
-| Predicted keyboard inset and `KeyboardLift` (R-16, 03 §12) | Next | |
+| Predicted keyboard inset and `KeyboardLift` (R-16, D-066): IME animations reported natively at their start, the inset computed per frame on the IME's curve with a 31 ms lag, `KeyboardInset` scope read by `DragSheet` and `KeyboardLift` | Done (tests + device) | `test/core/system_ui/keyboard_motion_test.dart` (8), sheet and `keyboard_lift_test.dart` (3); screen recordings at five lag values on the I2208: opening +0.5 ms mean (−1…+2), closing −1…−2 ms from its third frame (docs/reference/keyboard.md) |
 | Dialog variants, menus, toasts, pull-to-refresh, collapsing header, tabs, inputs incl. OTP, buttons, state views, skeleton, avatar frame, glass pill; query toolkit; shared domain widgets; not-found state | Not started | |
 
 ## Placeholders in use

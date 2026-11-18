@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../motion/keyboard_inset.dart';
 import '../../theme/system_overlay.dart';
 import '../../theme/theme_x.dart';
 import '../../tokens/css.dart';
@@ -24,9 +25,9 @@ import 'sheet_drag_gesture.dart';
 /// pops in, with no handle and no drag. The page behind is dimmed
 /// (`rgba(0, 0, 0, 0.55)`) and blurred (3 px).
 ///
-/// It stands on the keyboard and slides with it, frame by frame, unless
-/// [keyboardDock] (a sheet that lets the keyboard cover it and handles the
-/// keyboard inside itself, as NewMessageModal does).
+/// It stands on the keyboard and slides with it, frame by frame
+/// ([KeyboardInset]), unless [keyboardDock] (a sheet that lets the keyboard
+/// cover it and handles the keyboard inside itself, as NewMessageModal does).
 ///
 /// [dismissible] (default true): Back, a tap on the dim and the drag close it;
 /// when false, Back does nothing and only the sheet's own buttons
@@ -103,9 +104,10 @@ class DragSheetStyle {
   /// The dialog's padding (`1.5rem`).
   final EdgeInsets dialogPadding;
 
-  /// The space around the dialog, keyboard included (`1.5rem` all round plus
-  /// the keyboard below when null).
-  final EdgeInsets Function(MediaQueryData media)? dialogMargin;
+  /// The space around the dialog, from the system bars' insets ([safe]) and
+  /// the [keyboard]'s, keyboard included (`1.5rem` all round plus the
+  /// keyboard below when null).
+  final EdgeInsets Function(EdgeInsets safe, double keyboard)? dialogMargin;
 }
 
 /// Inside a sheet: [DragSheet.of] gives its [DragSheetController].
@@ -490,13 +492,16 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
+    // Aspects, not the whole MediaQuery: Flutter's own keyboard inset changes
+    // on every keyboard frame and must not rebuild the sheet a second time.
+    final size = MediaQuery.sizeOf(context);
+    final safe = MediaQuery.viewPaddingOf(context);
     final colors = context.colors;
     final route = _route;
     final style = route.style;
     final color = style.color ?? colors.bgWhite;
-    final dialog = route.centered || media.size.width >= LayoutTokens.compactMaxWidth;
-    final keyboard = media.viewInsets.bottom;
+    final dialog = route.centered || size.width >= LayoutTokens.compactMaxWidth;
+    final keyboard = KeyboardInset.of(context);
     final standsOnKeyboard = route.keyboardDock ? 0.0 : keyboard;
     _canLift = !dialog && standsOnKeyboard == 0 && color.a >= 0.999;
 
@@ -515,7 +520,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
             child: _SheetPadding(
               route: route,
               dialog: dialog,
-              bottomPadding: style.bottomPadding + math.max(0, media.viewPadding.bottom - keyboard),
+              bottomPadding: style.bottomPadding + math.max(0, safe.bottom - keyboard),
               child: _body,
             ),
           ),
@@ -554,10 +559,11 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
 
     final Widget placed;
     if (dialog) {
-      final margin = style.dialogMargin?.call(media) ?? EdgeInsets.fromLTRB(24, 24, 24, 24 + standsOnKeyboard);
-      final inside = math.max(0.0, media.size.width - margin.horizontal);
+      final margin = style.dialogMargin?.call(safe, standsOnKeyboard) ??
+          EdgeInsets.fromLTRB(24, 24, 24, 24 + standsOnKeyboard);
+      final inside = math.max(0.0, size.width - margin.horizontal);
       final factor = style.dialogMaxWidthFactor;
-      final width = math.min(style.dialogWidth, factor == null ? inside : factor * media.size.width);
+      final width = math.min(style.dialogWidth, factor == null ? inside : factor * size.width);
       placed = Padding(
         padding: margin,
         child: Center(
@@ -565,16 +571,16 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
             constraints: BoxConstraints(
               minWidth: width,
               maxWidth: width,
-              maxHeight: math.max(0, media.size.height - margin.vertical),
+              maxHeight: math.max(0, size.height - margin.vertical),
             ),
             child: moving,
           ),
         ),
       );
     } else {
-      final maxHeight = media.size.height - math.max(_topClearance, media.viewPadding.top) - standsOnKeyboard;
+      final maxHeight = size.height - math.max(_topClearance, safe.top) - standsOnKeyboard;
       Widget sheet = ConstrainedBox(
-        constraints: BoxConstraints(minWidth: media.size.width, maxHeight: math.max(0, maxHeight)),
+        constraints: BoxConstraints(minWidth: size.width, maxHeight: math.max(0, maxHeight)),
         child: moving,
       );
       if (_dragEnabled) {

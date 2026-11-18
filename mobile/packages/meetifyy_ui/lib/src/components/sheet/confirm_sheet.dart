@@ -55,15 +55,12 @@ Future<bool> showConfirmSheet({
 
 /// `.centeredOverlay`: clear of the bars and the keyboard, at least
 /// `1.25rem` above and below and `1rem` at the sides.
-EdgeInsets _centredMargin(MediaQueryData media) {
-  final safe = media.viewPadding;
-  return EdgeInsets.fromLTRB(
-    math.max(16, safe.left),
-    math.max(20, safe.top),
-    math.max(16, safe.right),
-    math.max(20, math.max(safe.bottom, media.viewInsets.bottom)),
-  );
-}
+EdgeInsets _centredMargin(EdgeInsets safe, double keyboard) => EdgeInsets.fromLTRB(
+  math.max(16, safe.left),
+  math.max(20, safe.top),
+  math.max(16, safe.right),
+  math.max(20, math.max(safe.bottom, keyboard)),
+);
 
 /// The confirmation's content, for a sheet that shows it in its own way.
 class ConfirmSheetBody extends StatelessWidget {

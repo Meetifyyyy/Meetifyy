@@ -248,8 +248,11 @@ Flutter's pipeline after the IME has already moved). The inset is therefore
 clock), and a Dart controller computes the inset for each frame's presentation
 time, the Capacitor app's model (one event, the IME's own curve) with Flutter's
 frame clock. It falls back to `viewInsets` when no animation is reported
-(floating or hardware keyboard), and snaps to `viewInsets` when an animation
-ends.
+(floating or hardware keyboard), and holds an animation's end until
+`viewInsets` catches up. Built (D-066): `KeyboardChannel.kt`,
+`core/system_ui/keyboard_motion.dart`, `KeyboardInset`/`KeyboardLift` in the
+design system; the lag that puts it in step on the I2208 is 31 ms
+(docs/reference/keyboard.md).
 
 ## 13. Errors and gates
 

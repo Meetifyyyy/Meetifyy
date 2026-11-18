@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../core/dev/dev_tools.dart';
+import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/theme/theme_reveal.dart';
@@ -34,11 +35,13 @@ class MeetifyyApp extends ConsumerWidget {
       // Text selection handles and the copy/paste toolbar (D-018) read
       // Material's strings; nothing else of Material is used.
       localizationsDelegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
-      builder: (context, child) => _LabTextScale(
-        child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: maxTextScale,
-          // The reveal snapshots everything below it and draws over it.
-          child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => KeyboardMotionHost(
+        child: _LabTextScale(
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: maxTextScale,
+            // The reveal snapshots everything below it and draws over it.
+            child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+          ),
         ),
       ),
     );

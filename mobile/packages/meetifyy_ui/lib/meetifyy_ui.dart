@@ -12,6 +12,7 @@ export 'src/components/states/placeholder_screen.dart';
 export 'src/icons/icon_path_data.dart';
 export 'src/icons/meetifyy_icon.dart';
 export 'src/icons/meetifyy_icons.g.dart';
+export 'src/motion/keyboard_inset.dart';
 export 'src/motion/page_transition_scope.dart';
 export 'src/painting/inset_shadow.dart';
 export 'src/primitives/meetifyy_scroll_behavior.dart';
