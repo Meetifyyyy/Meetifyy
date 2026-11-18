@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/media/media_disk_cache.dart';
 import 'package:meetifyy/core/media/media_image.dart';
+import 'package:meetifyy/core/media/svg_raster.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 class _Net implements HttpClientAdapter {
@@ -124,6 +127,48 @@ void main() {
     test('nothing answers: MediaUnavailable, so the widget shows its fallback', () async {
       final l = loader(_Net({}));
       await expectLater(l.load(l.avatarSources('avatars/x.webp', thumbnail: false)), throwsA(isA<MediaUnavailable>()));
+    });
+  });
+
+  group('SVG pictures (Dicebear avatars)', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const svg = '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">'
+        '<rect width="50" height="50" fill="#ff0000"/><rect x="50" width="50" height="50" fill="#0000ff"/></svg>';
+
+    test('recognised after a declaration, whitespace or a byte-order mark', () {
+      Uint8List b(String s) => Uint8List.fromList(utf8.encode(s));
+      expect(looksLikeSvg(b(svg)), isTrue);
+      expect(looksLikeSvg(b('\uFEFF  <svg xmlns="http://www.w3.org/2000/svg"/>')), isTrue);
+      expect(looksLikeSvg(Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])), isFalse, reason: 'PNG');
+      expect(looksLikeSvg(b('<?xml version="1.0"?><rss/>')), isFalse);
+    });
+
+    test('drawn once into a PNG at 512 on the longer side, which is what the cache keeps', () async {
+      final l = MediaLoader(
+        signer: MediaSigner(
+          ApiClient(config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'), credentials: _Credentials()),
+          apiBase: api,
+        ),
+        fetcher: MediaFetcher(
+          ApiClient(config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'), credentials: _Credentials()),
+        ),
+        apiBase: api,
+        publicBase: cdn,
+        cache: Future.value(MediaDiskCache(dir)),
+      );
+      final ref = 'data:image/svg+xml,${Uri.encodeComponent(svg)}';
+      final png = await l.load(l.avatarSources(ref, thumbnail: false));
+      expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      final codec = await ui.instantiateImageCodec(png);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      expect((image.width, image.height), (512, 256));
+      final pixels = (await image.toByteData())!;
+      int at(int x, int y) => pixels.getUint32((y * image.width + x) * 4);
+      expect(at(100, 128), 0xFF0000FF, reason: 'red, RGBA');
+      expect(at(400, 128), 0x0000FFFF, reason: 'blue');
+      image.dispose();
+      codec.dispose();
     });
   });
 }

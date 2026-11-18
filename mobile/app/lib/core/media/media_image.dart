@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import 'media_disk_cache.dart';
+import 'svg_raster.dart';
 
 /// One place a picture may be loaded from, tried in order by [MediaImage].
 @immutable
@@ -96,17 +97,29 @@ class MediaLoader {
     return [MediaSource(cacheKey: key, url: () => signer.sign(key))];
   }
 
-  /// Bytes for the first source that answers, from disk or the network.
+  /// Bytes for the first source that answers, from disk or the network. An
+  /// SVG answer is drawn into a PNG once and the PNG is kept ([rasterizeSvg]).
   Future<Uint8List> load(List<MediaSource> sources) async {
     final cache = await _cache;
     Object? lastError;
     for (final source in sources) {
       final stored = await cache.read(source.cacheKey);
-      if (stored != null) return stored;
+      if (stored != null) {
+        if (!looksLikeSvg(stored)) return stored;
+        // Kept before SVG was drawn on arrival: convert it now, once.
+        try {
+          final png = await rasterizeSvg(stored);
+          unawaited(cache.write(source.cacheKey, png));
+          return png;
+        } on Object catch (error) {
+          lastError = error;
+        }
+      }
       try {
         final url = await source.url();
         if (url == null) continue;
-        final bytes = await fetcher.fetch(url);
+        var bytes = await fetcher.fetch(url);
+        if (looksLikeSvg(bytes)) bytes = await rasterizeSvg(bytes);
         unawaited(cache.write(source.cacheKey, bytes));
         return bytes;
       } on Object catch (error) {
