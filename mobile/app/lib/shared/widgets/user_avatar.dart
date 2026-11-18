@@ -4,10 +4,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/media/media_image.dart';
 import '../../core/media/media_providers.dart';
+import '../../core/network/connectivity.dart';
 
 /// A person's avatar from their stored reference (Avatar.jsx): the platform
 /// default and empty values show the default glyph; sizes up to 48 px load the
-/// thumbnail first; public folders come straight from the CDN.
+/// thumbnail first; public folders come straight from the CDN. A picture that
+/// failed while offline is tried again when the connection returns.
 class UserAvatar extends ConsumerWidget {
   const UserAvatar({
     super.key,
@@ -43,6 +45,16 @@ class UserAvatar extends ConsumerWidget {
         image = MediaImage(ref: ref0, variant: thumb ? 'avatar-thumb' : 'avatar', sources: sources, loader: loader);
       }
     }
-    return MeetifyyAvatar(size: size, image: image, online: online, loading: loading, semanticLabel: name);
+    // A new key on reconnecting re-resolves the picture (a failed load is not
+    // cached), as Avatar.jsx retries when the network comes back.
+    final reconnects = ref.watch(reconnectEpochProvider);
+    return MeetifyyAvatar(
+      key: ValueKey(reconnects),
+      size: size,
+      image: image,
+      online: online,
+      loading: loading,
+      semanticLabel: name,
+    );
   }
 }

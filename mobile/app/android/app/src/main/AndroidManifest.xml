@@ -85,11 +85,16 @@
     </application>
 
     <!--
-        Package visibility (Android 11+): Instagram for Share to Story, and the
-        text-processing actions Flutter's text selection toolbar offers.
+        Package visibility (Android 11+): Instagram for Share to Story, the
+        text-processing actions Flutter's text selection toolbar offers, and
+        https links handed to other apps (the update wall's store link).
     -->
     <queries>
         <package android:name="com.instagram.android" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />

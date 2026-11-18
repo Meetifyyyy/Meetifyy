@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/session/session_controller.dart';
-import '../../core/theme/theme_controller.dart';
+import '../../core/theme/theme_reveal.dart';
 import '../../features/communities/communities.dart';
 import '../../shared/widgets/user_avatar.dart';
 
@@ -474,9 +474,12 @@ class _ThemeToggle extends ConsumerWidget {
     }
 
     return Pressable(
-      onTap: () => ref
-          .read(themeControllerProvider.notifier)
-          .toggle(platformBrightness: MediaQuery.platformBrightnessOf(context)),
+      // The reveal grows from the toggle's centre.
+      onTap: () {
+        final box = context.findRenderObject();
+        final origin = box is RenderBox ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
+        ref.read(themeRevealProvider).toggle(origin: origin, platformBrightness: MediaQuery.platformBrightnessOf(context));
+      },
       semanticLabel: dark ? 'Switch to light mode' : 'Switch to dark mode',
       pressedScale: 0.9,
       pressedOpacity: 1,

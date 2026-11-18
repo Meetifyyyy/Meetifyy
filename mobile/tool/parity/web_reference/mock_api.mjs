@@ -89,9 +89,19 @@ const posts = [
 
 const json = (status, body) => ({ status, body });
 
-/** Returns the handler and the log of every request it saw. */
-export function createMockApi() {
+/**
+ * Returns the handler and the log of every request it saw. [scenario] bends
+ * one answer: `update-blocked` / `update-outdated` (the version gate; the shim
+ * reports app version 99.0.0).
+ */
+export function createMockApi({ scenario = '' } = {}) {
   const requests = [];
+  const version =
+    scenario === 'update-blocked'
+      ? { minimumVersion: '100.0.0', latestVersion: '100.0.0', updateUrl: 'https://play.google.com/store/apps/details?id=app.meetifyy' }
+      : scenario === 'update-outdated'
+        ? { minimumVersion: '0.0.0', latestVersion: '100.0.0', updateUrl: 'https://play.google.com/store/apps/details?id=app.meetifyy' }
+        : { minimumVersion: '0.0.0', latestVersion: '0.0.0', updateUrl: '' };
   const routes = [
     ['POST', /^\/api\/auth\/session\/refresh$/, () =>
       json(200, {
@@ -103,8 +113,7 @@ export function createMockApi() {
         meta: {},
       })],
     ['GET', /^\/api\/auth\/session$/, () => json(200, { user: me, meta: {} })],
-    ['GET', /^\/api\/app\/version$/, () =>
-      json(200, { android: { minimumVersion: '0.0.0', latestVersion: '0.0.0', updateUrl: '' } })],
+    ['GET', /^\/api\/app\/version$/, () => json(200, { android: version })],
     ['GET', /^\/api\/posts\/feed/, () => json(200, { posts, nextCursor: null })],
     ['GET', /^\/api\/users\/me$/, () => json(200, me)],
     ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],

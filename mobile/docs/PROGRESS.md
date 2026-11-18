@@ -7,12 +7,13 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 system foundation, the app entry, config, theme controller, system bars, the
 router with guards, the tab shell and bottom nav, page transitions, the API and
 session layers, the opening screen, Login, the auto-hiding chrome, Home's
-header and the drawer, and the media layer (spike S3) are built and tested
-(149 tests: 23 design system, 36 API, 90 app), each screen from measurements of
-the shipped Capacitor bundle, captured offline with the native shim (D-048).
-Next: the first-frame gate, lifecycle, connectivity, version gate and
-theme reveal. The phone is still disconnected
-from adb, so every device check since the session layer is pending.
+header and the drawer, the media layer (spike S3), the update gate, the
+first-frame gate and start-up marks, the theme reveal and connectivity are
+built and tested (196 tests: 23 design system, 36 API, 137 app), each screen
+from measurements of the shipped Capacitor bundle, captured offline with the
+native shim (D-048). Next: `meetifyy_realtime` (spike S2), then the live bell
+and unread dot. The phone is still disconnected from adb, so every device
+check since the session layer is pending.
 
 ---
 
@@ -93,7 +94,11 @@ from adb, so every device check since the session layer is pending.
 | Glass material and inset shadows (D-053), wordmark, avatar (meetifyy_ui) | Done (tests) | `test/components/glass_and_wordmark_test.dart`: the neutral glass circle matches the shipped app's pixels within 5 levels at 6 points in both themes |
 | Media (spike S3, D-050): reference rules, batch signer, fetcher (bearer only for our own API), `MediaImage` with the web's fallback chains, disk cache by media key; `UserAvatar`, `CommunityAvatar`; the bottom nav now shows the user's avatar | Done (tests); device check pending | `packages/meetifyy_api/test/media_test.dart` (10), `app/test/core/media/media_test.dart` (5) |
 | Back for a page with nothing beneath (deep link, notification): replaced by its fallback without motion (each page's `goBack(fallback)`: Campus pages → /campus, Crew → /crew, communities → /communities, a chat → /messages, a settings panel → /settings, otherwise /home) instead of leaving the app | Done (tests) | `app_router_test.dart` (deep-linked page → fallback, opened from Home → pops; fallback table) |
-| First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal (the drawer's toggle switches the theme at once until then) | Pending | |
+| Version gate (D-054): the web's version rules and tests, launch check + 5-minute resume re-check, fail-open, "Time to update" wall (dark-mode fix, K-02) and dismissible banner, store link limited to https/`market:` | Done (tests); device check pending | `test/core/version/version_policy_test.dart` (the web's cases), `test/app/update_gate_test.dart`: wall and banner at the captured positions within 0.1 px (body text 0.6 px, R-02); [reference/update-gate.md](reference/update-gate.md) |
+| First-frame gate and start-up marks (D-055): first frame held until the opening screen's front photos are decoded at their drawn size (cap 900 ms), Timeline marks, `reportFullyDrawn` once (opening screen; Home's first frame until P4), `MEETIFYY_PERF` print | Done (tests); device measurement pending | `test/core/lifecycle/first_frame_gate_test.dart` |
+| Theme reveal (D-056): GPU snapshot with a growing circular hole from the drawer's toggle, 800 ms linear, reversal on a second press without a flash, bar icons flip as the circle passes, reduced motion instant | Done (tests); device check pending | `test/core/theme/theme_reveal_test.dart` |
+| Connectivity (D-057): system connectivity, the web's offline rule, change beats launch read; avatars retry on reconnect | Done (tests) | `test/core/network/connectivity_test.dart` |
+| App lifecycle wiring (socket timer, refetch on resume) | Pending, with S2 | The version gate already re-checks on resume |
 | `meetifyy_api` transport + auth (login, session with boot profile, launch refresh, logout) + app version (D-047) | Done | `packages/meetifyy_api/test/` (22 tests) |
 | Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |
 | `meetifyy_realtime` (spike S2) | Pending | |

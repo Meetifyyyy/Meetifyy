@@ -6,7 +6,7 @@
 //   node capture.mjs --url http://127.0.0.1:5179/home --out <dir>/home-light
 //        [--theme light|dark] [--insets 30,48] [--native] [--signed-in]
 //        [--frontend ../../../../frontend] [--wait 4000] [--root body]
-//        [--eval "<js run before measuring>"] [--log-requests]
+//        [--eval "<js run before measuring>"] [--log-requests] [--scenario update-blocked]
 //
 // --native     inject Capacitor's bridge + plugin headers with fake native
 //              plugins (native_shim.mjs), so the bundle runs as in the app;
@@ -36,6 +36,7 @@ const { values: a } = parseArgs({
     root: { type: 'string', default: 'body' },
     eval: { type: 'string' },
     'log-requests': { type: 'boolean', default: false },
+    scenario: { type: 'string', default: '' },
   },
 });
 if (!a.url || !a.out) throw new Error('--url and --out are required');
@@ -84,7 +85,7 @@ listeners.set('Page.javascriptDialogOpening', (p) => {
 await send('Page.enable');
 await send('Runtime.enable');
 
-const mock = createMockApi();
+const mock = createMockApi({ scenario: a.scenario });
 if (a['signed-in']) {
   listeners.set('Fetch.requestPaused', async ({ requestId, request }) => {
     const { status, body } = mock.handle(request);

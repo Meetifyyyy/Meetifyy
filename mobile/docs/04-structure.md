@@ -253,11 +253,10 @@ app/
 lib/
 ├── main.dart                     # reads the flavour, calls bootstrap()
 ├── bootstrap/
-│   ├── bootstrap.dart            # ordered start-up (architecture §7), error zones, runApp  ← mobile/main.jsx
-│   ├── startup_marks.dart        # auth-decided, home-painted, fully-drawn; reportFullyDrawn  ← mobile/launchPerfLog.js, launchReadiness.js
-│   └── first_frame_gate.dart     # deferFirstFrame until auth decided + snapshot (capped)
+│   └── bootstrap.dart            # ordered start-up (architecture §7), error zones, runApp  ← mobile/main.jsx
 ├── app/
-│   ├── meetifyy_app.dart         # MaterialApp.router, themes, builder: text-scale policy, gates, toasts, island, viewer host
+│   ├── meetifyy_app.dart         # WidgetsApp.router, themes, builder: text-scale policy, theme reveal host, gates, toasts, island, viewer host
+│   ├── update_gate.dart          # "Time to update" wall + "new version" banner over the whole app ← mobile/UpdateGate.jsx (D-054)
 │   ├── app_lifecycle.dart        # foreground/background → socket timer, refetch, version check  ← mobile/backgroundSocket.js
 │   ├── text_scale_policy.dart    # clamp of the system TextScaler (05-design-system §7)
 │   ├── router/
@@ -307,10 +306,14 @@ core/
 │       ├── app_database.dart               # Drift DB, schema version, migrations
 │       ├── tables/  messages.dart, outbox.dart, query_snapshots.dart, drafts.dart, etags.dart
 │       └── daos/    messages_dao.dart, outbox_dao.dart, snapshots_dao.dart, drafts_dao.dart, etags_dao.dart
+├── lifecycle/
+│   ├── first_frame_gate.dart               # deferFirstFrame until the first screen's essentials (cap 900 ms) ← mobile/launchReadiness.js (D-055)
+│   ├── launch_marks.dart                   # Timeline marks, reportFullyDrawn, MEETIFYY_PERF print ← mobile/launchPerfLog.js
+│   └── app_idle.dart                       # first idle moment after launch ← requestIdleCallback uses
 ├── network/
 │   ├── api_provider.dart                   # builds MeetifyyApi ← shared/api/apiClient.js
 │   ├── api_error_hooks.dart                # codes → gates ← shared/lib/legalConsent.js, accountStatusCorrection.js
-│   ├── connectivity.dart                   # ← shared/lib/networkStatus.js, platform/capacitor/network.js
+│   ├── connectivity.dart                   # onlineProvider, reconnectEpochProvider ← shared/lib/networkStatus.js, platform/capacitor/network.js (D-057)
 │   ├── offline_guard.dart                  # ← shared/lib/offlineGuard.js
 │   └── error_messages.dart                 # ← shared/utils/networkErrors.js
 ├── realtime/
@@ -354,12 +357,12 @@ core/
 │   └── instagram_stories.dart              # ← platform/capacitor/instagramStories.js
 ├── theme/
 │   ├── theme_controller.dart               # ← shared/context/ThemeContext.jsx, core/theme/resolveTheme.js
-│   └── theme_reveal.dart                   # ← shared/theme/themeTransition.js, ThemeRevealPlugin.java
+│   └── theme_reveal.dart                   # GPU snapshot + growing hole (D-056) ← shared/theme/themeTransition.js, ThemeRevealPlugin.java
 ├── system_ui/
 │   ├── system_bars.dart                    # ← mobile/installSystemBars.js, shared/hooks/useSystemBars.js
 │   ├── keyboard.dart                       # ← useKeyboardInset.js, useKeyboardRoom.js, keyboardFocus.js
 │   └── orientation.dart                    # portrait lock; fullscreen immersive ← mediaFullscreen.js
-├── app_version/version_gate.dart           # ← mobile/UpdateGate.jsx, core/version/compareVersions.js
+├── version/    version_policy.dart (← core/version/compareVersions.js), version_gate.dart (← mobile/UpdateGate.jsx: check, 5 min resume re-check, store link)
 ├── monitoring/  sentry_setup.dart (← platform/capacitor/sentryBoot.js, shared/lib/sentryOptions.js), scrubber.dart (← sentryScrub.js), app_logger.dart
 └── utils/       time_format.dart, text_limit.dart, slugify.dart, url_sanitize.dart, email_validation.dart,
                  date_validation.dart, debouncer.dart, public_origin.dart, body_text.dart, hashtags.dart   ← shared/utils/*
@@ -389,7 +392,7 @@ shared/
 ├── report/     report_sheet.dart (← ReportModal), report_reasons.dart (← report-constants.js), report_controller.dart
 ├── invite/     invite_friends_sheet.dart (← InviteFriendsModal.jsx), invitable_people.dart (← useInvitablePeople.js)
 ├── account/    reauth_sheet.dart (← AccountEmail/ReauthModal.jsx, withReauth.js), personal_email_form.dart, otp_dialog.dart
-├── gates/      gate_host.dart, update_gate.dart, legal_update_gate.dart, suspension_gate.dart, account_deletion_gate.dart,
+├── gates/      gate_host.dart, legal_update_gate.dart, suspension_gate.dart, account_deletion_gate.dart,
 │               verification_gate.dart, verification_sheet.dart, verified_welcome.dart, profile_completion_sheet.dart,
 │               sign_out_overlay.dart, offline_notice.dart              ← the components of the same names
 ├── island/     island_controller.dart (← islandStore.js), notification_island.dart (← NotificationIsland.jsx)

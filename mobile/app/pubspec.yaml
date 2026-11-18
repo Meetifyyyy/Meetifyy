@@ -26,6 +26,8 @@ dependencies:
     path: ../packages/meetifyy_ui
   material_ui: ^1.11.1
   path_provider: ^2.1.6
+  url_launcher: ^6.3.3
+  connectivity_plus: ^7.3.2
 
 dev_dependencies:
   dio: ^5.9.0
@@ -37,3 +39,4 @@ flutter:
   assets:
     - assets/images/open/
     - assets/images/auth/
+    - assets/images/brand/

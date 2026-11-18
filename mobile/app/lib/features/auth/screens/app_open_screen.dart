@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../core/lifecycle/first_frame_gate.dart';
+import '../../../core/lifecycle/launch_marks.dart';
 import '../widgets/open_screen_motion.dart';
 import '../widgets/open_screen_palette.dart';
 
@@ -193,16 +196,12 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
     }
   }
 
-  /// Decodes the photos and the sign-in background ahead of need (the web
-  /// warms the auth screens on idle).
+  /// Decodes the sign-in background ahead of need (the web warms the auth
+  /// screens on idle). The photos are decoded by the stages themselves, at
+  /// the size they are drawn ([_Stage]).
   void _warm() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      for (final slide in _slides) {
-        for (final photo in slide.photos) {
-          unawaited(precacheImage(AssetImage(photo.$1), context));
-        }
-      }
       unawaited(precacheImage(const AssetImage('assets/images/auth/auth_bg.webp'), context));
     });
   }
@@ -485,7 +484,7 @@ class _Panel extends StatelessWidget {
                 id: _PanelPart.stage,
                 child: Transform.translate(
                   offset: Offset(stageShift, 0),
-                  child: _Stage(slide: slide, palette: palette),
+                  child: _Stage(slide: slide, index: index, palette: palette),
                 ),
               ),
               LayoutId(
@@ -681,10 +680,33 @@ class _UnderlinePainter extends CustomPainter {
 /// behind it shifted 38 %, tilted and scaled to 0.78 under a veil; the badge
 /// sits on the front card's top edge.
 class _Stage extends StatelessWidget {
-  const _Stage({required this.slide, required this.palette});
+  const _Stage({required this.slide, required this.index, required this.palette});
 
   final _Slide slide;
+  final int index;
   final OpenScreenPalette palette;
+
+  /// Photos already asked for, at a decode width (`asset@width`).
+  static final _requested = <String>{};
+
+  /// Decodes this slide's photos and the next slide's at the width they are
+  /// drawn (the same image-cache key [Image.asset] with `cacheWidth` uses), so
+  /// a slide never shows a card without its photo. The first slide's photos
+  /// hold the app's first frame (FirstFrameGate) and, once shown, mark the
+  /// launch fully drawn.
+  void _decode(BuildContext context, int width) {
+    for (final n in [index, index + 1]) {
+      if (n >= _slides.length) continue;
+      for (final photo in _slides[n].photos) {
+        if (!_requested.add('${photo.$1}@$width')) continue;
+        final ready = precacheImage(ResizeImage(AssetImage(photo.$1), width: width), context);
+        if (n == 0 && index == 0) {
+          FirstFrameGate.waitFor(ready);
+          unawaited(ready.then((_) => SchedulerBinding.instance.addPostFrameCallback((_) => LaunchMarks.fullyDrawn('opening'))));
+        }
+      }
+    }
+  }
 
   static const _fan = [
     // front
@@ -704,6 +726,7 @@ class _Stage extends StatelessWidget {
         final h = constraints.maxHeight;
         final cw = math.min(0.6 * w, 0.94 * h);
         final ch = cw / 1.22;
+        if (cw > 0) _decode(context, (cw * dpr).round());
         final left = w / 2 - cw / 2;
         final top = h / 2 + 12 - ch / 2;
         Widget card(int i) {

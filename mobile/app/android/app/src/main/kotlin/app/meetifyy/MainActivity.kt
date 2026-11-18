@@ -16,7 +16,7 @@ import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
  *     splash is installed (SystemUiTheme.applyLaunchTheme).
  *  2. Hold the system splash until Flutter has rasterised its first frame. The
  *     Dart side defers that first frame until auth is decided and the first
- *     screen has its data (bootstrap/first_frame_gate.dart), so the splash lifts
+ *     screen has its data (core/lifecycle/first_frame_gate.dart), so the splash lifts
  *     straight onto real content. A 5 s cap makes sure it can never stay up
  *     for good.
  *  3. Exit: logo first, then background (SplashExit).
@@ -54,7 +54,7 @@ class MainActivity : FlutterActivity() {
         val renderer = flutterEngine.renderer
         renderer.addIsDisplayingFlutterUiListener(uiDisplayListener)
         if (renderer.isDisplayingFlutterUi) flutterUiDisplayed = true
-        SystemUiChannel.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        SystemUiChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
