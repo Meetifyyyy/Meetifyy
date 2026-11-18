@@ -180,6 +180,30 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('one sign-in at a time: a second submit while loading sends nothing', (tester) async {
+    await pumpLogin(tester);
+    adapter.handler = (o) => _json(200, {
+          'accessToken': 'a1',
+          'refreshToken': 'r1',
+          'expiresIn': 3600,
+          'sessionId': 's1',
+          'user': {'id': 'u1', 'username': 'sam'},
+        });
+    await tester.enterText(field('Username or Email'), 'sam');
+    await tester.enterText(field('Password'), 'pw');
+    await tester.pump();
+    // The keyboard's action twice (one Enter on the phone did this), then the
+    // button, all before the first answer.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.byType(AuthButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(adapter.sent, hasLength(1));
+    expect(container.read(sessionStatusProvider), SessionStatus.signedIn);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a good login signs in and stores the session', (tester) async {
     await pumpLogin(tester);
     adapter.handler = (o) => _json(200, {

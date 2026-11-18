@@ -82,6 +82,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   bool get _canSubmit => _user.text.trim().isNotEmpty && _pass.text.isNotEmpty;
 
   Future<void> _submit() async {
+    // One sign-in at a time: the keyboard's action and the button both land
+    // here (the web disables its submit button while loading, which also stops
+    // Enter). A second request would rotate a second session.
+    if (_loading) return;
     final user = _user.text.trim();
     if (user.isEmpty) {
       setState(() => _error = 'Please enter your username or email.');

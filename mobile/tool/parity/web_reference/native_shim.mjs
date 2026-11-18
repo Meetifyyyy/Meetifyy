@@ -69,6 +69,9 @@ export function buildNativeShim({ frontend, headers, insets, signedIn }) {
     },
   };
   window.Capacitor = { DEBUG: false, isLoggingEnabled: false, Plugins: {} };
+  // The native splash has already gone (MainActivity sets this flag as it
+  // fades); without it the opening screen waits at opacity 0 for ever.
+  window.__meetifyySplashExited = true;
   window.WEBVIEW_SERVER_URL = location.origin;
   // The native plugin sets these as soon as the WebView exists; here the root
   // element appears after this script runs.

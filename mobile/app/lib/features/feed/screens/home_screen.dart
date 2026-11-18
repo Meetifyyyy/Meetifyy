@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
 import '../application/feed_top.dart';
 import '../widgets/home_header.dart';
@@ -33,7 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.initState();
     // Until the feed (P4) marks its first content, Home's first frame is the
     // launch's full display.
-    SchedulerBinding.instance.addPostFrameCallback((_) => LaunchMarks.fullyDrawn('home'));
+    FirstFrameGate.afterFirstFrameShown(() => LaunchMarks.fullyDrawn('home'));
   }
 
   @override

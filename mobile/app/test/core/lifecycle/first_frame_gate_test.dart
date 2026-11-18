@@ -54,6 +54,21 @@ void main() {
     expect(FirstFrameGate.holding, isFalse);
   });
 
+  testWidgets('afterFirstFrameShown waits for the release and the frame after it', (tester) async {
+    final gate = FirstFrameGate.hold(tester.binding);
+    final photos = Completer<void>();
+    FirstFrameGate.waitFor(photos.future);
+    gate.firstBuildDone();
+    var shown = false;
+    FirstFrameGate.afterFirstFrameShown(() => shown = true);
+    await tester.pump();
+    expect(shown, isFalse, reason: 'still held');
+    photos.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(shown, isTrue);
+  });
+
   test('fullyDrawn is reported once', () {
     LaunchMarks.start();
     LaunchMarks.fullyDrawn('opening');

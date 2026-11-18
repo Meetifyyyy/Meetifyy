@@ -127,12 +127,14 @@ class SessionController extends Notifier<SessionState> {
 /// What bootstrap knows from storage: signed in with the saved profile,
 /// undecided (tokens without a profile), or signed out.
 Future<SessionState> readStoredSession(SessionStore store) async {
-  final tokens = await store.read();
+  // Both keys in one round trip: each platform-channel call waits for the
+  // Android main thread, which is busiest exactly now (start-up).
+  final (tokens, profile) = await (store.read(), store.readProfile()).wait;
   if (tokens == null) {
-    await store.clearProfile();
+    // A profile left without tokens (an interrupted sign-out) is removed.
+    if (profile != null) await store.clearProfile();
     return SessionState.signedOut;
   }
-  final profile = await store.readProfile();
   if (profile != null) {
     try {
       return SessionState.signedIn(CurrentUser.fromJson(profile));

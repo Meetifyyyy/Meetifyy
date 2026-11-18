@@ -102,16 +102,20 @@ export function createMockApi({ scenario = '' } = {}) {
       : scenario === 'update-outdated'
         ? { minimumVersion: '0.0.0', latestVersion: '100.0.0', updateUrl: 'https://play.google.com/store/apps/details?id=app.meetifyy' }
         : { minimumVersion: '0.0.0', latestVersion: '0.0.0', updateUrl: '' };
+  const session = () =>
+    json(200, {
+      accessToken: 'mock-access-token',
+      refreshToken: 'mock-refresh-token',
+      expiresIn: 3600,
+      sessionId: 'mock-session',
+      user: me,
+      meta: {},
+    });
   const routes = [
-    ['POST', /^\/api\/auth\/session\/refresh$/, () =>
-      json(200, {
-        accessToken: 'mock-access-token',
-        refreshToken: 'mock-refresh-token',
-        expiresIn: 3600,
-        sessionId: 'mock-session',
-        user: me,
-        meta: {},
-      })],
+    // Any identifier and password sign in as the invented user.
+    ['POST', /^\/api\/auth\/login$/, session],
+    ['POST', /^\/api\/auth\/session\/refresh$/, session],
+    ['POST', /^\/api\/auth\/session\/logout$/, () => json(200, { success: true })],
     ['GET', /^\/api\/auth\/session$/, () => json(200, { user: me, meta: {} })],
     ['GET', /^\/api\/app\/version$/, () => json(200, { android: version })],
     ['GET', /^\/api\/posts\/feed/, () => json(200, { posts, nextCursor: null })],

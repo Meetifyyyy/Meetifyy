@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -695,17 +694,21 @@ class _Stage extends StatelessWidget {
   /// hold the app's first frame (FirstFrameGate) and, once shown, mark the
   /// launch fully drawn.
   void _decode(BuildContext context, int width) {
+    final front = <Future<void>>[];
     for (final n in [index, index + 1]) {
       if (n >= _slides.length) continue;
       for (final photo in _slides[n].photos) {
         if (!_requested.add('${photo.$1}@$width')) continue;
         final ready = precacheImage(ResizeImage(AssetImage(photo.$1), width: width), context);
-        if (n == 0 && index == 0) {
-          FirstFrameGate.waitFor(ready);
-          unawaited(ready.then((_) => SchedulerBinding.instance.addPostFrameCallback((_) => LaunchMarks.fullyDrawn('opening'))));
-        }
+        if (n == 0 && index == 0) front.add(ready);
       }
     }
+    if (front.isEmpty) return;
+    final all = Future.wait(front).then((_) {});
+    FirstFrameGate.waitFor(all);
+    // Fully drawn once every front photo is decoded and the frame showing them
+    // is on screen (not merely built behind the held first frame).
+    unawaited(all.whenComplete(() => FirstFrameGate.afterFirstFrameShown(() => LaunchMarks.fullyDrawn('opening'))));
   }
 
   static const _fan = [

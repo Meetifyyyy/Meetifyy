@@ -7,8 +7,7 @@ import 'package:flutter/services.dart';
 /// Start-up marks (launchReadiness.js `meetifyy:*` marks, launchPerfLog.js):
 /// each is a Timeline event (visible in DevTools and a profile trace) and is
 /// kept with its time since [start]. With `--dart-define=MEETIFYY_PERF=true`
-/// the list is printed once the first screen is fully drawn, for the start-up
-/// measurement script.
+/// each mark is also printed as it happens, for the start-up measurement.
 ///
 /// [fullyDrawn] also tells Android the launch is complete
 /// (`Activity.reportFullyDrawn`, the time-to-full-display in Android vitals),
@@ -29,8 +28,10 @@ abstract final class LaunchMarks {
   static List<(String, Duration)> get entries => List.unmodifiable(_entries);
 
   static void mark(String name) {
-    _entries.add((name, _clock.elapsed));
+    final at = _clock.elapsed;
+    _entries.add((name, at));
     developer.Timeline.instantSync('meetifyy:$name');
+    if (_print) debugPrint('meetifyy launch ${at.inMilliseconds.toString().padLeft(5)} ms  $name');
   }
 
   /// The first screen shows its real content; reported once.
@@ -40,11 +41,6 @@ abstract final class LaunchMarks {
     mark('fully-drawn:$what');
     // Fire-and-forget: a missing channel (tests, another host) changes nothing.
     unawaited(_channel.invokeMethod<void>('fullyDrawn', what).catchError((Object _) {}));
-    if (_print) {
-      for (final (name, at) in _entries) {
-        debugPrint('meetifyy launch ${at.inMilliseconds.toString().padLeft(5)} ms  $name');
-      }
-    }
   }
 
   @visibleForTesting

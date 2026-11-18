@@ -32,9 +32,9 @@ Future<void> bootstrap() async {
   final config = AppConfig.fromEnvironment();
   final store = SecureSessionStore();
   final (preference, package, session) = await (
-    const SystemThemeStore().read(),
-    PackageInfo.fromPlatform(),
-    readStoredSession(store),
+    _marked('theme-read', const SystemThemeStore().read()),
+    _marked('package-read', PackageInfo.fromPlatform()),
+    _marked('session-read', readStoredSession(store)),
   ).wait;
   LaunchMarks.mark('auth-decided');
   await SystemBars.enableEdgeToEdge();
@@ -64,3 +64,6 @@ Future<void> bootstrap() async {
     );
   });
 }
+
+/// [future], with a start-up mark when it completes.
+Future<T> _marked<T>(String name, Future<T> future) => future.whenComplete(() => LaunchMarks.mark(name));

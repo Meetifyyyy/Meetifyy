@@ -28,6 +28,25 @@ class FirstFrameGate {
   /// True while the first frame is still held.
   static bool get holding => _current?._released == false;
 
+  /// Runs [callback] once the first frame has really been shown: after the
+  /// release, at the end of the frame that follows it. With no gate, after the
+  /// next frame.
+  static void afterFirstFrameShown(VoidCallback callback) {
+    final gate = _current;
+    void schedule() {
+      final binding = gate?._binding ?? WidgetsBinding.instance;
+      binding
+        ..addPostFrameCallback((_) => callback())
+        ..scheduleFrame();
+    }
+
+    if (gate == null || gate._released) {
+      schedule();
+    } else {
+      unawaited(gate._done.future.then((_) => schedule()));
+    }
+  }
+
   /// The first frame also waits for [ready] (ignored once released).
   static void waitFor(Future<void> ready) {
     final gate = _current;
@@ -42,6 +61,7 @@ class FirstFrameGate {
   }
 
   final WidgetsBinding _binding;
+  final Completer<void> _done = Completer<void>();
   late final Timer _timer;
   int _pending = 0;
   bool _built = false;
@@ -59,5 +79,6 @@ class FirstFrameGate {
     _timer.cancel();
     LaunchMarks.mark('splash-release:$via');
     _binding.allowFirstFrame();
+    _done.complete();
   }
 }
