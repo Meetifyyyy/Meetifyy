@@ -8,10 +8,10 @@ system foundation, the app entry, config, theme controller, system bars, the
 router with guards, the tab shell and bottom nav, page transitions, the API and
 session layers, the opening screen, Login, the auto-hiding chrome, Home's
 header and the drawer, and the media layer (spike S3) are built and tested
-(147 tests: 23 design system, 36 API, 88 app), each screen from measurements of
+(149 tests: 23 design system, 36 API, 90 app), each screen from measurements of
 the shipped Capacitor bundle, captured offline with the native shim (D-048).
-Next: back for a deep-linked page, then the first-frame gate, lifecycle,
-connectivity, version gate and theme reveal. The phone is still disconnected
+Next: the first-frame gate, lifecycle, connectivity, version gate and
+theme reveal. The phone is still disconnected
 from adb, so every device check since the session layer is pending.
 
 ---
@@ -92,7 +92,7 @@ from adb, so every device check since the session layer is pending.
 | Drawer (D-051): measured panel, profile card and counts, Communities box (joined list after idle, 2 min fresh, open/close motion), Settings, theme toggle glyph motion; lives in the shell's own page so a page opened from it slides over it, closes itself once covered; back and the scrim close it | Done (tests); device check pending | `test/app/shell/app_drawer_test.dart` (open curve mid-flight, 12 measured positions, scrim close, every link), `app_router_test.dart` (menu opens, back closes, back then leaves) |
 | Glass material and inset shadows (D-053), wordmark, avatar (meetifyy_ui) | Done (tests) | `test/components/glass_and_wordmark_test.dart`: the neutral glass circle matches the shipped app's pixels within 5 levels at 6 points in both themes |
 | Media (spike S3, D-050): reference rules, batch signer, fetcher (bearer only for our own API), `MediaImage` with the web's fallback chains, disk cache by media key; `UserAvatar`, `CommunityAvatar`; the bottom nav now shows the user's avatar | Done (tests); device check pending | `packages/meetifyy_api/test/media_test.dart` (10), `app/test/core/media/media_test.dart` (5) |
-| Back for a deep-linked page with nothing beneath | Next | |
+| Back for a page with nothing beneath (deep link, notification): replaced by its fallback without motion (each page's `goBack(fallback)`: Campus pages → /campus, Crew → /crew, communities → /communities, a chat → /messages, a settings panel → /settings, otherwise /home) instead of leaving the app | Done (tests) | `app_router_test.dart` (deep-linked page → fallback, opened from Home → pops; fallback table) |
 | First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal (the drawer's toggle switches the theme at once until then) | Pending | |
 | `meetifyy_api` transport + auth (login, session with boot profile, launch refresh, logout) + app version (D-047) | Done | `packages/meetifyy_api/test/` (22 tests) |
 | Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |

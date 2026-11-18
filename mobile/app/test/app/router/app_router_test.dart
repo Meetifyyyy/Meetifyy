@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/meetifyy_app.dart';
 import 'package:meetifyy/app/router/app_router.dart';
+import 'package:meetifyy/app/router/routes.dart';
 import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/core/session/redirect_intent.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
@@ -80,6 +81,39 @@ void main() {
 
     // Drawer closed, on Home: back is no longer taken (it leaves the app).
     expect(await tester.binding.handlePopRoute(), isFalse);
+  });
+
+  testWidgets('back from a deep-linked page with nothing beneath goes to its fallback', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/campus/directory');
+    await tester.pumpAndSettle();
+    expect(await tester.binding.handlePopRoute(), isTrue, reason: 'not leaving the app');
+    await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/campus');
+
+    router.go('/post/42');
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    // Opened from Home, back simply pops.
+    unawaited(router.push('/saved'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  test('fallbacks follow each page\'s goBack()', () {
+    expect(Routes.backFallbackFor('/campus/events/3'), Routes.campus);
+    expect(Routes.backFallbackFor('/crew/activity/9'), Routes.crew);
+    expect(Routes.backFallbackFor('/communities/c1'), Routes.communities);
+    expect(Routes.backFallbackFor('/messages/a/b'), Routes.messages);
+    expect(Routes.backFallbackFor('/settings/devices'), Routes.settings);
+    expect(Routes.backFallbackFor('/settings'), Routes.home);
+    expect(Routes.backFallbackFor('/post/1'), Routes.home);
+    expect(Routes.backFallbackFor('/login'), Routes.opening);
   });
 
   testWidgets('tab taps switch tabs; back from a tab root goes Home', (tester) async {

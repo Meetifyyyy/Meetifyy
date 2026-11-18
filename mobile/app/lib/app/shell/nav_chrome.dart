@@ -161,6 +161,10 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
 /// transition moves the whole screen, nav included, as the Capacitor app's
 /// window snapshot does. Tapping a tab goes to that tab's root. The nav is
 /// hidden while a conversation is open.
+///
+/// Back pops to the page beneath; with nothing beneath (a deep link, a
+/// notification) it replaces the page with its fallback
+/// ([Routes.backFallbackFor]) instead of leaving the app.
 class PageChrome extends StatelessWidget {
   const PageChrome({super.key, required this.location, required this.child});
 
@@ -170,11 +174,18 @@ class PageChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NavChrome(
-      activeIndex: Routes.tabIndexFor(location),
-      showNav: !Routes.isChatOpen(location),
-      onTab: (index) => context.go(Routes.tabRoots[index]),
-      child: child,
+    final router = GoRouter.of(context);
+    return PopScope(
+      canPop: router.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) router.go(Routes.backFallbackFor(location));
+      },
+      child: NavChrome(
+        activeIndex: Routes.tabIndexFor(location),
+        showNav: !Routes.isChatOpen(location),
+        onTab: (index) => context.go(Routes.tabRoots[index]),
+        child: child,
+      ),
     );
   }
 }

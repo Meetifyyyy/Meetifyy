@@ -116,6 +116,20 @@ abstract final class Routes {
   /// Which bottom-nav tab [path] lights up, or -1 (BottomNav.jsx tabIndexFor):
   /// any /campus, /messages, /crew or /profile path lights its tab, someone
   /// else's profile included.
+  /// Where back goes from [path] when nothing is beneath it (a deep link or a
+  /// notification opened it): each page's `goBack(fallback)` in the web
+  /// (useSmartNavigation), which replaces the page without motion.
+  static String backFallbackFor(String path) {
+    final p = normalise(path);
+    if (p.startsWith('$campus/')) return campus;
+    if (p.startsWith('$crew/')) return crew;
+    if (p.startsWith('$communities/')) return communities;
+    if (p.startsWith('$messages/')) return messages;
+    if (p.startsWith('$settings/')) return settings;
+    if (p == login || p == signup || p == forgotPassword) return opening;
+    return home;
+  }
+
   static int tabIndexFor(String path) {
     if (path == home) return 0;
     if (path.startsWith(campus)) return 1;
