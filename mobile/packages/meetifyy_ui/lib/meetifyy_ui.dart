@@ -1,6 +1,7 @@
 /// The Meetifyy design system (mobile/docs/05-design-system.md).
 library;
 
+export 'src/components/states/placeholder_screen.dart';
 export 'src/icons/icon_path_data.dart';
 export 'src/icons/meetifyy_icon.dart';
 export 'src/icons/meetifyy_icons.g.dart';

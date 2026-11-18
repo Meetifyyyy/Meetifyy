@@ -1,0 +1,176 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../core/session/redirect_intent.dart';
+import '../../core/session/session_status.dart';
+import '../shell/app_shell.dart';
+import '../shell/nav_chrome.dart';
+import 'route_guards.dart';
+import 'routes.dart';
+
+/// The navigator above the tab shell: pages pushed here cover the whole
+/// screen, chrome included (D-045).
+final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+/// The app's router (App.jsx). Rebuilt never; it re-runs the guards when the
+/// session status changes.
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final status = ValueNotifier<SessionStatus>(ref.read(sessionStatusProvider));
+  ref.listen(sessionStatusProvider, (_, next) => status.value = next);
+  final intent = ref.read(redirectIntentProvider);
+  final router = GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: Routes.opening,
+    refreshListenable: status,
+    redirect: (context, state) => guardRedirect(status.value, state.uri, rememberIntent: intent.remember),
+    errorBuilder: (context, state) => _NotFound(location: state.uri.path),
+    routes: buildAppRoutes(),
+  );
+  ref.onDispose(() {
+    router.dispose();
+    status.dispose();
+  });
+  return router;
+});
+
+/// Every route, with the screen that answers it. Screens not built yet are
+/// [PlaceholderScreen]s naming the phase that delivers them (listed in
+/// mobile/docs/PROGRESS.md).
+List<RouteBase> buildAppRoutes() => [
+      // Signed out.
+      _bare(Routes.opening, 'Meetifyy', 'App opening screen: three-slide carousel, ambient blobs, Create your account and Log in.', 'P1'),
+      _bare(Routes.login, 'Log in', 'Username or email and password, inline errors, return to the page you were going to.', 'P1'),
+      _bare(Routes.signup, 'Sign up', 'Six steps with live username check, emailed code, photo, and resume after the app is closed.', 'P3'),
+      _bare(Routes.forgotPassword, 'Reset your password', 'Email field; always answers "sent".', 'P3'),
+
+      // Signed in or out.
+      _bare(Routes.about, 'About', 'The static About page.', 'P11'),
+      for (final path in Routes.websiteDocuments)
+        _bare(path, _documentTitle(path), 'Hands this document to the browser on the website.', 'P11'),
+
+      // The five tabs.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
+        branches: [
+          _tab(Routes.home, 'Home', 'Composer, Your communities strip, ranked For You feed, pull to refresh, header and drawer.', 'P4'),
+          _tab(Routes.campus, 'Campus', 'Hub with Directory, Communities, Events and Confessions.', 'P9'),
+          _tab(Routes.messages, 'Messages', 'Direct and group conversations, pinned, muted and unread.', 'P6'),
+          _tab(Routes.crew, 'Find your crew', 'Activity tabs and cards, Instant Match card.', 'P10'),
+          _tab(Routes.profile, 'Your profile', 'Cover, avatar, bio, counts, edit and share, posts.', 'P5'),
+        ],
+      ),
+
+      // Pages above the tabs, each with its own chrome.
+      _page(Routes.search, 'Search', 'Results across people, posts, communities and activities; trending hashtags.', 'P7'),
+      _page(Routes.saved, 'Saved', 'Bookmarked posts and saved activities.', 'P4'),
+      _page(Routes.communities, 'Communities', 'Yours and Explore tabs, join and request.', 'P8'),
+      _page(Routes.communitySearch, 'Community search', 'Search communities.', 'P8'),
+      _page('/communities/:id', 'Community', 'Cover, collapsing header, join state, posts, about, members, admin.', 'P8'),
+      _page('/messages/:first', 'Chat', 'Conversation history, composer, voice, reactions and replies.', 'P6'),
+      _page('/messages/:first/:second', 'Chat', 'Conversation history, composer, voice, reactions and replies.', 'P6'),
+      _page('/g/:code', 'Group invite', 'Group preview with join or request to join.', 'P6'),
+      GoRoute(
+        path: '/post/:id',
+        builder: (context, state) => _PostRoute(location: state.uri.path),
+      ),
+      _page('/profile/:username', 'Profile', 'Someone\'s profile: follow, message, posts, private state.', 'P5'),
+      _page(Routes.notifications, 'Notifications', 'All and Invitations tabs, grouped by day, follow requests.', 'P7'),
+      _page(Routes.followRequests, 'Follow requests', 'Accept or decline.', 'P7'),
+      _page(Routes.campusDirectory, 'Directory', 'Search and filters over your campus.', 'P9'),
+      _page(Routes.campusCommunities, 'Campus communities', 'Communities at your college.', 'P9'),
+      _page(Routes.campusEvents, 'Campus events', 'Upcoming and past events.', 'P9'),
+      _page('/campus/events/:id', 'Event', 'Event details.', 'P9'),
+      _page(Routes.confessions, 'Confessions', 'Anonymous deck, reactions and composer.', 'P9'),
+      _page('/campus/confessions/:id', 'Confession', 'One confession in the deck.', 'P9'),
+      _page(Routes.crewSearch, 'Crew search', 'Search activities.', 'P10'),
+      _page(Routes.crewCreate, 'Create activity', 'Type, title, cover, time, place, capacity, visibility, invites.', 'P10'),
+      _page('/crew/:id', 'Activity', 'Details, RSVP, attendees and discussion.', 'P10'),
+      _page(Routes.settings, 'Settings', 'Account, privacy, notifications, help and log out.', 'P11'),
+      _page('/settings/:panel', 'Settings', 'A settings panel.', 'P11'),
+    ];
+
+/// A full-screen page with no chrome (signed-out and static pages).
+GoRoute _bare(String path, String title, String missing, String phase) => GoRoute(
+      path: path,
+      builder: (context, state) =>
+          PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+    );
+
+/// A tab root; the shell draws its chrome.
+StatefulShellBranch _tab(String path, String title, String missing, String phase) => StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: path,
+          builder: (context, state) =>
+              PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+        ),
+      ],
+    );
+
+/// A page pushed above the tabs, carrying its own chrome (D-045).
+GoRoute _page(String path, String title, String missing, String phase) => GoRoute(
+      path: path,
+      builder: (context, state) => PageChrome(
+        location: state.uri.path,
+        child: PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+      ),
+    );
+
+String _documentTitle(String path) => switch (path) {
+      '/privacy-policy' => 'Privacy policy',
+      '/terms-and-conditions' => 'Terms and conditions',
+      '/community-guidelines' => 'Community guidelines',
+      '/cookie-policy' => 'Cookie policy',
+      _ => 'Help and support',
+    };
+
+/// /post/:id: the full post for a signed-in user; the public view of a shared
+/// post otherwise (App.jsx PUBLIC_VIEW_ROUTES).
+class _PostRoute extends ConsumerWidget {
+  const _PostRoute({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(sessionStatusProvider) != SessionStatus.signedIn) {
+      return PlaceholderScreen(
+        title: 'Shared post',
+        location: location,
+        missing: 'The public view of a shared post, with sign-in prompts.',
+        phase: 'P4',
+      );
+    }
+    return PageChrome(
+      location: location,
+      child: PlaceholderScreen(
+        title: 'Post',
+        location: location,
+        missing: 'Full post, threaded comments and the reply dock (centre transition).',
+        phase: 'P4',
+      ),
+    );
+  }
+}
+
+/// Unknown paths: "not found", inside the chrome when signed in (App.jsx `*`,
+/// PublicNotFound when signed out).
+class _NotFound extends ConsumerWidget {
+  const _NotFound({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final screen = PlaceholderScreen(
+      title: 'Page not found',
+      location: location,
+      missing: 'The not-found state with a way home.',
+      phase: 'P2',
+    );
+    if (ref.watch(sessionStatusProvider) != SessionStatus.signedIn) return screen;
+    return PageChrome(location: location, child: screen);
+  }
+}

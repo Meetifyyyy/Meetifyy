@@ -4,8 +4,9 @@ The native Meetifyy app, rebuilt in Flutter to replace the Capacitor app in
 `frontend/android/`. It must look, feel and behave like the current Capacitor dev
 build.
 
-**Current state:** Phase 0 (toolchain and skeleton) is done; Phase 1 has started
-with the design system (`packages/meetifyy_ui`). See
+**Current state:** Phase 0 is done. Phase 1 is in progress: the design system,
+app entry, theme, system bars, router with guards, tab shell and bottom nav are
+built and run on the device; every screen is still a placeholder. See
 [docs/PROGRESS.md](docs/PROGRESS.md).
 
 | Path | What |
@@ -22,6 +23,9 @@ flutter analyze --fatal-infos app packages/meetifyy_ui   # zero infos
 dart run tool/check_imports.dart                         # architecture boundaries
 node tool/icons/generate_icons.mjs --check               # icons match the website
 (cd packages/meetifyy_ui && flutter test --concurrency=1)
+(cd app && flutter test --concurrency=1)
+# device build (dev flavour beside the Capacitor DEV APP):
+(cd app && flutter build apk --profile --flavor dev --dart-define-from-file=config/dev.json)
 ```
 
 Start with [docs/README.md](docs/README.md).

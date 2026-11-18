@@ -198,9 +198,11 @@ the online-only wrapper.
 - **Guards** as redirects: public routes (opening/login/signup/forgot) bounce a
   signed-in user to `/home`; protected routes bounce a signed-out user to `/login`
   with a return intent; static routes allow both.
-- **Shell:** `StatefulShellRoute.indexedStack` with branches Home, Campus,
-  Messages, Crew, Profile. Each tab keeps its own stack and scroll position.
-  Header, bottom nav, FAB and drawer live in the shell.
+- **Shell (D-045):** `StatefulShellRoute.indexedStack` holds the five tab roots
+  (Home, Campus, Messages, Crew, Profile), kept alive with their scroll
+  positions. Every other screen is pushed on the root navigator above the shell
+  and draws its own chrome (`PageChrome`), lit by its path, so transitions move
+  the whole screen, nav included, as the Capacitor window snapshot does.
 - **Transitions:** every pushed page declares its effect (`slide` default,
   `centre` for posts). Back plays the same effect.
 - **Overlays** are routes on the root navigator (sheets, dialogs, menus, the
@@ -213,17 +215,20 @@ the online-only wrapper.
 
 ## 11. Theming and system UI
 
-- `meetifyy_ui` builds `ThemeData` for light and dark plus `ThemeExtension`s
-  (colours, text styles, radii, shadows, motion) whose values come from
-  `frontend/src/styles/variables.css`. Widgets read tokens through `context.colors`
-  and `context.text`, never literals.
+- `meetifyy_ui` provides `MeetifyyThemeData` for light and dark through its own
+  `MeetifyyTheme` `InheritedWidget` (not Material `ThemeData`/`ThemeExtension`,
+  D-018: the Material library is deprecated in Flutter 3.50 and the design is not
+  Material). Values come from `frontend/src/styles/variables.css` and are checked
+  against it by a test (D-044). Widgets read tokens through `context.colors` and
+  `context.text`, never literals.
 - The phone dark-mode rule (full-screen surfaces pure black, cards `#202020`) is a
   token (`surfaceScreen`), as in CSS.
 - `ThemeController` persists light/dark/system; the switch runs the circle reveal
   (§ motion inventory) by capturing the current frame and clipping a growing
   circle of the new theme over it.
 - Edge-to-edge with transparent bars; each screen sets its bar icon brightness with
-  `AnnotatedRegion`. No native bar colour is ever set.
+  `AnnotatedRegion`. The window themes declare the bars transparent so no frame
+  shows an opaque bar (D-019 update); Dart never sets a bar colour.
 
 ## 12. Keyboard
 

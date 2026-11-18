@@ -3,12 +3,13 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-18):** Phase 0 done, with one item carried into P1
-(see below). P1 has started with the design-system foundation in
-`packages/meetifyy_ui` (tokens, theme, typography, icons: analyzer clean, 19 tests
-passing). Next: the app's own entry point, theme controller and system UI, then
-the router, shell and placeholders, the API and realtime packages, and the opening
-and Login screens.
+**Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
+system foundation, the app entry, config, theme controller, system bars, the
+router with guards, the tab shell and the real bottom nav are built and tested
+(49 tests: 19 design system, 30 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
+I2208 beside the Capacitor DEV APP. Every screen is still a placeholder. Next:
+page transitions, header and drawer, then the API and session packages, then the
+opening and Login screens.
 
 ---
 
@@ -17,7 +18,7 @@ and Login screens.
 | Phase | Status | Gate |
 |---|---|---|
 | Planning (inventory, stack, architecture, structure, roadmap) | Done; owner answered Q-01, Q-04–Q-10 | Owner review of `mobile/docs/` |
-| P0 Toolchain and skeleton | Done (one item carried into P1) | G0 |
+| P0 Toolchain and skeleton | Done | G0 |
 | P1 Core platform and walking skeleton | In progress | G1 |
 | P2 Design system and shared components | Not started | G2 |
 | P3 Auth | Not started | G3 |
@@ -59,9 +60,10 @@ and Login screens.
 
 **Carried into P1 (not done in P0):**
 
-- The app's own Dart entry (`app/lib/`). The device build was proven with the S1
-  spike, which used a copy of this exact `android/` folder and Gradle files; the
-  real `app` is built and installed at the first P1 step.
+- The app's own Dart entry (`app/lib/`). The device build was first proven with
+  the S1 spike (a copy of this exact `android/` folder); **done in P1 step 1**:
+  the real app builds (dev flavour, profile, 63.4 MB), installs beside the DEV
+  APP and runs (see below).
 - The `meetifyy_api` and `meetifyy_realtime` package skeletons: created with
   their first real code in P1 rather than as empty packages (every file is
   complete when it is written).
@@ -74,14 +76,36 @@ and Login screens.
 | Typography with the web's optical sizing | Done | `test/tokens/typography_test.dart` with the real bundled Inter (axes honoured; `opsz` and `wght` follow restyling) |
 | Theme (`MeetifyyTheme` InheritedWidget, base text, icon colour), `context.colors/text/windowSize`, system-bar presets | Done | analyzer clean; used by the icon tests |
 | `MeetifyyIcon` painter (cached paths, inherited stroke widths, theme-token colours, cut-outs, semantics) | Done | `test/icons/meetifyy_icon_test.dart`: all 157 icons paint; stroke override; the Campus gap is transparent; Crew CSS overrides; decorative icons hidden from TalkBack |
-| App entry, theme controller, system UI, first-frame gate | Next | |
-| Router, guards, shell, transitions, `PlaceholderScreen` on every route | Pending | |
+| App entry (`main.dart`, `bootstrap/`), build config (`core/config/app_config.dart`: validated once, names bad keys, never values) | Done | `test/core/config/app_config_test.dart` |
+| Theme controller (web semantics: system until toggled, 50 ms press gap; stored in the native launch-theme prefs) | Done | `test/core/theme/theme_controller_test.dart`; on device the app follows the system's dark mode |
+| System bars (edge-to-edge, transparent, icon brightness per theme) | Done | I2208: status and navigation bar pixels = page colour (`#000000` dark) |
+| Router: every web path, aliases, guards (opening screen + remembered intent when signed out, public post view, not-found), `PlaceholderScreen` on every route | Done | `test/app/router/route_guards_test.dart`, `app_router_test.dart` |
+| Tab shell + bottom nav (D-045): exact geometry, per-glyph sizes and strokes, instant glyph swap, unread dot, spoken labels, back rules | Done | `test/app/shell/bottom_nav_test.dart`; router tests |
+| Real app on the device | Done | Installs as `app.meetifyy.flutter.dev` ("Flutter DEV"); `am start -W` cold start 836–1003 ms (3 runs; bare engine was 621–811); Impeller runs its **OpenGL ES** backend on this phone (noted for the P12 performance pass) |
+| Page transitions (slide, centre), header, drawer, FAB slot, chrome auto-hide, back for a deep-linked page with nothing beneath | Next | Pushes are instant until the transitions land |
+| First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal | Pending | |
 | `meetifyy_api`, session, `meetifyy_realtime` (spike S2) | Pending | |
 | App opening screen, Login | Pending | |
 
 ## Placeholders in use
 
-None yet (no app code).
+Removed in the phase named; none may ship (test at P12).
+
+| What | Where | Replaced in |
+|---|---|---|
+| Opening screen, Login | `/`, `/login` | P1 |
+| Sign up, Reset password | `/signup`, `/forgot-password` | P3 |
+| Home, Saved, Post (+ public shared-post view) | `/home`, `/saved`, `/post/:id` | P4 |
+| Own and other profiles | `/profile`, `/profile/:username` | P5 |
+| Messages, chat, group invite | `/messages`, `/messages/:a(/:b)`, `/g/:code` | P6 |
+| Search, Notifications, Follow requests | `/search`, `/notifications`, `/notifications/follow-requests` | P7 |
+| Communities, search, detail | `/communities`, `/communities/search`, `/communities/:id` | P8 |
+| Campus hub, directory, communities, events, confessions | `/campus`, `/campus/*` | P9 |
+| Crew, search, create, activity | `/crew`, `/crew/*` | P10 |
+| Settings, About, website documents | `/settings(/:panel)`, `/about`, legal paths | P11 |
+| Not-found state | unknown paths | P2 |
+| Session status (always signed out) | `core/session/session_status.dart` | P1 (session controller) |
+| Bottom nav unread dot and avatar not fed | `app/shell/nav_chrome.dart` | P1 (avatar, with the session), P6 (unread) |
 
 ## Spikes
 

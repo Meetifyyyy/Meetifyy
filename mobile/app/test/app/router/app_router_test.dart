@@ -1,0 +1,95 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meetifyy/app/meetifyy_app.dart';
+import 'package:meetifyy/app/router/app_router.dart';
+import 'package:meetifyy/app/shell/bottom_nav.dart';
+import 'package:meetifyy/core/session/redirect_intent.dart';
+import 'package:meetifyy/core/session/session_status.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+void main() {
+  late ProviderContainer container;
+
+  Future<GoRouter> pumpApp(WidgetTester tester, SessionStatus status) async {
+    container = ProviderContainer(overrides: [sessionStatusProvider.overrideWithValue(status)]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MeetifyyApp()));
+    await tester.pumpAndSettle();
+    return container.read(appRouterProvider);
+  }
+
+  testWidgets('signed out: starts on the opening screen; app pages bounce there', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedOut);
+    expect(find.text('Meetifyy'), findsOneWidget);
+    router.go('/messages/abc');
+    await tester.pumpAndSettle();
+    expect(find.text('Meetifyy'), findsOneWidget);
+    expect(container.read(redirectIntentProvider).pending, '/messages/abc');
+    expect(find.byType(BottomNav), findsNothing);
+  });
+
+  testWidgets('signed in: tabs live in the shell; pages above carry their own nav', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/home');
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsWidgets);
+    expect(find.byType(BottomNav), findsOneWidget);
+
+    // A page under a tab's path, beside that tab's branch route.
+    router.go('/campus/directory');
+    await tester.pumpAndSettle();
+    expect(find.text('Directory'), findsOneWidget);
+    final nav = tester.widget<BottomNav>(find.byType(BottomNav).last);
+    expect(nav.activeIndex, 1);
+
+    // Someone else's profile lights Profile, as on the web.
+    router.go('/profile/someone');
+    await tester.pumpAndSettle();
+    expect(find.text('Profile'), findsWidgets);
+    expect(tester.widget<BottomNav>(find.byType(BottomNav).last).activeIndex, 4);
+
+    // A conversation hides the nav.
+    router.go('/messages/a/b');
+    await tester.pumpAndSettle();
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.byType(BottomNav), findsNothing);
+  });
+
+  testWidgets('tab taps switch tabs; back from a tab root goes Home', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/home');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Crew'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find your crew'), findsOneWidget);
+    expect(router.state.uri.path, '/crew');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/home');
+  });
+
+  testWidgets('pushed pages pop back to the tab they came from', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/home');
+    await tester.pumpAndSettle();
+    // Completes when the page pops, which this test does itself.
+    unawaited(router.push<void>('/post/7'));
+    await tester.pumpAndSettle();
+    expect(find.text('Post'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/home');
+  });
+
+  testWidgets('unknown paths show not found', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/nowhere');
+    await tester.pumpAndSettle();
+    expect(find.text('Page not found'), findsOneWidget);
+    expect(tester.widget<PlaceholderScreen>(find.byType(PlaceholderScreen)).phase, 'P2');
+  });
+}
