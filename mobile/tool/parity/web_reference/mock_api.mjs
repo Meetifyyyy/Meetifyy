@@ -1,0 +1,132 @@
+// Fake Meetifyy API for reference captures: invented people and posts only,
+// answered through CDP request interception, so the shipped bundle renders
+// signed-in screens with nothing leaving the machine. Unknown GETs answer []
+// (list consumers call .map), unknown writes {}; every request is logged so a
+// new screen's needs show up in `requests`.
+
+const svg = (body, w = 400, h = 400) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`)}`;
+
+/** A flat two-colour avatar with initials (no real photos). */
+export const avatar = (initials, a, b) =>
+  svg(
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><text x="200" y="245" font-family="sans-serif" font-size="150" font-weight="700" fill="#fff" text-anchor="middle">${initials}</text>`,
+  );
+
+/** A landscape-ish placeholder photo. */
+export const photo = (a, b, w = 1080, h = 1350) =>
+  svg(
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><circle cx="${w * 0.7}" cy="${h * 0.3}" r="${w * 0.12}" fill="#fff" fill-opacity=".55"/><path d="M0 ${h * 0.8} L${w * 0.35} ${h * 0.5} L${w * 0.6} ${h * 0.72} L${w * 0.8} ${h * 0.58} L${w} ${h * 0.78} V${h} H0Z" fill="#000" fill-opacity=".25"/>`,
+    w,
+    h,
+  );
+
+const NOW = Date.now();
+const ago = (min) => new Date(NOW - min * 60_000).toISOString();
+
+export const me = {
+  id: 'u-me',
+  username: 'aarav.k',
+  displayName: 'Aarav Kapoor',
+  email: 'aarav@example.test',
+  avatar: avatar('AK', '#6d5dfc', '#22c1c3'),
+  bio: 'Second year, CSE. Coffee, code, and late-night football.',
+  verificationStatus: 'VERIFIED',
+  campusAffiliation: 'STUDENT',
+  collegeId: 'c-1',
+  college: { id: 'c-1', name: 'Northfield Institute of Technology', shortName: 'NIT-N' },
+  followersCount: 248,
+  followingCount: 191,
+  postsCount: 12,
+  createdAt: ago(60 * 24 * 300),
+};
+
+const people = [
+  { id: 'u-1', username: 'meera.s', displayName: 'Meera Sharma', avatar: avatar('MS', '#ff7a59', '#ffb347') },
+  { id: 'u-2', username: 'kabir_dev', displayName: 'Kabir Singh', avatar: avatar('KS', '#3a7bd5', '#00d2ff') },
+  { id: 'u-3', username: 'ananya.r', displayName: 'Ananya Rao', avatar: avatar('AR', '#c471f5', '#fa71cd') },
+  { id: 'u-4', username: 'rohan.m', displayName: 'Rohan Mehta', avatar: avatar('RM', '#11998e', '#38ef7d') },
+];
+
+const posts = [
+  {
+    id: 'p-1',
+    author: people[0],
+    content: 'Golden hour from the library terrace today. Exams can wait five minutes.',
+    media: [{ url: photo('#f6d365', '#fda085'), type: 'image', width: 1080, height: 1350 }],
+    likesCount: 132,
+    commentsCount: 18,
+    isLiked: false,
+    isSaved: false,
+    createdAt: ago(42),
+  },
+  {
+    id: 'p-2',
+    author: people[1],
+    content: 'Anyone up for a 5-a-side on Saturday morning? We need two more. Ground behind hostel C, 7 am.',
+    media: [],
+    likesCount: 24,
+    commentsCount: 9,
+    isLiked: true,
+    isSaved: false,
+    createdAt: ago(180),
+  },
+  {
+    id: 'p-3',
+    author: people[2],
+    content: 'Our design club poster drop is live. Swipe through and tell us your favourite.',
+    media: [
+      { url: photo('#a18cd1', '#fbc2eb'), type: 'image', width: 1080, height: 1080 },
+      { url: photo('#84fab0', '#8fd3f4'), type: 'image', width: 1080, height: 1080 },
+    ],
+    likesCount: 87,
+    commentsCount: 31,
+    isLiked: false,
+    isSaved: true,
+    createdAt: ago(60 * 26),
+  },
+];
+
+const json = (status, body) => ({ status, body });
+
+/** Returns the handler and the log of every request it saw. */
+export function createMockApi() {
+  const requests = [];
+  const routes = [
+    ['POST', /^\/api\/auth\/session\/refresh$/, () =>
+      json(200, {
+        accessToken: 'mock-access-token',
+        refreshToken: 'mock-refresh-token',
+        expiresIn: 3600,
+        sessionId: 'mock-session',
+        user: me,
+        meta: {},
+      })],
+    ['GET', /^\/api\/auth\/session$/, () => json(200, { user: me, meta: {} })],
+    ['GET', /^\/api\/app\/version$/, () =>
+      json(200, { android: { minimumVersion: '0.0.0', latestVersion: '0.0.0', updateUrl: '' } })],
+    ['GET', /^\/api\/posts\/feed/, () => json(200, { posts, nextCursor: null })],
+    ['GET', /^\/api\/users\/me$/, () => json(200, me)],
+    ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],
+    ['GET', /^\/api\/messages\/unread-count/, () => json(200, { count: 2 })],
+    ['GET', /^\/api\/legal\/documents/, () => json(200, [])],
+  ];
+
+  function handle({ method, url, postData }) {
+    const u = new URL(url);
+    const hit = routes.find(([m, re]) => m === method && re.test(u.pathname));
+    requests.push(`${method} ${u.pathname}${u.search}${hit ? '' : '  (default)'}`);
+    if (hit) return hit[2]({ url: u, body: postData ? safeJson(postData) : null });
+    if (u.pathname.startsWith('/socket.io/')) return json(503, { message: 'no realtime in captures' });
+    return method === 'GET' ? json(200, []) : json(200, {});
+  }
+  return { handle, requests };
+}
+
+function safeJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
