@@ -1,0 +1,19 @@
+name: meetifyy_realtime
+description: >-
+  A Socket.IO v4 client (Engine.IO v4 + Socket.IO v5 protocol) for the
+  Meetifyy app: long-polling first, then an upgrade to WebSocket once the
+  upgrade has proved it completes; acks, heartbeat, reconnect policy. Pure
+  Dart (dart:io). Protocol only, no app knowledge.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  meta: ^1.16.0
+
+dev_dependencies:
+  test: ^1.26.0

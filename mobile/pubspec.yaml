@@ -12,6 +12,7 @@ environment:
 workspace:
   - app
   - packages/meetifyy_api
+  - packages/meetifyy_realtime
   - packages/meetifyy_ui
 dev_dependencies:
   flutter_lints: ^6.0.0

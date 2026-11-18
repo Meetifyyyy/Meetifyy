@@ -1,0 +1,5 @@
+tags:
+  # Runs the client against the backend's own Socket.IO server (node plus
+  # backend/node_modules); skipped when either is missing.
+  interop:
+    timeout: 60s

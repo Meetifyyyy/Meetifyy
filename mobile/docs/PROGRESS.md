@@ -9,10 +9,10 @@ router with guards, the tab shell and bottom nav, page transitions, the API and
 session layers, the opening screen, Login, the auto-hiding chrome, Home's
 header and the drawer, the media layer (spike S3), the update gate, the
 first-frame gate and start-up marks, the theme reveal and connectivity are
-built and tested (196 tests: 23 design system, 36 API, 137 app), each screen
+built and tested (23 design system, 36 API, 22 realtime, 143 app tests), each screen
 from measurements of the shipped Capacitor bundle, captured offline with the
-native shim (D-048). Next: `meetifyy_realtime` (spike S2), then the live bell
-and unread dot. The phone is still disconnected from adb, so every device
+native shim (D-048). The realtime client (S2) is built; next: wiring it into the
+app (`core/realtime`), then the live bell and unread dot. The phone is still disconnected from adb, so every device
 check since the session layer is pending.
 
 ---
@@ -106,7 +106,7 @@ check since the session layer is pending.
 | SVG pictures (Dicebear avatars are SVG; the mock's images too) (D-058) | Done (tests + device) | Found on the device (the decoder reads no SVG, so such avatars showed the default glyph). Now drawn once into a 512 px PNG when fetched and kept on disk as PNG; `test/core/media/media_test.dart` (detection, size, pixels); on the I2208 the mock's SVG avatars show in the drawer and the bottom nav |
 | `meetifyy_api` transport + auth (login, session with boot profile, launch refresh, logout) + app version (D-047) | Done | `packages/meetifyy_api/test/` (22 tests) |
 | Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |
-| `meetifyy_realtime` (spike S2) | Pending | |
+| `meetifyy_realtime` (spike S2, D-059): own Engine.IO v4 / Socket.IO v5 client, polling first then WebSocket upgrade | Done (package) | 22 tests: 8 codec/backoff, 14 against the backend's own socket.io 4.8.3 (incl. a middlebox holding the upgrade: stays on polling; refusal and kick not redialled; drop reconnects with fresh auth). Dev API probe (`tool/probe.dart`, no credentials): polling handshake 647 ms, upgraded 330 ms later, refusal = `io server disconnect`. App wiring (`core/realtime`) next |
 | App opening screen (`features/auth/screens/app_open_screen.dart`): three slides with the web's spring pager (stiffness 120, critical damping, 8 px slop, 0.35 rubber band, turn at 20 % or 450 px/s), 4 s auto-advance (paused while dragging, backgrounded, leaving, or with reduced motion), travelling blobs that never overlap, stage parallax, photo fan, badge, tiles, accent-word underline drawn on first view, dots, actions with press feedback; launch fade + staggered entrance; leaving fades the content (170 ms) then opens with no motion and replays the entrance on return; display text follows the system size up to 1.3×, body up to 1.5× | Done (tests); **side-by-side device check pending** (phone disconnected); the signup-resume redirect arrives with sign-up (P3) | `test/features/auth/` (13 tests); the tests caught that auto-advance never started on mount (fixed) |
 | Login (`features/auth/screens/login_screen.dart` + `widgets/auth_{shell,field,button,alert,palette}.dart`): measured phone layout (hero with the 13-stop mask, frosted back button, 104 px top spacer and footer, content centred between), fields with focus ring / invalid tint / inline errors, password eye that keeps the caret, brand button with the label-up / spinner-in loading swap, bottom alert with the 4 s countdown, lower-case-unless-email, trimmed submit, the web's error texts, keyboard overlays and reveals the button, Android autofill, return to the remembered destination | Done (tests); **device check pending** (phone disconnected) | `test/features/auth/login_screen_test.dart` (7 tests: both measured layouts, disabled until filled, lower-casing, refused login → alert that hides after 4 s, offline message, good login stores the session); `route_guards_test.dart` (intent after sign-in); reference in `docs/reference/login.md` |
 
@@ -135,7 +135,7 @@ Removed in the phase named; none may ship (test at P12).
 | ID | Status | Result |
 |---|---|---|
 | S1 toolchain | Done 2026-11-18 | Profile APK (dev flavour, `app.meetifyy.flutter.dev`) installed and ran beside the Capacitor DEV APP on the I2208. `am start -W` cold start of the bare engine with the splash hold: 621–811 ms (4 runs). `fontWeight` maps to `wght` by itself; `opsz` must be set (24 px line: 327.7 px at opsz 14, 315.5 at 24, 305.7 at 32). Transparent bars verified (status and navigation bar pixels = page colour `#F0F5FC`). Two build fixes found (D-042). |
-| S2 realtime polling | Not started | |
+| S2 realtime polling | Done 2026-11-18 | Own client works against the real server library and the dev API through Cloudflare (D-059); `socket_io_client` not needed as a fallback |
 | S3 image cache | Done 2026-11-18 (SVG sources added, D-058) | No image package: a custom `MediaImage` keyed by media key (signed URLs change hourly) walks the web's own fallback chains, keeps bytes on disk (LRU, 200 MB) so pictures show offline, and sends the bearer token only to our API (D-050). Device timing pending. |
 | S4 chat list | Not started | |
 | S5 video pool | Not started | |

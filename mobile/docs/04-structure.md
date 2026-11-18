@@ -130,25 +130,22 @@ meetifyy_api/
 ## 3. `packages/meetifyy_realtime` (pure Dart)
 
 ```
-meetifyy_realtime/
-├── pubspec.yaml · analysis_options.yaml
+meetifyy_realtime/                  # as built (D-059): one level, the protocol is small
+├── pubspec.yaml · analysis_options.yaml · dart_test.yaml (tag `interop`)
 ├── lib/
 │   ├── meetifyy_realtime.dart
 │   └── src/
-│       ├── engine_io/
-│       │   ├── engine_packet.dart        # open/close/ping/pong/message/upgrade/noop; \x1e payload framing
-│       │   ├── engine_transport.dart     # transport interface
-│       │   ├── polling_transport.dart    # long-poll GET loop + POST writes (dart:io HttpClient), sid/EIO=4/t
-│       │   ├── websocket_transport.dart  # dart:io WebSocket, probe + upgrade
-│       │   └── engine_socket.dart        # handshake, heartbeat (pingInterval + pingTimeout), upgrade, close reasons
-│       ├── socket_io/
-│       │   ├── socket_packet.dart        # CONNECT/DISCONNECT/EVENT/ACK/CONNECT_ERROR (text)
-│       │   ├── socket_client.dart        # connect(authProvider), emit, emitWithAck(timeout), on/off streams
-│       │   ├── reconnect_policy.dart     # 15 attempts, 1 s → 10 s, jitter, give up, revive
-│       │   └── socket_state.dart         # sealed states; server disconnect vs transport loss
-│       └── util/backoff.dart
-└── test/  engine_packet_test, polling_transport_test (fake server), upgrade_fallback_test, heartbeat_test,
-           reconnect_policy_test, ack_test, interop/backend_rig_test (opt-in, tagged)
+│       ├── engine_packet.dart        # open/close/ping/pong/message/upgrade/noop; \x1e payload framing
+│       ├── engine_socket.dart        # polling handshake + long-poll loop + POST writes (dart:io HttpClient), WebSocket
+│       │                              # probe/pause/upgrade, heartbeat, maxPayload, close reasons
+│       ├── socket_packet.dart        # CONNECT/DISCONNECT/EVENT/ACK/CONNECT_ERROR (text; binary refused)
+│       ├── socket_client.dart        # Manager + Socket for "/": auth per connect, emit/emitWithAck(timeout), send
+│       │                              # buffer, lifecycle (sealed), reconnect policy, give up, connect() revives
+│       └── backoff.dart              # socket.io-client backo2
+├── tool/probe.dart                   # credential-free probe of an API's realtime endpoint
+└── test/  codec_test (packets, backoff), interop_test (14 scenarios against the backend's own socket.io 4.8,
+           started by test/support/server.mjs: upgrade, held/refused upgrade, refusal, kick, drop + fresh auth,
+           order, buffer, ack timeout, owed ack, heartbeat, give up + revive, disconnect)
 ```
 
 ## 4. `packages/meetifyy_ui` (design system)
