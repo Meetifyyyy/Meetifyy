@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Launch (splash) themes, as in the Capacitor app. The system draws the
+        splash before any app code runs, from LaunchTheme (colours resolved in
+        the night mode the system holds for the app). MainActivity then swaps in
+        the Light or Dark variant matching the user's saved theme choice before
+        installSplashScreen(), so a user who chose Light on a dark phone does not
+        get a black splash followed by a white one.
+
+        The logo is the same 1024 px webp the Capacitor app uses (mark at 34%).
+    -->
+    <style name="LaunchTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/launchBackground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/meetifyy_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/NormalTheme</item>
+    </style>
+    <style name="LaunchTheme.Light" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/colorWhite</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/meetifyy_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/NormalTheme.Light</item>
+    </style>
+    <style name="LaunchTheme.Dark" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/colorBlack</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/meetifyy_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/NormalTheme.Dark</item>
+    </style>
+
+    <!--
+        The window behind Flutter once the splash is gone. Only visible if a
+        frame is ever missing, so it matches the page colour of each theme.
+
+        System bars: the app paints under transparent bars for its whole life
+        (the Capacitor app's model). The status bar is transparent on every
+        version. The navigation bar becomes transparent from API 27 (values-v27),
+        the first version that can draw dark navigation icons; below that the
+        platform's dark bar stays, so its buttons never vanish on a white page.
+    -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/launchBackground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <style name="NormalTheme.Light" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/colorWhite</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <style name="NormalTheme.Dark" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/colorBlack</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

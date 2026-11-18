@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug builds only. Flutter's tooling (hot reload, DevTools) needs INTERNET,
+    which the main manifest already declares. The network security config lets
+    platform networking (ExoPlayer for video/voice) reach the parity rig's mock
+    API on localhost over plain HTTP (mobile/tool/parity/mock_api, through
+    adb reverse). Release and profile builds keep the platform default:
+    cleartext refused.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config_debug" />
+</manifest>

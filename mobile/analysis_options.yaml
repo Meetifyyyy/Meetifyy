@@ -1,0 +1,48 @@
+# Shared by every package in the workspace (each package's analysis_options.yaml
+# includes this file). The bar is the backend's: zero errors, warnings and infos
+# (`flutter analyze --fatal-infos`), no inline ignores to get past a rule
+# (mobile/docs/DECISIONS.md D-031).
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    # Treat these as errors, not hints: each one has hidden a real bug before.
+    unawaited_futures: error
+    discarded_futures: error
+    avoid_dynamic_calls: error
+    missing_return: error
+    always_declare_return_types: error
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "**/build/**"
+
+linter:
+  rules:
+    always_declare_return_types: true
+    avoid_dynamic_calls: true
+    avoid_print: true
+    avoid_slow_async_io: true
+    avoid_type_to_string: true
+    avoid_unused_constructor_parameters: true
+    cancel_subscriptions: true
+    close_sinks: true
+    discarded_futures: true
+    only_throw_errors: true
+    prefer_const_constructors: true
+    prefer_const_declarations: true
+    prefer_final_fields: true
+    prefer_final_locals: true
+    prefer_single_quotes: true
+    sort_child_properties_last: true
+    test_types_in_equals: true
+    throw_in_finally: true
+    unawaited_futures: true
+    unnecessary_await_in_return: true
+    unnecessary_lambdas: true
+    unnecessary_parenthesis: true
+    use_super_parameters: true

@@ -1,0 +1,52 @@
+# Risks, open questions and known issues
+
+## Owner's standing principle (2026-11-18)
+
+> "For all risks mentioned I want you to make sure the outcome must be best,
+> even if you have to do something different from the Capacitor app."
+
+So for every risk below, the target is the **best achievable outcome**, not a
+copy of the Capacitor app's behaviour. Visual and interaction parity still
+governs what the user sees; where the Capacitor app has a weakness (K-01, no text
+scaling, fragile reconnects), the Flutter app fixes it.
+
+## Questions for the owner (Q)
+
+| ID | Question | Answer (2026-11-18) | Status |
+|---|---|---|---|
+| Q-01 | Replace the Capacitor app in place (same ids, same signing key, version 2.0.0)? | Yes, keep the same app ids at cutover; use a different id during development so both apps can be installed and compared. | **Answered** → D-002, D-032 accepted |
+| Q-02 | Keep users signed in across the update (one-time import of the Capacitor credentials)? | Not answered yet. Default: yes, built and tested in P12 by installing over a signed-in Capacitor install. | Open (default applies) |
+| Q-03 | Back: Capacitor behaviour (back plays the close animation) or gesture-driven predictive back? | Not answered yet. Default: parity first, predictive back offered for review after G1. | Open (default applies) |
+| Q-04 | Sentry: new project or reuse? | **Reuse** the existing Android Sentry project (its DSN, `VITE_SENTRY_ANDROID_DSN`). | **Answered** → D-025 |
+| Q-05 | Honour the system font size up to 200%? | Yes, and optimise it properly (the Capacitor app never did). | **Answered** → D-022 accepted |
+| Q-06 | Install the Flutter SDK and fontTools? | Yes. Done: Flutter 3.50.0 at `~/.local/flutter`; fontTools in the venv `~/.local/venvs/meetifyy-tools` (the system Python is externally managed). | **Answered**, done |
+| Q-07 | Commit `mobile/` to the public repository? | Yes, start committing `mobile/`. Commits contain only `mobile/` paths, on the current branch, never pushed unasked. | **Answered** |
+| Q-08 | Tablets/foldables layout? | "Somewhat the website layout but more customised for mobile screens, not a copy of the website." | **Answered** → D-036 |
+| Q-09 | Firebase app for the development id? | The owner adds it later; build the push work first. | **Answered** |
+| Q-10 | Install the live Capacitor APK against the mock API for reference states? | Yes, allowed. | **Answered** |
+
+## Risks (R)
+
+| ID | Risk | Impact | Mitigation |
+|---|---|---|---|
+| R-01 | Socket.IO polling: no maintained Dart client supports long-polling off the web. | Realtime fails on campus/public networks that hang WebSocket upgrades. | Own polling-first client (D-008), spike S2 with a blocked-upgrade test, interop test against the backend's e2e rig. |
+| R-02 | Text rendering differs between Chromium and Impeller (shaping, line breaking, sub-pixel positioning). | Small visible differences in line breaks/truncation. | Same fonts, glyph-verified, with the web's optical sizing (D-035, D-041), CSS-equivalent leading (`even`), per-screen side-by-side checks; record any unavoidable difference. |
+| R-03 | `BackdropFilter` blur cost on the I2208 (glass pills, headers). | Jank on scroll or transitions. | Bounded blurs, profile-mode checks, the same "only where visible" rule the web adopted. |
+| R-04 | Video feed: controller creation per item. | Frame drops, slow first frame. | Controller pool, spike S5, `media_kit` fallback. |
+| R-05 | Refresh-token rotation replay: a kill before the new pair is stored revokes the session family. | Unexpected sign-outs. | Store-before-use, single flight, no rotation before foreground; tests; never force-stop within ~3 s of a launch while testing. |
+| R-06 | Machine has ~7 GB RAM. | OOM kills during Gradle/analyzer/test runs. | One heavy job at a time; scoped `build_runner`; tests with limited concurrency. |
+| R-07 | iOS untested (no Mac). | Unknown iOS issues later. | Keep iOS-neutral code; no iOS-only APIs without a fallback; flag clearly. |
+| R-08 | APK size: Flutter adds its engine (the WebView app relied on the system WebView). | Larger download. | App bundle with per-ABI splits; R8 at P12; measure and report. |
+| R-09 | Release signing keys and Firebase files are local-only (git-ignored) and owner-held. | Cutover blocked without them. | Owner provides at P12; never committed. |
+| R-10 | Parity of bespoke components (MediaViewer ~3,900 lines, MessageBubble ~1,500, CommunityView ~1,600, Settings ~1,900). | Long tail of small behaviours. | Read source line by line; per-screen state list; side-by-side reviews. |
+| R-11 | Some shared web components have app-specific branches that may or may not show in the app (e.g. the cookie preferences dialog). | Shipping something the Capacitor app never shows, or missing something it does. | Confirm on the device during each screen's reference capture. |
+| R-12 | Development data gaps (e.g. dev post thumbnails missing in R2). | Reference screenshots show broken states. | Use the mock API fixtures for those states. |
+| R-13 | `go_router` is in maintenance mode. | Slower fixes for edge bugs. | Mature and Flutter-team owned; routing is isolated in `app/router/`. |
+| R-14 | The Instagram story image is drawn by a canvas renderer in the web. | Visual mismatch in shared stories. | Port `story/renderer.js` to a `PictureRecorder` renderer and compare output PNGs. |
+| R-15 | Warm-return behaviour (Android 12+ splash on return, surface retention on Vivo). | A flash or stuck splash on return. | Device test at P1 (return after 15 s, 6 min, from Chrome via Recents). |
+
+## Known issues found in the Capacitor app (K)
+
+| ID | Found | Issue | Relevance |
+|---|---|---|---|
+| K-01 | 2026-11-18 | Changing the system font size while the app is open recreates the activity, and the opening screen stays **black** (`AppOpenScreen` at `opacity: 0` waits for a splash-exit signal a recreated activity never sends). Reproduced at font scale 1.3 on the I2208 (signed out); recovered by force-stopping the signed-out app. | Must not be reproduced in Flutter (it is not: Flutter handles font-scale changes without an activity restart). The owner may want it fixed in the Capacitor app until cutover. |

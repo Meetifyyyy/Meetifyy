@@ -1,0 +1,20 @@
+name: meetifyy
+description: The Meetifyy app (Flutter), replacing the Capacitor app in frontend/android.
+publish_to: none
+
+# versionName+versionCode. Continues the Capacitor app's sequence (1.1 / 2),
+# so the Flutter build updates it in place (mobile/docs/DECISIONS.md D-002).
+version: 2.0.0+3
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  uses-material-design: false

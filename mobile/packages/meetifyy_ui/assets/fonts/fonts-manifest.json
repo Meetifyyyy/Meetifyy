@@ -1,0 +1,212 @@
+{
+  "tool": "mobile/tool/fonts/build_fonts.py",
+  "fonts": [
+    {
+      "family": "Changa",
+      "style": "normal",
+      "output": "Changa-Variable.ttf",
+      "version": "Version 3.003",
+      "upstream": {
+        "file": "Changa[wght].ttf",
+        "sha256": "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3"
+      },
+      "web_sources": [
+        {
+          "file": "changa-400-normal-16.woff2",
+          "sha256": "19d8649a87ff19b7e69bf406122424c37e002a3a4cb9085e404132a7b9cb6bdf",
+          "checked": 1410,
+          "status": "ok"
+        },
+        {
+          "file": "changa-400-normal-17.woff2",
+          "sha256": "5b97c79ccd106b7c843925a1ae18d430697bc94f37c143e71ae72c2d09b84704",
+          "checked": 790,
+          "status": "ok"
+        },
+        {
+          "file": "changa-400-normal-18.woff2",
+          "sha256": "94ad0d2ec52cffbf72d65868475d87c68e4362c2e5b96c7a5304acf113c5709f",
+          "checked": 1095,
+          "status": "ok"
+        }
+      ],
+      "axes": [
+        "wght"
+      ],
+      "code_points": 646,
+      "glyphs": 766,
+      "sha256": "1fca02c855d6d92a0b3972173da462d19c30d7d6b2f08271d76c8c2c8a08fd2e",
+      "bytes": 123516
+    },
+    {
+      "family": "Changa One",
+      "style": "italic",
+      "output": "ChangaOne-Italic.ttf",
+      "version": "Version 1.003",
+      "upstream": {
+        "file": "ChangaOne-Italic.ttf",
+        "sha256": "b6228f50f720651795c98aa24cf93bf062fee5899084a9e60f115ab3886f5583"
+      },
+      "web_sources": [
+        {
+          "file": "changaone-400-italic-14.woff2",
+          "sha256": "c6afeb967afd466210e4061473c4855684e84b7e850b248c0533e6288acfbaff",
+          "checked": 210,
+          "status": "ok"
+        }
+      ],
+      "axes": [],
+      "code_points": 214,
+      "glyphs": 215,
+      "sha256": "35ddc13fdf4c327a3700d2537195ce4d5c8b87e7f501972cd8af8f44fa463193",
+      "bytes": 22696
+    },
+    {
+      "family": "Changa One",
+      "style": "normal",
+      "output": "ChangaOne-Regular.ttf",
+      "version": "Version 1.003",
+      "upstream": {
+        "file": "ChangaOne-Regular.ttf",
+        "sha256": "7ac4d26a3a45b4731904b59cbb8a9cc15b7b70d447fc2b5dda40ef17c5d2e16d"
+      },
+      "web_sources": [
+        {
+          "file": "changaone-400-normal-15.woff2",
+          "sha256": "fbd0536d5b92c0dbe6ad2637800ae8da10c20755b564a3575bd12bba57f73b18",
+          "checked": 210,
+          "status": "ok"
+        }
+      ],
+      "axes": [],
+      "code_points": 214,
+      "glyphs": 217,
+      "sha256": "bcb3cd7e27b8e1942d368bca41d7545106e4217c8a189844103c8c012bb5ce48",
+      "bytes": 19836
+    },
+    {
+      "family": "Inter",
+      "style": "italic",
+      "output": "Inter-Variable-Italic.ttf",
+      "version": "Version 4.001;git-66647c0bb",
+      "upstream": {
+        "file": "Inter-Italic[opsz,wght].ttf",
+        "sha256": "acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6"
+      },
+      "web_sources": [
+        {
+          "file": "inter-100_900-italic-0.woff2",
+          "sha256": "4ee1c3b9f5a9e1e6d0de25553e221995286c4f414d966ff88b044edbd2e2b44d",
+          "checked": 2355,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-italic-1.woff2",
+          "sha256": "cd3d9beabd6f8b1fe8726281516753faf2b6abbc1b0c22e68d148f81a597d9eb",
+          "checked": 1605,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-italic-2.woff2",
+          "sha256": "f21ed36275ab20b74f0301ca70abf63cc3ab7addd294665486f946a09465e243",
+          "checked": 3570,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-italic-3.woff2",
+          "sha256": "94fd1ce2533a7db49fac13877633836edee820d2af40a0f1929d30c06e9dcacb",
+          "checked": 1650,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-italic-4.woff2",
+          "sha256": "d102ea2c86a59e30a0c647a30791e251bf6701492a50549d1cdcf8a643fbbc98",
+          "checked": 1725,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-italic-5.woff2",
+          "sha256": "cd92c8740f77f482bcd39e831fa7b1445589e9203cc9edb39fd49435d8976257",
+          "checked": 10995,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-italic-6.woff2",
+          "sha256": "c58f9d530baa7e96355f444502eca739d5eefa0f328f3d635b73648373214629",
+          "checked": 3450,
+          "status": "ok"
+        }
+      ],
+      "axes": [
+        "opsz",
+        "wght"
+      ],
+      "code_points": 1680,
+      "glyphs": 2463,
+      "sha256": "cb6a101184584e6d42a1e1369358fbae389a8140bbc1ec480ee6f622b53e6c5b",
+      "bytes": 746616
+    },
+    {
+      "family": "Inter",
+      "style": "normal",
+      "output": "Inter-Variable.ttf",
+      "version": "Version 4.001;git-66647c0bb",
+      "upstream": {
+        "file": "Inter[opsz,wght].ttf",
+        "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+      },
+      "web_sources": [
+        {
+          "file": "inter-100_900-normal-10.woff2",
+          "sha256": "93c5ac80e25cda1cf289206c724027eeb187c9d398106f0079a912cbe80616ce",
+          "checked": 1650,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-normal-11.woff2",
+          "sha256": "935ab355938e6cd9b5fa39f2c3250ee16f3b08807c65dc4162356b50dbc8c7a2",
+          "checked": 1725,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-normal-12.woff2",
+          "sha256": "5e6d4fe9d9f4bff8b2a2469d25ab19576bb85331e22c6ed51398e16f95d56a9c",
+          "checked": 10995,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-normal-13.woff2",
+          "sha256": "2c295d99e26dcf357d4d01bcf270fd6924b600c9a13dd8c363ef114f4c6976fa",
+          "checked": 3450,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-normal-7.woff2",
+          "sha256": "e3a8d2d7497a325b85c2e0c9d931ba1741415d23d1f828ebc5ce8c116dab44e8",
+          "checked": 2355,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-normal-8.woff2",
+          "sha256": "e1dea13a93c69f52837e370541ffe132508352666e9288ab910f2c422f4b9b50",
+          "checked": 1605,
+          "status": "ok"
+        },
+        {
+          "file": "inter-100_900-normal-9.woff2",
+          "sha256": "e0f32d9ee75a83f4031e1a7bc8926f962278e282d3535be7d8dbeb3bd62914b5",
+          "checked": 3570,
+          "status": "ok"
+        }
+      ],
+      "axes": [
+        "opsz",
+        "wght"
+      ],
+      "code_points": 1680,
+      "glyphs": 2502,
+      "sha256": "613f4c1006427d28dfccf9ae164e7725557846db8c5f2614ceb3e72fcf36db70",
+      "bytes": 726140
+    }
+  ]
+}

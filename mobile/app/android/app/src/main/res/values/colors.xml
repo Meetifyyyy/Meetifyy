@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch surfaces in light mode (same values as the Capacitor app). -->
+    <color name="launchBackground">#FFFFFF</color>
+    <color name="colorWhite">#FFFFFF</color>
+    <color name="colorBlack">#000000</color>
+    <!-- Tint of the push notification icon (brand blue). A contract with the server's FCM payload. -->
+    <color name="notificationAccent">#2563EB</color>
+</resources>

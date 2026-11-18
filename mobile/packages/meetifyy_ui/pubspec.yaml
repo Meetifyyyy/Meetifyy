@@ -1,0 +1,39 @@
+name: meetifyy_ui
+description: >-
+  The Meetifyy design system: tokens, theme, typography, icons, motion,
+  primitives and components. Takes plain values; knows nothing about the API.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  path_parsing: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  # Built and verified by mobile/tool/fonts/build_fonts.py (D-035). Referenced
+  # with `package: 'meetifyy_ui'` from the typography tokens.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+        - asset: assets/fonts/Inter-Variable-Italic.ttf
+          style: italic
+    - family: Changa
+      fonts:
+        - asset: assets/fonts/Changa-Variable.ttf
+    - family: Changa One
+      fonts:
+        - asset: assets/fonts/ChangaOne-Regular.ttf
+        - asset: assets/fonts/ChangaOne-Italic.ttf
+          style: italic

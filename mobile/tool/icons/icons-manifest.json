@@ -1,0 +1,796 @@
+{
+  "generator": "mobile/tool/icons/generate_icons.mjs",
+  "counts": {
+    "total": 157,
+    "pathData": 157,
+    "complex": 0
+  },
+  "icons": [
+    {
+      "dart": "activity",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Activity"
+    },
+    {
+      "dart": "alertCircle",
+      "source": "shared/components/icons/index.jsx",
+      "export": "AlertCircle"
+    },
+    {
+      "dart": "alertTriangle",
+      "source": "shared/components/icons/index.jsx",
+      "export": "AlertTriangle"
+    },
+    {
+      "dart": "arrowRight",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ArrowRight"
+    },
+    {
+      "dart": "ban",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Ban"
+    },
+    {
+      "dart": "barChart2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "BarChart2"
+    },
+    {
+      "dart": "bell",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Bell"
+    },
+    {
+      "dart": "bookmark",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Bookmark"
+    },
+    {
+      "dart": "bug",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Bug"
+    },
+    {
+      "dart": "calendar",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Calendar"
+    },
+    {
+      "dart": "calendarClock",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CalendarClock"
+    },
+    {
+      "dart": "calendarDays",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CalendarDays"
+    },
+    {
+      "dart": "calendarPlus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CalendarPlus"
+    },
+    {
+      "dart": "calendarRange",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CalendarRange"
+    },
+    {
+      "dart": "calendarX",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CalendarX"
+    },
+    {
+      "dart": "camera",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Camera"
+    },
+    {
+      "dart": "cancelCircle",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CancelCircle"
+    },
+    {
+      "dart": "check",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Check"
+    },
+    {
+      "dart": "checkCheck",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CheckCheck"
+    },
+    {
+      "dart": "checkCircle2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CheckCircle2"
+    },
+    {
+      "dart": "chevronDown",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ChevronDown"
+    },
+    {
+      "dart": "chevronLeft",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ChevronLeft"
+    },
+    {
+      "dart": "chevronRight",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ChevronRight"
+    },
+    {
+      "dart": "chevronsUpDown",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ChevronsUpDown"
+    },
+    {
+      "dart": "chevronUp",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ChevronUp"
+    },
+    {
+      "dart": "circleX",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CircleX"
+    },
+    {
+      "dart": "circleXIcon",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CircleXIcon"
+    },
+    {
+      "dart": "clock",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Clock"
+    },
+    {
+      "dart": "compass",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Compass"
+    },
+    {
+      "dart": "cookie",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Cookie"
+    },
+    {
+      "dart": "copy",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Copy"
+    },
+    {
+      "dart": "cornerUpRight",
+      "source": "shared/components/icons/index.jsx",
+      "export": "CornerUpRight"
+    },
+    {
+      "dart": "devices",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Devices"
+    },
+    {
+      "dart": "download",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Download"
+    },
+    {
+      "dart": "edit2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Edit2"
+    },
+    {
+      "dart": "externalLink",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ExternalLink"
+    },
+    {
+      "dart": "eye",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Eye"
+    },
+    {
+      "dart": "eyeOff",
+      "source": "shared/components/icons/index.jsx",
+      "export": "EyeOff"
+    },
+    {
+      "dart": "fileImage",
+      "source": "shared/components/icons/index.jsx",
+      "export": "FileImage"
+    },
+    {
+      "dart": "fileText",
+      "source": "shared/components/icons/index.jsx",
+      "export": "FileText"
+    },
+    {
+      "dart": "fileX",
+      "source": "shared/components/icons/index.jsx",
+      "export": "FileX"
+    },
+    {
+      "dart": "fingerprint",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Fingerprint"
+    },
+    {
+      "dart": "flag",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Flag"
+    },
+    {
+      "dart": "forward",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Forward"
+    },
+    {
+      "dart": "fullScreen",
+      "source": "shared/components/icons/index.jsx",
+      "export": "FullScreen"
+    },
+    {
+      "dart": "globe2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Globe2"
+    },
+    {
+      "dart": "graduationCap",
+      "source": "shared/components/icons/index.jsx",
+      "export": "GraduationCap"
+    },
+    {
+      "dart": "grid",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Grid"
+    },
+    {
+      "dart": "heart",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Heart"
+    },
+    {
+      "dart": "helpCircle",
+      "source": "shared/components/icons/index.jsx",
+      "export": "HelpCircle"
+    },
+    {
+      "dart": "image",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Image"
+    },
+    {
+      "dart": "imageIcon",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ImageIcon"
+    },
+    {
+      "dart": "imageOff",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ImageOff"
+    },
+    {
+      "dart": "imagePlus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ImagePlus"
+    },
+    {
+      "dart": "inbox",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Inbox"
+    },
+    {
+      "dart": "info",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Info"
+    },
+    {
+      "dart": "instagram",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Instagram"
+    },
+    {
+      "dart": "lifeBuoy",
+      "source": "shared/components/icons/index.jsx",
+      "export": "LifeBuoy"
+    },
+    {
+      "dart": "lightbulb",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Lightbulb"
+    },
+    {
+      "dart": "link",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Link"
+    },
+    {
+      "dart": "link2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Link2"
+    },
+    {
+      "dart": "linkedin",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Linkedin"
+    },
+    {
+      "dart": "list",
+      "source": "shared/components/icons/index.jsx",
+      "export": "List"
+    },
+    {
+      "dart": "loader2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Loader2"
+    },
+    {
+      "dart": "lock",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Lock"
+    },
+    {
+      "dart": "lockKeyhole",
+      "source": "shared/components/icons/index.jsx",
+      "export": "LockKeyhole"
+    },
+    {
+      "dart": "logOut",
+      "source": "shared/components/icons/index.jsx",
+      "export": "LogOut"
+    },
+    {
+      "dart": "mail",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Mail"
+    },
+    {
+      "dart": "mailCheck",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MailCheck"
+    },
+    {
+      "dart": "mapPin",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MapPin"
+    },
+    {
+      "dart": "maximize",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Maximize"
+    },
+    {
+      "dart": "maximizeScreen",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MaximizeScreen"
+    },
+    {
+      "dart": "megaphone",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Megaphone"
+    },
+    {
+      "dart": "menu",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Menu"
+    },
+    {
+      "dart": "menuSquare",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MenuSquare"
+    },
+    {
+      "dart": "messageCircle",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MessageCircle"
+    },
+    {
+      "dart": "messageSquare",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MessageSquare"
+    },
+    {
+      "dart": "messageSquarePlus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MessageSquarePlus"
+    },
+    {
+      "dart": "mic",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Mic"
+    },
+    {
+      "dart": "minimize",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Minimize"
+    },
+    {
+      "dart": "minimizeScreen",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MinimizeScreen"
+    },
+    {
+      "dart": "moon",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Moon"
+    },
+    {
+      "dart": "moreHorizontal",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MoreHorizontal"
+    },
+    {
+      "dart": "moreVertical",
+      "source": "shared/components/icons/index.jsx",
+      "export": "MoreVertical"
+    },
+    {
+      "dart": "notificationOff",
+      "source": "shared/components/icons/index.jsx",
+      "export": "NotificationOff"
+    },
+    {
+      "dart": "notificationOn",
+      "source": "shared/components/icons/index.jsx",
+      "export": "NotificationOn"
+    },
+    {
+      "dart": "pause",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Pause"
+    },
+    {
+      "dart": "pencil",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Pencil"
+    },
+    {
+      "dart": "phone",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Phone"
+    },
+    {
+      "dart": "pin",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Pin"
+    },
+    {
+      "dart": "play",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Play"
+    },
+    {
+      "dart": "plus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Plus"
+    },
+    {
+      "dart": "reddit",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Reddit"
+    },
+    {
+      "dart": "refreshCw",
+      "source": "shared/components/icons/index.jsx",
+      "export": "RefreshCw"
+    },
+    {
+      "dart": "reply",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Reply"
+    },
+    {
+      "dart": "school",
+      "source": "shared/components/icons/index.jsx",
+      "export": "School"
+    },
+    {
+      "dart": "search",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Search"
+    },
+    {
+      "dart": "send",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Send"
+    },
+    {
+      "dart": "settings",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Settings"
+    },
+    {
+      "dart": "share",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Share"
+    },
+    {
+      "dart": "share2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Share2"
+    },
+    {
+      "dart": "shield",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Shield"
+    },
+    {
+      "dart": "shieldAlert",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ShieldAlert"
+    },
+    {
+      "dart": "shieldCheck",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ShieldCheck"
+    },
+    {
+      "dart": "shieldMinus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ShieldMinus"
+    },
+    {
+      "dart": "shieldOff",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ShieldOff"
+    },
+    {
+      "dart": "shieldPlus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "ShieldPlus"
+    },
+    {
+      "dart": "sidebar",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Sidebar"
+    },
+    {
+      "dart": "sidebarLeft",
+      "source": "shared/components/icons/index.jsx",
+      "export": "SidebarLeft"
+    },
+    {
+      "dart": "smartphone",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Smartphone"
+    },
+    {
+      "dart": "sparkles",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Sparkles"
+    },
+    {
+      "dart": "sticker",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Sticker"
+    },
+    {
+      "dart": "sun",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Sun"
+    },
+    {
+      "dart": "trash2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Trash2"
+    },
+    {
+      "dart": "undo2",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Undo2"
+    },
+    {
+      "dart": "upload",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Upload"
+    },
+    {
+      "dart": "user",
+      "source": "shared/components/icons/index.jsx",
+      "export": "User"
+    },
+    {
+      "dart": "userAdd",
+      "source": "shared/components/icons/index.jsx",
+      "export": "UserAdd"
+    },
+    {
+      "dart": "userCheck",
+      "source": "shared/components/icons/index.jsx",
+      "export": "UserCheck"
+    },
+    {
+      "dart": "userPlus",
+      "source": "shared/components/icons/index.jsx",
+      "export": "UserPlus"
+    },
+    {
+      "dart": "users",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Users"
+    },
+    {
+      "dart": "userX",
+      "source": "shared/components/icons/index.jsx",
+      "export": "UserX"
+    },
+    {
+      "dart": "video",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Video"
+    },
+    {
+      "dart": "volumeHigh",
+      "source": "shared/components/icons/index.jsx",
+      "export": "VolumeHigh"
+    },
+    {
+      "dart": "volumeLow",
+      "source": "shared/components/icons/index.jsx",
+      "export": "VolumeLow"
+    },
+    {
+      "dart": "volumeMute",
+      "source": "shared/components/icons/index.jsx",
+      "export": "VolumeMute"
+    },
+    {
+      "dart": "volumeOff",
+      "source": "shared/components/icons/index.jsx",
+      "export": "VolumeOff"
+    },
+    {
+      "dart": "whatsapp",
+      "source": "shared/components/icons/index.jsx",
+      "export": "Whatsapp"
+    },
+    {
+      "dart": "wifiOff",
+      "source": "shared/components/icons/index.jsx",
+      "export": "WifiOff"
+    },
+    {
+      "dart": "x",
+      "source": "shared/components/icons/index.jsx",
+      "export": "X"
+    },
+    {
+      "dart": "xCircle",
+      "source": "shared/components/icons/index.jsx",
+      "export": "XCircle"
+    },
+    {
+      "dart": "xPlatform",
+      "source": "shared/components/icons/index.jsx",
+      "export": "XPlatform"
+    },
+    {
+      "dart": "navCampusOutline",
+      "source": "layout/CampusIcon.jsx",
+      "export": "CampusOutline"
+    },
+    {
+      "dart": "navCampusSolid",
+      "source": "layout/CampusIcon.jsx",
+      "export": "CampusSolid"
+    },
+    {
+      "dart": "navCrewOutline",
+      "source": "layout/CrewIcon.jsx",
+      "export": "CrewOutline"
+    },
+    {
+      "dart": "navCrewSolid",
+      "source": "layout/CrewIcon.jsx",
+      "export": "CrewSolid"
+    },
+    {
+      "dart": "navMessagesOutline",
+      "source": "layout/MessageIcon.jsx",
+      "export": "MessagesOutline"
+    },
+    {
+      "dart": "navMessagesSolid",
+      "source": "layout/MessageIcon.jsx",
+      "export": "MessagesSolid"
+    },
+    {
+      "dart": "heroBellOutline",
+      "source": "@heroicons/react/24/outline",
+      "export": "BellIcon"
+    },
+    {
+      "dart": "heroCog6ToothOutline",
+      "source": "@heroicons/react/24/outline",
+      "export": "Cog6ToothIcon"
+    },
+    {
+      "dart": "heroHomeOutline",
+      "source": "@heroicons/react/24/outline",
+      "export": "HomeIcon"
+    },
+    {
+      "dart": "heroMagnifyingGlassOutline",
+      "source": "@heroicons/react/24/outline",
+      "export": "MagnifyingGlassIcon"
+    },
+    {
+      "dart": "heroUserOutline",
+      "source": "@heroicons/react/24/outline",
+      "export": "UserIcon"
+    },
+    {
+      "dart": "heroAcademicCapSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "AcademicCapIcon"
+    },
+    {
+      "dart": "heroArrowRightSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "ArrowRightIcon"
+    },
+    {
+      "dart": "heroBellSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "BellIcon"
+    },
+    {
+      "dart": "heroBoltSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "BoltIcon"
+    },
+    {
+      "dart": "heroCalendarDaysSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "CalendarDaysIcon"
+    },
+    {
+      "dart": "heroChatBubbleLeftRightSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "ChatBubbleLeftRightIcon"
+    },
+    {
+      "dart": "heroCog6ToothSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "Cog6ToothIcon"
+    },
+    {
+      "dart": "heroHeartSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "HeartIcon"
+    },
+    {
+      "dart": "heroHomeSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "HomeIcon"
+    },
+    {
+      "dart": "heroMapPinSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "MapPinIcon"
+    },
+    {
+      "dart": "heroSparklesSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "SparklesIcon"
+    },
+    {
+      "dart": "heroUserGroupSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "UserGroupIcon"
+    },
+    {
+      "dart": "heroUserSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "UserIcon"
+    },
+    {
+      "dart": "heroUsersSolid",
+      "source": "@heroicons/react/24/solid",
+      "export": "UsersIcon"
+    }
+  ],
+  "complex": []
+}

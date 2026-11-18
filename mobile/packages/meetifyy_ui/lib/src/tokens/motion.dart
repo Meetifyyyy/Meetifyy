@@ -1,0 +1,84 @@
+import 'package:flutter/animation.dart';
+
+/// Durations and curves copied from the web (mobile/docs/01-inventory/
+/// interactions-and-motion.md). Each names its source so a change on the web
+/// can be found here.
+abstract final class Motion {
+  /// CSS `ease`.
+  static const ease = Cubic(0.25, 0.1, 0.25, 1);
+
+  /// `--transition-fast` (0.15s ease).
+  static const fast = Duration(milliseconds: 150);
+
+  /// `--transition-normal` (0.2s ease).
+  static const normal = Duration(milliseconds: 200);
+
+  /// `--transition-slow` (0.3s ease).
+  static const slow = Duration(milliseconds: 300);
+
+  // -- Page transitions -------------------------------------------------------
+
+  /// slideTransition.js: open 380 ms, close 340 ms, cubic-bezier(0.3, 0.6, 0.2, 1).
+  static const slideOpen = Duration(milliseconds: 380);
+  static const slideClose = Duration(milliseconds: 340);
+  static const slideCurve = Cubic(0.3, 0.6, 0.2, 1);
+
+  /// The page beneath drifts by this share of the width.
+  static const double slideParallax = 0.3;
+
+  /// Black wash over the covered page at full cover, per theme.
+  static const double slideDimLight = 0.14;
+  static const double slideDimDark = 0.32;
+
+  /// Shadow on the incoming page's leading edge (CSS px) and its alpha per theme.
+  static const double slideShadowWidth = 16;
+  static const double slideShadowAlphaLight = 0.12;
+  static const double slideShadowAlphaDark = 0.32;
+
+  /// PageEffect.java DEFAULT_CORNER_RADIUS_CSS: the moving page's corners.
+  static const double pageCornerRadius = 20;
+
+  /// centreTransition.js: 300 ms each way.
+  static const centreOpen = Duration(milliseconds: 300);
+  static const centreClose = Duration(milliseconds: 300);
+  static const centreOpenCurve = Cubic(0.3, 0, 0.4, 1);
+  static const centreCloseCurve = Cubic(0.4, 0, 0.6, 1);
+
+  /// The covered page is fully faded by this point of the motion.
+  static const double centreFadeEnd = 0.85;
+
+  // -- Chrome ------------------------------------------------------------------
+
+  /// mobile.css: the Home header (with the status-bar strip) hiding on scroll.
+  static const chromeHide = Duration(milliseconds: 260);
+  static const chromeCurve = Cubic(0.22, 0.9, 0.3, 1);
+
+  /// themeTransition.js: the circle reveal, 800 ms linear.
+  static const themeReveal = Duration(milliseconds: 800);
+
+  /// The press-to-reveal gap before the circle starts (startup pass 2026-10-26).
+  static const themeRevealPressGap = Duration(milliseconds: 50);
+
+  // -- Sheets -------------------------------------------------------------------
+
+  /// DragSheet.module.css --ds-ease-in / --ds-ease-out.
+  static const sheetEnterCurve = Cubic(0.32, 0.72, 0, 1);
+  static const sheetExitCurve = Cubic(0.4, 0, 1, 1);
+
+  /// gestureSpring.js defaults: stiffness 500, critically damped.
+  static const double springStiffness = 500;
+  static const double springDampingRatio = 1;
+
+  // -- Keyboard -----------------------------------------------------------------
+
+  /// mobile.css --kb-easing default (replaced by the IME's own curve when known).
+  static const keyboardCurve = Cubic(0.2, 0, 0, 1);
+
+  // -- Splash -------------------------------------------------------------------
+
+  /// MainActivity.java SPLASH_* (the native exit; mirrored in SplashExit.kt).
+  static const splashIconExit = Duration(milliseconds: 100);
+  static const double splashIconExitScale = 0.92;
+  static const splashBackgroundDelay = Duration(milliseconds: 55);
+  static const splashBackgroundExit = Duration(milliseconds: 170);
+}

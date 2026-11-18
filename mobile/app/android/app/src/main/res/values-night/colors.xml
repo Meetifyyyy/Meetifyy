@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch surfaces in dark mode. Every launch surface needs a night value, or a dark phone flashes white. -->
+    <color name="launchBackground">#000000</color>
+</resources>

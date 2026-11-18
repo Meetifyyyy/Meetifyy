@@ -1,0 +1,16 @@
+name: meetifyy_workspace
+description: >-
+  Workspace root for the Meetifyy Flutter app and its packages. Holds the shared
+  lint configuration and the developer tools under tool/.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+# One resolution and one lockfile for every member (mobile/docs/03-architecture.md §2).
+# Packages are added here as they are created.
+workspace:
+  - app
+  - packages/meetifyy_ui
+dev_dependencies:
+  flutter_lints: ^6.0.0

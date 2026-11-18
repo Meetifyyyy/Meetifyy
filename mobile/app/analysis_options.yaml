@@ -1,0 +1,11 @@
+include: ../analysis_options.yaml
+
+# Lists are replaced, not merged, across `include`, so the shared excludes are
+# repeated here together with the platform folders the Flutter tool adds.
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - build/**
+    - android/**
+    - ios/**
