@@ -1,0 +1,48 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../core/media/media_image.dart';
+import '../../core/media/media_providers.dart';
+
+/// A person's avatar from their stored reference (Avatar.jsx): the platform
+/// default and empty values show the default glyph; sizes up to 48 px load the
+/// thumbnail first; public folders come straight from the CDN.
+class UserAvatar extends ConsumerWidget {
+  const UserAvatar({
+    super.key,
+    required this.avatar,
+    required this.size,
+    this.name,
+    this.online = false,
+    this.loading = false,
+    this.thumbnail,
+  });
+
+  /// The stored avatar value (`user.avatar`).
+  final String? avatar;
+  final double size;
+
+  /// Spoken as the picture's label.
+  final String? name;
+  final bool online;
+  final bool loading;
+
+  /// Forces the thumbnail choice; by default sizes ≤ 48 use it.
+  final bool? thumbnail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ref0 = avatar;
+    ImageProvider? image;
+    if (ref0 != null) {
+      final loader = ref.watch(mediaLoaderProvider);
+      final thumb = thumbnail ?? size <= 48;
+      final sources = loader.avatarSources(ref0, thumbnail: thumb);
+      if (sources.isNotEmpty) {
+        image = MediaImage(ref: ref0, variant: thumb ? 'avatar-thumb' : 'avatar', sources: sources, loader: loader);
+      }
+    }
+    return MeetifyyAvatar(size: size, image: image, online: online, loading: loading, semanticLabel: name);
+  }
+}

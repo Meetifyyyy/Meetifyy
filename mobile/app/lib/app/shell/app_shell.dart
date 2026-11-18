@@ -1,6 +1,15 @@
-import 'package:flutter/widgets.dart';
-import 'package:go_router/go_router.dart';
+import 'dart:async';
 
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../core/session/session_controller.dart';
+import '../../features/feed/feed.dart';
+import '../router/routes.dart';
+import '../router/transitions/meetifyy_page.dart';
+import 'app_drawer.dart';
 import 'nav_chrome.dart';
 
 /// The five tab roots (Home, Campus, Messages, Crew, Profile), each kept alive
@@ -8,27 +17,118 @@ import 'nav_chrome.dart';
 /// (StatefulShellRoute.indexedStack). Every other page is pushed above this
 /// shell and draws its own chrome (D-045).
 ///
-/// Back (useSmartNavigation.js): on a tab root other than Home it goes to
-/// Home; on Home it leaves the app.
-class AppShell extends StatelessWidget {
+/// The drawer lives here, above the bottom nav, so a page opened from it
+/// slides over the screen with the drawer still showing, as the Capacitor
+/// app's window snapshot does; once that page covers the shell completely,
+/// the drawer closes without motion.
+///
+/// Back (useSmartNavigation.js, useOverlayBack.js): an open drawer closes;
+/// on a tab root other than Home it goes to Home; on Home it leaves the app.
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  static const _drawerExit = Duration(milliseconds: 250);
+
+  final _drawer = AppDrawerController();
+  Animation<double>? _covered;
+  Timer? _afterClose;
+
+  @override
+  void initState() {
+    super.initState();
+    _drawer.addListener(_onDrawer);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = ModalRoute.of(context)?.secondaryAnimation;
+    if (covered != _covered) {
+      _covered?.removeStatusListener(_onCovered);
+      _covered = covered;
+      covered?.addStatusListener(_onCovered);
+    }
+  }
+
+  void _onDrawer() => setState(() {});
+
+  void _onCovered(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _drawer.closeInstantly();
+  }
+
+  @override
+  void dispose() {
+    _afterClose?.cancel();
+    _covered?.removeStatusListener(_onCovered);
+    _drawer
+      ..removeListener(_onDrawer)
+      ..dispose();
+    super.dispose();
+  }
+
+  /// Closes the drawer, then navigates once it has gone (Header.jsx waits
+  /// DRAWER_EXIT_MS before opening the profile).
+  void _afterDrawer(VoidCallback go) {
+    _drawer.close();
+    _afterClose?.cancel();
+    _afterClose = Timer(MediaQuery.disableAnimationsOf(context) ? Duration.zero : _drawerExit, () {
+      if (mounted) go();
+    });
+  }
+
+  AppDrawerActions get _actions => AppDrawerActions(
+        onProfile: (list) {
+          final username = ref.read(sessionControllerProvider).user?.username ?? '';
+          final query = list == null ? '' : '?tab=$list';
+          _afterDrawer(() => unawaited(context.openPage<void>('${Routes.profile}/$username$query', effect: PageEffect.none)));
+        },
+        onSettings: () => unawaited(context.openPage<void>(Routes.settings)),
+        onCommunity: (id) {
+          _drawer.closeInstantly();
+          unawaited(context.openPage<void>('${Routes.communities}/$id', effect: PageEffect.none));
+        },
+        onAllCommunities: (any) =>
+            unawaited(context.openPage<void>(any ? Routes.communities : '${Routes.communities}?tab=explore')),
+        onBrand: () => ref.read(feedTopProvider.notifier).request(),
+      );
+
+  @override
   Widget build(BuildContext context) {
-    final index = navigationShell.currentIndex;
+    final shell = widget.navigationShell;
+    final index = shell.currentIndex;
     return PopScope(
-      canPop: index == 0,
+      canPop: index == 0 && !_drawer.isOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) navigationShell.goBranch(0);
+        if (didPop) return;
+        if (_drawer.isOpen) {
+          _drawer.close();
+        } else {
+          shell.goBranch(0);
+        }
       },
-      child: NavChrome(
-        activeIndex: index,
-        // A tab always opens at its root, as the web navigates to the tab's
-        // path (pages above the tabs are popped by the route change).
-        onTab: (tab) => navigationShell.goBranch(tab, initialLocation: true),
-        child: navigationShell,
+      child: AppDrawerScope(
+        controller: _drawer,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: NavChrome(
+                activeIndex: index,
+                // A tab always opens at its root, as the web navigates to the
+                // tab's path (pages above the tabs are popped by the change).
+                onTab: (tab) => shell.goBranch(tab, initialLocation: true),
+                child: shell,
+              ),
+            ),
+            Positioned.fill(child: AppDrawer(controller: _drawer, actions: _actions)),
+          ],
+        ),
       ),
     );
   }

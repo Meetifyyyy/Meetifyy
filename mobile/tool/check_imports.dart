@@ -88,6 +88,12 @@ String? _packageOf(String uri) {
   return slash < 0 ? rest : rest.substring(0, slash);
 }
 
+/// A feature's presentation layer: its flat `screens/`, `widgets/` and
+/// `sheets/` folders (D-049).
+bool _isPresentation(String path) =>
+    path.startsWith('app/lib/features/') &&
+    (path.contains('/screens/') || path.contains('/widgets/') || path.contains('/sheets/'));
+
 /// `features/<name>/...` → name, for a path relative to mobile/.
 String? _featureOf(String path) {
   const prefix = 'app/lib/features/';
@@ -148,7 +154,7 @@ List<Violation> _check(File file) {
         }
       }
       // Rule 6: presentation talks to application, never to data directly.
-      if (sourceFeature != null && source.contains('/presentation/')) {
+      if (sourceFeature != null && _isPresentation(source)) {
         if (target.startsWith('app/lib/features/$sourceFeature/data/')) {
           fail('presentation/ must not import its data/ layer; go through application/');
         }
@@ -156,7 +162,7 @@ List<Violation> _check(File file) {
     }
 
     // Rule 6 (packages): presentation never touches transport or storage.
-    if (source.contains('/presentation/') &&
+    if (_isPresentation(source) &&
         (package == 'dio' || package == 'drift' || package == 'meetifyy_realtime')) {
       fail('presentation/ must not import dio, drift or meetifyy_realtime');
     }

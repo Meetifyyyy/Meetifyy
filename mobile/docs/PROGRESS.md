@@ -5,12 +5,14 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
 **Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
 system foundation, the app entry, config, theme controller, system bars, the
-router with guards, the tab shell, the real bottom nav and the page transitions are built and tested
-(109 tests: 19 design system, 22 API, 68 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
-I2208 beside the Capacitor DEV APP. The API package and the session layer are built and tested; the opening
-screen and Login are real screens, Login built from measurements of the shipped bundle (D-048).
-Next: header and drawer. The phone is still disconnected from adb, so the device
-checks of the session layer, the opening screen, Login and the first push transition are pending.
+router with guards, the tab shell and bottom nav, page transitions, the API and
+session layers, the opening screen, Login, the auto-hiding chrome, Home's
+header and the drawer, and the media layer (spike S3) are built and tested
+(147 tests: 23 design system, 36 API, 88 app), each screen from measurements of
+the shipped Capacitor bundle, captured offline with the native shim (D-048).
+Next: back for a deep-linked page, then the first-frame gate, lifecycle,
+connectivity, version gate and theme reveal. The phone is still disconnected
+from adb, so every device check since the session layer is pending.
 
 ---
 
@@ -85,8 +87,13 @@ checks of the session layer, the opening screen, Login and the first push transi
 | Tab shell + bottom nav (D-045): exact geometry, per-glyph sizes and strokes, instant glyph swap, unread dot, spoken labels, back rules | Done | `test/app/shell/bottom_nav_test.dart`; router tests |
 | Real app on the device | Done | Installs as `app.meetifyy.flutter.dev` ("Flutter DEV"); `am start -W` cold start 836–1003 ms (3 runs; bare engine was 621–811); Impeller runs its **OpenGL ES** backend on this phone (noted for the P12 performance pass) |
 | Page transitions (D-046): slide and centre with the native geometry, curves and timings, per-navigation effect, close with the opening effect, delegated motion of the page beneath, `FadeEarly` | Done (tests); device check at the first real push (opening → Login) | `test/app/router/transitions_test.dart` |
-| Header, drawer, FAB slot, chrome auto-hide, back for a deep-linked page with nothing beneath | Next | |
-| First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal | Pending | |
+| Auto-hiding chrome (D-051): `nextChromeState` ported rule for rule (top zone 72, jitter 6, hide after 64, min scrollable 240, keyboard holds it), one shared 0.26 s `cubic(0.22, 0.9, 0.3, 1)` animation retargeted like a CSS transition, 600 ms settle on every route change; the nav slides `100 % + 24`, the launcher slot rides on its own 0.28 s transition | Done (tests) | `test/app/shell/chrome_controller_test.dart` (9 tests: every case of the web's `autoHideChrome.test.js`, retargeting, settle, the nav sliding off and back under a real drag) |
+| Home header (D-051): measured layout, glass circles, bell with unread dot, wordmark; screen-fixed page gradient and one-colour status strip sliding as one block with the header | Done (tests); device check pending | `test/features/feed/home_header_test.dart` (every measured position; strip colour = the captured `rgb(217, 232, 249)`) |
+| Drawer (D-051): measured panel, profile card and counts, Communities box (joined list after idle, 2 min fresh, open/close motion), Settings, theme toggle glyph motion; lives in the shell's own page so a page opened from it slides over it, closes itself once covered; back and the scrim close it | Done (tests); device check pending | `test/app/shell/app_drawer_test.dart` (open curve mid-flight, 12 measured positions, scrim close, every link), `app_router_test.dart` (menu opens, back closes, back then leaves) |
+| Glass material and inset shadows (D-053), wordmark, avatar (meetifyy_ui) | Done (tests) | `test/components/glass_and_wordmark_test.dart`: the neutral glass circle matches the shipped app's pixels within 5 levels at 6 points in both themes |
+| Media (spike S3, D-050): reference rules, batch signer, fetcher (bearer only for our own API), `MediaImage` with the web's fallback chains, disk cache by media key; `UserAvatar`, `CommunityAvatar`; the bottom nav now shows the user's avatar | Done (tests); device check pending | `packages/meetifyy_api/test/media_test.dart` (10), `app/test/core/media/media_test.dart` (5) |
+| Back for a deep-linked page with nothing beneath | Next | |
+| First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal (the drawer's toggle switches the theme at once until then) | Pending | |
 | `meetifyy_api` transport + auth (login, session with boot profile, launch refresh, logout) + app version (D-047) | Done | `packages/meetifyy_api/test/` (22 tests) |
 | Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |
 | `meetifyy_realtime` (spike S2) | Pending | |
@@ -100,7 +107,7 @@ Removed in the phase named; none may ship (test at P12).
 | What | Where | Replaced in |
 |---|---|---|
 | Sign up, Reset password | `/signup`, `/forgot-password` | P3 |
-| Home, Saved, Post (+ public shared-post view) | `/home`, `/saved`, `/post/:id` | P4 |
+| Home feed body (the header, drawer and chrome are real), Saved, Post (+ public shared-post view) | `/home` body, `/saved`, `/post/:id` | P4 |
 | Own and other profiles | `/profile`, `/profile/:username` | P5 |
 | Messages, chat, group invite | `/messages`, `/messages/:a(/:b)`, `/g/:code` | P6 |
 | Search, Notifications, Follow requests | `/search`, `/notifications`, `/notifications/follow-requests` | P7 |
@@ -109,7 +116,9 @@ Removed in the phase named; none may ship (test at P12).
 | Crew, search, create, activity | `/crew`, `/crew/*` | P10 |
 | Settings, About, website documents | `/settings(/:panel)`, `/about`, legal paths | P11 |
 | Not-found state | unknown paths | P2 |
-| Bottom nav unread dot and avatar not fed | `app/shell/nav_chrome.dart` | P1 (avatar, with the session), P6 (unread) |
+| Bottom nav unread dot not fed | `app/shell/nav_chrome.dart` | P6 |
+| Bell count not kept current after the first read (no socket yet) | `features/notifications/application/unread_notifications.dart` | S2 / P7 |
+| Drawer counts from the session profile, not refreshed from the profile endpoint | `app/shell/app_drawer.dart` | P5 |
 
 ## Spikes
 
@@ -117,7 +126,7 @@ Removed in the phase named; none may ship (test at P12).
 |---|---|---|
 | S1 toolchain | Done 2026-11-18 | Profile APK (dev flavour, `app.meetifyy.flutter.dev`) installed and ran beside the Capacitor DEV APP on the I2208. `am start -W` cold start of the bare engine with the splash hold: 621–811 ms (4 runs). `fontWeight` maps to `wght` by itself; `opsz` must be set (24 px line: 327.7 px at opsz 14, 315.5 at 24, 305.7 at 32). Transparent bars verified (status and navigation bar pixels = page colour `#F0F5FC`). Two build fixes found (D-042). |
 | S2 realtime polling | Not started | |
-| S3 image cache | Not started | |
+| S3 image cache | Done 2026-11-18 | No image package: a custom `MediaImage` keyed by media key (signed URLs change hourly) walks the web's own fallback chains, keeps bytes on disk (LRU, 200 MB) so pictures show offline, and sends the bearer token only to our API (D-050). Device timing pending. |
 | S4 chat list | Not started | |
 | S5 video pool | Not started | |
 | S6 Cronet adapter | Not started | |

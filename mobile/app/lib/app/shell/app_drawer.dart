@@ -1,0 +1,499 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../core/session/session_controller.dart';
+import '../../core/theme/theme_controller.dart';
+import '../../features/communities/communities.dart';
+import '../../shared/widgets/user_avatar.dart';
+
+/// Opens and closes the shell's drawer.
+class AppDrawerController extends ChangeNotifier {
+  bool _open = false;
+  bool _instant = false;
+
+  bool get isOpen => _open;
+
+  /// The next change happens without motion (a page has covered the shell).
+  bool get takeInstant {
+    final value = _instant;
+    _instant = false;
+    return value;
+  }
+
+  void open() => _set(true);
+
+  void close() => _set(false);
+
+  /// Closes with no motion: the drawer was already hidden under a new page.
+  void closeInstantly() {
+    if (!_open) return;
+    _instant = true;
+    _set(false);
+  }
+
+  void _set(bool value) {
+    if (_open == value) return;
+    _open = value;
+    notifyListeners();
+  }
+}
+
+/// Gives Home's header the drawer to open.
+class AppDrawerScope extends InheritedNotifier<AppDrawerController> {
+  const AppDrawerScope({super.key, required AppDrawerController controller, required super.child})
+    : super(notifier: controller);
+
+  static AppDrawerController? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppDrawerScope>()?.notifier;
+}
+
+/// Where the drawer's links go; the shell decides how (D-045 routes).
+class AppDrawerActions {
+  const AppDrawerActions({
+    required this.onProfile,
+    required this.onSettings,
+    required this.onCommunity,
+    required this.onAllCommunities,
+    required this.onBrand,
+  });
+
+  /// The profile card (null) or one of its counts (`followers`, `following`).
+  final void Function(String? list) onProfile;
+  final VoidCallback onSettings;
+  final ValueChanged<String> onCommunity;
+  final ValueChanged<bool> onAllCommunities;
+  final VoidCallback onBrand;
+}
+
+/// The phone navigation drawer (Header.jsx `mobileDrawer`, measured in the
+/// shipped app): a `min(300, 84 %)` panel from the left with a 22 px rounded
+/// edge over a scrim, opening in 0.34 s (`cubic(0.2, 0, 0, 1)`), closing in
+/// 0.25 s (`cubic(0.4, 0, 1, 1)`, the scrim linear). It sits above the bottom
+/// nav inside the shell's own page, so a page opened from it slides over the
+/// screen with the drawer still on it, as the Capacitor app's window snapshot
+/// does.
+class AppDrawer extends StatefulWidget {
+  const AppDrawer({super.key, required this.controller, required this.actions});
+
+  final AppDrawerController controller;
+  final AppDrawerActions actions;
+
+  @override
+  State<AppDrawer> createState() => _AppDrawerState();
+}
+
+class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMixin {
+  static const _openCurve = Cubic(0.2, 0, 0, 1);
+  static const _closeCurve = Cubic(0.4, 0, 1, 1);
+
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+    reverseDuration: const Duration(milliseconds: 250),
+  );
+  late final Animation<double> _panel = CurvedAnimation(parent: _motion, curve: _openCurve, reverseCurve: _closeCurve.flipped);
+  late final Animation<double> _scrim = CurvedAnimation(parent: _motion, curve: _openCurve);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(AppDrawer old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_sync);
+      widget.controller.addListener(_sync);
+    }
+  }
+
+  void _sync() {
+    final instant = widget.controller.takeInstant || MediaQuery.disableAnimationsOf(context);
+    if (widget.controller.isOpen) {
+      if (instant) {
+        _motion.value = 1;
+      } else {
+        unawaited(_motion.forward());
+      }
+    } else {
+      if (instant) {
+        _motion.value = 0;
+      } else {
+        unawaited(_motion.reverse());
+      }
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_sync);
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final width = math.min(300.0, MediaQuery.sizeOf(context).width * 0.84);
+    return AnimatedBuilder(
+      animation: _motion,
+      builder: (context, _) {
+        if (_motion.isDismissed) return const SizedBox.shrink();
+        final open = widget.controller.isOpen;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: open ? widget.controller.close : null,
+                child: ColoredBox(
+                  color: colors.isDark ? rgba(0, 0, 0, 0.58 * _scrim.value) : rgba(15, 23, 42, 0.4 * _scrim.value),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: width,
+              child: FractionalTranslation(
+                translation: Offset(_panel.value - 1, 0),
+                child: IgnorePointer(
+                  ignoring: !open,
+                  child: _Panel(controller: widget.controller, actions: widget.actions),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Panel extends ConsumerWidget {
+  const _Panel({required this.controller, required this.actions});
+
+  final AppDrawerController controller;
+  final AppDrawerActions actions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final media = MediaQuery.of(context);
+    final user = ref.watch(sessionControllerProvider.select((s) => s.user));
+    final json = user?.json ?? const {};
+    int count(String key, String list) {
+      final value = json[key];
+      if (value is num) return value.toInt();
+      final items = json[list];
+      return items is List ? items.length : 0;
+    }
+
+    final followers = count('followersCount', 'followersList');
+    final following = count('followingCount', 'followingList');
+
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: 'Menu',
+      // A Container, not a DecoratedBox: like CSS, the 1 px right border
+      // insets the content (299 px inside a 300 px panel).
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surfaceScreenCompact,
+          borderRadius: const BorderRadius.horizontal(right: Radius.circular(22)),
+          border: Border(right: BorderSide(color: colors.borderLight)),
+          boxShadow: colors.isDark
+              ? [cssShadow(0, 12, 32, rgba(0, 0, 0, 0.6)), cssShadow(0, 2, 6, rgba(0, 0, 0, 0.4))]
+              : [cssShadow(0, 12, 32, rgba(15, 23, 42, 0.08)), cssShadow(0, 2, 6, rgba(15, 23, 42, 0.04))],
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.horizontal(right: Radius.circular(22)),
+          child: Padding(
+            padding: EdgeInsets.only(top: media.padding.top),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 56,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 20, right: 8),
+                    child: Row(
+                      children: [
+                        Pressable(
+                          onTap: () {
+                            actions.onBrand();
+                            controller.close();
+                          },
+                          semanticLabel: 'Meetifyy, back to the top',
+                          pressedScale: 1,
+                          pressedOpacity: 0.7,
+                          child: Wordmark(height: 16, semanticLabel: null, tint: colors.isDark ? const Color(0xFFFFFFFF) : null),
+                        ),
+                        const Spacer(),
+                        Pressable(
+                          onTap: controller.close,
+                          semanticLabel: 'Close menu',
+                          pressedScale: 1,
+                          pressedOpacity: 1,
+                          builder: (context, pressed) => Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: pressed ? colors.borderLight : const Color(0x00000000),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: MeetifyyIcon(MeetifyyIcons.x, size: 18, strokeWidth: 2, color: colors.iconBase),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                      children: [
+                        _ProfileCard(
+                          name: user?.displayName ?? '',
+                          username: user?.username ?? '',
+                          avatar: user?.avatar,
+                          followers: followers,
+                          following: following,
+                          onOpen: actions.onProfile,
+                        ),
+                        const SizedBox(height: 16),
+                        CommunitiesBox(
+                          onCommunity: (c) => actions.onCommunity(c.id),
+                          onAll: actions.onAllCommunities,
+                        ),
+                      ],
+                  ),
+                ),
+                Container(
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + media.padding.bottom),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceScreenCompact,
+                    border: Border(top: BorderSide(color: colors.borderLight)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Pressable(
+                          onTap: actions.onSettings,
+                          semanticLabel: 'Settings',
+                          pressedScale: 1,
+                          pressedOpacity: 1,
+                          duration: const Duration(milliseconds: 60),
+                          builder: (context, pressed) => Container(
+                            constraints: const BoxConstraints(minHeight: 52),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: pressed ? colors.borderLight : const Color(0x00000000),
+                              borderRadius: BorderRadius.circular(Radii.md),
+                            ),
+                            child: Row(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: MeetifyyIcon(MeetifyyIcons.heroCog6ToothOutline, size: 22, color: colors.iconBase),
+                                ),
+                                const SizedBox(width: 14),
+                                Text(
+                                  'Settings',
+                                  style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w500, color: colors.iconBase),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const _ThemeToggle(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.name,
+    required this.username,
+    required this.avatar,
+    required this.followers,
+    required this.following,
+    required this.onOpen,
+  });
+
+  final String name;
+  final String username;
+  final String? avatar;
+  final int followers;
+  final int following;
+  final void Function(String? list) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    Widget stat(int value, String label, String list) => Expanded(
+          child: Pressable(
+            onTap: () => onOpen(list),
+            semanticLabel: '$value $label',
+            pressedScale: 1,
+            pressedOpacity: 1,
+            // No pressed look on a phone (only a desktop :hover).
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _grouped(value),
+                    style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w600, height: 1.2, color: colors.textMain),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(label, style: MeetifyyFonts.interStyle(size: 12, height: 1.2, color: colors.textLight)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return Pressable(
+      onTap: () => onOpen(null),
+      semanticLabel: 'View profile',
+      pressedScale: 1,
+      pressedOpacity: 1,
+      builder: (context, pressed) => Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: pressed ? colors.borderLight : colors.bgSoft,
+          borderRadius: BorderRadius.circular(Radii.md),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                UserAvatar(avatar: avatar, size: 48, name: name),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(
+                          size: 15,
+                          weight: FontWeight.w600,
+                          height: 1.2,
+                          letterSpacingEm: -0.02,
+                          color: colors.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '@$username',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(size: 13, height: 1.2, color: colors.textLight),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(children: [stat(followers, 'Followers', 'followers'), stat(following, 'Following', 'following')]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// `toLocaleString()` in English: thousands grouped with commas.
+  static String _grouped(int value) {
+    final digits = value.abs().toString();
+    final out = StringBuffer(value < 0 ? '-' : '');
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+      out.write(digits[i]);
+    }
+    return out.toString();
+  }
+}
+
+/// The 40 px round theme switch: the moon in light mode, the sun in dark; the
+/// leaving glyph turns 120° and shrinks to 0.55 as it fades (0.12 s), the
+/// arriving one turns back over 0.6 s and fades in after 0.12 s. Presses to
+/// 0.9.
+class _ThemeToggle extends ConsumerWidget {
+  const _ThemeToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final dark = colors.isDark;
+    Widget glyph(IconPathData icon, {required bool shown, required double turns}) {
+      return AnimatedRotation(
+        turns: shown ? 0 : turns,
+        duration: const Duration(milliseconds: 600),
+        curve: const Cubic(0.22, 0.9, 0.3, 1),
+        child: AnimatedScale(
+          scale: shown ? 1 : 0.55,
+          duration: const Duration(milliseconds: 600),
+          curve: const Cubic(0.22, 0.9, 0.3, 1),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: shown ? 1 : 0),
+            duration: shown ? const Duration(milliseconds: 300) : const Duration(milliseconds: 120),
+            curve: shown ? const Interval(0.4, 1, curve: Curves.easeOut) : Curves.easeIn,
+            builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
+            child: MeetifyyIcon(icon, size: 20, color: colors.iconBase),
+          ),
+        ),
+      );
+    }
+
+    return Pressable(
+      onTap: () => ref
+          .read(themeControllerProvider.notifier)
+          .toggle(platformBrightness: MediaQuery.platformBrightnessOf(context)),
+      semanticLabel: dark ? 'Switch to light mode' : 'Switch to dark mode',
+      pressedScale: 0.9,
+      pressedOpacity: 1,
+      duration: const Duration(milliseconds: 180),
+      curve: const Cubic(0.22, 0.9, 0.3, 1),
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: colors.border)),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            glyph(MeetifyyIcons.moon, shown: !dark, turns: -1 / 3),
+            glyph(MeetifyyIcons.sun, shown: dark, turns: 1 / 3),
+          ],
+        ),
+      ),
+    );
+  }
+}

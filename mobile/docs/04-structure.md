@@ -30,7 +30,7 @@ mobile/
 │   │   └── build_fonts.py        # upstream variable fonts → web-coverage subsets, verified glyph-for-glyph against public/fonts/*.woff2
 │   ├── config/
 │   │   └── make_config.py        # frontend .env.<environment> → app/config/<flavour>.json (public keys only; refuses to cross environments)
-│   ├── parity/web_reference/     # serve.mjs + capture.mjs: measure a route of the shipped Capacitor bundle in headless Chrome (D-048)
+│   ├── parity/web_reference/     # serve, capture, native_shim, plugin_headers, mock_api: measure the shipped Capacitor bundle offline, signed in (D-048)
 │   ├── parity/
 │   │   ├── capture.sh            # named-state screenshots / screen recordings on the I2208 (either app)
 │   │   ├── compare.py            # side-by-side + pixel diff HTML report per state
@@ -102,7 +102,10 @@ meetifyy_api/
 │       │   ├── search_api.dart              # search, suggestions, recent, trending hashtags
 │       │   ├── reports_api.dart
 │       │   └── support_api.dart
-│       ├── media/media_urls.dart            # public/private keys, thumbnail variants ← core/api/media.js
+│       ├── media/                           # D-050
+│       │   ├── media_refs.dart              # keys, thumbnails, Dicebear, platform default, CDN folders ← core/api/media.js, defaultAvatar.js
+│       │   ├── media_signer.dart            # batch signing, URL cache, declines ← shared/utils/MediaCacheManager.js
+│       │   └── media_fetcher.dart           # bytes: our /api/media/ via the API client, everything else bare
 │       └── models/                          # freezed, tolerant fromJson
 │           ├── common/      ids.dart (extension types), page.dart (cursor/offset pages), media_item.dart, image_placeholder.dart, link_preview.dart
 │           ├── auth/        auth_result.dart, session_info.dart, device_session.dart, reauth.dart, availability.dart
@@ -274,7 +277,8 @@ lib/
 │       ├── drawer_communities.dart # ← layout/CommunitiesBox.jsx
 │       ├── bottom_nav.dart       # ← layout/BottomNav.jsx, NavIcon.jsx
 │       ├── nav_icon.dart         # two-layer outline/solid crossfade ← NavIcon.jsx (glyphs generated from CampusIcon/CrewIcon/MessageIcon)
-│       ├── chrome_controller.dart# auto-hide header/nav ← shared/hooks/useAutoHideChrome.js
+│       ├── app_drawer.dart       # the drawer, inside the shell's page (D-051) ← layout/Header.jsx mobileDrawer
+│       ├── (chrome controller: shared/chrome/chrome_controller.dart, D-051) ← shared/hooks/useAutoHideChrome.js
 │       └── tab_prefetch.dart     # ← layout/tabPrefetch.js
 ├── core/        # §5.3
 ├── shared/      # §5.4
@@ -324,7 +328,9 @@ core/
 │   ├── refetch_on_resume.dart
 │   └── query_snapshots.dart                # ← mobile/querySnapshots.js, feedSnapshot.js
 ├── media/
-│   ├── image_cache.dart                    # S3 decision; stable keys, decode sizes
+│   ├── media_image.dart                    # S3 (D-050): MediaLoader source chains + MediaImage keyed by reference
+│   ├── media_disk_cache.dart               # bytes by media key, LRU 200 MB, conversation purge
+│   ├── media_providers.dart                # signer/loader wiring, account-change clean-up
 │   ├── signed_media.dart                   # ← shared/hooks/useSignedMediaSrc.js
 │   ├── media_pipeline.dart                 # ← shared/utils/mediaPipeline.js
 │   ├── image_compressor.dart · video_poster.dart (← generatedPoster.js, posterCheck.js) · upload_task.dart

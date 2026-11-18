@@ -25,6 +25,7 @@ dependencies:
   meetifyy_ui:
     path: ../packages/meetifyy_ui
   material_ui: ^1.11.1
+  path_provider: ^2.1.6
 
 dev_dependencies:
   dio: ^5.9.0

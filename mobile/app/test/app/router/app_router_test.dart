@@ -10,6 +10,7 @@ import 'package:meetifyy/core/session/redirect_intent.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_status.dart';
 import 'package:meetifyy/features/auth/auth.dart';
+import 'package:meetifyy/features/feed/feed.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 void main() {
@@ -41,7 +42,7 @@ void main() {
     final router = await pumpApp(tester, SessionStatus.signedIn);
     router.go('/home');
     await tester.pumpAndSettle();
-    expect(find.text('Home'), findsWidgets);
+    expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byType(BottomNav), findsOneWidget);
 
     // A page under a tab's path, beside that tab's branch route.
@@ -62,6 +63,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chat'), findsOneWidget);
     expect(find.byType(BottomNav), findsNothing);
+  });
+
+  testWidgets('Home: the menu opens the drawer and back closes it before leaving', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/home');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Open sidebar'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Close menu'), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue, reason: 'back is taken by the drawer');
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Close menu'), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    // Drawer closed, on Home: back is no longer taken (it leaves the app).
+    expect(await tester.binding.handlePopRoute(), isFalse);
   });
 
   testWidgets('tab taps switch tabs; back from a tab root goes Home', (tester) async {

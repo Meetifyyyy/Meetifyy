@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +17,8 @@ import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy/features/auth/widgets/auth_button.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fonts.dart';
 
 class _Store implements SessionStore {
   SessionTokens? tokens;
@@ -52,15 +53,8 @@ class _Adapter implements HttpClientAdapter {
 ResponseBody _json(int status, Object body) =>
     ResponseBody.fromString(jsonEncode(body), status, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
 
-/// The real Inter, so text measures as on the device (the test font draws
-/// every glyph 1 em wide and would wrap the sub line).
-Future<void> _loadInter() async {
-  final bytes = File('../packages/meetifyy_ui/assets/fonts/Inter-Variable.ttf').readAsBytesSync();
-  await (FontLoader('packages/meetifyy_ui/Inter')..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadInter);
   late _Store store;
   late _Adapter adapter;
   late ProviderContainer container;

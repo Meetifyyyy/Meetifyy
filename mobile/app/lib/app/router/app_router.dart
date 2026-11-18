@@ -7,6 +7,8 @@ import '../../core/session/redirect_intent.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
 import '../../features/auth/auth.dart';
+import '../../features/feed/feed.dart';
+import '../shell/app_drawer.dart';
 import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';
 import 'route_guards.dart';
@@ -65,7 +67,17 @@ List<RouteBase> buildAppRoutes() => [
         pageBuilder: (context, state, navigationShell) =>
             MeetifyyPage.of(state, AppShell(navigationShell: navigationShell)),
         branches: [
-          _tab(Routes.home, 'Home', 'Composer, Your communities strip, ranked For You feed, pull to refresh, header and drawer.', 'P4'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.home,
+                pageBuilder: (context, state) => MeetifyyPage.of(
+                  state,
+                  Builder(builder: (context) => HomeScreen(onMenu: () => AppDrawerScope.maybeOf(context)?.open())),
+                ),
+              ),
+            ],
+          ),
           _tab(Routes.campus, 'Campus', 'Hub with Directory, Communities, Events and Confessions.', 'P9'),
           _tab(Routes.messages, 'Messages', 'Direct and group conversations, pinned, muted and unread.', 'P6'),
           _tab(Routes.crew, 'Find your crew', 'Activity tabs and cards, Instant Match card.', 'P10'),

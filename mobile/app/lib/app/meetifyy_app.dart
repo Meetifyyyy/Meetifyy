@@ -38,7 +38,10 @@ class MeetifyyApp extends ConsumerWidget {
           maxScaleFactor: maxTextScale,
           child: MeetifyyTheme(
             data: theme,
-            child: SystemBarsRegion(dark: theme.isDark, child: child ?? const SizedBox.shrink()),
+            child: ScrollConfiguration(
+              behavior: const MeetifyyScrollBehavior(),
+              child: SystemBarsRegion(dark: theme.isDark, child: child ?? const SizedBox.shrink()),
+            ),
           ),
         );
       },

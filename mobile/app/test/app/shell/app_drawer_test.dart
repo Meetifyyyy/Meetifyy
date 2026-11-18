@@ -1,0 +1,143 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy/app/shell/app_drawer.dart';
+import 'package:meetifyy/core/lifecycle/app_idle.dart';
+import 'package:meetifyy/core/network/api_provider.dart';
+import 'package:meetifyy/core/session/session_controller.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fonts.dart';
+
+class _Adapter implements HttpClientAdapter {
+  final paths = <String>[];
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    paths.add(options.path);
+    return ResponseBody.fromString(jsonEncode(<Object?>[]), 200, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Credentials implements SessionCredentials {
+  @override
+  Future<SessionTokens?> read() async => null;
+  @override
+  Future<void> save(SessionTokens value) async {}
+  @override
+  Future<void> clear() async {}
+}
+
+void main() {
+  setUpAll(loadInter);
+  late AppDrawerController controller;
+  late List<String> events;
+
+  Future<void> pump(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080.75, 2409);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.padding = const FakeViewPadding(top: 30 * 2.75, bottom: 48 * 2.75);
+    addTearDown(tester.view.reset);
+    controller = AppDrawerController();
+    addTearDown(controller.dispose);
+    events = [];
+    final adapter = _Adapter();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialSessionProvider.overrideWithValue(
+            SessionState.signedIn(
+              CurrentUser.fromJson({
+                'id': 'u-me',
+                'username': 'aarav.k',
+                'displayName': 'Aarav Kapoor',
+                'followersCount': 1248,
+                'followingCount': 191,
+              }),
+            ),
+          ),
+          appIdleProvider.overrideWith((ref) async {}),
+          apiProvider.overrideWith(
+            (ref) => MeetifyyApi(
+              ApiClient(
+                config: ApiConfig(baseUrl: Uri.parse('https://api.example.test'), userAgent: 'Meetifyy/test (Android)'),
+                credentials: _Credentials(),
+                adapter: adapter,
+              ),
+            ),
+          ),
+        ],
+        child: WidgetsApp(
+          color: const Color(0xFF2563EB),
+          builder: (context, _) => MeetifyyTheme(
+            data: MeetifyyThemeData.light,
+            child: AppDrawer(
+              controller: controller,
+              actions: AppDrawerActions(
+                onProfile: (list) => events.add('profile:${list ?? ''}'),
+                onSettings: () => events.add('settings'),
+                onCommunity: (id) => events.add('community:$id'),
+                onAllCommunities: (any) => events.add('all:$any'),
+                onBrand: () => events.add('brand'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('opens to the measured layout and closes from the scrim', (tester) async {
+    await pump(tester);
+    expect(find.text('Aarav Kapoor'), findsNothing, reason: 'closed draws nothing');
+    controller.open();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 170));
+    final half = tester.getTopLeft(find.bySemanticsLabel('Close menu')).dx;
+    expect(half, lessThan(247));
+    expect(half, greaterThan(150), reason: 'the open curve is front-loaded');
+    await tester.pumpAndSettle();
+
+    // drawer-light.json (393 × 876, status 30, navigation 48).
+    expect(tester.getRect(find.bySemanticsLabel('Close menu')), const Rect.fromLTWH(247, 36, 44, 44));
+    expect(tester.getTopLeft(find.byType(Wordmark)), const Offset(20, 50));
+    expect(tester.getSize(find.byType(Wordmark)).height, 16);
+    expect(tester.getRect(find.bySemanticsLabel(RegExp('^View profile'))).top, 90);
+    expect(tester.getTopLeft(find.byType(MeetifyyAvatar)), const Offset(25, 103));
+    expect(tester.getTopLeft(find.text('Aarav Kapoor')).dy, closeTo(109.2, 0.5));
+    expect(find.text('@aarav.k'), findsOneWidget);
+    expect(find.text('1,248'), findsOneWidget, reason: 'grouped like toLocaleString');
+    expect(tester.getTopLeft(find.text('1,248')), const Offset(33, 169));
+    expect(tester.getTopLeft(find.text('COMMUNITIES')).dy, closeTo(256.39, 0.6));
+    expect(tester.getRect(find.bySemanticsLabel(RegExp('^Settings'))), const Rect.fromLTWH(12, 764, 227, 52));
+    expect(tester.getTopLeft(find.bySemanticsLabel('Switch to dark mode')), const Offset(247, 770));
+
+    await tester.tapAt(const Offset(360, 400));
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    expect(find.text('Aarav Kapoor'), findsNothing);
+  });
+
+  testWidgets('links report where to go; the communities box opens', (tester) async {
+    await pump(tester);
+    controller.open();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1,248'));
+    await tester.tap(find.bySemanticsLabel(RegExp('^View profile')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Settings')));
+    expect(events, ['profile:followers', 'profile:', 'settings']);
+
+    await tester.tap(find.text('COMMUNITIES'));
+    await tester.pumpAndSettle();
+    expect(find.text('You haven’t joined any yet'), findsOneWidget);
+    await tester.tap(find.text('Explore communities'));
+    expect(events.last, 'all:false');
+  });
+}

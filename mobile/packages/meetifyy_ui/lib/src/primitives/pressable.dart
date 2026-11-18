@@ -7,6 +7,8 @@ import '../tokens/motion.dart';
 /// that change too (a pressed background).
 ///
 /// Announced as a button with [semanticLabel] (or its child's text).
+/// [onPressDown] fires as the finger lands (the web's `pointerdown`), for
+/// warming up what a tap will open.
 class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
@@ -19,6 +21,7 @@ class Pressable extends StatefulWidget {
     this.curve = Motion.ease,
     this.semanticLabel,
     this.enabled = true,
+    this.onPressDown,
   }) : assert(child != null || builder != null, 'Pressable needs a child or a builder');
 
   final VoidCallback? onTap;
@@ -30,6 +33,7 @@ class Pressable extends StatefulWidget {
   final Curve curve;
   final String? semanticLabel;
   final bool enabled;
+  final VoidCallback? onPressDown;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -55,7 +59,12 @@ class _PressableState extends State<Pressable> {
       label: widget.semanticLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: _interactive ? (_) => _set(true) : null,
+        onTapDown: _interactive
+            ? (_) {
+                _set(true);
+                widget.onPressDown?.call();
+              }
+            : null,
         onTapUp: _interactive ? (_) => _set(false) : null,
         onTapCancel: _interactive ? () => _set(false) : null,
         onTap: _interactive ? widget.onTap : null,
