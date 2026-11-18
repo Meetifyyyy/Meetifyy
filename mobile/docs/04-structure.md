@@ -315,10 +315,11 @@ core/
 │   ├── offline_guard.dart                  # ← shared/lib/offlineGuard.js
 │   └── error_messages.dart                 # ← shared/utils/networkErrors.js
 ├── realtime/
-│   ├── realtime_service.dart               # ← shared/stores/useGlobalSocketStore.js, mobile/backgroundSocket.js
-│   ├── realtime_events.dart                # sealed event types + decoding
-│   ├── realtime_sync.dart                  # ← shared/components/SocketManager.jsx, shared/hooks/useGlobalSocketSync.js
+│   ├── realtime_service.dart               # built (D-060): socket per user, fresh-token auth, background release, revive,
+│   │                                        # session:revoked ← shared/stores/useGlobalSocketStore.js, mobile/backgroundSocket.js
 │   └── presence.dart                       # ← shared/utils/presence.js, usePresenceVisibility.js
+│   (no central realtime_sync: each feature's application layer subscribes to the events it owns, D-060;
+│    SocketManager.jsx and useGlobalSocketSync.js are ported handler by handler into those features)
 ├── query/
 │   ├── cache_policy.dart                   # stale/cache times per resource
 │   ├── paged_notifier.dart                 # infinite lists (cursor/offset)

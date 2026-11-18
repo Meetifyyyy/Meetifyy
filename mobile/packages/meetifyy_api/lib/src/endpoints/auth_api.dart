@@ -44,6 +44,11 @@ class AuthApi {
     return _client.get('/api/auth/session', _profileOf);
   }
 
+  /// `GET /api/auth/session` from the server, never the boot profile: whether
+  /// this session is still valid. A 401 goes through the client's refusal
+  /// path, which signs the app out (the realtime `session:revoked` check).
+  Future<SessionProfile> verify() => _client.get('/api/auth/session', _profileOf);
+
   /// The launch refresh (local-first boot): rotates the session and, with
   /// [includeProfile], carries the profile for the next [session] call.
   Future<RefreshOutcome> refresh({bool includeProfile = false}) => _client.refresh.refresh(includeProfile: includeProfile);

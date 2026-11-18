@@ -10,6 +10,7 @@ import '../core/lifecycle/first_frame_gate.dart';
 import '../core/lifecycle/frame_report.dart';
 import '../core/lifecycle/launch_marks.dart';
 import '../core/network/api_provider.dart';
+import '../core/realtime/realtime_service.dart';
 import '../core/session/session_controller.dart';
 import '../core/session/session_store.dart';
 import '../core/system_ui/system_bars.dart';
@@ -25,7 +26,8 @@ import '../core/version/version_gate.dart';
 /// account is signed in on its very first frame). After the first frame: the
 /// launch refresh, in the foreground. The first frame itself is held until the
 /// first screen has its essentials (FirstFrameGate). The version gate checks
-/// as the app starts (UpdateGate); error reporting joins as it is built.
+/// as the app starts (UpdateGate); realtime starts after the first frame;
+/// error reporting joins as it is built.
 Future<void> bootstrap() async {
   LaunchMarks.start();
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -64,6 +66,9 @@ Future<void> bootstrap() async {
         debugPrint('Launch refresh failed: $error');
       }),
     );
+    // Realtime for as long as the app runs: connected while someone is signed
+    // in, from after the first frame (the web loads it after the session too).
+    container.listen(realtimeProvider, (_, _) {});
   });
 }
 
