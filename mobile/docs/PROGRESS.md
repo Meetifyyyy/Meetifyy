@@ -23,7 +23,7 @@ check since the session layer is pending.
 |---|---|---|
 | Planning (inventory, stack, architecture, structure, roadmap) | Done; owner answered Q-01, Q-04–Q-10 | Owner review of `mobile/docs/` |
 | P0 Toolchain and skeleton | Done | G0 |
-| P1 Core platform and walking skeleton | In progress | G1 |
+| P1 Core platform and walking skeleton | Built; **waiting for the G1 review** (see below) | G1 |
 | P2 Design system and shared components | Not started | G2 |
 | P3 Auth | Not started | G3 |
 | P4 Home and posts | Not started | G4 |
@@ -35,6 +35,43 @@ check since the session layer is pending.
 | P10 Crew and Instant Match | Not started | G10 |
 | P11 Settings | Not started | G11 |
 | P12 Hardening and release | Not started | Release candidate |
+
+## G1 review (ready 2026-11-18)
+
+**How:** the "Flutter DEV" app on the I2208 is a profile build against the dev
+API. Sign in with your dev account. Everything except the opening screen,
+Login, Home's header, the drawer and the bottom nav is a labelled placeholder.
+
+**What to judge (roadmap G1):** opening screen; Login, including the keyboard;
+Home's header and auto-hiding chrome; drawer (profile card, Communities box,
+Settings row, theme toggle); icons; slide and centre transitions and back;
+the theme switch (circle from the toggle); system bars in both themes.
+
+**Measured against the shipped app on this phone** (offline capture of the
+exact bundle, the phone's own bar sizes): opening screen within 1 px per
+region; Login within 0.73 px; drawer 0 px in dark and light; update wall
+within 0.4 px. Text lines can differ by up to 0.2 px each (R-02).
+
+**Cold start** (`am start -W`, profile build, warm page cache): opening screen
+1051–1080 ms, signed-in Home 1083–1141 ms to display, the native splash held
+until that first frame. For reference, the Capacitor perf build measured on
+2026-11-11: splash reveal at +1171 ms and Home painted 858 ms in-app (median).
+Not like for like yet: Home has no feed until P4.
+
+**Deliberate differences from the Capacitor app:** the update wall follows
+dark mode (K-02, D-054); Dicebear (SVG) avatars are drawn into PNGs once
+(D-058); the socket renews an expiring token before connecting (D-060).
+
+**Known open points:** the theme switch's own frame is still over budget
+(about 18 ms build and 34–47 ms raster on this phone, D-056); start-up waits
+about 100 ms on the secure-storage read, which a native read during engine
+start-up could hide; `KeyboardLift` moves to P2 with the sheets; realtime has
+not yet run on the phone with a real account (the bell's dot should follow
+new notifications once you sign in).
+
+**Questions that become relevant now:** Q-03 (back: Capacitor-style close
+animation, or Android's predictive back; parity is the default). Q-02 (keep
+Capacitor users signed in across the update) can wait until P12.
 
 ## Planning (2026-11-18): done
 
