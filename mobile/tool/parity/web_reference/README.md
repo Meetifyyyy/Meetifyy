@@ -54,7 +54,14 @@ cp mobile/app/config/mock.example.json mobile/app/config/mock.json
 
 Any username and password sign in as the invented user. Only debug builds
 accept an `http://localhost` API (AppConfig, and the debug network security
-config allows cleartext to localhost only). The mock's pictures are SVG data
+config allows cleartext to localhost only), plus profile builds made for the
+mock, to measure frames and start-up of signed-in screens:
+
+```sh
+flutter build apk --profile --flavor dev --dart-define-from-file=config/mock.json --dart-define=MEETIFYY_MOCK_API=true
+```
+
+Release builds refuse it whatever the defines. The mock's pictures are SVG data
 URLs, which the app's image decoder does not read, so avatars show the default
 glyph.
 

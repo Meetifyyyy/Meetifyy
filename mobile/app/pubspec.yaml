@@ -41,3 +41,5 @@ flutter:
     - assets/images/open/
     - assets/images/auth/
     - assets/images/brand/
+  shaders:
+    - shaders/theme_reveal.frag

@@ -27,6 +27,10 @@ class AppConfig {
   });
 
   /// The values compiled into this build.
+  /// Whether this build may talk to a mock API on localhost (see [AppConfig.parse]).
+  static const bool localhostAllowed =
+      kDebugMode || (kProfileMode && bool.fromEnvironment('MEETIFYY_MOCK_API'));
+
   factory AppConfig.fromEnvironment() => AppConfig.parse(const {
         'MEETIFYY_ENV': String.fromEnvironment('MEETIFYY_ENV'),
         'MEETIFYY_API_URL': String.fromEnvironment('MEETIFYY_API_URL'),
@@ -43,9 +47,10 @@ class AppConfig {
   /// Validates [values] (keys as in `config/*.example.json`).
   ///
   /// [allowLocalhost] permits `http://localhost` / `127.0.0.1` API and site
-  /// URLs for the mock API used in UI verification; it defaults to debug
-  /// builds only, where the debug manifest also allows that cleartext.
-  factory AppConfig.parse(Map<String, String> values, {bool allowLocalhost = kDebugMode}) {
+  /// URLs for the mock API used in UI verification: in debug builds, and in a
+  /// profile build made with `--dart-define=MEETIFYY_MOCK_API=true` (to
+  /// measure signed-in screens without a real account). Never in release.
+  factory AppConfig.parse(Map<String, String> values, {bool allowLocalhost = localhostAllowed}) {
     final problems = <String>[];
     String value(String key) => (values[key] ?? '').trim();
 

@@ -309,6 +309,7 @@ core/
 ├── lifecycle/
 │   ├── first_frame_gate.dart               # deferFirstFrame until the first screen's essentials (cap 900 ms) ← mobile/launchReadiness.js (D-055)
 │   ├── launch_marks.dart                   # Timeline marks, reportFullyDrawn, MEETIFYY_PERF print ← mobile/launchPerfLog.js
+│   ├── frame_report.dart                   # MEETIFYY_PERF: frame bursts with build/raster times and slow frames
 │   └── app_idle.dart                       # first idle moment after launch ← requestIdleCallback uses
 ├── network/
 │   ├── api_provider.dart                   # builds MeetifyyApi ← shared/api/apiClient.js
@@ -357,7 +358,7 @@ core/
 │   └── instagram_stories.dart              # ← platform/capacitor/instagramStories.js
 ├── theme/
 │   ├── theme_controller.dart               # ← shared/context/ThemeContext.jsx, core/theme/resolveTheme.js
-│   └── theme_reveal.dart                   # GPU snapshot + growing hole (D-056) ← shared/theme/themeTransition.js, ThemeRevealPlugin.java
+│   └── theme_reveal.dart                   # snapshot, then switch, then a shader-drawn growing hole (D-056; app/shaders/theme_reveal.frag) ← shared/theme/themeTransition.js, ThemeRevealPlugin.java
 ├── system_ui/
 │   ├── system_bars.dart                    # ← mobile/installSystemBars.js, shared/hooks/useSystemBars.js
 │   ├── keyboard.dart                       # ← useKeyboardInset.js, useKeyboardRoom.js, keyboardFocus.js

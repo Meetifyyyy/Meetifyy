@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,9 +17,13 @@ import 'theme_controller.dart';
 /// the circle shrinks back to the theme it came from. The theme that stays is
 /// the last press.
 ///
-/// Flutter-native, without a platform screenshot: the app is snapshotted on
-/// the GPU (`toImageSync`) in the old theme, switches, and the snapshot is
-/// drawn over it with a growing hole. While a reveal runs the app keeps
+/// Flutter-native, without a platform screenshot: after the current frame the
+/// app is snapshotted on the GPU in the old theme, then the theme switches and
+/// the snapshot is drawn over it with a growing hole — the native driver's
+/// order (begin → apply → reveal), so the snapshot's cost falls while the
+/// screen is still, not in the circle's first frame. A press while the
+/// snapshot is taken cancels the switch (and a further press restores it), as
+/// a reverse() during the native begin does. While a reveal runs the app keeps
 /// rendering the theme it is revealing ([displayedBrightness]), so turning
 /// round never flashes; the switch back happens when the snapshot covers the
 /// whole screen again. The system bar icons flip as the circle passes each bar.
@@ -40,6 +46,14 @@ class ThemeRevealController extends ChangeNotifier {
   Brightness _from = Brightness.light;
   Brightness? _showing;
 
+  /// A snapshot is being taken; the switch waits for it.
+  bool _capturing = false;
+
+  /// Pressed again while capturing: switch nothing when it arrives.
+  bool _cancelled = false;
+  Duration? _pressedAt;
+  bool _disposed = false;
+
   /// The brightness the app must draw while a reveal runs (the one being
   /// revealed), or null to follow the preference.
   Brightness? get displayedBrightness => _showing;
@@ -56,20 +70,45 @@ class ThemeRevealController extends ChangeNotifier {
       host.turnRound();
       return true;
     }
-    final before = _ref.read(themeControllerProvider).resolve(platformBrightness);
-    final snapshot = host != null && !host.reduceMotion ? host.capture() : null;
-    if (!theme.toggle(platformBrightness: platformBrightness)) {
-      snapshot?.dispose();
-      return false;
+    final now = _ref.read(monotonicClockProvider)();
+    if (_capturing) {
+      final last = _pressedAt;
+      if (last != null && now - last < Motion.themeRevealPressGap) return false;
+      _pressedAt = now;
+      _cancelled = !_cancelled;
+      return true;
     }
-    if (snapshot == null || host == null) return true;
+    if (host == null || host.reduceMotion) return theme.toggle(platformBrightness: platformBrightness);
+    _capturing = true;
+    _cancelled = false;
+    _pressedAt = now;
+    unawaited(host.capture().then((snapshot) => _begin(snapshot, origin, platformBrightness)));
+    return true;
+  }
+
+  void _begin(ui.Image? snapshot, Offset origin, Brightness platformBrightness) {
+    _capturing = false;
+    final host = _host;
+    if (_disposed || _cancelled) {
+      snapshot?.dispose();
+      return;
+    }
+    final before = _ref.read(themeControllerProvider).resolve(platformBrightness);
+    if (!_ref.read(themeControllerProvider.notifier).toggle(platformBrightness: platformBrightness)) {
+      snapshot?.dispose();
+      return;
+    }
+    // No picture (nothing painted yet, or the capture failed): switch at once.
+    if (snapshot == null || host == null) {
+      snapshot?.dispose();
+      return;
+    }
     _snapshot = snapshot;
     _origin = origin;
     _from = before;
     _showing = before == Brightness.light ? Brightness.dark : Brightness.light;
     notifyListeners();
     host.play();
-    return true;
   }
 
   void _finish() {
@@ -81,6 +120,7 @@ class ThemeRevealController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _snapshot?.dispose();
     super.dispose();
   }
@@ -107,6 +147,13 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
   bool get reduceMotion => MediaQuery.disableAnimationsOf(context);
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_RevealShader.load());
+  }
+
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final controller = ref.read(themeRevealProvider);
@@ -116,17 +163,36 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
     }
   }
 
-  ui.Image? capture() {
+  /// The app as last painted, at full resolution, taken after the current
+  /// frame (so nothing is waiting to paint) on its own raster task.
+  Future<ui.Image?> capture() async {
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    await SchedulerBinding.instance.endOfFrame;
+    if (!mounted) return null;
     final boundary = _boundary.currentContext?.findRenderObject();
-    if (boundary is! RenderRepaintBoundary) return null;
+    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
+      debugPrint('Theme reveal: nothing to capture ($boundary)');
+      return null;
+    }
     try {
-      return boundary.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
-    } on Object {
+      return await boundary.toImage(pixelRatio: pixelRatio);
+    } on Object catch (error) {
+      // The theme still switches, without the circle.
+      debugPrint('Theme reveal: capture failed: $error');
       return null;
     }
   }
 
-  void play() => _progress.forward(from: 0);
+  /// Resetting the controller to 0 reports `dismissed`, which is how a
+  /// reversed reveal ends; it must not end the reveal that is starting.
+  bool _restarting = false;
+
+  void play() {
+    _restarting = true;
+    _progress.value = 0;
+    _restarting = false;
+    unawaited(_progress.forward());
+  }
 
   /// Runs the other way from where it is, at the same speed (`reverse()`).
   void turnRound() {
@@ -138,6 +204,7 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
   }
 
   void _onStatus(AnimationStatus status) {
+    if (_restarting) return;
     if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) _controller?._finish();
   }
 
@@ -205,7 +272,14 @@ class _RevealOverlay extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        CustomPaint(painter: _HolePainter(snapshot: snapshot, origin: origin, radius: radius)),
+        CustomPaint(
+          painter: _HolePainter(
+            snapshot: snapshot,
+            origin: origin,
+            radius: radius,
+            edge: 0.5 / MediaQuery.devicePixelRatioOf(context),
+          ),
+        ),
         Positioned(
           top: 0,
           left: 0,
@@ -231,17 +305,51 @@ class _RevealOverlay extends StatelessWidget {
   }
 }
 
-/// The old theme's snapshot with a circular hole at [origin].
+/// The overlay's fragment program (shaders/theme_reveal.frag), loaded when
+/// the app starts; until it is ready the overlay is drawn with a clip.
+abstract final class _RevealShader {
+  static ui.FragmentProgram? program;
+  static Future<void>? _loading;
+
+  static Future<void> load() => _loading ??= ui.FragmentProgram.fromAsset('shaders/theme_reveal.frag').then(
+        (p) => program = p,
+        onError: (Object error) => debugPrint('Theme reveal shader unavailable: $error'),
+      );
+}
+
+/// The old theme's snapshot with a circular hole at [origin]: one pass of
+/// the reveal shader, or a clip while the shader is not loaded.
+///
+/// The clip costs this phone 20-49 ms of raster a frame while the circle is
+/// small (a near-full-screen stencil, then the full-screen image through it),
+/// against a budget of 16.7 ms (I2208, profile build, 2026-11-18).
 class _HolePainter extends CustomPainter {
-  const _HolePainter({required this.snapshot, required this.origin, required this.radius});
+  _HolePainter({required this.snapshot, required this.origin, required this.radius, required this.edge});
 
   final ui.Image snapshot;
   final Offset origin;
   final double radius;
 
+  /// Half the antialiased edge, in logical pixels.
+  final double edge;
+
   @override
   void paint(Canvas canvas, Size size) {
     final dst = Offset.zero & size;
+    final program = _RevealShader.program;
+    if (program != null) {
+      final shader = program.fragmentShader()
+        ..setFloat(0, size.width)
+        ..setFloat(1, size.height)
+        ..setFloat(2, origin.dx)
+        ..setFloat(3, origin.dy)
+        ..setFloat(4, radius)
+        ..setFloat(5, edge)
+        ..setImageSampler(0, snapshot);
+      canvas.drawRect(dst, Paint()..shader = shader);
+      shader.dispose();
+      return;
+    }
     final hole = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(dst)
@@ -259,5 +367,6 @@ class _HolePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HolePainter old) => old.radius != radius || old.snapshot != snapshot || old.origin != origin;
+  bool shouldRepaint(_HolePainter old) =>
+      old.radius != radius || old.snapshot != snapshot || old.origin != origin || old.edge != edge;
 }

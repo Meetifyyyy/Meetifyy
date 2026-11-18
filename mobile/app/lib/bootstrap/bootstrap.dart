@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../app/meetifyy_app.dart';
 import '../core/config/app_config.dart';
 import '../core/lifecycle/first_frame_gate.dart';
+import '../core/lifecycle/frame_report.dart';
 import '../core/lifecycle/launch_marks.dart';
 import '../core/network/api_provider.dart';
 import '../core/session/session_controller.dart';
@@ -54,6 +55,7 @@ Future<void> bootstrap() async {
 
   binding.addPostFrameCallback((_) {
     LaunchMarks.mark('surface');
+    FrameReport.start(refreshRate: binding.platformDispatcher.views.first.display.refreshRate);
     gate.firstBuildDone();
     // Fire-and-forget: the app is usable with the cached account meanwhile;
     // the controller applies whatever the refresh decides.

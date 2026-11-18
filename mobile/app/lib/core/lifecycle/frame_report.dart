@@ -1,0 +1,58 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+
+/// Frame timings for measurement builds (`--dart-define=MEETIFYY_PERF=true`):
+/// frames are grouped into bursts (an animation, a scroll) separated by 300 ms
+/// without a frame, and each burst is printed when it ends, e.g.
+///
+///     meetifyy frames  48  build p50 2.1 max 4.3  raster p50 3.0 max 9.8  over budget 1 (build/raster ms: #0 3/21)
+///
+/// The budget is the display's frame interval (16.7 ms at 60 Hz).
+abstract final class FrameReport {
+  static const enabled = bool.fromEnvironment('MEETIFYY_PERF');
+  static const _quiet = Duration(milliseconds: 300);
+
+  static final List<FrameTiming> _burst = [];
+  static Timer? _end;
+  static bool _started = false;
+
+  /// Starts collecting; does nothing unless [enabled].
+  static void start({double refreshRate = 60}) {
+    if (!enabled || _started) return;
+    _started = true;
+    final budget = Duration(microseconds: (1e6 / refreshRate).round());
+    SchedulerBinding.instance.addTimingsCallback((timings) {
+      _burst.addAll(timings);
+      _end?.cancel();
+      _end = Timer(_quiet, () => _flush(budget));
+    });
+  }
+
+  static void _flush(Duration budget) {
+    if (_burst.isEmpty) return;
+    debugPrint(summarize(List.of(_burst), budget));
+    _burst.clear();
+  }
+
+  /// One burst as a line (exposed for tests).
+  @visibleForTesting
+  static String summarize(List<FrameTiming> frames, Duration budget) {
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    String stats(List<double> v) {
+      v.sort();
+      return 'p50 ${v[v.length ~/ 2].toStringAsFixed(1)} max ${v.last.toStringAsFixed(1)}';
+    }
+
+    final build = [for (final f in frames) ms(f.buildDuration)];
+    final raster = [for (final f in frames) ms(f.rasterDuration)];
+    final slow = [
+      for (var i = 0; i < frames.length; i++)
+        if (frames[i].buildDuration > budget || frames[i].rasterDuration > budget)
+          '#$i ${ms(frames[i].buildDuration).toStringAsFixed(0)}/${ms(frames[i].rasterDuration).toStringAsFixed(0)}',
+    ];
+    return 'meetifyy frames ${frames.length.toString().padLeft(3)}  build ${stats(build)}  raster ${stats(raster)}  '
+        'over budget ${slow.length}${slow.isEmpty ? '' : ' (build/raster ms: ${slow.join(', ')})'}';
+  }
+}
