@@ -22,6 +22,7 @@ class HomeHeader extends StatelessWidget {
     required this.onSearch,
     required this.onNotifications,
     required this.onBrand,
+    this.onBrandLongPress,
   });
 
   final VoidCallback onMenu;
@@ -30,6 +31,9 @@ class HomeHeader extends StatelessWidget {
 
   /// The wordmark: back to the top of the feed.
   final VoidCallback onBrand;
+
+  /// A long press on the wordmark (development builds: the Component Lab).
+  final VoidCallback? onBrandLongPress;
 
   static const double height = 56;
 
@@ -64,6 +68,7 @@ class HomeHeader extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onBrand,
+                onLongPress: onBrandLongPress,
                 child: const Wordmark(height: 15),
               ),
             ),

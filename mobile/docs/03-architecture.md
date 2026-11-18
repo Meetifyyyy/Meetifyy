@@ -232,12 +232,24 @@ the online-only wrapper.
 
 ## 12. Keyboard
 
-`Scaffold.resizeToAvoidBottomInset: false` app-wide. `KeyboardLift` (design system)
-translates docked UI by `MediaQuery.viewInsetsOf(context).bottom`, which follows the
-IME animation frame by frame on Android 11+. Sheets lift with it. Forms add bottom
-scroll padding equal to the inset and keep the focused field visible
-(`Scrollable.ensureVisible` after the frame). This reproduces "the keyboard slides
-over the page" without any native plugin.
+The keyboard overlays the page (no `Scaffold`, nothing resizes). `KeyboardLift`
+(design system) translates docked UI by the keyboard inset; sheets stand on it.
+Forms add bottom scroll padding equal to the inset and keep the focused field
+visible (`Scrollable.ensureVisible` after the frame).
+
+**Revised (2026-11-18, R-16):** the plan was to read
+`MediaQuery.viewInsetsOf(context).bottom`, which Flutter updates on every frame
+of the IME animation on Android 11+. Measured by screen recording on the
+I2208, a sheet on that value jumps ahead of the keyboard in the first frame
+and then trails it by 1–2 frames (the inset reaches the screen through
+Flutter's pipeline after the IME has already moved). The inset is therefore
+**predicted**: a small native channel reports each IME animation as it starts
+(from, to, duration, the interpolator sampled, start time on the monotonic
+clock), and a Dart controller computes the inset for each frame's presentation
+time, the Capacitor app's model (one event, the IME's own curve) with Flutter's
+frame clock. It falls back to `viewInsets` when no animation is reported
+(floating or hardware keyboard), and snaps to `viewInsets` when an animation
+ends.
 
 ## 13. Errors and gates
 

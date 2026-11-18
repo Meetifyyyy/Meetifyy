@@ -187,14 +187,14 @@ meetifyy_ui/
 │       │   ├── smooth_height.dart     # ← useSmoothHeight.js
 │       │   └── skeleton.dart          # ← skeletons/Skeleton.jsx
 │       └── components/
-│           ├── buttons/       primary_button.dart, secondary_button.dart, ghost_button.dart, danger_button.dart, icon_circle_button.dart, link_text.dart, button_spinner.dart
+│           ├── buttons/       action_button.dart (built: `.action-btn` primary/secondary/danger), icon_circle_button.dart, link_text.dart, button_spinner.dart
 │           ├── glass_pill.dart                    # ← ui/GlassPill
 │           ├── action_dot.dart · count_badge.dart · calendar_tile.dart (← ui/CalendarIcon)
 │           ├── page_header.dart                   # ← layout/PageHeader.jsx
 │           ├── collapsing_header.dart             # ← CollapsingHeader, useCollapsingHeader.js
 │           ├── tabs/          tab_strip.dart, swipe_tab_view.dart   # ← communities/hooks/useTabSwipe.js
-│           ├── sheets/        drag_sheet.dart, drag_sheet_route.dart, sheet_handle.dart, sheet_skirt.dart   # ← DragSheet
-│           ├── dialogs/       confirm_dialog.dart, dialog_route.dart                                        # ← modals/ConfirmModal.jsx
+│           ├── sheet/         drag_sheet.dart (built: route, frame, handle, skirt, backdrop), sheet_drag_gesture.dart (built),
+│           │                  confirm_sheet.dart (built ← modals/ConfirmModal.jsx; a confirm is a DragSheet, D-063)   # ← DragSheet
 │           ├── menus/         popover_menu.dart, popover_route.dart, menu_position.dart                    # ← ui/Menu
 │           ├── inputs/        text_input.dart, password_input.dart, otp_code_input.dart, search_input.dart, select_input.dart, char_counter.dart
 │           ├── feedback/      toast.dart, toast_overlay.dart, spinner.dart, pull_to_refresh.dart, offline_banner.dart
@@ -595,8 +595,8 @@ features/
 │       │            verification_camera.dart (← VerificationCameraCapture.jsx, cameraAccess.js), blocked_contact_row.dart,
 │       │            help/ (help_view.dart, help_actions.dart, help_footer.dart, my_requests.dart, safety_centre.dart, service_status.dart)
 │       └── sheets/  support_request_sheet.dart (← SupportRequestModal.jsx), unblock_dialog.dart, delete_account_sheet.dart
-└── dev_lab/                             # dev flavour only, never in prod builds
-    └── presentation/screens/ component_lab_screen.dart, parity_states_screen.dart, perf_overlay_toggle.dart
+└── dev_lab/                             # development debug/profile builds only (D-065; core/dev/dev_tools.dart)
+    └── screens/ component_lab_screen.dart (built), parity_states_screen.dart, perf_overlay_toggle.dart
 ```
 
 ## 6. Where the connections are

@@ -12,6 +12,13 @@ abstract final class SystemOverlays {
   /// Icons readable on a dark ([dark] = true) or light page.
   static SystemUiOverlayStyle forBackground({required bool dark}) => dark ? onDark : onLight;
 
+  /// Icons for a bar over [color]: light ones when its luma is under half
+  /// (platform/capacitor/systemBars.js `needsLightIcons`).
+  static SystemUiOverlayStyle forColor(Color color) => forBackground(dark: needsLightIcons(color));
+
+  /// `needsLightIcons`: `0.299 r + 0.587 g + 0.114 b < 0.5`.
+  static bool needsLightIcons(Color color) => 0.299 * color.r + 0.587 * color.g + 0.114 * color.b < 0.5;
+
   /// Dark icons for a light page.
   static const onLight = SystemUiOverlayStyle(
     statusBarColor: Color(0x00000000),

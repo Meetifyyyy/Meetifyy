@@ -44,6 +44,9 @@ abstract final class Routes {
   static const crewCreate = '/crew/create';
   static const settings = '/settings';
 
+  /// The Component Lab, in development builds only (`devToolsProvider`).
+  static const devLab = '/dev/lab';
+
   static String post(String id) => '/post/${_segment(id)}';
   static String userProfile(String username) => '/profile/${_segment(username)}';
   static String community(String id) => '/communities/${_segment(id)}';

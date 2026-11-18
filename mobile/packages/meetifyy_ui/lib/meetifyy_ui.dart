@@ -3,7 +3,11 @@ library;
 
 export 'src/components/avatar/meetifyy_avatar.dart';
 export 'src/components/brand/wordmark.dart';
+export 'src/components/buttons/action_button.dart';
 export 'src/components/glass/glass_surface.dart';
+export 'src/components/sheet/confirm_sheet.dart';
+export 'src/components/sheet/drag_sheet.dart';
+export 'src/components/sheet/sheet_drag_gesture.dart' show rubberBand;
 export 'src/components/states/placeholder_screen.dart';
 export 'src/icons/icon_path_data.dart';
 export 'src/icons/meetifyy_icon.dart';

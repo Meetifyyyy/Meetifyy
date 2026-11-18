@@ -89,10 +89,25 @@ const posts = [
 
 const json = (status, body) => ({ status, body });
 
+/** The signed-in user's own post, for the `own-post` scenario (its menu has Delete). */
+const ownPost = {
+  id: 'p-0',
+  authorId: me.id,
+  author: { id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar },
+  content: 'Notes from the robotics club demo day are up on the board outside lab 2.',
+  media: [],
+  likesCount: 6,
+  commentsCount: 1,
+  isLiked: false,
+  isSaved: false,
+  createdAt: ago(12),
+};
+
 /**
  * Returns the handler and the log of every request it saw. [scenario] bends
  * one answer: `update-blocked` / `update-outdated` (the version gate; the shim
- * reports app version 99.0.0).
+ * reports app version 99.0.0); `own-post` puts a post of the signed-in user
+ * first in the feed (its menu offers Delete, which opens ConfirmModal).
  */
 export function createMockApi({ scenario = '' } = {}) {
   const requests = [];
@@ -118,7 +133,7 @@ export function createMockApi({ scenario = '' } = {}) {
     ['POST', /^\/api\/auth\/session\/logout$/, () => json(200, { success: true })],
     ['GET', /^\/api\/auth\/session$/, () => json(200, { user: me, meta: {} })],
     ['GET', /^\/api\/app\/version$/, () => json(200, { android: version })],
-    ['GET', /^\/api\/posts\/feed/, () => json(200, { posts, nextCursor: null })],
+    ['GET', /^\/api\/posts\/feed/, () => json(200, { posts: scenario === 'own-post' ? [ownPost, ...posts] : posts, nextCursor: null })],
     ['GET', /^\/api\/users\/me$/, () => json(200, me)],
     ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],
     ['GET', /^\/api\/messages\/unread-count/, () => json(200, { count: 2 })],

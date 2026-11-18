@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../core/dev/dev_tools.dart';
 import '../../core/session/redirect_intent.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
 import '../../features/auth/auth.dart';
+import '../../features/dev_lab/dev_lab.dart';
 import '../../features/feed/feed.dart';
 import '../shell/app_drawer.dart';
 import '../shell/app_shell.dart';
@@ -32,7 +34,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) =>
         guardRedirect(status.value, state.uri, rememberIntent: intent.remember, takeIntent: intent.take),
     errorBuilder: (context, state) => _NotFound(location: state.uri.path),
-    routes: buildAppRoutes(),
+    routes: buildAppRoutes(devTools: ref.read(devToolsProvider)),
   );
   ref.onDispose(() {
     router.dispose();
@@ -43,8 +45,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
 /// Every route, with the screen that answers it. Screens not built yet are
 /// [PlaceholderScreen]s naming the phase that delivers them (listed in
-/// mobile/docs/PROGRESS.md).
-List<RouteBase> buildAppRoutes() => [
+/// mobile/docs/PROGRESS.md). [devTools] adds the Component Lab
+/// ([Routes.devLab]); without it the path is not found.
+List<RouteBase> buildAppRoutes({bool devTools = false}) => [
+      if (devTools)
+        GoRoute(
+          path: Routes.devLab,
+          pageBuilder: (context, state) => MeetifyyPage.of(state, const ComponentLabScreen()),
+        ),
       // Signed out.
       GoRoute(
         path: Routes.opening,

@@ -31,8 +31,14 @@ BoxShadow cssShadow(
 }
 
 /// The Gaussian sigma for a CSS `blur(px)` filter (`backdrop-filter`,
-/// `filter`): CSS defines the blur radius as the standard deviation times two.
-double cssBlurSigma(double cssBlur) => cssBlur / 2;
+/// `filter`): the length is the standard deviation itself. Measured in the
+/// rig's Chrome (2026-11-18): `backdrop-filter: blur(3px)` over a black/white
+/// edge rises 10 % → 90 % over 8 px, a sigma of 3.1.
+double cssFilterSigma(double cssBlur) => cssBlur;
+
+/// The Gaussian sigma for a CSS `box-shadow` blur radius: half of it
+/// (CSS Backgrounds 3, the same rule [cssShadow] follows).
+double cssShadowSigma(double cssBlur) => cssBlur / 2;
 
 /// `rgba(r, g, b, a)` with the alpha as CSS writes it (0-1).
 Color rgba(int r, int g, int b, double a) =>

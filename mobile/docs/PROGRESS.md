@@ -3,17 +3,14 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
-system foundation, the app entry, config, theme controller, system bars, the
-router with guards, the tab shell and bottom nav, page transitions, the API and
-session layers, the opening screen, Login, the auto-hiding chrome, Home's
-header and the drawer, the media layer (spike S3), the update gate, the
-first-frame gate and start-up marks, the theme reveal and connectivity are
-built and tested (23 design system, 36 API, 22 realtime, 143 app tests), each screen
-from measurements of the shipped Capacitor bundle, captured offline with the
-native shim (D-048). Realtime (S2) is built and wired: the bell follows pushed counts.
-Next: the remaining P1 items, then the G1 gate. The phone is still disconnected from adb, so every device
-check since the session layer is pending.
+**Current state (2026-11-18):** Phase 0 done; P1 built and waiting for the
+owner's G1 review (below). P2 started meanwhile (D-062): the shared sheet
+(`DragSheet`), the confirm sheet, the action buttons and the dev-only
+Component Lab are built, tested and checked on the I2208 beside the shipped
+app (docs/reference/drag-sheet.md). Open from that check: keyboard surfaces
+trail the keyboard by 1–2 frames (R-16, next), and the first frame of a
+blurred backdrop after an idle spell is slow (R-03). Tests: 48 design system,
+36 API, 22 realtime, 158 app.
 
 ---
 
@@ -24,7 +21,7 @@ check since the session layer is pending.
 | Planning (inventory, stack, architecture, structure, roadmap) | Done; owner answered Q-01, Q-04–Q-10 | Owner review of `mobile/docs/` |
 | P0 Toolchain and skeleton | Done | G0 |
 | P1 Core platform and walking skeleton | Built; **waiting for the G1 review** (see below) | G1 |
-| P2 Design system and shared components | Not started | G2 |
+| P2 Design system and shared components | In progress (started while G1 is pending, D-062) | G2 |
 | P3 Auth | Not started | G3 |
 | P4 Home and posts | Not started | G4 |
 | P5 Profile and social graph | Not started | G5 |
@@ -150,6 +147,18 @@ Capacitor users signed in across the update) can wait until P12.
 | `meetifyy_realtime` (spike S2, D-059): own Engine.IO v4 / Socket.IO v5 client, polling first then WebSocket upgrade | Done (package) | 22 tests: 8 codec/backoff, 14 against the backend's own socket.io 4.8.3 (incl. a middlebox holding the upgrade: stays on polling; refusal and kick not redialled; drop reconnects with fresh auth). Dev API probe (`tool/probe.dart`, no credentials): polling handshake 647 ms, upgraded 330 ms later, refusal = `io server disconnect`. App wiring below |
 | App opening screen (`features/auth/screens/app_open_screen.dart`): three slides with the web's spring pager (stiffness 120, critical damping, 8 px slop, 0.35 rubber band, turn at 20 % or 450 px/s), 4 s auto-advance (paused while dragging, backgrounded, leaving, or with reduced motion), travelling blobs that never overlap, stage parallax, photo fan, badge, tiles, accent-word underline drawn on first view, dots, actions with press feedback; launch fade + staggered entrance; leaving fades the content (170 ms) then opens with no motion and replays the entrance on return; display text follows the system size up to 1.3×, body up to 1.5× | Done (tests); **side-by-side device check pending** (phone disconnected); the signup-resume redirect arrives with sign-up (P3) | `test/features/auth/` (13 tests); the tests caught that auto-advance never started on mount (fixed) |
 | Login (`features/auth/screens/login_screen.dart` + `widgets/auth_{shell,field,button,alert,palette}.dart`): measured phone layout (hero with the 13-stop mask, frosted back button, 104 px top spacer and footer, content centred between), fields with focus ring / invalid tint / inline errors, password eye that keeps the caret, brand button with the label-up / spinner-in loading swap, bottom alert with the 4 s countdown, lower-case-unless-email, trimmed submit, the web's error texts, keyboard overlays and reveals the button, Android autofill, return to the remembered destination, one sign-in at a time | Done (tests + device: layout within 0.73 px of the shipped app; the keyboard overlays and the button is revealed above it) | `test/features/auth/login_screen_test.dart` (7 tests: both measured layouts, disabled until filled, lower-casing, refused login → alert that hides after 4 s, offline message, good login stores the session); `route_guards_test.dart` (intent after sign-in); reference in `docs/reference/login.md` |
+
+## P2 Design system and shared components: in progress
+
+| Item | Status | Evidence |
+|---|---|---|
+| `DragSheet` (D-063): bottom sheet / centred dialog route above everything; entrance, exit, drag to dismiss with the web's thresholds and springs, rubber band with skirt, dim and blur that follow the drag, handle, scrolled-content and text-field rules, Back / not dismissible / multi-step Back, tap outside, stands on the keyboard, reduced motion, content scrolls when too tall | Done (tests + device), except following the keyboard frame by frame (R-16) | `packages/meetifyy_ui/test/components/drag_sheet_test.dart` (25, each drag rule fails when broken: checked by mutation for the scroll and stale-release rules); on the I2208: geometry beside the capture, a short drag springs back, a long one closes, Back hides the keyboard first; frame times in docs/reference/drag-sheet.md |
+| `showConfirmSheet` (ConfirmModal) | Done (tests + device) | positions within 0.7 px of the capture with the real Inter; on the device within one device pixel (title glyphs 0.9 px, R-02) |
+| `ActionButton` (`.action-btn` primary / secondary / danger, disabled, icon) and its colour tokens | Done (tests + device) | used by the confirm sheet tests; held state per the CSS |
+| CSS blur sigma (D-064) | Done | measured in Chrome; the auth back button's blur corrected |
+| Component Lab (D-065) | Done (device) | `/dev/lab` from the route extra on the I2208; `test/core/dev/dev_tools_test.dart` (dev builds only; the route exists only with dev tools) |
+| Predicted keyboard inset and `KeyboardLift` (R-16, 03 §12) | Next | |
+| Dialog variants, menus, toasts, pull-to-refresh, collapsing header, tabs, inputs incl. OTP, buttons, state views, skeleton, avatar frame, glass pill; query toolkit; shared domain widgets; not-found state | Not started | |
 
 ## Placeholders in use
 

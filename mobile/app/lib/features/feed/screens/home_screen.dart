@@ -6,6 +6,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../core/dev/dev_tools.dart';
 import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
 import '../application/feed_top.dart';
@@ -85,6 +86,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onSearch: () => unawaited(context.openPage<void>(Routes.search, data: const {'autoFocus': true})),
               onNotifications: () => unawaited(context.openPage<void>(Routes.notifications)),
               onBrand: () => ref.read(feedTopProvider.notifier).request(),
+              onBrandLongPress: ref.read(devToolsProvider)
+                  ? () => unawaited(context.openPage<void>(Routes.devLab))
+                  : null,
             ),
           ),
         ],

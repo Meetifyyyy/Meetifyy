@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../core/dev/dev_tools.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/theme/theme_reveal.dart';
@@ -33,10 +34,12 @@ class MeetifyyApp extends ConsumerWidget {
       // Text selection handles and the copy/paste toolbar (D-018) read
       // Material's strings; nothing else of Material is used.
       localizationsDelegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
-      builder: (context, child) => MediaQuery.withClampedTextScaling(
-        maxScaleFactor: maxTextScale,
-        // The reveal snapshots everything below it and draws over it.
-        child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => _LabTextScale(
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: maxTextScale,
+          // The reveal snapshots everything below it and draws over it.
+          child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+        ),
       ),
     );
   }
@@ -45,6 +48,21 @@ class MeetifyyApp extends ConsumerWidget {
 /// The theme, chosen from the running reveal or the preference: the device's
 /// setting is followed live while the user has not chosen; a running reveal
 /// holds the theme it is revealing. Only this subtree rebuilds on a switch.
+/// The Component Lab's text size over the whole app, sheets included (dev
+/// builds only; nothing is set otherwise).
+class _LabTextScale extends ConsumerWidget {
+  const _LabTextScale({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scale = ref.watch(labTextScaleProvider);
+    if (scale == null) return child;
+    return MediaQuery.withClampedTextScaling(minScaleFactor: scale, maxScaleFactor: scale, child: child);
+  }
+}
+
 class _ThemedApp extends ConsumerWidget {
   const _ThemedApp({required this.child});
 

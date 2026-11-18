@@ -45,7 +45,7 @@ void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows) {
       ..addRect(outer)
       ..addRRect(hole);
     final paint = Paint()..color = s.color;
-    if (s.blur > 0) paint.maskFilter = MaskFilter.blur(BlurStyle.normal, cssBlurSigma(s.blur));
+    if (s.blur > 0) paint.maskFilter = MaskFilter.blur(BlurStyle.normal, cssShadowSigma(s.blur));
     canvas.drawPath(path, paint);
   }
   canvas.restore();

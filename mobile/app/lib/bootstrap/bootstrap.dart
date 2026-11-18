@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/meetifyy_app.dart';
 import '../core/config/app_config.dart';
+import '../core/dev/dev_tools.dart';
 import '../core/lifecycle/first_frame_gate.dart';
 import '../core/lifecycle/frame_report.dart';
 import '../core/lifecycle/launch_marks.dart';
@@ -52,6 +53,7 @@ Future<void> bootstrap() async {
   final container = ProviderContainer(
     overrides: [
       appConfigProvider.overrideWithValue(config),
+      devToolsProvider.overrideWithValue(devToolsFor(config)),
       initialThemePreferenceProvider.overrideWithValue(preference),
       sessionStoreProvider.overrideWithValue(store),
       initialSessionProvider.overrideWithValue(session),

@@ -61,9 +61,25 @@ abstract final class Motion {
 
   // -- Sheets -------------------------------------------------------------------
 
+  /// DragSheet.module.css --ds-enter / --ds-exit.
+  static const sheetEnter = Duration(milliseconds: 380);
+  static const sheetExit = Duration(milliseconds: 240);
+
   /// DragSheet.module.css --ds-ease-in / --ds-ease-out.
   static const sheetEnterCurve = Cubic(0.32, 0.72, 0, 1);
   static const sheetExitCurve = Cubic(0.4, 0, 1, 1);
+
+  /// dsBlurOut: the backdrop blur is gone after this share of the exit
+  /// (linear), ahead of the dim; dragging, after this share of the way down.
+  static const double sheetBlurGone = 0.4;
+
+  /// useSheetDrag: the gesture's spring (a slight bounce on the snap-back).
+  static const double sheetDragStiffness = 520;
+  static const double sheetDragDampingRatio = 0.86;
+
+  /// useSheetDrag: leaving by drag, critically damped, at least 1.2 px/ms.
+  static const double sheetLeaveStiffness = 320;
+  static const double sheetLeaveMinSpeed = 1.2;
 
   /// gestureSpring.js defaults: stiffness 500, critically damped.
   static const double springStiffness = 500;

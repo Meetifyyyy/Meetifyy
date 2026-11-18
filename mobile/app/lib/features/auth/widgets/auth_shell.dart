@@ -191,7 +191,7 @@ class _BackButton extends StatelessWidget {
       pressedOpacity: 1,
       builder: (context, pressed) => ClipOval(
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: cssBlurSigma(6), sigmaY: cssBlurSigma(6)),
+          filter: ImageFilter.blur(sigmaX: cssFilterSigma(6), sigmaY: cssFilterSigma(6)),
           child: Container(
             width: 40,
             height: 40,

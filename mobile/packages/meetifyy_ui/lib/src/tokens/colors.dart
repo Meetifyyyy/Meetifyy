@@ -50,6 +50,13 @@ class MeetifyyColors {
     required this.brandAccent,
     required this.brandTint,
     required this.brandDark,
+    required this.actionSecondaryBg,
+    required this.actionSecondaryBgActive,
+    required this.actionDangerBg,
+    required this.confirmIconPrimaryBg,
+    required this.confirmIconPrimary,
+    required this.confirmIconDangerBg,
+    required this.confirmIconDanger,
   });
 
   /// `:root` (light).
@@ -92,6 +99,13 @@ class MeetifyyColors {
     brandAccent: Color(0xFF7965FB),
     brandTint: Color(0xFFF0EEFF),
     brandDark: Color(0xFF0A0F1D),
+    actionSecondaryBg: Color.fromRGBO(15, 23, 42, 0.06),
+    actionSecondaryBgActive: Color.fromRGBO(15, 23, 42, 0.14),
+    actionDangerBg: Color(0xFFDC2626),
+    confirmIconPrimaryBg: Color.fromRGBO(37, 99, 235, 0.12),
+    confirmIconPrimary: Color(0xFF2563EB),
+    confirmIconDangerBg: Color.fromRGBO(239, 68, 68, 0.12),
+    confirmIconDanger: Color(0xFFEF4444),
   );
 
   /// `[data-theme="dark"]`, plus the phone-width rule that takes full-screen
@@ -135,6 +149,13 @@ class MeetifyyColors {
     brandAccent: Color(0xFF7965FB),
     brandTint: Color(0xFFF0EEFF),
     brandDark: Color(0xFF0A0F1D),
+    actionSecondaryBg: Color.fromRGBO(255, 255, 255, 0.08),
+    actionSecondaryBgActive: Color.fromRGBO(255, 255, 255, 0.16),
+    actionDangerBg: Color(0xFFDC2626),
+    confirmIconPrimaryBg: Color.fromRGBO(59, 130, 246, 0.18),
+    confirmIconPrimary: Color(0xFF60A5FA),
+    confirmIconDangerBg: Color.fromRGBO(239, 68, 68, 0.18),
+    confirmIconDanger: Color(0xFFF87171),
   );
 
   final Brightness brightness;
@@ -205,6 +226,18 @@ class MeetifyyColors {
   final Color brandAccent;
   final Color brandTint;
   final Color brandDark;
+
+  // global.css `.action-btn` tokens: --action-secondary-bg, -active,
+  // --action-danger-bg (#DC2626 keeps white text above 4.5:1).
+  final Color actionSecondaryBg;
+  final Color actionSecondaryBgActive;
+  final Color actionDangerBg;
+
+  // ConfirmModal.module.css: the icon disc above a confirmation's title.
+  final Color confirmIconPrimaryBg;
+  final Color confirmIconPrimary;
+  final Color confirmIconDangerBg;
+  final Color confirmIconDanger;
 
   bool get isDark => brightness == Brightness.dark;
 
@@ -296,6 +329,13 @@ class MeetifyyColors {
       brandAccent: c(a.brandAccent, b.brandAccent),
       brandTint: c(a.brandTint, b.brandTint),
       brandDark: c(a.brandDark, b.brandDark),
+      actionSecondaryBg: c(a.actionSecondaryBg, b.actionSecondaryBg),
+      actionSecondaryBgActive: c(a.actionSecondaryBgActive, b.actionSecondaryBgActive),
+      actionDangerBg: c(a.actionDangerBg, b.actionDangerBg),
+      confirmIconPrimaryBg: c(a.confirmIconPrimaryBg, b.confirmIconPrimaryBg),
+      confirmIconPrimary: c(a.confirmIconPrimary, b.confirmIconPrimary),
+      confirmIconDangerBg: c(a.confirmIconDangerBg, b.confirmIconDangerBg),
+      confirmIconDanger: c(a.confirmIconDanger, b.confirmIconDanger),
     );
   }
 }
