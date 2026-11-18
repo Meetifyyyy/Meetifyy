@@ -7,6 +7,7 @@ import 'package:meetifyy/app/router/transitions/centre_transition.dart';
 import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
 import 'package:meetifyy/app/router/transitions/slide_transition.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 const _width = 400.0;
 
@@ -47,9 +48,7 @@ void main() {
       ],
     );
     addTearDown(router.dispose);
-    tester.view.physicalSize = const Size(_width * 3, 2400);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+    usePhone(tester, devicePixelRatio: 3, width: _width, height: 800, top: 0, bottom: 0);
     await tester.pumpWidget(
       WidgetsApp.router(
         routerConfig: router,

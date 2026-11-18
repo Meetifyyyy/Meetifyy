@@ -30,9 +30,18 @@ abstract final class FrameReport {
     });
   }
 
+  /// The last burst of at least [_shown] frames (an animation or a scroll),
+  /// for an on-screen readout (the Component Lab): on some phones (vivo) the
+  /// log daemon drops app output. Shorter bursts are left out, among them the
+  /// one frame that redraws the readout itself.
+  static final last = ValueNotifier<String?>(null);
+  static const _shown = 10;
+
   static void _flush(Duration budget) {
     if (_burst.isEmpty) return;
-    debugPrint(summarize(List.of(_burst), budget));
+    final line = summarize(List.of(_burst), budget);
+    debugPrint(line);
+    if (_burst.length >= _shown) last.value = line;
     _burst.clear();
   }
 

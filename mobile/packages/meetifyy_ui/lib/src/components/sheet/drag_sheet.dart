@@ -584,17 +584,12 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
         child: moving,
       );
       if (_dragEnabled) {
-        sheet = RawGestureDetector(
-          gestures: {
-            SheetDragRecognizer: GestureRecognizerFactoryWithHandlers<SheetDragRecognizer>(
-              () => SheetDragRecognizer(debugOwner: this),
-              (recognizer) => recognizer
-                ..canArm = _canArm
-                ..onStart = _onDragStart
-                ..onUpdate = _onDragUpdate
-                ..onEnd = _onDragEnd,
-            ),
-          },
+        sheet = SheetDragDetector(
+          create: () => SheetDragRecognizer(debugOwner: this),
+          canArm: _canArm,
+          onStart: _onDragStart,
+          onUpdate: _onDragUpdate,
+          onEnd: _onDragEnd,
           child: sheet,
         );
       }

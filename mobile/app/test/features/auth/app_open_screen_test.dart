@@ -5,15 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
 import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 void main() {
   late GoRouter router;
   late List<Object?> loginExtras;
 
   Future<void> pumpScreen(WidgetTester tester, {bool reduceMotion = false}) async {
-    tester.view.physicalSize = const Size(1080, 2408);
-    tester.view.devicePixelRatio = 2.75;
-    addTearDown(tester.view.reset);
+    usePhone(tester, width: 1080 / 2.75, height: 2408 / 2.75, top: 0, bottom: 0);
     if (reduceMotion) {
       tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);

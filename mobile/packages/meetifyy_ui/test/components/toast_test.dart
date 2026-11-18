@@ -4,22 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../support/fonts.dart';
 
-const _dpr = 2.75;
 const _width = 393.0;
 const _height = 876.0;
 const _navBar = 42.18;
 
 void _phone(WidgetTester tester, {double width = _width, double height = _height, double bottom = _navBar}) {
-  tester.view
-    ..devicePixelRatio = _dpr
-    ..physicalSize = Size(width * _dpr, height * _dpr)
-    ..viewPadding = FakeViewPadding(top: 32 * _dpr, bottom: bottom * _dpr)
-    ..padding = FakeViewPadding(top: 32 * _dpr, bottom: bottom * _dpr);
-  addTearDown(tester.view.reset);
+  usePhone(tester, width: width, height: height, bottom: bottom);
 }
 
 /// A clock the tests move by hand, for the repeat window.

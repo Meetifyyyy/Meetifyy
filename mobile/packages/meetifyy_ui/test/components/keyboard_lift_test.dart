@@ -1,14 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 void main() {
   testWidgets('KeyboardLift raises its child by the keyboard less what it already clears', (tester) async {
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = const Size(400, 800)
-      ..viewPadding = const FakeViewPadding(bottom: 40);
-    addTearDown(tester.view.reset);
+    usePhone(tester, devicePixelRatio: 1, width: 400, height: 800, top: 0, bottom: 40);
     final keyboard = ValueNotifier<double>(0);
     addTearDown(keyboard.dispose);
     const box = Key('box');

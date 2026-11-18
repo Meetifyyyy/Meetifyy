@@ -17,6 +17,8 @@ dependencies:
   path_parsing: ^1.1.0
 
 dev_dependencies:
+  meetifyy_test_support:
+    path: ../meetifyy_test_support
   flutter_test:
     sdk: flutter
 

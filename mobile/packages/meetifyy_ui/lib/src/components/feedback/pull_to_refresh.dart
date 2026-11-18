@@ -1,0 +1,547 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../theme/theme_x.dart';
+import '../sheet/sheet_drag_gesture.dart';
+
+/// What a pull reveals above the screen (PullToRefresh.jsx `surface`).
+enum PullSurface {
+  /// The app background: screens of cards on it (Home, Notifications).
+  canvas,
+
+  /// The page's own surface colour: screens that are one opaque surface
+  /// (Messages, Profile), so the pull does not open a band of canvas.
+  sheet,
+}
+
+/// Where a pull is (usePullToRefresh `phase`).
+enum PullPhase { idle, pulling, ready, refreshing }
+
+/// The numbers of the installed app's pull-to-refresh
+/// (platform/capacitor/pull-to-refresh).
+abstract final class PullMetrics {
+  /// Pulled distance at which releasing refreshes (`TRIGGER_DISTANCE`).
+  static const double trigger = 72;
+
+  /// The most the content moves, however far the finger goes (`MAX_PULL`).
+  static const double maxPull = 120;
+
+  /// The refreshing state is held at least this long (`MIN_REFRESH_MS`).
+  static const minRefresh = Duration(milliseconds: 450);
+
+  /// Movement before a touch is judged vertical or sideways (`AXIS_SLOP_PX`).
+  static const double axisSlop = 8;
+
+  /// Every part settles with one spring (`SPRING`), the indicator's opacity
+  /// over 0.2 s linear.
+  static const settle = Duration(milliseconds: 320);
+  static const settleCurve = Cubic(0.22, 1, 0.36, 1);
+  static const fade = Duration(milliseconds: 200);
+
+  /// The rubber band (`damp`): attached near the top, more reluctant the
+  /// further it stretches, never past [maxPull].
+  static double damp(double delta) => delta <= 0 ? 0 : maxPull * (1 - math.exp(-delta / (maxPull * 0.9)));
+}
+
+/// Starts a screen's refresh from code, indicator and all (the Home logo):
+/// `controller.refresh()`.
+class PullToRefreshController {
+  _PullToRefreshState? _state;
+
+  bool get isRefreshing => _state?._phase == PullPhase.refreshing;
+
+  /// Runs a refresh as if pulled; [reload] replaces the screen's `onRefresh`
+  /// for this one. With the gesture switched off it still reloads, without
+  /// the indicator. Completes when the reload does.
+  Future<void> refresh([Future<void> Function()? reload]) {
+    final state = _state;
+    if (state == null) return reload?.call() ?? Future.value();
+    return state._trigger(reload);
+  }
+}
+
+/// Pull-to-refresh for a screen's primary scroll view (the installed app's
+/// PullToRefresh.jsx and usePullToRefresh.js): wrap the screen and give it
+/// the screen's reload.
+///
+/// A touch at the top of the list that moves down by 8 px (more down than
+/// sideways) becomes a pull: the content follows the finger on a rubber band,
+/// the gradient ring draws itself as it comes into view and pulses once when
+/// a release would refresh (72 px). Released there, the content rests 72 px
+/// down with the ring spinning until the reload is done (at least 0.45 s),
+/// then everything springs back. A second pull while refreshing is ignored.
+///
+/// Nested scrollers keep their gestures: a touch on a list scrolled away from
+/// its top, or a sideways or upward movement, is theirs. Offline, a pull that
+/// would refresh calls [onOffline] instead and settles, leaving the content
+/// as it is.
+class PullToRefresh extends StatefulWidget {
+  const PullToRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.enabled = true,
+    this.surface = PullSurface.canvas,
+    this.controller,
+    this.isOnline,
+    this.onOffline,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+  final bool enabled;
+  final PullSurface surface;
+  final PullToRefreshController? controller;
+
+  /// Asked when a pull would refresh; null counts as online.
+  final bool Function()? isOnline;
+
+  /// Called instead of refreshing when [isOnline] says no.
+  final VoidCallback? onOffline;
+
+  @override
+  State<PullToRefresh> createState() => _PullToRefreshState();
+}
+
+class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateMixin {
+  /// The pulled distance as drawn this frame (logical px, down positive).
+  late final AnimationController _distance = AnimationController.unbounded(vsync: this);
+
+  /// The indicator's opacity.
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: PullMetrics.fade,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  /// The ring's progress, from the distance the pull is going to (as the web
+  /// sets it: at once, without a transition).
+  final _progress = ValueNotifier<double>(0);
+
+  /// Where the distance is headed (the finger's, or a settle's target).
+  double _target = 0;
+  PullPhase _phase = PullPhase.idle;
+  bool _active = false;
+  Timer? _hold;
+
+  /// The last metrics of each vertical scrollable inside, to tell whether a
+  /// touch lands on content scrolled away from its top.
+  final _scrolls = <BuildContext, ScrollMetrics>{};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?._state = this;
+  }
+
+  @override
+  void didUpdateWidget(PullToRefresh oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      if (oldWidget.controller?._state == this) oldWidget.controller?._state = null;
+      widget.controller?._state = this;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.controller?._state == this) widget.controller?._state = null;
+    _hold?.cancel();
+    _distance.dispose();
+    _fade.dispose();
+    _progress.dispose();
+    super.dispose();
+  }
+
+  // -- Motion ------------------------------------------------------------------
+
+  /// Moves the pull to [value]: with the finger while [dragging], else on the
+  /// settle spring (opacity linear).
+  void _moveTo(double value, {required bool dragging}) {
+    _target = math.max(0.0, value);
+    final opacity = math.min(1.0, _target / 26);
+    if (dragging) {
+      _distance.value = _target;
+      _fade.value = opacity;
+    } else {
+      unawaited(_distance.animateTo(_target, duration: PullMetrics.settle, curve: PullMetrics.settleCurve));
+      unawaited(_fade.animateTo(opacity, duration: PullMetrics.fade, curve: Curves.linear));
+    }
+    _progress.value = math.min(1.0, _target / PullMetrics.trigger);
+  }
+
+  void _setPhase(PullPhase phase) {
+    if (_phase == phase || !mounted) return;
+    setState(() => _phase = phase);
+  }
+
+  void _settle() {
+    _active = false;
+    if (!mounted) return;
+    _moveTo(0, dragging: false);
+    _setPhase(PullPhase.idle);
+  }
+
+  Future<void> _runRefresh([Future<void> Function()? reload]) async {
+    if (_phase == PullPhase.refreshing) return;
+    _active = false;
+    _setPhase(PullPhase.refreshing);
+    _moveTo(PullMetrics.trigger, dragging: false);
+    var held = false;
+    var done = false;
+    _hold?.cancel();
+    _hold = Timer(PullMetrics.minRefresh, () {
+      held = true;
+      if (done) _settle();
+    });
+    try {
+      await (reload ?? widget.onRefresh)();
+    } on Object {
+      // A failed refresh settles like a successful one: the screen reports
+      // its own errors; the indicator must never stay up.
+    } finally {
+      done = true;
+      if (held) _settle();
+    }
+  }
+
+  Future<void> _trigger(Future<void> Function()? reload) {
+    if (!widget.enabled) return (reload ?? widget.onRefresh)();
+    return _runRefresh(reload);
+  }
+
+  // -- Gesture -----------------------------------------------------------------
+
+  bool _record(BuildContext? context, ScrollMetrics metrics) {
+    if (context != null && metrics.axis == Axis.vertical) _scrolls[context] = metrics;
+    return false;
+  }
+
+  bool _canArm(Offset position) {
+    if (!mounted || !widget.enabled || _phase == PullPhase.refreshing) return false;
+    _scrolls.removeWhere((context, _) => !context.mounted);
+    for (final MapEntry(key: context, value: metrics) in _scrolls.entries) {
+      if (metrics.pixels <= metrics.minScrollExtent + 0.5) continue;
+      final box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize && (Offset.zero & box.size).contains(box.globalToLocal(position))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _onStart() => _active = true;
+
+  /// [delta]: the finger's travel since it landed, down positive.
+  void _onUpdate(double delta) {
+    if (!_active) return;
+    if (delta <= 0) {
+      // Back above where it started: the pull is over for this touch.
+      if (_target != 0) {
+        _moveTo(0, dragging: false);
+        _setPhase(PullPhase.idle);
+      }
+      _active = false;
+      return;
+    }
+    final damped = PullMetrics.damp(delta);
+    _moveTo(damped, dragging: true);
+    _setPhase(damped >= PullMetrics.trigger ? PullPhase.ready : PullPhase.pulling);
+  }
+
+  void _onEnd(double _) {
+    if (!_active) return;
+    _active = false;
+    if (_target == 0) return;
+    if (_target < PullMetrics.trigger) return _settle();
+    if (!(widget.isOnline?.call() ?? true)) {
+      widget.onOffline?.call();
+      return _settle();
+    }
+    unawaited(_runRefresh());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final width = MediaQuery.sizeOf(context).width;
+    final content = AnimatedBuilder(
+      animation: _distance,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(offset: Offset(0, math.max(0, _distance.value)), child: child),
+    );
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _record(n.context, n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _record(n.context, n.metrics),
+        child: SheetDragDetector(
+          create: () => SheetDragRecognizer(
+            claimDown: PullMetrics.axisSlop,
+            yieldSideways: PullMetrics.axisSlop,
+            yieldUp: -PullMetrics.axisSlop,
+            rebaseOnClaim: false,
+            debugOwner: this,
+          ),
+          canArm: _canArm,
+          onStart: _onStart,
+          onUpdate: _onUpdate,
+          onEnd: _onEnd,
+          child: Stack(
+            clipBehavior: Clip.none,
+            fit: StackFit.passthrough,
+            children: [
+              if (widget.surface == PullSurface.sheet)
+                // Parked above the top edge and moved with the content, so the
+                // page reads as one surface being pulled.
+                Positioned(
+                  top: -PullMetrics.maxPull,
+                  left: 0,
+                  right: 0,
+                  height: PullMetrics.maxPull,
+                  child: AnimatedBuilder(
+                    animation: _distance,
+                    child: ColoredBox(color: colors.surfaceScreen(width)),
+                    builder: (context, gap) {
+                      final d = math.max(0.0, _distance.value);
+                      if (d == 0) return const SizedBox.shrink();
+                      return Transform.translate(offset: Offset(0, d), child: gap);
+                    },
+                  ),
+                ),
+              content,
+              Positioned(
+                top: -54,
+                left: 0,
+                right: 0,
+                height: 44,
+                child: IgnorePointer(
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_distance, _fade]),
+                      child: SizedBox.square(
+                        dimension: 44,
+                        child: Center(
+                          child: RefreshRing(
+                            progress: _progress,
+                            armed: _phase == PullPhase.ready,
+                            refreshing: _phase == PullPhase.refreshing,
+                          ),
+                        ),
+                      ),
+                      builder: (context, ring) {
+                        final d = math.max(0.0, _distance.value);
+                        final opacity = _fade.value.clamp(0.0, 1.0);
+                        if (opacity == 0) return const SizedBox.square(dimension: 44);
+                        final scale = 0.6 + 0.4 * math.min(1.0, d / 40);
+                        return Opacity(
+                          opacity: opacity,
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.translationValues(0, d, 0)..scaleByDouble(scale, scale, 1, 1),
+                            child: ring,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The pull's ring (PullToRefresh.module.css `.dial`): a 34 px ring, a muted
+/// track under an arc in the wordmark's cyan-to-blue-to-violet.
+///
+/// While pulling it draws itself from twelve o'clock as [progress] goes to 1
+/// and the whole dial turns by up to 270°; [armed] pulses it once
+/// (1 → 1.14 → 1 over 0.34 s). [refreshing] spins it every 0.9 s while the
+/// arc lengthens and shortens every 1.5 s. Reduced motion: no pulse or spin,
+/// a still two-thirds arc while refreshing.
+class RefreshRing extends StatefulWidget {
+  const RefreshRing({super.key, required this.progress, this.armed = false, this.refreshing = false});
+
+  /// 0 to 1: how much of the ring is drawn while pulling.
+  final ValueListenable<double> progress;
+  final bool armed;
+  final bool refreshing;
+
+  static const double size = 34;
+
+  @override
+  State<RefreshRing> createState() => _RefreshRingState();
+}
+
+class _RefreshRingState extends State<RefreshRing> with TickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final AnimationController _breathe = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    _sync(armedNow: false);
+  }
+
+  @override
+  void didUpdateWidget(RefreshRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync(armedNow: widget.armed && !oldWidget.armed);
+  }
+
+  void _sync({required bool armedNow}) {
+    if (armedNow && !_reduced) unawaited(_pulse.forward(from: 0));
+    if (widget.refreshing && !_reduced) {
+      if (!_spin.isAnimating) {
+        _spin.value = 0;
+        unawaited(_spin.repeat());
+        _breathe.value = 0;
+        unawaited(_breathe.repeat());
+      }
+    } else if (_spin.isAnimating || _breathe.isAnimating) {
+      _spin.stop();
+      _breathe.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    _spin.dispose();
+    _breathe.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: RefreshRing.size,
+      child: CustomPaint(
+        painter: _RingPainter(
+          progress: widget.progress,
+          pulse: _pulse,
+          spin: _spin,
+          breathe: _breathe,
+          refreshing: widget.refreshing,
+          reduced: _reduced,
+          track: context.colors.border,
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({
+    required this.progress,
+    required this.pulse,
+    required this.spin,
+    required this.breathe,
+    required this.refreshing,
+    required this.reduced,
+    required this.track,
+  }) : super(repaint: Listenable.merge([progress, pulse, spin, breathe]));
+
+  final ValueListenable<double> progress;
+  final Animation<double> pulse;
+  final Animation<double> spin;
+  final Animation<double> breathe;
+  final bool refreshing;
+  final bool reduced;
+  final Color track;
+
+  // The SVG's numbers (viewBox 36): r 15, stroke 1.75, dash 94.2.
+  static const double _box = 36;
+  static const double _radius = 15;
+  static const double _stroke = 1.75;
+  static const double _dash = 94.2;
+  static const _easeInOut = Cubic(0.42, 0, 0.58, 1);
+  static const _armCurve = Cubic(0.34, 1.4, 0.5, 1);
+  /// The arc element is turned -90° (it starts at twelve o'clock) and its
+  /// top-left to bottom-right gradient with it: bottom-left to top-right, in
+  /// the circle's box (3..33).
+  static final _arcShader = ui.Gradient.linear(
+    const Offset(3, 33),
+    const Offset(33, 3),
+    const [Color(0xFF00C3FF), Color(0xFF2E7BFF), Color(0xFF5C47FA)],
+    const [0, 0.55, 1],
+  );
+
+  /// ptrBreathe: the dash offset 86 → 30 → 86, ease-in-out each way.
+  static double _breatheOffset(double t) => t < 0.5
+      ? 86 + (30 - 86) * _easeInOut.transform(t / 0.5)
+      : 30 + (86 - 30) * _easeInOut.transform((t - 0.5) / 0.5);
+
+  /// ptrArm: 1 → 1.14 at 45 % → 1, each segment on the arming curve.
+  static double _armScale(double t) => t < 0.45
+      ? 1 + 0.14 * _armCurve.transform(t / 0.45)
+      : 1.14 - 0.14 * _armCurve.transform((t - 0.45) / 0.55);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide / _box;
+    final double turn;
+    final double length;
+    if (refreshing) {
+      turn = reduced ? 0 : spin.value * 2 * math.pi;
+      length = _dash - (reduced ? 30 : _breatheOffset(breathe.value));
+    } else {
+      final p = progress.value.clamp(0.0, 1.0);
+      turn = p * 1.5 * math.pi;
+      length = _dash * p;
+    }
+    final scale = pulse.isAnimating ? _armScale(pulse.value) : 1.0;
+
+    canvas
+      ..save()
+      ..scale(s)
+      ..translate(_box / 2, _box / 2)
+      ..rotate(turn)
+      ..scale(scale)
+      ..translate(-_box / 2, -_box / 2);
+    const centre = Offset(_box / 2, _box / 2);
+    canvas.drawCircle(
+      centre,
+      _radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _stroke
+        ..color = track,
+    );
+    if (length > 0) {
+      final arc = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _stroke
+        ..strokeCap = StrokeCap.round
+        ..shader = _arcShader;
+      canvas.drawArc(Rect.fromCircle(center: centre, radius: _radius), -math.pi / 2, length / _radius, false, arc);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.refreshing != refreshing || old.reduced != reduced || old.track != track || old.progress != progress;
+}

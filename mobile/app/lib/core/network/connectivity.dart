@@ -8,6 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// what the Capacitor Network plugin wraps). Overridable in tests.
 final connectivityProvider = Provider<Connectivity>((ref) => Connectivity());
 
+/// What the app says when something needs the network and there is none
+/// (shared/lib/offlineNotice.js `OFFLINE_MESSAGE`).
+const offlineMessage = "You're offline";
+
 /// Whether the device has a network (shared/lib/networkStatus.js `isOnline`).
 /// Online until told otherwise, as `navigator.onLine` starts; a platform that
 /// cannot tell (tests, a missing plugin) stays online.

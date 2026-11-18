@@ -1,20 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../support/fonts.dart';
 
-const _dpr = 2.75;
 const _width = 393.0;
 const _height = 876.0;
 
 void _phone(WidgetTester tester) {
-  tester.view
-    ..devicePixelRatio = _dpr
-    ..physicalSize = const Size(_width * _dpr, _height * _dpr)
-    ..viewPadding = const FakeViewPadding(top: 32 * _dpr, bottom: 42.18 * _dpr)
-    ..padding = const FakeViewPadding(top: 32 * _dpr, bottom: 42.18 * _dpr);
-  addTearDown(tester.view.reset);
+  usePhone(tester, width: _width, height: _height);
 }
 
 /// The post's menu button where the shipped app has it (rig capture,

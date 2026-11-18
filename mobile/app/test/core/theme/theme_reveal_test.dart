@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/theme/theme_controller.dart';
 import 'package:meetifyy/core/theme/theme_reveal.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 class _MemoryStore extends SystemThemeStore {
   _MemoryStore() : super(const MethodChannel('test/unused'));
@@ -39,10 +40,7 @@ void main() {
   /// The app root's arrangement (meetifyy_app.dart): the host outside, the
   /// theme chosen inside from the reveal or the preference.
   Future<void> pump(WidgetTester tester, {bool reduceMotion = false}) async {
-    tester.view.physicalSize = const Size(1080.75, 2409);
-    tester.view.devicePixelRatio = 2.75;
-    tester.view.padding = const FakeViewPadding(top: 30 * 2.75, bottom: 48 * 2.75);
-    addTearDown(tester.view.reset);
+    usePhone(tester, top: 30, bottom: 48);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,

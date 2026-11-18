@@ -9,9 +9,12 @@ owner's G1 review (below). P2 in progress meanwhile (D-062): the shared sheet
 dev-only Component Lab (now also in the drawer, D-071) are built, tested and
 checked on the I2208 beside the shipped app. Keyboard surfaces move with the
 keyboard (D-066). Glass painting made cheap (R-17, D-072: 50–100 ms → 5 ms
-raster per frame). Next: pull-to-refresh and its spinner, then the rest of P2.
-Open: the first frame of a blurred backdrop after an idle spell is slow
-(R-03). Tests: 84 design system, 36 API, 22 realtime, 167 app.
+raster per frame). Pull-to-refresh and the spinner are built and proven on the
+phone, after a gesture race found only there (R-18, D-074). The workspace's
+rules now run inside `flutter test` (D-073). Next: collapsing header, tabs,
+inputs, state views. Open: the first frame of a blurred backdrop after an idle
+spell is slow (R-03). Tests: 102 design system, 36 API, 22 realtime, 172 app
+(2 of them the workspace rules).
 
 ---
 
@@ -164,7 +167,12 @@ Capacitor users signed in across the update) can wait until P12.
 | Glass action buttons and red glass (D-070); every glass recipe in `glass_surface.dart` | Done (tests + device) | the shipped-pixel glass test still passes; on the I2208 in the Lab |
 | Glass painting cost (R-17, D-072) | Done (tests + device) | cached vs live within 2 levels (`glass_and_wordmark_test.dart`); Lab scroll raster p50 5 ms (was 50–100) |
 | Component Lab in the drawer (D-071, temporary) | Done (tests + device) | `test/app/shell/app_drawer_test.dart` (row only with the callback, above Settings) |
-| Pull-to-refresh and its spinner, collapsing header, tabs, inputs incl. OTP, state views, skeleton, avatar frame; query toolkit; shared domain widgets; not-found state | Not started (pull-to-refresh next) | |
+| Pull-to-refresh (D-075): rubber band, 72 px trigger, 0.45 s hold, lock, settle spring, ring (draw, arm pulse, spin, breathe, reduced motion), sheet surface, offline notice / quiet, refresh from code, nested-scroll and sideways rules; `AppPullToRefresh` | Done (tests + device) | `test/components/pull_to_refresh_test.dart` (21; nested, hold, lock, offline, slop and arena order checked by mutation), `app_pull_to_refresh_test.dart` (3); I2208 recordings of a slow pull and a quick flick; frames 0 over budget (reference/pull-to-refresh.md) |
+| Spinner (`.spinner`, button spinner) | Done (tests + device) | sizes by width, 0.75 s turn, semantics; in the Lab |
+| `SheetDragDetector` (D-074): drag recognizers join the arena before a list | Done (tests + device) | fast-flick test fails without it; DragSheet suite passes with the phone's slop |
+| Workspace rules in `flutter test`, `meetifyy_test_support` with `usePhone()` (D-073) | Done | `app/test/workspace_rules_test.dart` (a probe test with a hand-made screen fails it); all 15 hand-made screens migrated |
+| On-screen frame readout in the Lab (`FrameReport.last`) | Done (device) | the vivo log daemon drops app logs; bursts of 10+ frames shown |
+| Collapsing header, tabs, inputs incl. OTP, state views, skeleton, avatar frame; query toolkit; shared domain widgets; not-found state | Not started | |
 
 ## Placeholders in use
 

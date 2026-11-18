@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/features/feed/widgets/home_header.dart';
 import 'package:meetifyy/features/notifications/notifications.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 class _Unread extends UnreadNotifications {
   _Unread(this.count);
@@ -15,10 +16,7 @@ class _Unread extends UnreadNotifications {
 }
 
 Future<void> _pump(WidgetTester tester, {int unread = 0, Brightness brightness = Brightness.light}) async {
-  tester.view.physicalSize = const Size(1080.75, 2409);
-  tester.view.devicePixelRatio = 2.75;
-  tester.view.padding = const FakeViewPadding(top: 30 * 2.75, bottom: 48 * 2.75);
-  addTearDown(tester.view.reset);
+  usePhone(tester, top: 30, bottom: 48);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [unreadNotificationsProvider.overrideWith(() => _Unread(unread))],

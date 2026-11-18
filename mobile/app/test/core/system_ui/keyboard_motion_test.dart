@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/system_ui/keyboard_motion.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 const _ms = Duration(milliseconds: 1);
 
@@ -105,10 +106,7 @@ void main() {
   });
 
   testWidgets('the host drives KeyboardInset from the native messages', (tester) async {
-    tester.view
-      ..devicePixelRatio = 2.75
-      ..physicalSize = const Size(1081, 2409);
-    addTearDown(tester.view.reset);
+    usePhone(tester, width: 1081 / 2.75, height: 2409 / 2.75, top: 0, bottom: 0);
     final container = ProviderContainer.test();
     double? seen;
     await tester.pumpWidget(

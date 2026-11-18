@@ -11,6 +11,7 @@ import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 import '../../support/fonts.dart';
 
@@ -41,10 +42,7 @@ void main() {
   late List<String> events;
 
   Future<void> pump(WidgetTester tester, {bool lab = false}) async {
-    tester.view.physicalSize = const Size(1080.75, 2409);
-    tester.view.devicePixelRatio = 2.75;
-    tester.view.padding = const FakeViewPadding(top: 30 * 2.75, bottom: 48 * 2.75);
-    addTearDown(tester.view.reset);
+    usePhone(tester, top: 30, bottom: 48);
     controller = AppDrawerController();
     addTearDown(controller.dispose);
     events = [];

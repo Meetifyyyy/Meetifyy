@@ -109,7 +109,7 @@ the named phase confirms it before anything depends on it), **Deferred**
 | Area | Decision | Why |
 |---|---|---|
 | Lints | `flutter_lints` + strict language modes (`strict-casts`, `strict-inference`, `strict-raw-types`) + extra rules; **`flutter analyze --fatal-infos` at zero**, mirroring the backend's zero-warning policy | No `dynamic` leaks; same discipline as the backend. |
-| Import boundaries | `tool/check_imports.dart` (fails on a forbidden import) run with the analyzer | Enforces [03-architecture.md](03-architecture.md) §3 without a custom lint package. |
+| Import boundaries and test conventions | `meetifyy_test_support/conventions.dart`, run by the app's test suite (`workspace_rules_test.dart`) and by `tool/check_imports.dart` (D-073) | Enforces [03-architecture.md](03-architecture.md) §3 and how tests set the phone, without a custom lint package; a repeated mistake becomes a rule here. |
 | Tests | `flutter_test` (widget), `package:test` (pure Dart packages), golden tests with Flutter's built-in `matchesGoldenFile` and bundled fonts, `integration_test` on the device | Standard and dependency-free. |
 | Mocks | `mocktail` | No code generation. |
 | Localization | English only; no `gen_l10n` for now | The app is English-only today; extraction later is mechanical. Material/Cupertino localizations still installed. |

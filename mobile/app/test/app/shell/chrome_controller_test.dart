@@ -5,6 +5,7 @@ import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/shared/chrome/chrome_controller.dart';
 import 'package:meetifyy/app/shell/nav_chrome.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 // The cases of frontend/src/shared/hooks/__tests__/autoHideChrome.test.js.
 const tall = 5000.0;
@@ -172,10 +173,7 @@ void main() {
   testWidgets('scrolling a page down slides the bottom nav off and back', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1080.75, 2409);
-    tester.view.devicePixelRatio = 2.75;
-    tester.view.padding = const FakeViewPadding(bottom: 48 * 2.75);
-    addTearDown(tester.view.reset);
+    usePhone(tester, top: 0, bottom: 48);
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     await tester.pumpWidget(

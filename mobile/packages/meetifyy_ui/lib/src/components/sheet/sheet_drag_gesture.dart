@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 /// Resistance past an edge (gestureSpring.js `rubberBand`): the value keeps
 /// moving, by less and less, and never travels further than [limit].
@@ -22,15 +23,23 @@ double rubberBand(double overshoot, double limit) {
 ///   (`dx > 6 && dx >= |dy|`), so rows and carousels keep their swipes, or
 ///   upward (`dy < -4`), which is a scroll.
 /// - It claims the touch once it has moved 6 px down and more down than
-///   sideways, ahead of a scrollable's 18 px slop, and that cancels a press
-///   on a button under the finger, as a drag does on the web.
+///   sideways, and that cancels a press on a button under the finger, as a
+///   drag does on the web. It must decide before a scrollable under the
+///   finger does: the scrollable joined the arena first and wins a tie. The
+///   platform's slop is what scrollables wait for (8 px on Android phones,
+///   18 px in tests), so the claim is at most three quarters of it.
 ///
 /// Positions are reported from the moment it claims the touch, so the sheet
-/// does not jump by the slop. The release speed is smoothed as the web
+/// does not jump by the slop ([rebaseOnClaim]; pull-to-refresh reports them
+/// from the touch, as the web's does, with its own thresholds). The release speed is smoothed as the web
 /// smooths it (`v = v × 0.6 + instant × 0.4`, px/ms), and a finger that held
 /// still for more than 80 ms before lifting releases at 0.
 class SheetDragRecognizer extends OneSequenceGestureRecognizer {
   SheetDragRecognizer({
+    this.claimDown = 6,
+    this.yieldSideways = 6,
+    this.yieldUp = -4,
+    this.rebaseOnClaim = true,
     super.debugOwner,
     super.supportedDevices = const {
       PointerDeviceKind.touch,
@@ -53,9 +62,21 @@ class SheetDragRecognizer extends OneSequenceGestureRecognizer {
   /// down positive.
   ValueChanged<double>? onEnd;
 
-  static const double _yieldSideways = 6;
-  static const double _yieldUp = -4;
-  static const double _claimDown = 6;
+  /// Claims the touch once it has moved this far down (and more down than
+  /// sideways), or three quarters of the platform's touch slop if less.
+  final double claimDown;
+
+  /// Gives the touch up once it has moved further than this sideways (and at
+  /// least as far as vertically).
+  final double yieldSideways;
+
+  /// Gives the touch up once it has moved this far up (negative).
+  final double yieldUp;
+
+  /// Reports travel from where the touch was claimed (true) or from where it
+  /// landed (false).
+  final bool rebaseOnClaim;
+
   static const double _smoothing = 0.6;
   static const Duration _staleRelease = Duration(milliseconds: 80);
 
@@ -97,12 +118,13 @@ class SheetDragRecognizer extends OneSequenceGestureRecognizer {
     if (!_dragging) {
       final dy = y - _startY;
       final dx = (event.position.dx - _startX).abs();
-      if (dx > _yieldSideways && dx >= dy.abs()) return _giveUp();
-      if (dy < _yieldUp) return _giveUp();
-      if (dy < _claimDown || dy < dx) return;
+      if (dx > yieldSideways && dx >= dy.abs()) return _giveUp();
+      if (dy < yieldUp) return _giveUp();
+      final slop = gestureSettings?.touchSlop ?? kTouchSlop;
+      if (dy < math.min(claimDown, slop * 0.75) || dy < dx) return;
       _dragging = true;
       // Re-based on the finger as it is now: no jump by the slop.
-      _startY = y;
+      if (rebaseOnClaim) _startY = y;
       resolve(GestureDisposition.accepted);
       onStart?.call();
     }
@@ -152,4 +174,102 @@ class SheetDragRecognizer extends OneSequenceGestureRecognizer {
 
   @override
   String get debugDescription => 'sheet drag';
+}
+
+/// Runs a [SheetDragRecognizer] over [child], joining the gesture arena
+/// before anything inside the child does.
+///
+/// With a `RawGestureDetector` the recognizer would join after a scrollable
+/// under the finger, and the first to join wins when both decide on the same
+/// movement: a quick flick crosses the claim and the scrollable's slop in one
+/// touch event, and the list took it (a fast pull stretched the list instead
+/// of refreshing, measured with the phone's 8 px slop, 2026-11-19). This
+/// takes the touch at its pointer-down ahead of the child, so it decides
+/// first; it gives way as soon as the movement is not its own.
+///
+/// It also hands the recognizer the platform's gesture settings (its slop),
+/// which `RawGestureDetector` does not.
+class SheetDragDetector extends StatefulWidget {
+  const SheetDragDetector({
+    super.key,
+    required this.create,
+    this.canArm,
+    this.onStart,
+    this.onUpdate,
+    this.onEnd,
+    required this.child,
+  });
+
+  /// Makes the recognizer, once (its thresholds).
+  final SheetDragRecognizer Function() create;
+  final bool Function(Offset globalPosition)? canArm;
+  final VoidCallback? onStart;
+  final ValueChanged<double>? onUpdate;
+  final ValueChanged<double>? onEnd;
+  final Widget child;
+
+  @override
+  State<SheetDragDetector> createState() => _SheetDragDetectorState();
+}
+
+class _SheetDragDetectorState extends State<SheetDragDetector> {
+  late final SheetDragRecognizer _recognizer = widget.create();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _recognizer.gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
+  }
+
+  @override
+  void dispose() {
+    _recognizer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _recognizer
+      ..canArm = widget.canArm
+      ..onStart = widget.onStart
+      ..onUpdate = widget.onUpdate
+      ..onEnd = widget.onEnd;
+    return _PointerDownFirst(onPointerDown: _recognizer.addPointer, child: widget.child);
+  }
+}
+
+/// Hears a pointer-down before its child does (it is first in the hit test
+/// path), so a recognizer it adds the pointer to is first in the arena and
+/// first to see each move. Takes every touch inside its bounds.
+class _PointerDownFirst extends SingleChildRenderObjectWidget {
+  const _PointerDownFirst({required this.onPointerDown, super.child});
+
+  final ValueChanged<PointerDownEvent> onPointerDown;
+
+  @override
+  _RenderPointerDownFirst createRenderObject(BuildContext context) => _RenderPointerDownFirst(onPointerDown);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPointerDownFirst renderObject) {
+    renderObject.onPointerDown = onPointerDown;
+  }
+}
+
+class _RenderPointerDownFirst extends RenderProxyBox {
+  _RenderPointerDownFirst(this.onPointerDown);
+
+  ValueChanged<PointerDownEvent> onPointerDown;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    hitTestChildren(result, position: position);
+    return true;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, HitTestEntry entry) {
+    if (event is PointerDownEvent) onPointerDown(event);
+  }
 }

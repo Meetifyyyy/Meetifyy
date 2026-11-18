@@ -12,6 +12,7 @@ import 'package:meetifyy/core/version/version_gate.dart';
 import 'package:meetifyy/core/version/version_policy.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 import '../support/fonts.dart';
 
@@ -73,10 +74,7 @@ void main() {
 
   Future<void> pump(WidgetTester tester, {String? version = '99.0.0', Brightness brightness = Brightness.light}) async {
     await loadInter();
-    tester.view.physicalSize = const Size(1080.75, 2409);
-    tester.view.devicePixelRatio = 2.75;
-    tester.view.padding = const FakeViewPadding(top: 30 * 2.75, bottom: 48 * 2.75);
-    addTearDown(tester.view.reset);
+    usePhone(tester, top: 30, bottom: 48);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [

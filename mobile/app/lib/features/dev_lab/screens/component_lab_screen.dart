@@ -7,8 +7,10 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/dev/dev_tools.dart';
 import '../../../core/feedback/toasts.dart';
+import '../../../core/lifecycle/frame_report.dart';
 import '../../../core/system_ui/keyboard_motion.dart';
 import '../../../core/theme/theme_reveal.dart';
+import '../../../shared/widgets/app_pull_to_refresh.dart';
 
 /// The Component Lab (development builds only, `devToolsProvider`): every
 /// shared component in each of its states, for review on the phone beside
@@ -30,6 +32,18 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
 
   /// Toasts clear a bottom navigation while this is on (the Lab has none).
   bool _navClearance = false;
+
+  /// The Lab is pullable; this starts the same refresh from a row.
+  final _pull = PullToRefreshController();
+  int _refreshes = 0;
+  static final _ringProgress = ValueNotifier<double>(0.35);
+  static final _ringFull = ValueNotifier<double>(1);
+
+  Future<void> _refresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    _refreshes++;
+    _report('Refreshed ($_refreshes).');
+  }
   Timer? _laterToast;
 
   @override
@@ -191,7 +205,7 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
     final padding = MediaQuery.paddingOf(context);
     final scale = ref.watch(labTextScaleProvider);
     final list = ListView(
-        padding: EdgeInsets.fromLTRB(16, padding.top + 12, 16, padding.bottom + 32),
+        padding: EdgeInsets.fromLTRB(16, 12, 16, padding.bottom + 32),
         children: [
           Row(
             children: [
@@ -242,6 +256,7 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
                         onTap: () => setState(() => ref.read(keyboardMotionProvider).lag = Duration(milliseconds: ms)),
                       ),
                     _KeyboardReadout(motion: ref.read(keyboardMotionProvider)),
+                    if (FrameReport.enabled) const _FrameReadout(),
                     Text('Text size', style: context.text.label),
                     for (final (label, value) in const [('System', null), ('1.0', 1.0), ('1.3', 1.3), ('2.0', 2.0)])
                       _Chip(
@@ -409,6 +424,85 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
             ],
           ),
           _Section(
+            title: 'Pull to refresh',
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'Pull this page down from its top: the ring draws itself, pulses at 72 px, '
+                  'and spins while the 1.2 s reload runs.',
+                  style: context.text.secondary,
+                ),
+              ),
+              _Row(
+                title: 'Refresh from code',
+                detail: 'As the Home logo does: same indicator',
+                onTap: () => unawaited(_pull.refresh()),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    for (final (label, ring) in [
+                      ('Pulling', RefreshRing(progress: _ringProgress)),
+                      ('Armed', RefreshRing(progress: _ringFull, armed: true)),
+                      ('Refreshing', RefreshRing(progress: _ringFull, refreshing: true)),
+                    ])
+                      Column(
+                        children: [
+                          SizedBox.square(dimension: 44, child: Center(child: ring)),
+                          const SizedBox(height: 6),
+                          Text(label, style: context.text.caption),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: 'Spinners',
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('global.css .spinner: this phone\'s size, then 22 / 28 / 32', style: context.text.label),
+                    const SizedBox(height: 12),
+                    const Row(
+                      children: [
+                        MeetifyySpinner(),
+                        SizedBox(width: 20),
+                        MeetifyySpinner(size: 22),
+                        SizedBox(width: 20),
+                        MeetifyySpinner(size: 28),
+                        SizedBox(width: 20),
+                        MeetifyySpinner(size: 32),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text('In a button', style: context.text.label),
+                    const SizedBox(height: 10),
+                    GlassSurface(
+                      tone: GlassTone.primary,
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const MeetifyySpinner.button(color: Color(0xFFFFFFFF)),
+                          const SizedBox(width: 8),
+                          Text('Saving', style: context.text.button.copyWith(color: const Color(0xFFFFFFFF))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _Section(
             title: 'Glass',
             children: [
               Padding(
@@ -516,16 +610,14 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
           ),
         ],
       );
-    // The status bar keeps the page colour; the list scrolls under it.
     return ToastClearanceRegion(
       clearance: _navClearance ? const ToastClearance(bar: LayoutTokens.bottomNavHeight) : ToastClearance.none,
       child: ColoredBox(
         color: colors.bgMain,
-        child: Stack(
-          children: [
-            Positioned.fill(child: list),
-            Positioned(top: 0, left: 0, right: 0, height: padding.top, child: ColoredBox(color: colors.bgMain)),
-          ],
+        // Below the status bar, so the pull's ring shows in full.
+        child: Padding(
+          padding: EdgeInsets.only(top: padding.top),
+          child: AppPullToRefresh(controller: _pull, onRefresh: _refresh, child: list),
         ),
       ),
     );
@@ -772,6 +864,26 @@ class _GlassSample extends StatelessWidget {
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// The last burst of frames (measurement builds): count, build and raster
+/// times, frames over budget, read on the phone without logcat.
+class _FrameReadout extends StatelessWidget {
+  const _FrameReadout();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: FrameReport.last,
+      builder: (context, line, _) => SizedBox(
+        width: double.infinity,
+        child: Text(
+          line == null ? 'frames: none yet' : line.replaceFirst('meetifyy frames', 'frames:'),
+          style: context.text.caption,
+        ),
+      ),
     );
   }
 }

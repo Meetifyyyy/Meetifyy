@@ -22,7 +22,7 @@ mobile/
 ├── .flutter-version              # pinned SDK version (read by scripts and docs)
 ├── docs/                         # this documentation; docs/reference/ holds measured screen references (D-048)
 ├── tool/                         # developer tooling, never shipped
-│   ├── check_imports.dart        # fails on imports that break architecture §3
+│   ├── check_imports.dart        # runs meetifyy_test_support/conventions.dart: import boundaries + test conventions (also run by flutter test, D-073)
 │   ├── icons/
 │   │   ├── generate_icons.mjs    # renders the web's own icon components → meetifyy_icons.g.dart (D-043); --check
 │   │   └── icons-manifest.json   # generated: every icon, its web source and export
@@ -43,6 +43,7 @@ mobile/
 ├── packages/
 │   ├── meetifyy_api/             # §2
 │   ├── meetifyy_realtime/        # §3
+│   ├── meetifyy_test_support/    # dev only: usePhone() (phone.dart), the workspace rules as checks (conventions.dart), D-073
 │   └── meetifyy_ui/              # §4
 └── app/                          # §5
 ```
@@ -193,12 +194,12 @@ meetifyy_ui/
 │           ├── page_header.dart                   # ← layout/PageHeader.jsx
 │           ├── collapsing_header.dart             # ← CollapsingHeader, useCollapsingHeader.js
 │           ├── tabs/          tab_strip.dart, swipe_tab_view.dart   # ← communities/hooks/useTabSwipe.js
-│           ├── sheet/         drag_sheet.dart (built: route, frame, handle, skirt, backdrop), sheet_drag_gesture.dart (built),
+│           ├── sheet/         drag_sheet.dart (built: route, frame, handle, skirt, backdrop), sheet_drag_gesture.dart (built: recognizer + SheetDragDetector, D-074),
 │           │                  confirm_sheet.dart (built ← modals/ConfirmModal.jsx; a confirm is a DragSheet, D-063)   # ← DragSheet
 │           ├── menu/          popover_menu.dart (built: route, placement, glass, items, anchor)           # ← ui/Menu
 │           ├── inputs/        text_input.dart, password_input.dart, otp_code_input.dart, search_input.dart, select_input.dart, char_counter.dart
 │           ├── toast/         toast.dart (built: ToastController, ToastHost, ToastClearanceRegion; D-068, D-069)   # ← utils/toast.js, .custom-toast
-│           ├── feedback/      spinner.dart, pull_to_refresh.dart, offline_banner.dart
+│           ├── feedback/      spinner.dart (built: .spinner), pull_to_refresh.dart (built: PullToRefresh, RefreshRing; D-075), offline_banner.dart
 │           ├── states/        empty_state.dart, error_state.dart, not_found_state.dart, critical_error_view.dart, placeholder_screen.dart
 │           ├── media/         image_placeholder.dart, cover_frame.dart, blurred_cover.dart
 │           ├── avatar/        avatar_frame.dart, default_avatar_glyph.dart

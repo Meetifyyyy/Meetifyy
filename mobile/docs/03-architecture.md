@@ -54,7 +54,11 @@ One resolution and one lockfile for all four; each package keeps its own
 | `meetifyy_ui` | Flutter | `flutter`, `material_ui`, `vector_graphics` | The design system: tokens, themes, typography, icons, motion, primitives and components. Takes plain values (strings, colours, callbacks), never models. |
 | `app` (`meetifyy`) | Flutter app | all three packages + plugins | Features, app infrastructure, native glue. |
 
-## 3. Dependency rules (enforced by `tool/check_imports.dart`)
+## 3. Dependency rules (enforced on every `flutter test` of the app, D-073)
+
+Checked by `packages/meetifyy_test_support/lib/conventions.dart`, run by
+`app/test/workspace_rules_test.dart` and by `dart run tool/check_imports.dart`.
+
 
 1. `meetifyy_api` and `meetifyy_realtime` never import Flutter or the app.
 2. `meetifyy_ui` never imports `meetifyy_api`, `meetifyy_realtime` or the app.

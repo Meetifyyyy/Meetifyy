@@ -17,6 +17,7 @@ import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy/features/auth/widgets/auth_button.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 import '../../support/fonts.dart';
 
@@ -60,10 +61,7 @@ void main() {
   late ProviderContainer container;
 
   Future<void> pumpLogin(WidgetTester tester, {double statusInset = 0, double navInset = 0}) async {
-    tester.view.physicalSize = const Size(1080.75, 2409);
-    tester.view.devicePixelRatio = 2.75;
-    tester.view.padding = FakeViewPadding(top: statusInset * 2.75, bottom: navInset * 2.75);
-    addTearDown(tester.view.reset);
+    usePhone(tester, top: statusInset, bottom: navInset);
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     store = _Store();

@@ -1,28 +1,21 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../support/fonts.dart';
 
 /// The I2208 in the shipped app: 393 × 876 CSS px at 2.75, three-button
 /// navigation (status bar 32, navigation bar 42.18 CSS px).
-const _dpr = 2.75;
 const _width = 393.0;
 const _height = 876.0;
 const _top = 32.0;
 const _bottom = 42.18;
 
 void _phone(WidgetTester tester, {double width = _width, double keyboard = 0, bool reduceMotion = false}) {
-  tester.view
-    ..devicePixelRatio = _dpr
-    ..physicalSize = Size(width * _dpr, _height * _dpr)
-    ..viewPadding = const FakeViewPadding(top: _top * _dpr, bottom: _bottom * _dpr)
-    // What Android reports: the bars' insets less the keyboard.
-    ..padding = FakeViewPadding(top: _top * _dpr, bottom: (_bottom - keyboard).clamp(0, _bottom) * _dpr)
-    ..viewInsets = FakeViewPadding(bottom: keyboard * _dpr);
+  usePhone(tester, width: width, height: _height, top: _top, bottom: _bottom, keyboard: keyboard);
   tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: reduceMotion);
-  addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
 
