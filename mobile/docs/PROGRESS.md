@@ -5,10 +5,10 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
 **Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
 system foundation, the app entry, config, theme controller, system bars, the
-router with guards, the tab shell and the real bottom nav are built and tested
-(49 tests: 19 design system, 30 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
+router with guards, the tab shell, the real bottom nav and the page transitions are built and tested
+(56 tests: 19 design system, 37 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
 I2208 beside the Capacitor DEV APP. Every screen is still a placeholder. Next:
-page transitions, header and drawer, then the API and session packages, then the
+header and drawer, then the API and session packages, then the
 opening and Login screens.
 
 ---
@@ -82,7 +82,8 @@ opening and Login screens.
 | Router: every web path, aliases, guards (opening screen + remembered intent when signed out, public post view, not-found), `PlaceholderScreen` on every route | Done | `test/app/router/route_guards_test.dart`, `app_router_test.dart` |
 | Tab shell + bottom nav (D-045): exact geometry, per-glyph sizes and strokes, instant glyph swap, unread dot, spoken labels, back rules | Done | `test/app/shell/bottom_nav_test.dart`; router tests |
 | Real app on the device | Done | Installs as `app.meetifyy.flutter.dev` ("Flutter DEV"); `am start -W` cold start 836–1003 ms (3 runs; bare engine was 621–811); Impeller runs its **OpenGL ES** backend on this phone (noted for the P12 performance pass) |
-| Page transitions (slide, centre), header, drawer, FAB slot, chrome auto-hide, back for a deep-linked page with nothing beneath | Next | Pushes are instant until the transitions land |
+| Page transitions (D-046): slide and centre with the native geometry, curves and timings, per-navigation effect, close with the opening effect, delegated motion of the page beneath, `FadeEarly` | Done (tests); device check at the first real push (opening → Login) | `test/app/router/transitions_test.dart` |
+| Header, drawer, FAB slot, chrome auto-hide, back for a deep-linked page with nothing beneath | Next | |
 | First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal | Pending | |
 | `meetifyy_api`, session, `meetifyy_realtime` (spike S2) | Pending | |
 | App opening screen, Login | Pending | |

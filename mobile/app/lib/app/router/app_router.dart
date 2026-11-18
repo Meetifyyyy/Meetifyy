@@ -9,6 +9,7 @@ import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';
 import 'route_guards.dart';
 import 'routes.dart';
+import 'transitions/meetifyy_page.dart';
 
 /// The navigator above the tab shell: pages pushed here cover the whole
 /// screen, chrome included (D-045).
@@ -52,7 +53,8 @@ List<RouteBase> buildAppRoutes() => [
 
       // The five tabs.
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
+        pageBuilder: (context, state, navigationShell) =>
+            MeetifyyPage.of(state, AppShell(navigationShell: navigationShell)),
         branches: [
           _tab(Routes.home, 'Home', 'Composer, Your communities strip, ranked For You feed, pull to refresh, header and drawer.', 'P4'),
           _tab(Routes.campus, 'Campus', 'Hub with Directory, Communities, Events and Confessions.', 'P9'),
@@ -73,7 +75,7 @@ List<RouteBase> buildAppRoutes() => [
       _page('/g/:code', 'Group invite', 'Group preview with join or request to join.', 'P6'),
       GoRoute(
         path: '/post/:id',
-        builder: (context, state) => _PostRoute(location: state.uri.path),
+        pageBuilder: (context, state) => MeetifyyPage.of(state, _PostRoute(location: state.uri.path)),
       ),
       _page('/profile/:username', 'Profile', 'Someone\'s profile: follow, message, posts, private state.', 'P5'),
       _page(Routes.notifications, 'Notifications', 'All and Invitations tabs, grouped by day, follow requests.', 'P7'),
@@ -94,8 +96,10 @@ List<RouteBase> buildAppRoutes() => [
 /// A full-screen page with no chrome (signed-out and static pages).
 GoRoute _bare(String path, String title, String missing, String phase) => GoRoute(
       path: path,
-      builder: (context, state) =>
-          PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+      pageBuilder: (context, state) => MeetifyyPage.of(
+        state,
+        PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+      ),
     );
 
 /// A tab root; the shell draws its chrome.
@@ -103,8 +107,10 @@ StatefulShellBranch _tab(String path, String title, String missing, String phase
       routes: [
         GoRoute(
           path: path,
-          builder: (context, state) =>
-              PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+          ),
         ),
       ],
     );
@@ -112,9 +118,12 @@ StatefulShellBranch _tab(String path, String title, String missing, String phase
 /// A page pushed above the tabs, carrying its own chrome (D-045).
 GoRoute _page(String path, String title, String missing, String phase) => GoRoute(
       path: path,
-      builder: (context, state) => PageChrome(
-        location: state.uri.path,
-        child: PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+      pageBuilder: (context, state) => MeetifyyPage.of(
+        state,
+        PageChrome(
+          location: state.uri.path,
+          child: PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+        ),
       ),
     );
 
