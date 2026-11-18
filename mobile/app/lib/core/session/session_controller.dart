@@ -1,0 +1,144 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
+
+import '../network/api_provider.dart';
+import 'session_status.dart';
+import 'session_store.dart';
+
+/// Who is signed in (AuthContext.jsx).
+@immutable
+class SessionState {
+  const SessionState._(this.status, this.user);
+
+  const SessionState.signedIn(CurrentUser user) : this._(SessionStatus.signedIn, user);
+
+  static const signedOut = SessionState._(SessionStatus.signedOut, null);
+  static const initializing = SessionState._(SessionStatus.initializing, null);
+
+  final SessionStatus status;
+
+  /// The signed-in user; null unless [status] is signed in.
+  final CurrentUser? user;
+}
+
+/// The state decided by bootstrap from what is stored, before the first frame.
+final initialSessionProvider = Provider<SessionState>((ref) => SessionState.signedOut);
+
+/// The device's IANA time zone for the "new sign-in" email; null if unknown.
+final timezoneProvider = Provider<Future<String?> Function()>((ref) => () async {
+      try {
+        return (await FlutterTimezone.getLocalTimezone()).identifier;
+      } on PlatformException {
+        return null;
+      } on MissingPluginException {
+        return null;
+      }
+    });
+
+final sessionControllerProvider = NotifierProvider<SessionController, SessionState>(SessionController.new);
+
+/// The session status the router guards read.
+final sessionStatusProvider = Provider<SessionStatus>((ref) => ref.watch(sessionControllerProvider).status);
+
+/// Owns sign-in state (mobile/docs/03-architecture.md §7).
+///
+/// - **Local-first launch:** a stored token pair and saved profile sign the
+///   user in at once (bootstrap); [refreshOnLaunch] then rotates the session
+///   in the foreground and replaces the saved profile with the server's.
+///   Offline keeps the cached account; a refusal signs out.
+/// - **Login** stores the tokens (inside the API call) and the profile before
+///   the state changes, so a kill right after never loses the session.
+/// - **Logout** ends the session server-side when it can and always ends it
+///   locally.
+class SessionController extends Notifier<SessionState> {
+  @override
+  SessionState build() => ref.watch(initialSessionProvider);
+
+  MeetifyyApi get _api => ref.read(apiProvider);
+
+  /// The launch refresh, after the first frame. With a saved profile the user
+  /// is already signed in; without one ([SessionState.initializing]) this
+  /// decides.
+  Future<void> refreshOnLaunch() async {
+    final starting = state.status;
+    if (starting == SessionStatus.signedOut) return;
+    final outcome = await _api.auth.refresh(includeProfile: true);
+    if (outcome == RefreshOutcome.renewed) {
+      try {
+        await _adopt((await _api.auth.session()).user);
+        return;
+      } on ApiFailure {
+        // Keep the cached account; the next request or launch tries again.
+      }
+    }
+    // Expired already signed out (sessionRefused). Unavailable: a cached
+    // account stays; an undecided launch with nothing to show signs out
+    // locally but keeps the tokens for the next attempt.
+    if (state.status == SessionStatus.initializing) state = SessionState.signedOut;
+  }
+
+  /// `POST /api/auth/login`. Throws the [ApiFailure] for the screen to show.
+  Future<void> login({required String identifier, required String password}) async {
+    final timezone = await ref.read(timezoneProvider)();
+    final profile = await _api.auth.login(identifier: identifier, password: password, timezone: timezone);
+    await _adopt(profile.user);
+  }
+
+  /// Signs out: tells the server (best effort), then clears this device.
+  /// Push unregistration, socket teardown and cache clearing join here as
+  /// they are built (signOutFlow.js, resetClientStateForNewUser).
+  Future<void> logout() async {
+    try {
+      await _api.auth.logout();
+    } on ApiFailure {
+      // The server session will lapse; the local one ends regardless.
+    }
+    await _resetLocal();
+  }
+
+  /// The API refused the refresh token: the session is over (credentials
+  /// are already cleared by the client).
+  void sessionRefused() {
+    // Fire-and-forget: called from inside the API client, which must not wait
+    // on the reset it triggers. State flips synchronously below; the profile
+    // removal only finishes the cleanup.
+    state = SessionState.signedOut;
+    unawaited(_resetLocal());
+  }
+
+  Future<void> _adopt(CurrentUser user) async {
+    await ref.read(sessionStoreProvider).saveProfile(user.json);
+    state = SessionState.signedIn(user);
+  }
+
+  Future<void> _resetLocal() async {
+    final store = ref.read(sessionStoreProvider);
+    await store.clear();
+    await store.clearProfile();
+    state = SessionState.signedOut;
+  }
+}
+
+/// What bootstrap knows from storage: signed in with the saved profile,
+/// undecided (tokens without a profile), or signed out.
+Future<SessionState> readStoredSession(SessionStore store) async {
+  final tokens = await store.read();
+  if (tokens == null) {
+    await store.clearProfile();
+    return SessionState.signedOut;
+  }
+  final profile = await store.readProfile();
+  if (profile != null) {
+    try {
+      return SessionState.signedIn(CurrentUser.fromJson(profile));
+    } on FormatException {
+      await store.clearProfile();
+    }
+  }
+  return SessionState.initializing;
+}

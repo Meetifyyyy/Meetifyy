@@ -7,6 +7,7 @@ import 'package:meetifyy/app/meetifyy_app.dart';
 import 'package:meetifyy/app/router/app_router.dart';
 import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/core/session/redirect_intent.dart';
+import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_status.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 

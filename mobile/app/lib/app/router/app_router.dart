@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/session/redirect_intent.dart';
+import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
 import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';

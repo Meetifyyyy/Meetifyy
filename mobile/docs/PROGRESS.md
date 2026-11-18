@@ -6,10 +6,10 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 **Current state (2026-11-18):** Phase 0 done. P1 in progress: the design
 system foundation, the app entry, config, theme controller, system bars, the
 router with guards, the tab shell, the real bottom nav and the page transitions are built and tested
-(78 tests: 19 design system, 22 API, 37 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
-I2208 beside the Capacitor DEV APP. Every screen is still a placeholder. The API package (transport, auth,
-version) is built and tested. Next: the session controller, then the opening
-and Login screens, then header and drawer.
+(88 tests: 19 design system, 22 API, 47 app); the app itself (`app.meetifyy.flutter.dev`) builds and runs on the
+I2208 beside the Capacitor DEV APP. Every screen is still a placeholder. The API package and the session layer
+are built and tested. Next: the opening and Login screens (first real
+screens), then header and drawer.
 
 ---
 
@@ -87,7 +87,7 @@ and Login screens, then header and drawer.
 | Header, drawer, FAB slot, chrome auto-hide, back for a deep-linked page with nothing beneath | Next | |
 | First-frame gate, start-up marks, lifecycle, connectivity, version gate, theme reveal | Pending | |
 | `meetifyy_api` transport + auth (login, session with boot profile, launch refresh, logout) + app version (D-047) | Done | `packages/meetifyy_api/test/` (22 tests) |
-| Session controller (secure credential store, local-first boot, login, logout/reset, foreground gate) | Next | |
+| Session (secure store with in-memory cache, local-first boot read before the first frame, launch refresh after it, login with IANA time zone, logout/refusal reset, foreground gate for rotation); `sessionStatusProvider` now derived from it | Done (tests); **device run pending**: the phone disconnected from adb after the APK built (2026-11-18) | `test/core/session/session_controller_test.dart` (10 tests); APK builds (76.7 MB) |
 | `meetifyy_realtime` (spike S2) | Pending | |
 | App opening screen, Login | Pending | |
 
@@ -108,7 +108,6 @@ Removed in the phase named; none may ship (test at P12).
 | Crew, search, create, activity | `/crew`, `/crew/*` | P10 |
 | Settings, About, website documents | `/settings(/:panel)`, `/about`, legal paths | P11 |
 | Not-found state | unknown paths | P2 |
-| Session status (always signed out) | `core/session/session_status.dart` | P1 (session controller) |
 | Bottom nav unread dot and avatar not fed | `app/shell/nav_chrome.dart` | P1 (avatar, with the session), P6 (unread) |
 
 ## Spikes
