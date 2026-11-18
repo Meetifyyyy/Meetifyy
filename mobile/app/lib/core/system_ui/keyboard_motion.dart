@@ -31,24 +31,6 @@ class ImeAnimation {
   final Curve? curve;
 }
 
-/// A curve given by evenly spaced samples, read back by linear interpolation
-/// (the IME's interpolator, sampled natively).
-class SampledCurve extends Curve {
-  SampledCurve(List<double> samples) : _samples = List.unmodifiable(samples) {
-    if (_samples.length < 2) throw ArgumentError.value(samples, 'samples', 'needs at least two');
-  }
-
-  final List<double> _samples;
-
-  @override
-  double transformInternal(double t) {
-    final position = t * (_samples.length - 1);
-    final i = position.floor().clamp(0, _samples.length - 2);
-    final f = position - i;
-    return _samples[i] + (_samples[i + 1] - _samples[i]) * f;
-  }
-}
-
 /// The keyboard's inset for each frame, predicted from the start of each IME
 /// animation (R-16, mobile/docs/03-architecture.md §12).
 ///

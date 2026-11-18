@@ -178,16 +178,19 @@ class GlassSpec {
 /// background layers over the border box, inset shadows inside the border,
 /// then the 1 px border.
 class GlassPainter extends CustomPainter {
-  const GlassPainter({required this.spec, required this.shape});
+  const GlassPainter({required this.spec, required this.shape, this.radius});
 
   final GlassSpec spec;
   final GlassShape shape;
 
+  /// A corner radius instead of [shape]'s (the menu's 18 px slab).
+  final double? radius;
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final radius = shape == GlassShape.circle ? size.shortestSide / 2 : 100.0;
-    final box = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final corner = radius ?? (shape == GlassShape.circle ? size.shortestSide / 2 : 100.0);
+    final box = RRect.fromRectAndRadius(rect, Radius.circular(corner));
     final padding = box.deflate(1);
 
     paintOuterShadows(canvas, box, spec.drop);
@@ -237,5 +240,5 @@ class GlassPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GlassPainter old) => old.spec != spec || old.shape != shape;
+  bool shouldRepaint(GlassPainter old) => old.spec != spec || old.shape != shape || old.radius != radius;
 }

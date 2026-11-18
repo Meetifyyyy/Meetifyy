@@ -85,6 +85,27 @@ abstract final class Motion {
   static const double springStiffness = 500;
   static const double springDampingRatio = 1;
 
+  // -- Menu ---------------------------------------------------------------------
+
+  /// Menu.module.css menuSpring: 0.32 s, a damped spring (ζ 0.82) sampled
+  /// into `linear()`, from scale (0.95, 0.78) at the trigger.
+  static const menuOpen = Duration(milliseconds: 320);
+  static const menuSpringSamples = <double>[
+    0, 0.0221, 0.0781, 0.1553, 0.2439, 0.3369, 0.4289, 0.5164, 0.5972, 0.67, 0.7342, //
+    0.7898, 0.8371, 0.8766, 0.9091, 0.9355, 0.9564, 0.9728, 0.9852, 0.9945, 1.0011,
+    1.0057, 1.0086, 1.0103, 1.011, 1.0111, 1.0106, 1.0099, 1.009, 1.0079, 1,
+  ];
+
+  /// menuFade: 0.12 s ease-out (CSS `ease-out`).
+  static const menuFadeIn = Duration(milliseconds: 120);
+  static const cssEaseOut = Cubic(0, 0, 0.58, 1);
+
+  /// menuOut: 0.14 s `cubic-bezier(0.4, 0, 1, 1)` to scale (0.95, 0.8); the
+  /// items fade first, in 0.09 s ease-out (menuContentOut).
+  static const menuClose = Duration(milliseconds: 140);
+  static const menuCloseCurve = Cubic(0.4, 0, 1, 1);
+  static const menuContentOut = Duration(milliseconds: 90);
+
   // -- Keyboard -----------------------------------------------------------------
 
   /// mobile.css --kb-easing default (replaced by the IME's own curve when known).

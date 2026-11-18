@@ -264,6 +264,75 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
             child: Semantics(liveRegion: true, child: Text(_last, style: context.text.caption)),
           ),
           _Section(
+            title: 'Menus',
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Post options (anchored, sm)', style: context.text.body)),
+                    PopoverMenuAnchor(
+                      size: PopoverMenuSize.sm,
+                      semanticLabel: 'Post options',
+                      menuChildren: [
+                        PopoverMenuItem(
+                          label: 'Save',
+                          icon: MeetifyyIcons.bookmark,
+                          onSelected: () => _report('Menu: Save.'),
+                        ),
+                        PopoverMenuItem(
+                          label: 'Delete post',
+                          icon: MeetifyyIcons.trash2,
+                          danger: true,
+                          onSelected: () => unawaited(_confirm(destructive: true)),
+                        ),
+                      ],
+                      builder: (context, menu) => Pressable(
+                        onTap: menu.toggle,
+                        semanticLabel: 'Post options',
+                        child: SizedBox.square(
+                          dimension: 32.97,
+                          child: GlassSurface(
+                            shape: GlassShape.circle,
+                            child: Center(
+                              child: MeetifyyIcon(MeetifyyIcons.menu, size: 16.48, color: colors.textMuted),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Builder(
+                builder: (context) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPressStart: (details) => unawaited(
+                    showPopoverMenu(
+                      context: context,
+                      point: details.globalPosition,
+                      children: [
+                        PopoverMenuItem(label: 'Reply', icon: MeetifyyIcons.reply, onSelected: () => _report('Reply.')),
+                        PopoverMenuItem(label: 'Copy text', icon: MeetifyyIcons.copy, onSelected: () => _report('Copy.')),
+                        const PopoverMenuSeparator(),
+                        PopoverMenuItem(
+                          label: 'Unsend',
+                          icon: MeetifyyIcons.trash2,
+                          danger: true,
+                          onSelected: () => _report('Unsend.'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text('Long-press here: a menu at the press', style: context.text.secondary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _Section(
             title: 'Action buttons',
             children: [
               Padding(

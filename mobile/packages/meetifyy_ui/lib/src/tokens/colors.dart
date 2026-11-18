@@ -57,6 +57,8 @@ class MeetifyyColors {
     required this.confirmIconPrimary,
     required this.confirmIconDangerBg,
     required this.confirmIconDanger,
+    required this.menuItemPressed,
+    required this.menuSeparator,
   });
 
   /// `:root` (light).
@@ -106,6 +108,8 @@ class MeetifyyColors {
     confirmIconPrimary: Color(0xFF2563EB),
     confirmIconDangerBg: Color.fromRGBO(239, 68, 68, 0.12),
     confirmIconDanger: Color(0xFFEF4444),
+    menuItemPressed: Color(0xFFE7E5E4),
+    menuSeparator: Color(0xFFE7E5E4),
   );
 
   /// `[data-theme="dark"]`, plus the phone-width rule that takes full-screen
@@ -156,6 +160,8 @@ class MeetifyyColors {
     confirmIconPrimary: Color(0xFF60A5FA),
     confirmIconDangerBg: Color.fromRGBO(239, 68, 68, 0.18),
     confirmIconDanger: Color(0xFFF87171),
+    menuItemPressed: Color(0xFF404040),
+    menuSeparator: Color(0xFF4D4D4D),
   );
 
   final Brightness brightness;
@@ -238,6 +244,10 @@ class MeetifyyColors {
   final Color confirmIconPrimary;
   final Color confirmIconDangerBg;
   final Color confirmIconDanger;
+
+  // Menu.module.css: a row while pressed (`.item:active`), the separator.
+  final Color menuItemPressed;
+  final Color menuSeparator;
 
   bool get isDark => brightness == Brightness.dark;
 
@@ -336,6 +346,8 @@ class MeetifyyColors {
       confirmIconPrimary: c(a.confirmIconPrimary, b.confirmIconPrimary),
       confirmIconDangerBg: c(a.confirmIconDangerBg, b.confirmIconDangerBg),
       confirmIconDanger: c(a.confirmIconDanger, b.confirmIconDanger),
+      menuItemPressed: c(a.menuItemPressed, b.menuItemPressed),
+      menuSeparator: c(a.menuSeparator, b.menuSeparator),
     );
   }
 }

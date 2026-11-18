@@ -9,7 +9,7 @@ owner's G1 review (below). P2 started meanwhile (D-062): the shared sheet
 Component Lab are built, tested and checked on the I2208 beside the shipped
 app (docs/reference/drag-sheet.md). Keyboard surfaces now move with the keyboard
 (predicted inset, D-066, measured frame by frame). Open: the first frame of a
-blurred backdrop after an idle spell is slow (R-03). Tests: 51 design system,
+blurred backdrop after an idle spell is slow (R-03). Tests: 61 design system,
 36 API, 22 realtime, 166 app.
 
 ---
@@ -158,7 +158,8 @@ Capacitor users signed in across the update) can wait until P12.
 | CSS blur sigma (D-064) | Done | measured in Chrome; the auth back button's blur corrected |
 | Component Lab (D-065) | Done (device) | `/dev/lab` from the route extra on the I2208; `test/core/dev/dev_tools_test.dart` (dev builds only; the route exists only with dev tools) |
 | Predicted keyboard inset and `KeyboardLift` (R-16, D-066): IME animations reported natively at their start, the inset computed per frame on the IME's curve with a 31 ms lag, `KeyboardInset` scope read by `DragSheet` and `KeyboardLift` | Done (tests + device) | `test/core/system_ui/keyboard_motion_test.dart` (8), sheet and `keyboard_lift_test.dart` (3); screen recordings at five lag values on the I2208: opening +0.5 ms mean (−1…+2), closing −1…−2 ms from its third frame (docs/reference/keyboard.md) |
-| Dialog variants, menus, toasts, pull-to-refresh, collapsing header, tabs, inputs incl. OTP, buttons, state views, skeleton, avatar frame, glass pill; query toolkit; shared domain widgets; not-found state | Not started | |
+| Menus (D-067): anchored and at a point, sizes sm/md/lg, rows with icon / danger / disabled, separator, placement and flip rules, spring open and quick close, press-through, Back | Done (tests + device) | `test/components/popover_menu_test.dart` (10); on the I2208 against the capture: 1.5–1.6 levels mean difference inside the menu, light and dark (docs/reference/menu.md) |
+| Toasts, pull-to-refresh, collapsing header, tabs, inputs incl. OTP, state views, skeleton, avatar frame; query toolkit; shared domain widgets; not-found state | Not started | |
 
 ## Placeholders in use
 

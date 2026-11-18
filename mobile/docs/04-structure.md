@@ -195,7 +195,7 @@ meetifyy_ui/
 │           ├── tabs/          tab_strip.dart, swipe_tab_view.dart   # ← communities/hooks/useTabSwipe.js
 │           ├── sheet/         drag_sheet.dart (built: route, frame, handle, skirt, backdrop), sheet_drag_gesture.dart (built),
 │           │                  confirm_sheet.dart (built ← modals/ConfirmModal.jsx; a confirm is a DragSheet, D-063)   # ← DragSheet
-│           ├── menus/         popover_menu.dart, popover_route.dart, menu_position.dart                    # ← ui/Menu
+│           ├── menu/          popover_menu.dart (built: route, placement, glass, items, anchor)           # ← ui/Menu
 │           ├── inputs/        text_input.dart, password_input.dart, otp_code_input.dart, search_input.dart, select_input.dart, char_counter.dart
 │           ├── feedback/      toast.dart, toast_overlay.dart, spinner.dart, pull_to_refresh.dart, offline_banner.dart
 │           ├── states/        empty_state.dart, error_state.dart, not_found_state.dart, critical_error_view.dart, placeholder_screen.dart
