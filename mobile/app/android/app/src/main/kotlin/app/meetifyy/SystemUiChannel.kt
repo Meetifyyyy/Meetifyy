@@ -9,7 +9,6 @@ import io.flutter.plugin.common.MethodChannel
  * the theme choice where the next cold start's splash can read it.
  *
  * Methods:
- *  getThemeMode() -> "light" | "dark" | "system"
  *  setThemeMode(mode: String) -> null
  *  fullyDrawn(what: String) -> null: the first screen shows its real content
  *    (Activity.reportFullyDrawn, time to full display in Android vitals)
@@ -24,7 +23,6 @@ object SystemUiChannel {
         val context = activity.applicationContext
         MethodChannel(messenger, NAME).setMethodCallHandler { call, result ->
             when (call.method) {
-                "getThemeMode" -> result.success(SystemUiTheme.savedMode(context))
                 "setThemeMode" -> {
                     val mode = call.arguments as? String
                     if (mode == null) {

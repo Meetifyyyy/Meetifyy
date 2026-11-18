@@ -288,8 +288,10 @@ core/
 ├── config/   app_config.dart (the only reader of build defines), flavor.dart
 ├── providers.dart                          # infrastructure providers: api, realtime, db, prefs, secure storage
 ├── session/
-│   ├── credential_store.dart               # flutter_secure_storage ← platform/capacitor/secureStorage.js, sessionSource.js
-│   ├── session_credentials_impl.dart       # implements meetifyy_api SessionCredentials
+│   ├── session_vault.dart                  # built (D-061): launch snapshot + slots over app.meetifyy/session (background
+│   │                                        # task queue) → android/…/SessionVault.kt, SessionChannel.kt (Keystore AES-GCM)
+│   ├── session_store.dart                  # built: SessionStore (implements meetifyy_api SessionCredentials) on the vault,
+│   │                                        # seeded from the launch snapshot ← platform/capacitor/secureStorage.js, sessionSource.js
 │   ├── session_controller.dart             # AuthState + login/logout/adopt/boot ← shared/context/AuthContext.jsx
 │   ├── current_user.dart                   # current user + saved profile
 │   ├── session_reset.dart                  # ← resetClientStateForNewUser, shared/lib/clearCachedData.js, signOutFlow.js

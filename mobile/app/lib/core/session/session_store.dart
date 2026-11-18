@@ -1,8 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
+
+import 'session_vault.dart';
 
 /// Where the session lives on the device: the token pair (the API client's
 /// [SessionCredentials]) and the saved profile for the local-first launch.
@@ -15,21 +16,26 @@ abstract interface class SessionStore implements SessionCredentials {
   Future<void> clearProfile();
 }
 
-/// [SessionStore] in Android Keystore-backed secure storage
-/// (flutter_secure_storage; the only place it is used, check_imports rule).
+/// [SessionStore] in the app's Keystore-backed vault ([SessionVault]).
 ///
-/// Both values are cached after the first read: the API client reads the
-/// tokens on every request, and a Keystore decrypt per request would be
-/// wasted work. Writes go to storage first and complete only once stored
+/// Both values are cached: seeded from the launch snapshot (read natively
+/// while the engine started), or read once. The API client reads the tokens
+/// on every request, and a Keystore decrypt per request would be wasted work.
+/// Writes go to storage first and complete only once committed
 /// (store-before-use, R-05). The profile is not a secret, but it holds the
 /// user's email and campus, so it is kept encrypted at rest as well.
 class SecureSessionStore implements SessionStore {
-  SecureSessionStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
+  SecureSessionStore({this._vault = const SessionVault(), LaunchSnapshot? preloaded}) {
+    if (preloaded != null) {
+      _tokens = _decodeTokens(preloaded.session);
+      _tokensLoaded = true;
+      final profile = preloaded.profile;
+      _profile = profile == null ? null : JsonReader.mapOrNull(_tryDecode(profile));
+      _profileLoaded = true;
+    }
+  }
 
-  static const _tokensKey = 'meetifyy.session.v1';
-  static const _profileKey = 'meetifyy.profile.v1';
-
-  final FlutterSecureStorage _storage;
+  final SessionVault _vault;
 
   bool _tokensLoaded = false;
   SessionTokens? _tokens;
@@ -39,16 +45,16 @@ class SecureSessionStore implements SessionStore {
   @override
   Future<SessionTokens?> read() async {
     if (_tokensLoaded) return _tokens;
-    _tokens = _decodeTokens(await _readKey(_tokensKey));
+    _tokens = _decodeTokens(await _readSlot(SessionVault.session));
     _tokensLoaded = true;
     return _tokens;
   }
 
   @override
   Future<void> save(SessionTokens tokens) async {
-    await _storage.write(
-      key: _tokensKey,
-      value: jsonEncode({
+    await _vault.write(
+      SessionVault.session,
+      jsonEncode({
         'a': tokens.accessToken,
         'e': tokens.accessExpiresAt.millisecondsSinceEpoch,
         'r': tokens.refreshToken,
@@ -63,13 +69,13 @@ class SecureSessionStore implements SessionStore {
   Future<void> clear() async {
     _tokens = null;
     _tokensLoaded = true;
-    await _storage.delete(key: _tokensKey);
+    await _vault.delete(SessionVault.session);
   }
 
   @override
   Future<Map<String, Object?>?> readProfile() async {
     if (_profileLoaded) return _profile;
-    final raw = await _readKey(_profileKey);
+    final raw = await _readSlot(SessionVault.profile);
     _profile = raw == null ? null : JsonReader.mapOrNull(_tryDecode(raw));
     _profileLoaded = true;
     return _profile;
@@ -77,7 +83,7 @@ class SecureSessionStore implements SessionStore {
 
   @override
   Future<void> saveProfile(Map<String, Object?> profile) async {
-    await _storage.write(key: _profileKey, value: jsonEncode(profile));
+    await _vault.write(SessionVault.profile, jsonEncode(profile));
     _profile = profile;
     _profileLoaded = true;
   }
@@ -86,15 +92,17 @@ class SecureSessionStore implements SessionStore {
   Future<void> clearProfile() async {
     _profile = null;
     _profileLoaded = true;
-    await _storage.delete(key: _profileKey);
+    await _vault.delete(SessionVault.profile);
   }
 
   /// A read that fails (keystore reset, corrupt entry) is "nothing stored":
   /// the user signs in again rather than the app failing to start.
-  Future<String?> _readKey(String key) async {
+  Future<String?> _readSlot(String slot) async {
     try {
-      return await _storage.read(key: key);
+      return await _vault.read(slot);
     } on PlatformException {
+      return null;
+    } on MissingPluginException {
       return null;
     }
   }

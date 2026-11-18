@@ -40,8 +40,8 @@ android {
 
     defaultConfig {
         applicationId = "app.meetifyy"
-        // Same floor and target as the Capacitor app (minSdk 24 is also
-        // flutter_secure_storage 11's floor).
+        // Same floor and target as the Capacitor app (the session vault's
+        // Keystore AES-GCM key needs API 23).
         minSdk = 24
         targetSdk = 36
         // From pubspec.yaml (version: name+code).

@@ -41,17 +41,6 @@ class SystemThemeStore {
 
   final MethodChannel _channel;
 
-  /// The stored preference; [ThemePreference.system] if none or unreadable.
-  Future<ThemePreference> read() async {
-    try {
-      return ThemePreference.fromWire(await _channel.invokeMethod<String>('getThemeMode'));
-    } on PlatformException {
-      return ThemePreference.system;
-    } on MissingPluginException {
-      return ThemePreference.system;
-    }
-  }
-
   Future<void> write(ThemePreference preference) => _channel.invokeMethod<void>('setThemeMode', preference.wire);
 }
 

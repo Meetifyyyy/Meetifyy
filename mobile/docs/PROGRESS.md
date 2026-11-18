@@ -53,8 +53,8 @@ region; Login within 0.73 px; drawer 0 px in dark and light; update wall
 within 0.4 px. Text lines can differ by up to 0.2 px each (R-02).
 
 **Cold start** (`am start -W`, profile build, warm page cache): opening screen
-1051–1080 ms, signed-in Home 1083–1141 ms to display, the native splash held
-until that first frame. For reference, the Capacitor perf build measured on
+901–972 ms, signed-in Home 843–937 ms to display (was 974–1052 before the
+session vault, D-061), the native splash held until that first frame. For reference, the Capacitor perf build measured on
 2026-11-11: splash reveal at +1171 ms and Home painted 858 ms in-app (median).
 Not like for like yet: Home has no feed until P4.
 
@@ -63,9 +63,10 @@ dark mode (K-02, D-054); Dicebear (SVG) avatars are drawn into PNGs once
 (D-058); the socket renews an expiring token before connecting (D-060).
 
 **Known open points:** the theme switch's own frame is still over budget
-(about 18 ms build and 34–47 ms raster on this phone, D-056); start-up waits
-about 100 ms on the secure-storage read, which a native read during engine
-start-up could hide; `KeyboardLift` moves to P2 with the sheets; realtime has
+(about 12–18 ms build and 34–47 ms raster on this phone, D-056; the app root
+no longer rebuilds the router on a switch, which did not change that frame,
+and this phone's raster times vary up to twofold between runs); the start-up
+storage read is solved (D-061); `KeyboardLift` moves to P2 with the sheets; realtime has
 not yet run on the phone with a real account (the bell's dot should follow
 new notifications once you sign in).
 
@@ -135,6 +136,7 @@ Capacitor users signed in across the update) can wait until P12.
 | First-frame gate and start-up marks (D-055): first frame held until the opening screen's front photos are decoded at their drawn size (cap 900 ms), Timeline marks, `reportFullyDrawn` once (opening screen; Home's first frame until P4), `MEETIFYY_PERF` print | Done (tests); device measurement pending | `test/core/lifecycle/first_frame_gate_test.dart` |
 | Theme reveal (D-056): snapshot taken before the switch, growing circular hole drawn by a fragment shader from the drawer's toggle, 800 ms linear, reversal on a second press without a flash, a press during capture cancels, bar icons flip as the circle passes, reduced motion instant | Done (tests + device) | `test/core/theme/theme_reveal_test.dart` (6, incl. consecutive reveals); recorded on the I2208 (profile, mock API): the circle grows from the toggle on every press. Frames: see D-056; the switch frame (~18 ms build, 34–47 ms raster) is still over budget |
 | Connectivity (D-057): system connectivity, the web's offline rule, change beats launch read; avatars retry on reconnect | Done (tests) | `test/core/network/connectivity_test.dart` |
+| Session vault (D-061): credentials in the app's own Keystore AES-GCM store, decrypted during `onCreate`, one launch read off the main thread; `flutter_secure_storage` and `package_info_plus` removed | Done (tests + device) | `test/core/session/session_vault_test.dart` (5); on the I2208: sign-in persists, ciphertext only, tampered entry → signed out and removed; cold start ~70–130 ms faster (D-061) |
 | Keyboard lift primitive (`KeyboardLift`, 03 §12) | Moved to P2 with its first consumer (DragSheet and composers); Login handles its keyboard itself (D-020) | |
 | Realtime in the app (`core/realtime/realtime_service.dart`, D-060): one socket per signed-in user from after the first frame; token renewed before a handshake when under 30 s; released 30 s after the app is hidden and reopened when shown; revive after giving up (shown, network back); a server-closed socket redialled only under a new session id; `session:revoked` checked with one signed-in request | Done (tests) | `test/core/realtime/realtime_service_test.dart` (8, fake socket). On the phone: pending a realtime-capable mock or a real sign-in |
 | Bell kept current: pushed `notification:count` / `notifications:unread_count`, re-read after every reconnect after the first | Done (tests) | same test file |

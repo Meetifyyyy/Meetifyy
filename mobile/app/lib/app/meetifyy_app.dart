@@ -23,7 +23,8 @@ class MeetifyyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
-    final preference = ref.watch(themeControllerProvider);
+    // The theme preference is read inside the builder, not here: watching it
+    // here rebuilt WidgetsApp, its Router and every page on each switch.
     return WidgetsApp.router(
       routerConfig: router,
       title: 'Meetifyy',
@@ -32,32 +33,37 @@ class MeetifyyApp extends ConsumerWidget {
       // Text selection handles and the copy/paste toolbar (D-018) read
       // Material's strings; nothing else of Material is used.
       localizationsDelegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
-      builder: (context, child) {
-        final reveal = ref.read(themeRevealProvider);
-        return MediaQuery.withClampedTextScaling(
-          maxScaleFactor: maxTextScale,
-          // The reveal snapshots everything below it and draws over it.
-          child: ThemeRevealHost(
-            child: ListenableBuilder(
-              listenable: reveal,
-              builder: (context, _) {
-                // The device's setting is followed live while the user has not
-                // chosen; a running reveal holds the theme it is revealing.
-                final brightness =
-                    reveal.displayedBrightness ?? preference.resolve(MediaQuery.platformBrightnessOf(context));
-                final theme = MeetifyyThemeData.of(brightness);
-                return MeetifyyTheme(
-                  data: theme,
-                  child: ScrollConfiguration(
-                    behavior: const MeetifyyScrollBehavior(),
-                    child: SystemBarsRegion(
-                      dark: theme.isDark,
-                      child: UpdateGate(child: child ?? const SizedBox.shrink()),
-                    ),
-                  ),
-                );
-              },
-            ),
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: maxTextScale,
+        // The reveal snapshots everything below it and draws over it.
+        child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+      ),
+    );
+  }
+}
+
+/// The theme, chosen from the running reveal or the preference: the device's
+/// setting is followed live while the user has not chosen; a running reveal
+/// holds the theme it is revealing. Only this subtree rebuilds on a switch.
+class _ThemedApp extends ConsumerWidget {
+  const _ThemedApp({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reveal = ref.watch(themeRevealProvider);
+    final preference = ref.watch(themeControllerProvider);
+    return ListenableBuilder(
+      listenable: reveal,
+      builder: (context, _) {
+        final brightness = reveal.displayedBrightness ?? preference.resolve(MediaQuery.platformBrightnessOf(context));
+        final theme = MeetifyyThemeData.of(brightness);
+        return MeetifyyTheme(
+          data: theme,
+          child: ScrollConfiguration(
+            behavior: const MeetifyyScrollBehavior(),
+            child: SystemBarsRegion(dark: theme.isDark, child: UpdateGate(child: child)),
           ),
         );
       },

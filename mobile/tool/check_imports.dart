@@ -167,12 +167,10 @@ List<Violation> _check(File file) {
       fail('presentation/ must not import dio, drift or meetifyy_realtime');
     }
 
-    // Rule 7: storage and credentials have one owner each.
+    // Rule 7: storage has one owner (credentials live in the native session
+    // vault, reached only through core/session/session_vault.dart).
     if (package == 'drift' && source.startsWith('app/lib/') && !source.startsWith('app/lib/core/storage/')) {
       fail('only core/storage/ may import drift');
-    }
-    if (package == 'flutter_secure_storage' && !source.startsWith('app/lib/core/session/')) {
-      fail('only core/session/ may import flutter_secure_storage');
     }
   }
   return violations;

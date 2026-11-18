@@ -39,6 +39,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before anything else: the stored session is decrypted while the
+        // engine starts, so Dart finds it ready (SessionVault).
+        SessionVault.preload(this)
         SystemUiTheme.applyLaunchTheme(this)
         val splash = installSplashScreen()
         splashDeadline = SystemClock.uptimeMillis() + SPLASH_TIMEOUT_MS
@@ -55,11 +58,13 @@ class MainActivity : FlutterActivity() {
         renderer.addIsDisplayingFlutterUiListener(uiDisplayListener)
         if (renderer.isDisplayingFlutterUi) flutterUiDisplayed = true
         SystemUiChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        SessionChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         flutterEngine.renderer.removeIsDisplayingFlutterUiListener(uiDisplayListener)
         SystemUiChannel.unregister(flutterEngine.dartExecutor.binaryMessenger)
+        SessionChannel.unregister(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

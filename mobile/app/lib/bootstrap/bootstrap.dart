@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/meetifyy_app.dart';
 import '../core/config/app_config.dart';
@@ -13,6 +12,7 @@ import '../core/network/api_provider.dart';
 import '../core/realtime/realtime_service.dart';
 import '../core/session/session_controller.dart';
 import '../core/session/session_store.dart';
+import '../core/session/session_vault.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/version/version_gate.dart';
@@ -20,10 +20,11 @@ import '../core/version/version_gate.dart';
 /// Ordered start-up (mobile/docs/03-architecture.md §7), then `runApp`.
 ///
 /// Before the first frame (the native splash holds until Flutter draws, D-038):
-/// build config (a misconfigured build fails here, naming the bad keys); then,
-/// in parallel, the stored theme (so the first frame matches the splash), the
-/// installed version (User-Agent) and the stored session (local-first: a saved
-/// account is signed in on its very first frame). After the first frame: the
+/// build config (a misconfigured build fails here, naming the bad keys); then
+/// one launch read of the stored theme (so the first frame matches the
+/// splash), the stored session (local-first: a saved account is signed in on
+/// its very first frame) and the installed version (User-Agent), decrypted
+/// natively while the engine started and answered off the main thread. After the first frame: the
 /// launch refresh, in the foreground. The first frame itself is held until the
 /// first screen has its essentials (FirstFrameGate). The version gate checks
 /// as the app starts (UpdateGate); realtime starts after the first frame;
@@ -33,15 +34,20 @@ Future<void> bootstrap() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   final gate = FirstFrameGate.hold(binding);
   final config = AppConfig.fromEnvironment();
-  final store = SecureSessionStore();
-  final (preference, package, session) = await (
-    _marked('theme-read', const SystemThemeStore().read()),
-    _marked('package-read', PackageInfo.fromPlatform()),
-    _marked('session-read', readStoredSession(store)),
-  ).wait;
+  // One call, answered off the main thread from values decrypted while the
+  // engine started (SessionVault): theme, session, profile, version.
+  final launch = await const SessionVault().launch();
+  LaunchMarks.mark('launch-read');
+  final preference = ThemePreference.fromWire(launch.theme);
+  final store = SecureSessionStore(preloaded: launch);
+  final session = await readStoredSession(store);
   LaunchMarks.mark('auth-decided');
-  await SystemBars.enableEdgeToEdge();
+  // Not awaited: a platform call answered on the main thread would hold the
+  // first frame for as long as the activity is busy starting. The window is
+  // already edge-to-edge from its theme; this keeps the mode as Flutter's.
+  unawaited(SystemBars.enableEdgeToEdge());
   SystemBars.applyInitial(preference.resolve(binding.platformDispatcher.platformBrightness));
+  final version = launch.version;
 
   final container = ProviderContainer(
     overrides: [
@@ -49,8 +55,8 @@ Future<void> bootstrap() async {
       initialThemePreferenceProvider.overrideWithValue(preference),
       sessionStoreProvider.overrideWithValue(store),
       initialSessionProvider.overrideWithValue(session),
-      userAgentProvider.overrideWithValue('Meetifyy/${package.version} (Linux; Android)'),
-      appVersionProvider.overrideWithValue(package.version),
+      if (version != null) userAgentProvider.overrideWithValue('Meetifyy/$version (Linux; Android)'),
+      appVersionProvider.overrideWithValue(version),
     ],
   );
   runApp(UncontrolledProviderScope(container: container, child: const MeetifyyApp()));
@@ -72,5 +78,3 @@ Future<void> bootstrap() async {
   });
 }
 
-/// [future], with a start-up mark when it completes.
-Future<T> _marked<T>(String name, Future<T> future) => future.whenComplete(() => LaunchMarks.mark(name));

@@ -267,7 +267,7 @@ over the page" without any native plugin.
 
 ## 15. Security
 
-- Credentials only in `flutter_secure_storage`; never in preferences, Drift, logs
+- Credentials only in the Keystore session vault (D-061); never in plain preferences, Drift, logs
   or Sentry. Access token reused only with > 2 min left.
 - Tokens are sent only to the configured API origin (the interceptor refuses
   other hosts; R2 uploads get only their signed headers).

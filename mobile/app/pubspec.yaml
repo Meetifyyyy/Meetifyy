@@ -16,14 +16,12 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.5.0
-  flutter_secure_storage: ^11.2.0
   flutter_timezone: ^5.1.1
   go_router: ^18.1.4
   meetifyy_api:
     path: ../packages/meetifyy_api
   meetifyy_realtime:
     path: ../packages/meetifyy_realtime
-  package_info_plus: ^10.2.2
   meetifyy_ui:
     path: ../packages/meetifyy_ui
   material_ui: ^1.11.1

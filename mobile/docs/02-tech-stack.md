@@ -55,7 +55,7 @@ the named phase confirms it before anything depends on it), **Deferred**
 
 | Area | Decision | Alternatives considered | Why |
 |---|---|---|---|
-| Credentials | **`flutter_secure_storage` v11** (Keystore-backed custom cipher; Jetpack `EncryptedSharedPreferences` removed in v11) | Raw Keystore channel | Maintained, Keystore-backed, meets MASVS-STORAGE as the current app does. Keystore invalidation degrades to sign-out, never a crash. |
+| Credentials | **The app's own Keystore vault** (`SessionVault.kt`: AES-256-GCM, key never leaves the Keystore; replaced `flutter_secure_storage` v11 on 2026-11-18, D-061) | `flutter_secure_storage` v11 | Measured on the I2208: the plugin's first read costs ~100 ms after Dart starts and its replies wait for the busy main thread, all before the first frame; the vault is decrypted while the engine starts. Same protection (MASVS-STORAGE); Keystore invalidation degrades to sign-out, never a crash. |
 | Local database | **Drift** (SQLite) for messages, outbox, query snapshots, drafts and ETags | Isar (original unmaintained; community fork), ObjectBox, Hive CE, sqflite | Relational queries (messages per conversation ordered by time, outbox by state), transactions, typed schema migrations with tests, reactive streams. Isar's maintenance history is a risk; ObjectBox is heavier and its sync features are irrelevant. |
 | Preferences | `shared_preferences` (`SharedPreferencesWithCache`) | Hive CE | Small typed settings (theme, dismissals); synchronous reads after one async warm-up. |
 | Files | `path_provider` + app cache directory | — | Voice recordings, upload staging, rendered story images. |
@@ -99,7 +99,7 @@ the named phase confirms it before anything depends on it), **Deferred**
 | URLs | `url_launcher` | Legal and help hand-offs. |
 | Permissions | `permission_handler` | Camera, microphone, location, notifications with the same "ask only when needed" rules. |
 | Location | `geolocator` | Instant Match location step. |
-| App info | `package_info_plus` | Version gate, User-Agent. |
+| App info | The vault's launch read (`versionName`), D-061 | Version gate, User-Agent; `package_info_plus` removed (a main-thread round trip before the first frame). |
 | Notification settings | `app_settings` | "Open settings" when notifications are blocked. |
 | Error monitoring | `sentry_flutter` (initialised after the first frame is drawn, like today) with the same scrubbing rules | Needs a DSN decision (Q-04). |
 | Native code | Kotlin in `app/android` only where no package fits: Instagram Stories, Capacitor credential import | Small and testable; Pigeon is used if either channel grows beyond a couple of calls. |
