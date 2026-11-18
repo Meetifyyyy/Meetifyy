@@ -39,6 +39,34 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
   static final _ringProgress = ValueNotifier<double>(0.35);
   static final _ringFull = ValueNotifier<double>(1);
 
+  /// Shows a state view as a page of its own: in a list's place under 243 px
+  /// of page (as Home's feed puts it), or filling the screen.
+  void _openState(Widget state, {bool top = true, bool cover = false}) {
+    unawaited(
+      Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          pageBuilder: (context, _, _) {
+            final colors = context.colors;
+            if (cover) return state;
+            final padding = MediaQuery.paddingOf(context);
+            return ColoredBox(
+              color: colors.bgMain,
+              child: Padding(
+                padding: EdgeInsets.only(top: padding.top, bottom: padding.bottom),
+                child: top
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 243 - 32, 8, 0),
+                        child: Align(alignment: Alignment.topCenter, child: state),
+                      )
+                    : state,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _refresh() async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     _refreshes++;
@@ -419,6 +447,44 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
                         onTap: () => setState(() => _navClearance = on),
                       ),
                   ],
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: 'States',
+            children: [
+              _Row(
+                title: 'Empty (Home feed)',
+                detail: "It's quiet here...",
+                onTap: () => _openState(
+                  EmptyState(
+                    title: "It's quiet here...",
+                    message: 'Join communities or follow people to see their updates.',
+                    icon: StateGlyphs.compose,
+                  ),
+                ),
+              ),
+              _Row(
+                title: 'Error',
+                detail: 'Something went wrong, Try Again',
+                onTap: () => _openState(ErrorState(onRetry: () => _report('Try Again.'))),
+              ),
+              _Row(title: 'Offline', detail: 'Inline, in a list', onTap: () => _openState(const OfflineState())),
+              _Row(
+                title: 'Offline screen',
+                detail: 'Centred in the screen, with Go back',
+                onTap: () => _openState(Builder(builder: (context) => OfflineScreen(onBack: () => Navigator.of(context).pop())), top: false),
+              ),
+              _Row(
+                title: 'Not found: post',
+                detail: 'Covers the screen',
+                onTap: () => _openState(
+                  Builder(
+                    builder: (context) => NotFoundState(kind: NotFoundKind.post, onAction: () => Navigator.of(context).pop()),
+                  ),
+                  top: false,
+                  cover: true,
                 ),
               ),
             ],

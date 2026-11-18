@@ -172,7 +172,9 @@ Capacitor users signed in across the update) can wait until P12.
 | `SheetDragDetector` (D-074): drag recognizers join the arena before a list | Done (tests + device) | fast-flick test fails without it; DragSheet suite passes with the phone's slop |
 | Workspace rules in `flutter test`, `meetifyy_test_support` with `usePhone()` (D-073) | Done | `app/test/workspace_rules_test.dart` (a probe test with a hand-made screen fails it); all 15 hand-made screens migrated |
 | On-screen frame readout in the Lab (`FrameReport.last`) | Done (device) | the vivo log daemon drops app logs; bursts of 10+ frames shown |
-| Collapsing header, tabs, inputs incl. OTP, state views, skeleton, avatar frame; query toolkit; shared domain widgets; not-found state | Not started | |
+| State views (D-077): empty, error with Try Again, offline (inline and full screen with Go back), not found (7 kinds, covers the screen, fades in) | Done (tests); **device check pending** (the phone disconnected) | `test/components/state_views_test.dart` (9): positions against the rig captures to the pixel (two gaps checked by mutation), dark colours, text scale 1.3 / 2.0; in the Lab (States) |
+| Collapsing header | Moved to P5 (D-076) | |
+| Tabs, inputs incl. OTP, skeleton, avatar frame; query toolkit; shared domain widgets | Not started | |
 
 ## Placeholders in use
 

@@ -112,6 +112,7 @@ if (a.native) {
     headers,
     insets: { top: insetTop, bottom: insetBottom },
     signedIn: a['signed-in'],
+    offline: a.scenario === 'offline',
   });
   await send('Page.addScriptToEvaluateOnNewDocument', { source });
 }

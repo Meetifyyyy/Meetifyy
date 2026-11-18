@@ -14,7 +14,7 @@ import { join } from 'node:path';
  * @param {{top:number,bottom:number}} o.insets  system bar heights (CSS px)
  * @param {boolean} o.signedIn  seed a session in secure storage
  */
-export function buildNativeShim({ frontend, headers, insets, signedIn }) {
+export function buildNativeShim({ frontend, headers, insets, signedIn, offline = false }) {
   const bridge = readFileSync(
     join(frontend, 'node_modules/@capacitor/android/capacitor/src/main/assets/native-bridge.js'),
     'utf8',
@@ -42,7 +42,7 @@ export function buildNativeShim({ frontend, headers, insets, signedIn }) {
       case 'App.getState': return { isActive: true };
       case 'App.getLaunchUrl': return {};
       case 'App.getAppLanguage': return { value: 'en' };
-      case 'Network.getStatus': return { connected: true, connectionType: 'wifi' };
+      case 'Network.getStatus': return ${offline ? "{ connected: false, connectionType: 'none' }" : "{ connected: true, connectionType: 'wifi' }"};
       case 'PushNotifications.checkPermissions': return { receive: 'granted' };
       case 'PushNotifications.requestPermissions': return { receive: 'granted' };
       case 'PushNotifications.listChannels': return { channels: [] };

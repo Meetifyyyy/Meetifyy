@@ -107,7 +107,11 @@ const ownPost = {
  * Returns the handler and the log of every request it saw. [scenario] bends
  * one answer: `update-blocked` / `update-outdated` (the version gate; the shim
  * reports app version 99.0.0); `own-post` puts a post of the signed-in user
- * first in the feed (its menu offers Delete, which opens ConfirmModal).
+ * first in the feed (its menu offers Delete, which opens ConfirmModal);
+ * `empty-feed` / `feed-error` answer the feed with nothing / a 500 (the
+ * state views); `offline` is the native shim's (Network reports no
+ * connection). A single post that is not the feed is always a 404 (the
+ * not-found state).
  */
 export function createMockApi({ scenario = '' } = {}) {
   const requests = [];
@@ -133,7 +137,11 @@ export function createMockApi({ scenario = '' } = {}) {
     ['POST', /^\/api\/auth\/session\/logout$/, () => json(200, { success: true })],
     ['GET', /^\/api\/auth\/session$/, () => json(200, { user: me, meta: {} })],
     ['GET', /^\/api\/app\/version$/, () => json(200, { android: version })],
-    ['GET', /^\/api\/posts\/feed/, () => json(200, { posts: scenario === 'own-post' ? [ownPost, ...posts] : posts, nextCursor: null })],
+    ['GET', /^\/api\/posts\/feed/, () =>
+      scenario === 'feed-error'
+        ? json(500, { message: 'Internal server error' })
+        : json(200, { posts: scenario === 'empty-feed' ? [] : scenario === 'own-post' ? [ownPost, ...posts] : posts, nextCursor: null })],
+    ['GET', /^\/api\/posts\/[^/]+$/, () => json(404, { statusCode: 404 })],
     ['GET', /^\/api\/users\/me$/, () => json(200, me)],
     ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],
     ['GET', /^\/api\/messages\/unread-count/, () => json(200, { count: 2 })],

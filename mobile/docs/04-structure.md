@@ -192,7 +192,7 @@ meetifyy_ui/
 │           ├── glass/         glass_surface.dart (built: every glass recipe — tones neutral/primary/translucent/danger and the menu slab — and GlassPainter with its shade cache, D-070, D-072)   # ← ui/GlassPill
 │           ├── action_dot.dart · count_badge.dart · calendar_tile.dart (← ui/CalendarIcon)
 │           ├── page_header.dart                   # ← layout/PageHeader.jsx
-│           ├── collapsing_header.dart             # ← CollapsingHeader, useCollapsingHeader.js
+│           ├── collapsing_header.dart             # ← CollapsingHeader, useCollapsingHeader.js (built in P5 with Profile, D-076)
 │           ├── tabs/          tab_strip.dart, swipe_tab_view.dart   # ← communities/hooks/useTabSwipe.js
 │           ├── sheet/         drag_sheet.dart (built: route, frame, handle, skirt, backdrop), sheet_drag_gesture.dart (built: recognizer + SheetDragDetector, D-074),
 │           │                  confirm_sheet.dart (built ← modals/ConfirmModal.jsx; a confirm is a DragSheet, D-063)   # ← DragSheet
@@ -200,7 +200,7 @@ meetifyy_ui/
 │           ├── inputs/        text_input.dart, password_input.dart, otp_code_input.dart, search_input.dart, select_input.dart, char_counter.dart
 │           ├── toast/         toast.dart (built: ToastController, ToastHost, ToastClearanceRegion; D-068, D-069)   # ← utils/toast.js, .custom-toast
 │           ├── feedback/      spinner.dart (built: .spinner), pull_to_refresh.dart (built: PullToRefresh, RefreshRing; D-075), offline_banner.dart
-│           ├── states/        empty_state.dart, error_state.dart, not_found_state.dart, critical_error_view.dart, placeholder_screen.dart
+│           ├── states/        state_views.dart (built: Empty/Error/Offline/OfflineScreen/NotFound, D-077), critical_error_view.dart, placeholder_screen.dart
 │           ├── media/         image_placeholder.dart, cover_frame.dart, blurred_cover.dart
 │           ├── avatar/        avatar_frame.dart, default_avatar_glyph.dart
 │           └── list/          list_row.dart, settings_row.dart, section_heading.dart, hairline.dart
