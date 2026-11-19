@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/system_ui/system_bars.dart';
+import 'auth_back_button.dart';
+import 'auth_page.dart' show AuthSwap;
 import 'auth_palette.dart';
 
 /// The phone layout of the sign-in screens (AuthShell.jsx + authKit.module.css
@@ -99,6 +99,9 @@ class _AuthShellState extends State<AuthShell> {
         ],
       ),
     );
+    // Coming back from forgot-password or signup: in from the left, as the
+    // web re-mounts the page it returns to.
+    content = AuthSwap(onOpen: false, child: content);
     final entrance = widget.entrance;
     if (entrance != null) {
       content = AnimatedBuilder(
@@ -159,7 +162,7 @@ class _AuthShellState extends State<AuthShell> {
                         Positioned(
                           left: 8 + media.padding.left,
                           top: 13.6 + top,
-                          child: _BackButton(onTap: widget.onBack, palette: palette),
+                          child: AuthBackButton(onTap: widget.onBack, palette: palette),
                         ),
                       ],
                     ),
@@ -169,36 +172,6 @@ class _AuthShellState extends State<AuthShell> {
             ),
             ?widget.overlay,
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// `.topBack`: a 40 px frosted circle with an 18 px chevron.
-class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onTap, required this.palette});
-
-  final VoidCallback onTap;
-  final AuthPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      semanticLabel: 'Go back',
-      pressedScale: 1,
-      pressedOpacity: 1,
-      builder: (context, pressed) => ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: cssFilterSigma(6), sigmaY: cssFilterSigma(6)),
-          child: Container(
-            width: 40,
-            height: 40,
-            color: pressed ? palette.backFillPressed : palette.backFill,
-            alignment: Alignment.center,
-            child: MeetifyyIcon(MeetifyyIcons.chevronLeft, size: 18, color: palette.text),
-          ),
         ),
       ),
     );

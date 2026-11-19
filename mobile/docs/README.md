@@ -34,7 +34,7 @@ see.
 
 [reference/](reference/): measured numbers and behaviour for what is built —
 `drag-sheet.md`, `menu.md`, `toast.md`, `pull-to-refresh.md`, `keyboard.md`,
-`home-chrome.md`, `login.md`, `update-gate.md`, `query.md`.
+`home-chrome.md`, `login.md`, `auth-pages.md`, `update-gate.md`, `query.md`.
 
 ## Conventions used in these docs
 

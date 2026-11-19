@@ -426,7 +426,9 @@ features/
 │   └── presentation/
 │       ├── screens/ app_open_screen.dart (← mobile/AppOpenScreen.jsx), login_screen.dart, signup_screen.dart (← SignupFlow.jsx),
 │       │            forgot_password_screen.dart
-│       ├── widgets/ auth_shell.dart (← AuthShell.jsx, authStories.js), auth_field.dart, auth_alert.dart, auth_heading.dart,
+│       ├── widgets/ auth_shell.dart (← AuthShell.jsx, Log in's layout), auth_page.dart (AuthPage, AuthProgressBar, AuthSwap:
+│       │            the other auth pages, D-083), auth_back_button.dart, auth_parts.dart (AuthHeading, AuthFootLink,
+│       │            AuthGhostButton, AuthStatus), auth_field.dart, auth_alert.dart,
 │       │            auth_button.dart (← AuthButton.jsx), auth_palette.dart (the kit's own colours, D-048),
 │       │            auth_status.dart, step_progress.dart, legal_link.dart, animated_step.dart, open_screen_motion.dart
 │       │            (← openScreenMotion.js), open_screen_pager.dart

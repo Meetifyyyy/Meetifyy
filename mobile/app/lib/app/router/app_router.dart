@@ -63,7 +63,10 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
         pageBuilder: (context, state) => MeetifyyPage.of(state, const LoginScreen()),
       ),
       _bare(Routes.signup, 'Sign up', 'Six steps with live username check, emailed code, photo, and resume after the app is closed.', 'P3'),
-      _bare(Routes.forgotPassword, 'Reset your password', 'Email field; always answers "sent".', 'P3'),
+      GoRoute(
+        path: Routes.forgotPassword,
+        pageBuilder: (context, state) => MeetifyyPage.of(state, const ForgotPasswordScreen()),
+      ),
 
       // Signed in or out.
       _bare(Routes.about, 'About', 'The static About page.', 'P11'),

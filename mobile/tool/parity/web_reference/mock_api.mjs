@@ -146,6 +146,15 @@ export function createMockApi({ scenario = '' } = {}) {
     ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],
     ['GET', /^\/api\/messages\/unread-count/, () => json(200, { count: 2 })],
     ['GET', /^\/api\/legal\/documents/, () => json(200, [])],
+    // Password reset answers by address: nobody@… has no account, unsent@…
+    // has one but the mail failed, slow@… is rate limited; anyone else is sent.
+    ['POST', /^\/api\/auth\/request-password-reset$/, ({ body }) => {
+      const email = String(body?.email ?? '');
+      if (email.startsWith('nobody@')) return json(200, { exists: false });
+      if (email.startsWith('unsent@')) return json(200, { exists: true, sent: false });
+      if (email.startsWith('slow@')) return json(429, { statusCode: 429, message: 'Too many requests. Try again in 10 minutes.' });
+      return json(200, { exists: true, sent: true });
+    }],
   ];
 
   function handle({ method, url, postData }) {

@@ -16,7 +16,7 @@ scaling, fragile reconnects), the Flutter app fixes it.
 |---|---|---|---|
 | Q-01 | Replace the Capacitor app in place (same ids, same signing key, version 2.0.0)? | Yes, keep the same app ids at cutover; use a different id during development so both apps can be installed and compared. | **Answered** → D-002, D-032 accepted |
 | Q-02 | Keep users signed in across the update (one-time import of the Capacitor credentials)? | Not answered yet. Default: yes, built and tested in P12 by installing over a signed-in Capacitor install. | Open (default applies) |
-| Q-03 | Back: Capacitor behaviour (back plays the close animation) or gesture-driven predictive back? | Not answered yet. Default: parity first, predictive back offered for review after G1. | Open (default applies) |
+| Q-03 | Back: Capacitor behaviour (back plays the close animation) or gesture-driven predictive back? | The owner left it to me (2026-11-19): parity inside the app, the system's back-to-home kept. | **Answered** → D-081 |
 | Q-04 | Sentry: new project or reuse? | **Reuse** the existing Android Sentry project (its DSN, `VITE_SENTRY_ANDROID_DSN`). | **Answered** → D-025 |
 | Q-05 | Honour the system font size up to 200%? | Yes, and optimise it properly (the Capacitor app never did). | **Answered** → D-022 accepted |
 | Q-06 | Install the Flutter SDK and fontTools? | Yes. Done: Flutter 3.50.0 at `~/.local/flutter`; fontTools in the venv `~/.local/venvs/meetifyy-tools` (the system Python is externally managed). | **Answered**, done |

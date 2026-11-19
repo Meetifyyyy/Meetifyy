@@ -9,7 +9,10 @@ import 'auth_palette.dart';
 /// authKit.module.css): 52 px, radius 12, the auth fill with a 1 px border;
 /// focused it turns to the page colour with a brand border and a 1.5 px ring;
 /// invalid it tints red. The label is the placeholder and the screen-reader
-/// name. An error shows under the field with an alert icon.
+/// name. An error shows under the field with an alert icon, a [hint] when
+/// there is no error. The line under the field is reserved even when empty
+/// (`.messageSlot`, 1.3rem), so a message appearing moves nothing; Log in
+/// turns that off ([reserveMessage]).
 ///
 /// [obscure] makes it a password field with the eye toggle. Android autofill
 /// (password managers) is offered through [autofillHints] (D-048).
@@ -28,6 +31,8 @@ class AuthField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.enabled = true,
+    this.hint,
+    this.reserveMessage = true,
   });
 
   final String label;
@@ -42,6 +47,12 @@ class AuthField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
+
+  /// Muted guidance under the field while it has no error.
+  final String? hint;
+
+  /// Keeps the message line's height when there is no message.
+  final bool reserveMessage;
 
   @override
   State<AuthField> createState() => _AuthFieldState();
@@ -179,7 +190,13 @@ class _AuthFieldState extends State<AuthField> {
             ),
           ),
         ),
-        if (invalid) _FieldError(message: widget.error!, color: palette.messageError),
+        if (invalid)
+          _FieldError(message: widget.error!, color: palette.messageError, reserve: widget.reserveMessage)
+        else if (widget.hint != null)
+          _FieldHint(message: widget.hint!, color: palette.muted)
+        else if (widget.reserveMessage)
+          // 0.35rem above an empty 1.3rem line.
+          const SizedBox(height: 5.6 + 20.8),
       ],
     );
   }
@@ -222,11 +239,36 @@ class _EyeToggle extends StatelessWidget {
 
 /// `.messageSlot` + `.message.messageError`: 5.6 px below, 12.48 px text with
 /// a 14 px alert icon, fading in over 0.18 s.
-class _FieldError extends StatelessWidget {
-  const _FieldError({required this.message, required this.color});
+/// `.messageHint`: muted, in the reserved line.
+class _FieldHint extends StatelessWidget {
+  const _FieldHint({required this.message, required this.color});
 
   final String message;
   final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 5.6),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 20.8),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Text(message, style: MeetifyyFonts.interStyle(size: 12.48, height: 1.35, color: color)),
+        ),
+      ),
+    );
+  }
+}
+
+class _FieldError extends StatelessWidget {
+  const _FieldError({required this.message, required this.color, required this.reserve});
+
+  final String message;
+  final Color color;
+
+  /// Holds the reserved line's 20.8 px under a shorter message.
+  final bool reserve;
 
   @override
   Widget build(BuildContext context) {
@@ -241,18 +283,21 @@ class _FieldError extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.only(top: 5.6),
-        child: Semantics(
-          liveRegion: true,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: MeetifyyIcon(MeetifyyIcons.alertCircle, size: 14, color: color),
-              ),
-              const SizedBox(width: 5.6),
-              Expanded(child: Text(message, style: style)),
-            ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: reserve ? 20.8 : 0),
+          child: Semantics(
+            liveRegion: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: MeetifyyIcon(MeetifyyIcons.alertCircle, size: 14, color: color),
+                ),
+                const SizedBox(width: 5.6),
+                Expanded(child: Text(message, style: style)),
+              ],
+            ),
           ),
         ),
       ),

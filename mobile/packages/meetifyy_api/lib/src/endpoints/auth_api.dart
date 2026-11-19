@@ -1,12 +1,13 @@
 import '../api_client.dart';
 import '../models/current_user.dart';
 import '../transport/api_failure.dart';
+import '../transport/json_reader.dart';
 import '../transport/refresh_coordinator.dart';
 import '../transport/request_flags.dart';
 import '../transport/session_credentials.dart';
 
-/// `/api/auth/*` (core/api/endpoints.js `auth`), the calls P1 needs: log in,
-/// restore, refresh at launch, log out. Sign-up and account calls join in P3.
+/// `/api/auth/*` (core/api/endpoints.js `auth`): log in, restore, refresh at
+/// launch, log out, password reset; sign-up joins in P3.
 class AuthApi {
   AuthApi(this._client, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -66,7 +67,36 @@ class AuthApi {
     );
   }
 
+  /// `POST /api/auth/request-password-reset` (ForgotPasswordPage.jsx): one
+  /// request that checks the address and sends the mail behind the server's
+  /// per-address limit. Says whether an account exists and whether the mail
+  /// went out; older servers answered only `{ sent: true }`.
+  Future<PasswordResetOutcome> requestPasswordReset(String email) => _client.post(
+        '/api/auth/request-password-reset',
+        (data) {
+          final body = JsonReader.mapOrNull(data) ?? const <String, Object?>{};
+          bool? flag(String key) => switch (body[key]) {
+                final bool value => value,
+                _ => null,
+              };
+          return PasswordResetOutcome(exists: flag('exists'), sent: flag('sent'));
+        },
+        body: {'email': email},
+        flags: const RequestFlags(public: true),
+      );
+
   static SessionProfile _profileOf(Object? data) => _profile(ApiClient.objectBody(data));
 
   static SessionProfile _profile(Map<String, Object?> body) => SessionProfile.fromJson(body);
+}
+
+/// What a password-reset request found (`/api/auth/request-password-reset`).
+class PasswordResetOutcome {
+  const PasswordResetOutcome({this.exists, this.sent});
+
+  /// False: no account has this address. Null: the server did not say.
+  final bool? exists;
+
+  /// False: the account exists but the mail could not be dispatched.
+  final bool? sent;
 }

@@ -28,6 +28,8 @@ class AuthPalette {
     required this.alertBadge,
     required this.alertBadgeFill,
     required this.alertShadow,
+    required this.ghostFill,
+    required this.ghostBorder,
   });
 
   factory AuthPalette.of(MeetifyyColors colors) => colors.isDark ? _dark : _light;
@@ -56,6 +58,8 @@ class AuthPalette {
     alertBadge: const Color(0xFFE5484D),
     alertBadgeFill: rgba(229, 72, 77, 0.12),
     alertShadow: [cssShadow(0, 1, 2, rgba(15, 23, 42, 0.06)), cssShadow(0, 18, 40, rgba(15, 23, 42, 0.35), spread: -16)],
+    ghostFill: const Color(0xFFFFFFFF),
+    ghostBorder: const Color(0xFFE7E3FB),
   );
 
   static final _dark = AuthPalette._(
@@ -81,10 +85,21 @@ class AuthPalette {
     alertBadge: const Color(0xFFFF6B6F),
     alertBadgeFill: rgba(229, 72, 77, 0.18),
     alertShadow: [cssShadow(0, 1, 2, rgba(0, 0, 0, 0.3)), cssShadow(0, 18, 40, rgba(0, 0, 0, 0.7), spread: -16)],
+    ghostFill: const Color(0xFF1C1B22),
+    ghostBorder: const Color(0xFF33303F),
   );
 
   /// `#5C47FA` in both themes (`--color-brand-primary`).
   static const brand = Color(0xFF5C47FA);
+
+  /// The progress fill's far end (`--color-brand-accent`).
+  static const brandAccent = Color(0xFF7965FB);
+
+  /// `--color-success`: the sent screen's mail tile.
+  static const success = Color(0xFF10B981);
+
+  /// The primary button's lift (`.button`, `.button[aria-busy]`).
+  static final buttonShadow = [cssShadow(0, 10, 22, rgba(92, 71, 250, 0.5), spread: -12)];
 
   /// `--color-danger`.
   static const danger = Color(0xFFEF4444);
@@ -113,4 +128,8 @@ class AuthPalette {
   final Color alertBadge;
   final Color alertBadgeFill;
   final List<BoxShadow> alertShadow;
+
+  /// `.buttonGhost`: the page surface with a soft violet border.
+  final Color ghostFill;
+  final Color ghostBorder;
 }

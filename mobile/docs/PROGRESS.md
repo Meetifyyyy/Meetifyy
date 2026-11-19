@@ -3,7 +3,7 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-19):** Phase 0 done; P1 built and waiting for the
+**Current state (2026-11-19):** P3 started (D-082: phase to phase); Reset your password is built and tested (D-083). Earlier today: Phase 0 done; P1 built and waiting for the
 owner's G1 review (below). P2 in progress meanwhile (D-062): the shared sheet
 (`DragSheet`), confirm sheet, menus, toasts, glass action buttons, pull-to-refresh,
 spinner, state views, skeletons and the dev-only Component Lab (also in the
@@ -30,7 +30,7 @@ a blurred backdrop after an idle spell is slow (R-03). Tests: 116 design system,
 | P0 Toolchain and skeleton | Done | G0 |
 | P1 Core platform and walking skeleton | Built; **waiting for the G1 review** (see below) | G1 |
 | P2 Design system and shared components | In progress (started while G1 is pending, D-062) | G2 |
-| P3 Auth | Not started | G3 |
+| P3 Auth | In progress (started 2026-11-19, D-082) | G3 |
 | P4 Home and posts | Not started | G4 |
 | P5 Profile and social graph | Not started | G5 |
 | P6 Messages | Not started | G6a, G6b |
@@ -185,13 +185,22 @@ Capacitor users signed in across the update) can wait until P12.
 | Query snapshots, guarded mutations | P4 (D-078) | |
 | Critical and route error screens | P12, with crash reporting (D-080) | |
 
+## P3 Auth: in progress
+
+| Item | Status | Evidence |
+|---|---|---|
+| `AuthPage` and `AuthSwap` (D-083): centred auth layout, header with back and signup progress, the phones' page swap (in from the right; from the left on return, Log in included) | Done (tests) | `test/features/auth/forgot_password_screen_test.dart`: back button at (8, 45.6) exactly; frames of the swap at 0 / 110 / 220 ms on open and on return (the return checked by mutation) |
+| Reset your password (`/forgot-password`): format check, no-account message, sent screen naming the address, toast when the mail failed or the address is rate-limited, sent screen on other failures, one request at a time, Back / Back to login / Return to log in | Done (tests); device check pending | 16 tests; positions within 1 px of the rig capture; whole-screen pixel diff light and dark, four states: only text 0.7–1.45 px lower (R-02); reserved message line and the no-account rule checked by mutation; text scale 1.3 / 2.0 |
+| `AuthField` reserved message line and hint; `AuthButton` lift; `AuthStatus`, `AuthGhostButton`, `AuthFootLink`, `AuthHeading`; `requestPasswordReset` | Done (tests) | used by the page above; Log in keeps its measured layout (its tests pass unchanged) |
+| Sign-up (6 steps, finishing, resume, avatar picker and cropper), profile completion, verification sheet content | Not started | |
+
 ## Placeholders in use
 
 Removed in the phase named; none may ship (test at P12).
 
 | What | Where | Replaced in |
 |---|---|---|
-| Sign up, Reset password | `/signup`, `/forgot-password` | P3 |
+| Sign up | `/signup` | P3 |
 | Home feed body (the header, drawer and chrome are real), Saved, Post (+ public shared-post view) | `/home` body, `/saved`, `/post/:id` | P4 |
 | Own and other profiles | `/profile`, `/profile/:username` | P5 |
 | Messages, chat, group invite | `/messages`, `/messages/:a(/:b)`, `/g/:code` | P6 |

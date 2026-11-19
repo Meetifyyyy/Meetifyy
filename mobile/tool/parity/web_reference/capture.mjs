@@ -4,13 +4,15 @@
 // without hashes, own text, box, computed styles). See README.md.
 //
 //   node capture.mjs --url http://127.0.0.1:5179/home --out <dir>/home-light
-//        [--theme light|dark] [--insets 30,48] [--native] [--signed-in]
+//        [--theme light|dark] [--insets 30,48] [--native] [--signed-in] [--mock]
 //        [--frontend ../../../../frontend] [--wait 4000] [--root body]
 //        [--eval "<js run before measuring>"] [--log-requests] [--scenario update-blocked]
 //
 // --native     inject Capacitor's bridge + plugin headers with fake native
 //              plugins (native_shim.mjs), so the bundle runs as in the app;
-// --signed-in  seed a throwaway session and answer the API from mock_api.mjs.
+// --signed-in  seed a throwaway session and answer the API from mock_api.mjs;
+// --mock       answer the API from mock_api.mjs without a session (sign-up,
+//              password reset).
 // API requests are answered in the browser (CDP Fetch); start Chrome with
 // --host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1" so nothing else
 // can leave the machine.
@@ -31,6 +33,7 @@ const { values: a } = parseArgs({
     insets: { type: 'string', default: '0,0' },
     native: { type: 'boolean', default: false },
     'signed-in': { type: 'boolean', default: false },
+    mock: { type: 'boolean', default: false },
     frontend: { type: 'string', default: resolve(here, '../../../../frontend') },
     wait: { type: 'string', default: '4000' },
     root: { type: 'string', default: 'body' },
@@ -86,7 +89,7 @@ await send('Page.enable');
 await send('Runtime.enable');
 
 const mock = createMockApi({ scenario: a.scenario });
-if (a['signed-in']) {
+if (a['signed-in'] || a.mock) {
   listeners.set('Fetch.requestPaused', async ({ requestId, request }) => {
     const { status, body } = mock.handle(request);
     await send('Fetch.fulfillRequest', {

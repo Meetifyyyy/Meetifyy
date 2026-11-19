@@ -15,6 +15,7 @@ class AuthButton extends StatefulWidget {
     this.icon,
     this.loading = false,
     this.loadingLabel = 'Loading',
+    this.raised = true,
   });
 
   final String label;
@@ -26,6 +27,10 @@ class AuthButton extends StatefulWidget {
 
   /// Read by screen readers while loading ("Logging in...").
   final String loadingLabel;
+
+  /// The violet lift under an enabled button (`.button`). Log in has none
+  /// until it is busy (`.loginMain`); a busy button always keeps it.
+  final bool raised;
 
   @override
   State<AuthButton> createState() => _AuthButtonState();
@@ -87,7 +92,7 @@ class _AuthButtonState extends State<AuthButton> with SingleTickerProviderStateM
               decoration: BoxDecoration(
                 color: AuthPalette.brand,
                 borderRadius: BorderRadius.circular(Radii.full),
-                boxShadow: widget.loading ? [cssShadow(0, 10, 22, rgba(92, 71, 250, 0.5), spread: -12)] : const [],
+                boxShadow: widget.loading || (widget.raised && widget.onPressed != null) ? AuthPalette.buttonShadow : const [],
               ),
               clipBehavior: Clip.antiAlias,
               padding: const EdgeInsets.symmetric(horizontal: 24),
