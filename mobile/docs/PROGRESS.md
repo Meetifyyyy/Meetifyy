@@ -13,8 +13,10 @@ those). The query toolkit (caching, refetching, paging, entity updates,
 optimistic toggles, offline guard) is built and its tests found and fixed two
 bugs (D-078, reference/query.md). Unknown paths show the real not-found page
 (D-079), so no P2 placeholder is left. Inputs, tabs, the avatar frame and the
-domain widgets are built with their first screens (D-080). Next: the device
-check of state views and skeletons, then the G2 review. Open: the first frame of
+domain widgets are built with their first screens (D-080). The G2 review page
+(host renders beside the shipped app, text scale 1.0 / 1.3 / 2.0, the earlier
+device comparisons) is ready for the owner. Next: the device check of state views
+and skeletons when the phone is back, then the owner's G1 and G2 reviews. Open: the first frame of
 a blurred backdrop after an idle spell is slow (R-03). Tests: 116 design system,
 36 API, 22 realtime, 194 app (2 of them the workspace rules).
 
@@ -174,7 +176,7 @@ Capacitor users signed in across the update) can wait until P12.
 | `SheetDragDetector` (D-074): drag recognizers join the arena before a list | Done (tests + device) | fast-flick test fails without it; DragSheet suite passes with the phone's slop |
 | Workspace rules in `flutter test`, `meetifyy_test_support` with `usePhone()` (D-073) | Done | `app/test/workspace_rules_test.dart` (a probe test with a hand-made screen fails it); all 15 hand-made screens migrated |
 | On-screen frame readout in the Lab (`FrameReport.last`) | Done (device) | the vivo log daemon drops app logs; bursts of 10+ frames shown |
-| State views (D-077): empty, error with Try Again, offline (inline and full screen with Go back), not found (7 kinds, covers the screen, fades in) | Done (tests); **device check pending** (the phone disconnected) | `test/components/state_views_test.dart` (9): positions against the rig captures to the pixel (two gaps checked by mutation), dark colours, text scale 1.3 / 2.0; in the Lab (States) |
+| State views (D-077): empty, error with Try Again, offline (inline and full screen with Go back), not found (7 kinds, covers the screen, fades in) | Done (tests); **device check pending** (the phone disconnected) | `test/components/state_views_test.dart` (9): positions against the rig captures to the pixel (two gaps checked by mutation), dark colours, text scale 1.3 / 2.0; in the Lab (States). Host renders (real Inter, real shadows) on the shipped feed against the rig captures: mean difference 0.16–0.34 of 255 for empty, error and offline, light and dark; the not-found page 1.6–1.9, all of it the message drawn 1.09 px lower (R-02, Chrome floors the half-leading) |
 | Skeletons (`Skeleton` rect / circle / text, `RowSkeleton`, `PostPreviewSkeleton`, `ProfilePreviewSkeleton`): the web's greys, 1.5 s band, no band with reduced motion, line heights that grow with text scale, announced once | Done (tests); **device check pending** | `test/primitives/skeleton_test.dart` (5: sizes and radii, band pixels at 0 / 750 / 1500 ms, reduced motion and dark pixels, card heights 128 and 256 from the CSS); in the Lab (Skeletons) |
 | Query toolkit (D-078, reference/query.md): `queryRetry` on the root container, `CachePolicy` / `usePolicy` with resume and reconnect signals, `PagedNotifier`, `EntityNotifier`, `optimistic`, `SerialToggles`; `OfflineGuard` | Done (tests) | `test/core/query/` (15) and `test/core/network/offline_guard_test.dart` (5); five rules checked by mutation (4xx, staleness, undo, coalescing, page repeats). The tests found two bugs, both fixed: a refetch inside Riverpod's `onResume` (asserts) and a page landing after a refresh appended to the new list |
 | Not-found page for unknown paths (D-079): over the whole screen; signed in goes back or to the feed, signed out is light and goes to the opening screen | Done (tests) | `test/app/router/app_router_test.dart` (3; the light theme checked by mutation) |
