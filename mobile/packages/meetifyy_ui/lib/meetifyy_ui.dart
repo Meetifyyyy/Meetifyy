@@ -23,6 +23,7 @@ export 'src/motion/sampled_curve.dart';
 export 'src/painting/inset_shadow.dart';
 export 'src/primitives/meetifyy_scroll_behavior.dart';
 export 'src/primitives/pressable.dart';
+export 'src/primitives/skeleton.dart';
 export 'src/theme/meetifyy_theme.dart';
 export 'src/theme/system_overlay.dart';
 export 'src/theme/theme_x.dart';

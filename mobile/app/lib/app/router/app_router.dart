@@ -33,7 +33,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: status,
     redirect: (context, state) =>
         guardRedirect(status.value, state.uri, rememberIntent: intent.remember, takeIntent: intent.take),
-    errorBuilder: (context, state) => _NotFound(location: state.uri.path),
+    errorBuilder: (context, state) => const _NotFound(),
     routes: buildAppRoutes(devTools: ref.read(devToolsProvider)),
   );
   ref.onDispose(() {
@@ -193,22 +193,29 @@ class _PostRoute extends ConsumerWidget {
   }
 }
 
-/// Unknown paths: "not found", inside the chrome when signed in (App.jsx `*`,
-/// PublicNotFound when signed out).
+/// Unknown paths (App.jsx `*`): the not-found page over the whole screen, as
+/// NotFoundState's cover is on a phone. Signed in, its button goes back, or to
+/// the feed when nothing is beneath; signed out (PublicNotFound) it is light
+/// and goes to the opening screen. Back does the same as the button.
 class _NotFound extends ConsumerWidget {
-  const _NotFound({required this.location});
-
-  final String location;
+  const _NotFound();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final screen = PlaceholderScreen(
-      title: 'Page not found',
-      location: location,
-      missing: 'The not-found state with a way home.',
-      phase: 'P2',
+    final router = GoRouter.of(context);
+    final signedIn = ref.watch(sessionStatusProvider) == SessionStatus.signedIn;
+    final home = signedIn ? Routes.home : Routes.opening;
+    final page = PopScope(
+      canPop: signedIn && router.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) router.go(home);
+      },
+      child: NotFoundState(
+        actionLabel: signedIn ? 'Back to Home Feed' : 'Back to home',
+        onAction: () => signedIn && router.canPop() ? router.pop() : router.go(home),
+      ),
     );
-    if (ref.watch(sessionStatusProvider) != SessionStatus.signedIn) return screen;
-    return PageChrome(location: location, child: screen);
+    if (signedIn) return page;
+    return MeetifyyTheme(data: MeetifyyThemeData.light, child: page);
   }
 }

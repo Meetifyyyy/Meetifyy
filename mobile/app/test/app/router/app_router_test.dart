@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -143,11 +144,42 @@ void main() {
     expect(router.state.uri.path, '/home');
   });
 
-  testWidgets('unknown paths show not found', (tester) async {
+  testWidgets('signed in, unknown paths: the not-found page over everything; its button goes to the feed', (tester) async {
     final router = await pumpApp(tester, SessionStatus.signedIn);
     router.go('/nowhere');
     await tester.pumpAndSettle();
+    expect(find.byType(NotFoundState), findsOneWidget);
     expect(find.text('Page not found'), findsOneWidget);
-    expect(tester.widget<PlaceholderScreen>(find.byType(PlaceholderScreen)).phase, 'P2');
+    expect(find.byType(BottomNav), findsNothing);
+    await tester.tap(find.text('Back to Home Feed'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/home');
+  });
+
+  testWidgets('signed in: Back from a not-found page pushed over the feed returns to it', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    router.go('/home');
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>('/nowhere'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotFoundState), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(NotFoundState), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('signed out, unknown paths: light, and home is the opening screen', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final router = await pumpApp(tester, SessionStatus.signedOut);
+    router.go('/nowhere');
+    await tester.pumpAndSettle();
+    expect(find.byType(NotFoundState), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Page not found')).style!.color, MeetifyyColors.light.textMain);
+    expect(container.read(redirectIntentProvider).pending, isNull, reason: 'not a page to sign in for');
+    await tester.tap(find.text('Back to home'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppOpenScreen), findsOneWidget);
   });
 }

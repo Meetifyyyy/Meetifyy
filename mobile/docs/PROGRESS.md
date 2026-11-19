@@ -5,16 +5,18 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
 **Current state (2026-11-19):** Phase 0 done; P1 built and waiting for the
 owner's G1 review (below). P2 in progress meanwhile (D-062): the shared sheet
-(`DragSheet`), confirm sheet, menus, toasts, glass action buttons and the
-dev-only Component Lab (now also in the drawer, D-071) are built, tested and
-checked on the I2208 beside the shipped app. Keyboard surfaces move with the
-keyboard (D-066). Glass painting made cheap (R-17, D-072: 50–100 ms → 5 ms
-raster per frame). Pull-to-refresh and the spinner are built and proven on the
-phone, after a gesture race found only there (R-18, D-074). The workspace's
-rules now run inside `flutter test` (D-073). Next: collapsing header, tabs,
-inputs, state views. Open: the first frame of a blurred backdrop after an idle
-spell is slow (R-03). Tests: 102 design system, 36 API, 22 realtime, 172 app
-(2 of them the workspace rules).
+(`DragSheet`), confirm sheet, menus, toasts, glass action buttons, pull-to-refresh,
+spinner, state views, skeletons and the dev-only Component Lab (also in the
+drawer, D-071) are built and tested; all but the state views and skeletons are
+checked on the I2208 beside the shipped app (the phone disconnected before
+those). The query toolkit (caching, refetching, paging, entity updates,
+optimistic toggles, offline guard) is built and its tests found and fixed two
+bugs (D-078, reference/query.md). Unknown paths show the real not-found page
+(D-079), so no P2 placeholder is left. Inputs, tabs, the avatar frame and the
+domain widgets are built with their first screens (D-080). Next: the device
+check of state views and skeletons, then the G2 review. Open: the first frame of
+a blurred backdrop after an idle spell is slow (R-03). Tests: 116 design system,
+36 API, 22 realtime, 194 app (2 of them the workspace rules).
 
 ---
 
@@ -173,8 +175,13 @@ Capacitor users signed in across the update) can wait until P12.
 | Workspace rules in `flutter test`, `meetifyy_test_support` with `usePhone()` (D-073) | Done | `app/test/workspace_rules_test.dart` (a probe test with a hand-made screen fails it); all 15 hand-made screens migrated |
 | On-screen frame readout in the Lab (`FrameReport.last`) | Done (device) | the vivo log daemon drops app logs; bursts of 10+ frames shown |
 | State views (D-077): empty, error with Try Again, offline (inline and full screen with Go back), not found (7 kinds, covers the screen, fades in) | Done (tests); **device check pending** (the phone disconnected) | `test/components/state_views_test.dart` (9): positions against the rig captures to the pixel (two gaps checked by mutation), dark colours, text scale 1.3 / 2.0; in the Lab (States) |
+| Skeletons (`Skeleton` rect / circle / text, `RowSkeleton`, `PostPreviewSkeleton`, `ProfilePreviewSkeleton`): the web's greys, 1.5 s band, no band with reduced motion, line heights that grow with text scale, announced once | Done (tests); **device check pending** | `test/primitives/skeleton_test.dart` (5: sizes and radii, band pixels at 0 / 750 / 1500 ms, reduced motion and dark pixels, card heights 128 and 256 from the CSS); in the Lab (Skeletons) |
+| Query toolkit (D-078, reference/query.md): `queryRetry` on the root container, `CachePolicy` / `usePolicy` with resume and reconnect signals, `PagedNotifier`, `EntityNotifier`, `optimistic`, `SerialToggles`; `OfflineGuard` | Done (tests) | `test/core/query/` (15) and `test/core/network/offline_guard_test.dart` (5); five rules checked by mutation (4xx, staleness, undo, coalescing, page repeats). The tests found two bugs, both fixed: a refetch inside Riverpod's `onResume` (asserts) and a page landing after a refresh appended to the new list |
+| Not-found page for unknown paths (D-079): over the whole screen; signed in goes back or to the feed, signed out is light and goes to the opening screen | Done (tests) | `test/app/router/app_router_test.dart` (3; the light theme checked by mutation) |
 | Collapsing header | Moved to P5 (D-076) | |
-| Tabs, inputs incl. OTP, skeleton, avatar frame; query toolkit; shared domain widgets | Not started | |
+| Tabs, inputs incl. OTP, avatar frame, shared domain widgets (FollowButton and the like) | Built with their first screens (D-080) | |
+| Query snapshots, guarded mutations | P4 (D-078) | |
+| Critical and route error screens | P12, with crash reporting (D-080) | |
 
 ## Placeholders in use
 
@@ -191,7 +198,6 @@ Removed in the phase named; none may ship (test at P12).
 | Campus hub, directory, communities, events, confessions | `/campus`, `/campus/*` | P9 |
 | Crew, search, create, activity | `/crew`, `/crew/*` | P10 |
 | Settings, About, website documents | `/settings(/:panel)`, `/about`, legal paths | P11 |
-| Not-found state | unknown paths | P2 |
 | Bottom nav unread dot not fed | `app/shell/nav_chrome.dart` | P6 |
 | Drawer counts from the session profile, not refreshed from the profile endpoint | `app/shell/app_drawer.dart` | P5 |
 

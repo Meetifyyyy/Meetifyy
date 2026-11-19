@@ -489,6 +489,24 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
               ),
             ],
           ),
+          const _Section(
+            title: 'Skeletons',
+            children: [
+              Padding(
+                padding: EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    RowSkeleton(count: 3, rowHeight: 60),
+                    SizedBox(height: 16),
+                    PostPreviewSkeleton(),
+                    SizedBox(height: 16),
+                    ProfilePreviewSkeleton(),
+                  ],
+                ),
+              ),
+            ],
+          ),
           _Section(
             title: 'Pull to refresh',
             children: [

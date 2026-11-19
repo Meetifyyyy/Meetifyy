@@ -317,7 +317,7 @@ core/
 │   ├── api_provider.dart                   # builds MeetifyyApi ← shared/api/apiClient.js
 │   ├── api_error_hooks.dart                # codes → gates ← shared/lib/legalConsent.js, accountStatusCorrection.js
 │   ├── connectivity.dart                   # onlineProvider, reconnectEpochProvider ← shared/lib/networkStatus.js, platform/capacitor/network.js (D-057)
-│   ├── offline_guard.dart                  # ← shared/lib/offlineGuard.js
+│   ├── offline_guard.dart                  # built (D-078) ← shared/lib/offlineGuard.js
 │   └── error_messages.dart                 # ← shared/utils/networkErrors.js
 ├── realtime/
 │   ├── realtime_service.dart               # built (D-060): socket per user, fresh-token auth, background release, revive,
@@ -325,15 +325,15 @@ core/
 │   └── presence.dart                       # ← shared/utils/presence.js, usePresenceVisibility.js
 │   (no central realtime_sync: each feature's application layer subscribes to the events it owns, D-060;
 │    SocketManager.jsx and useGlobalSocketSync.js are ported handler by handler into those features)
-├── query/
-│   ├── cache_policy.dart                   # stale/cache times per resource
-│   ├── paged_notifier.dart                 # infinite lists (cursor/offset)
-│   ├── entity_cache.dart                   # id → entity families (posts, users, conversations, communities)
+├── query/                                # built (D-078, docs/reference/query.md)
+│   ├── query_retry.dart                    # the root container's retry ← main.jsx retry/retryDelay
+│   ├── cache_policy.dart                   # CachePolicy, ref.usePolicy, querySignalsProvider (resume, reconnect)
+│   ├── paged_notifier.dart                 # infinite lists (cursor/offset) ← useInfiniteQuery
+│   ├── entity_cache.dart                   # EntityNotifier: id → entity families (posts, users, conversations, communities)
 │   ├── optimistic.dart                     # patch + rollback
 │   ├── serial_toggle.dart                  # ← shared/utils/serialToggle.js, useToggleMutation.js
-│   ├── guarded_mutation.dart               # ← useGuardedMutation.js, mutationRegistry.js
-│   ├── refetch_on_resume.dart
-│   └── query_snapshots.dart                # ← mobile/querySnapshots.js, feedSnapshot.js
+│   ├── guarded_mutation.dart               # P4 ← useGuardedMutation.js, mutationRegistry.js
+│   └── query_snapshots.dart                # P4 (Drift) ← mobile/querySnapshots.js, feedSnapshot.js
 ├── media/
 │   ├── media_image.dart                    # S3 (D-050): MediaLoader source chains + MediaImage keyed by reference
 │   ├── media_disk_cache.dart               # bytes by media key, LRU 200 MB, conversation purge

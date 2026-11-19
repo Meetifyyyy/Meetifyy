@@ -10,6 +10,7 @@ import '../core/lifecycle/first_frame_gate.dart';
 import '../core/lifecycle/frame_report.dart';
 import '../core/lifecycle/launch_marks.dart';
 import '../core/network/api_provider.dart';
+import '../core/query/query_retry.dart';
 import '../core/realtime/realtime_service.dart';
 import '../core/session/session_controller.dart';
 import '../core/session/session_store.dart';
@@ -51,6 +52,8 @@ Future<void> bootstrap() async {
   final version = launch.version;
 
   final container = ProviderContainer(
+    // The web's retry rule, not Riverpod's (which retries 4xx ten times).
+    retry: queryRetry,
     overrides: [
       appConfigProvider.overrideWithValue(config),
       devToolsProvider.overrideWithValue(devToolsFor(config)),

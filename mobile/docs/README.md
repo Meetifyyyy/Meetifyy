@@ -7,8 +7,8 @@ like the current Capacitor **dev** build, with no noticeable difference, while
 using better Flutter-native technology where that changes nothing the user can
 see.
 
-**Status (2026-11-18):** planning complete and **awaiting review**. No app code
-exists yet. See [PROGRESS.md](PROGRESS.md).
+**Status (2026-11-19):** P0 done, P1 built and awaiting the G1 review, P2
+(design system and shared components) nearly done. See [PROGRESS.md](PROGRESS.md).
 
 ## Read in this order
 
@@ -29,6 +29,12 @@ exists yet. See [PROGRESS.md](PROGRESS.md).
 | [PROGRESS.md](PROGRESS.md) | What is done, in progress and pending, per phase; placeholders in use |
 | [DECISIONS.md](DECISIONS.md) | Decision log (D-xxx): what was decided, why, and what it replaced |
 | [RISKS_AND_ISSUES.md](RISKS_AND_ISSUES.md) | Risks (R-xx), open questions for the owner (Q-xx), known Capacitor bugs (K-xx) |
+
+## Reference notes (one per built component or system)
+
+[reference/](reference/): measured numbers and behaviour for what is built —
+`drag-sheet.md`, `menu.md`, `toast.md`, `pull-to-refresh.md`, `keyboard.md`,
+`home-chrome.md`, `login.md`, `update-gate.md`, `query.md`.
 
 ## Conventions used in these docs
 
