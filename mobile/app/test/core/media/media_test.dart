@@ -11,17 +11,23 @@ import 'package:meetifyy/core/media/svg_raster.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 class _Net implements HttpClientAdapter {
-  _Net(this.answers);
+  _Net(this.answers, {this.delay});
 
   /// URL → status; everything else 404.
   final Map<String, int> answers;
+  final Duration? delay;
   final requests = <RequestOptions>[];
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     requests.add(options);
+    if (delay != null) await Future<void>.delayed(delay!);
+    if (options.cancelToken?.isCancelled ?? false) {
+      throw DioException.requestCancelled(requestOptions: options, reason: 'cancelled');
+    }
     final status = answers[options.uri.toString()] ?? 404;
-    return ResponseBody.fromBytes(status == 200 ? Uint8List.fromList([1, 2, 3]) : Uint8List(0), status);
+    final body = status == 200 ? Uint8List.fromList([1, 2, 3]) : Uint8List(0);
+    return ResponseBody.fromBytes(body, status);
   }
 
   @override
@@ -128,6 +134,41 @@ void main() {
       final l = loader(_Net({}));
       await expectLater(l.load(l.avatarSources('avatars/x.webp', thumbnail: false)), throwsA(isA<MediaUnavailable>()));
     });
+
+    test('deduplicates concurrent in-flight load calls for the same primary source', () async {
+      final net = _Net(
+        {'https://cdn.example.test/avatars/dedup.webp': 200},
+        delay: const Duration(milliseconds: 25),
+      );
+      final l = loader(net);
+      final sources = l.avatarSources('avatars/dedup.webp', thumbnail: false);
+      final results = await Future.wait([l.load(sources), l.load(sources)]);
+      expect(results[0], [1, 2, 3]);
+      expect(results[1], [1, 2, 3]);
+      expect(net.requests, hasLength(1));
+    });
+
+    test('fetchTransient skips disk cache writes and honors MediaCancelGroup', () async {
+      final target = Uri.parse('https://cdn.example.test/avatars/transient.svg');
+      final net = _Net(
+        {target.toString(): 200},
+        delay: const Duration(milliseconds: 30),
+      );
+      final l = loader(net);
+      final bytes = await l.fetchTransient(target);
+      expect(bytes, [1, 2, 3]);
+      expect(dir.listSync(), isEmpty);
+
+      final group = MediaCancelGroup();
+      final pending = l.fetchTransient(target, cancelGroup: group);
+      group.cancel('closed');
+      await expectLater(pending, throwsA(isA<MediaUnavailable>()));
+
+      // Already-cancelled group fails immediately without hitting the adapter.
+      final countBefore = net.requests.length;
+      await expectLater(l.fetchTransient(target, cancelGroup: group), throwsA(isA<MediaUnavailable>()));
+      expect(net.requests.length, countBefore);
+    });
   });
 
   group('SVG pictures (Dicebear avatars)', () {
@@ -141,6 +182,19 @@ void main() {
       expect(looksLikeSvg(b('\uFEFF  <svg xmlns="http://www.w3.org/2000/svg"/>')), isTrue);
       expect(looksLikeSvg(Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])), isFalse, reason: 'PNG');
       expect(looksLikeSvg(b('<?xml version="1.0"?><rss/>')), isFalse);
+    });
+
+    test('rasterizeSvgToImage draws directly at the requested side without PNG round-trip', () async {
+      final image = await rasterizeSvgToImage(Uint8List.fromList(utf8.encode(svg)), side: 200);
+      try {
+        expect((image.width, image.height), (200, 100));
+        final pixels = (await image.toByteData())!;
+        int at(int x, int y) => pixels.getUint32((y * image.width + x) * 4);
+        expect(at(40, 50), 0xFF0000FF, reason: 'red, RGBA');
+        expect(at(160, 50), 0x0000FFFF, reason: 'blue');
+      } finally {
+        image.dispose();
+      }
     });
 
     test('drawn once into a PNG at 512 on the longer side, which is what the cache keeps', () async {

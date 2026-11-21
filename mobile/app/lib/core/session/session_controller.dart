@@ -13,9 +13,10 @@ import 'session_store.dart';
 /// Who is signed in (AuthContext.jsx).
 @immutable
 class SessionState {
-  const SessionState._(this.status, this.user);
+  const SessionState._(this.status, this.user, {this.fromCache = false});
 
-  const SessionState.signedIn(CurrentUser user) : this._(SessionStatus.signedIn, user);
+  const SessionState.signedIn(CurrentUser user, {bool fromCache = false})
+      : this._(SessionStatus.signedIn, user, fromCache: fromCache);
 
   static const signedOut = SessionState._(SessionStatus.signedOut, null);
   static const initializing = SessionState._(SessionStatus.initializing, null);
@@ -24,6 +25,9 @@ class SessionState {
 
   /// The signed-in user; null unless [status] is signed in.
   final CurrentUser? user;
+
+  /// True when loaded from disk cache before `/api/auth/me` has answered.
+  final bool fromCache;
 }
 
 /// The state decided by bootstrap from what is stored, before the first frame.
@@ -89,6 +93,28 @@ class SessionController extends Notifier<SessionState> {
     await _adopt(profile.user);
   }
 
+  /// Sign-up's hand-over after the emailed code (AuthContext.jsx
+  /// `verifySignupOtp`): the provider session becomes this app's session
+  /// (`session/adopt`, authorised by the provider's own access token) and the
+  /// person is signed in. Nothing signs in unless the adopt succeeded.
+  Future<void> adoptSignup({required String refreshToken, required String bearer}) async {
+    final profile = await _api.auth.adoptSession(refreshToken: refreshToken, bearer: bearer);
+    await _adopt(profile.user);
+  }
+
+  /// The signed-in profile changed (the sign-up photo, a settings save).
+  Future<void> profileUpdated(CurrentUser user) async {
+    if (state.status != SessionStatus.signedIn) return;
+    await _adopt(user);
+  }
+
+  /// Patches top-level fields on the signed-in profile and persists them.
+  Future<void> patchProfile(Map<String, Object?> patch) async {
+    final current = state.user;
+    if (state.status != SessionStatus.signedIn || current == null) return;
+    await _adopt(current.copyWithJson(patch));
+  }
+
   /// Signs out: tells the server (best effort), then clears this device.
   /// Push unregistration, socket teardown and cache clearing join here as
   /// they are built (signOutFlow.js, resetClientStateForNewUser).
@@ -137,7 +163,7 @@ Future<SessionState> readStoredSession(SessionStore store) async {
   }
   if (profile != null) {
     try {
-      return SessionState.signedIn(CurrentUser.fromJson(profile));
+      return SessionState.signedIn(CurrentUser.fromJson(profile), fromCache: true);
     } on FormatException {
       await store.clearProfile();
     }

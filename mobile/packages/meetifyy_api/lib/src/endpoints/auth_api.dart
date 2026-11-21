@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart' show CancelToken;
+
 import '../api_client.dart';
 import '../models/current_user.dart';
 import '../transport/api_failure.dart';
@@ -7,7 +9,8 @@ import '../transport/request_flags.dart';
 import '../transport/session_credentials.dart';
 
 /// `/api/auth/*` (core/api/endpoints.js `auth`): log in, restore, refresh at
-/// launch, log out, password reset; sign-up joins in P3.
+/// launch, log out, password reset, sign-up (availability, create, resend,
+/// the session hand-off after the emailed code).
 class AuthApi {
   AuthApi(this._client, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -85,6 +88,67 @@ class AuthApi {
         flags: const RequestFlags(public: true),
       );
 
+  /// `POST /api/auth/check-email`: may this address sign up? A refusal is a
+  /// 200 with `available: false`, a `code` (`email_taken`,
+  /// `domain_not_allowed`, `invalid_email`) and a sentence.
+  Future<Availability> checkEmail(String email, {CancelToken? cancel}) => _client.post(
+        '/api/auth/check-email',
+        Availability.fromJson,
+        body: {'email': email},
+        flags: const RequestFlags(public: true),
+        cancel: cancel,
+      );
+
+  /// `POST /api/auth/check-username`.
+  Future<Availability> checkUsername(String username, {CancelToken? cancel}) => _client.post(
+        '/api/auth/check-username',
+        Availability.fromJson,
+        body: {'username': username},
+        flags: const RequestFlags(public: true),
+        cancel: cancel,
+      );
+
+  /// `POST /api/auth/signup`: creates the unconfirmed account and emails the
+  /// code. 25 s: it waits on the mail provider (AuthContext.jsx).
+  Future<void> signup(Map<String, Object?> body) => _client.post(
+        '/api/auth/signup',
+        ApiClient.ignoreBody,
+        body: body,
+        flags: const RequestFlags(public: true, timeout: Duration(seconds: 25)),
+      );
+
+  /// `POST /api/auth/signup/resend`.
+  Future<void> resendSignupCode(String email) => _client.post(
+        '/api/auth/signup/resend',
+        ApiClient.ignoreBody,
+        body: {'email': email},
+        flags: const RequestFlags(public: true),
+      );
+
+  /// `POST /api/auth/session/adopt` with the provider session's own access
+  /// token: turns the session the emailed code produced into this app's
+  /// session. Stores it (awaited) like [login] and returns the profile.
+  Future<SessionProfile> adoptSession({required String refreshToken, required String bearer}) async {
+    final body = await _client.post(
+      '/api/auth/session/adopt',
+      ApiClient.objectBody,
+      body: {'refreshToken': refreshToken},
+      flags: RequestFlags(bearer: bearer),
+    );
+    final tokens = SessionTokens.fromBody(body, _clock());
+    if (tokens == null) throw const DecodeFailure('Session adopt answered without native session tokens');
+    final profile = _profile(body);
+    await _client.credentials.save(tokens);
+    return profile;
+  }
+
+  /// `POST /api/auth/events/welcome`: the welcome email after sign-up.
+  Future<void> welcome({required String email, required String name}) => _client.post(
+        '/api/auth/events/welcome',
+        ApiClient.ignoreBody,
+        body: {'email': email, 'name': name},
+      );
+
   static SessionProfile _profileOf(Object? data) => _profile(ApiClient.objectBody(data));
 
   static SessionProfile _profile(Map<String, Object?> body) => SessionProfile.fromJson(body);
@@ -99,4 +163,28 @@ class PasswordResetOutcome {
 
   /// False: the account exists but the mail could not be dispatched.
   final bool? sent;
+}
+
+/// An availability answer (`check-email`, `check-username`).
+class Availability {
+  const Availability({required this.available, this.code = '', this.reason = '', this.collegeName = ''});
+
+  factory Availability.fromJson(Object? data) {
+    final body = JsonReader.mapOrNull(data) ?? const <String, Object?>{};
+    String text(String key) => switch (body[key]) {
+          final String value => value,
+          _ => '',
+        };
+    return Availability(
+      available: body['available'] == true,
+      code: text('code'),
+      reason: text('reason'),
+      collegeName: text('collegeName'),
+    );
+  }
+
+  final bool available;
+  final String code;
+  final String reason;
+  final String collegeName;
 }

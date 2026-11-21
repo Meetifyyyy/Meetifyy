@@ -113,6 +113,13 @@ const ownPost = {
  * connection). A single post that is not the feed is always a 404 (the
  * not-found state).
  */
+/** A small academic catalog (GET /api/academics/catalog). */
+const catalog = [
+  { id: 'btech', name: 'B.Tech', branches: [{ id: 'cse', name: 'Computer Science and Engineering' }, { id: 'ece', name: 'Electronics and Communication' }, { id: 'me', name: 'Mechanical Engineering' }] },
+  { id: 'bba', name: 'BBA', branches: [{ id: 'general', name: 'General' }] },
+  { id: 'mba', name: 'MBA', branches: [{ id: 'finance', name: 'Finance' }, { id: 'marketing', name: 'Marketing' }] },
+];
+
 export function createMockApi({ scenario = '' } = {}) {
   const requests = [];
   const version =
@@ -146,6 +153,70 @@ export function createMockApi({ scenario = '' } = {}) {
     ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],
     ['GET', /^\/api\/messages\/unread-count/, () => json(200, { count: 2 })],
     ['GET', /^\/api\/legal\/documents/, () => json(200, [])],
+    // Sign-up. Addresses and names steer the answers: taken@… is registered,
+    // blocked@… is on a refused domain, pending@… already has a code waiting;
+    // the username "taken" is taken. The code 000000 is wrong, any other right.
+    ['POST', /^\/api\/auth\/check-email$/, ({ body }) => {
+      const email = String(body?.email ?? '');
+      if (email.startsWith('taken@')) return json(200, { available: false, code: 'email_taken', reason: 'This email is already registered. Please sign in.' });
+      if (email.startsWith('blocked@')) return json(200, { available: false, code: 'domain_not_allowed', reason: 'Please select your college first.' });
+      return json(200, { available: true });
+    }],
+    ['POST', /^\/api\/auth\/check-username$/, ({ body }) =>
+      String(body?.username ?? '') === 'taken' ? json(200, { available: false, reason: 'Username not available' }) : json(200, { available: true })],
+    ['GET', /^\/api\/academics\/catalog$/, () => json(200, { courses: catalog })],
+    ['POST', /^\/api\/auth\/signup$/, ({ body }) =>
+      String(body?.email ?? '').startsWith('pending@')
+        ? json(409, { statusCode: 409, message: 'A signup is already pending for this email.' })
+        : json(201, { success: true })],
+    ['POST', /^\/api\/auth\/signup\/resend$/, () => json(200, { success: true })],
+    ['POST', /^\/auth\/v1\/verify$/, ({ body }) =>
+      String(body?.token ?? '') === '000000'
+        ? json(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' })
+        : json(200, {
+            access_token: 'mock-supabase-access', refresh_token: 'mock-supabase-refresh', token_type: 'bearer', expires_in: 3600,
+            user: { id: me.id, email: String(body?.email ?? ''), user_metadata: {} },
+          })],
+    ['PATCH', /^\/api\/users\/me$/, ({ body }) => json(200, { ...me, ...(body ?? {}) })],
+    ['POST', /^\/api\/users\/me\/profile-prompt\/later$/, () => json(200, { snoozed: true })],
+    ['POST', /^\/api\/auth\/session\/adopt$/, session],
+    ['POST', /^\/api\/auth\/events\/welcome$/, () => json(200, { success: true })],
+    ['GET', /^\/api\/account\/reauth$/, () => json(200, { methods: ['password'] })],
+    ['POST', /^\/api\/account\/reauth\/password$/, () => json(200, {
+      reauthToken: 'mock-reauth-token',
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    })],
+    ['POST', /^\/api\/account\/reauth\/code$/, () => json(200, {
+      emailMasked: 'a***@example.test',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      resendAvailableAt: new Date(Date.now() + 60_000).toISOString(),
+    })],
+    ['POST', /^\/api\/account\/reauth\/code\/verify$/, () => json(200, {
+      reauthToken: 'mock-reauth-token',
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    })],
+    ['GET', /^\/api\/account\/email$/, () => json(200, { email: me.email, pendingEmail: null, cooldownUntil: null })],
+    ['POST', /^\/api\/account\/email\/otp$/, () => json(200, {
+      emailMasked: 'p***@gmail.com',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      resendAvailableAt: new Date(Date.now() + 60_000).toISOString(),
+    })],
+    ['POST', /^\/api\/account\/email\/verify$/, () => json(200, { email: 'personal@gmail.com' })],
+    ['POST', /^\/api\/media\/presigned-url$/, () => json(200, {
+      uploadUrl: '/api/media/direct-upload?key=avatars/mock.png',
+      publicUrl: avatar('UP', '#5C47FA', '#7C6BFF'),
+      key: 'avatars/mock.png',
+      mediaId: 'm-mock',
+      headers: {},
+    })],
+    ['PUT', /^\/api\/media\/direct-upload$/, () => json(200, { ok: true })],
+    ['POST', /^\/api\/media\/confirm$/, () => json(200, { ok: true })],
+    ['POST', /^\/api\/media\/upload$/, () => json(200, {
+      publicUrl: avatar('UP', '#5C47FA', '#7C6BFF'),
+      key: 'avatars/mock.png',
+      mediaId: 'm-mock',
+    })],
+    ['POST', /^\/api\/media\/discard$/, () => json(200, { discarded: true })],
     // Password reset answers by address: nobody@… has no account, unsent@…
     // has one but the mail failed, slow@… is rate limited; anyone else is sent.
     ['POST', /^\/api\/auth\/request-password-reset$/, ({ body }) => {

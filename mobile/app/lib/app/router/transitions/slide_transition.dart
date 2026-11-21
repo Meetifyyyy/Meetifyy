@@ -34,25 +34,36 @@ abstract final class SlideGeometry {
 }
 
 /// The page sliding in (opening) or out (closing).
-class SlideTop extends StatelessWidget {
+class SlideTop extends StatefulWidget {
   const SlideTop({super.key, required this.progress, required this.child});
 
   final Animation<double> progress;
   final Widget child;
 
   @override
+  State<SlideTop> createState() => _SlideTopState();
+}
+
+class _SlideTopState extends State<SlideTop> {
+  final GlobalKey _childKey = GlobalKey(debugLabel: 'slide_top_child');
+
+  @override
   Widget build(BuildContext context) {
     final dark = context.meetifyy.isDark;
+    final width = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return AnimatedBuilder(
-      animation: progress,
-      child: child,
-      builder: (context, child) {
-        final s = progress.value;
-        if (s >= 1) return child!;
-        final width = MediaQuery.sizeOf(context).width;
-        final dpr = MediaQuery.devicePixelRatioOf(context);
+      animation: widget.progress,
+      child: KeyedSubtree(
+        key: _childKey,
+        child: RepaintBoundary(child: widget.child),
+      ),
+      builder: (context, cachedChild) {
+        final s = widget.progress.value;
+        if (s >= 1) return cachedChild!;
         final edge = SlideGeometry.snap(width * (1 - s), dpr);
-        final radius = edge > 0 && edge < width ? SlideGeometry.cornerRadius(s) : 0.0;
+        final radius = SlideGeometry.cornerRadius(s);
+        final clip = edge > 0 && edge < width && radius > 0;
         final shadow = SlideGeometry.shadowAlpha(s, dark: dark);
         return Transform.translate(
           offset: Offset(edge, 0),
@@ -66,15 +77,18 @@ class SlideTop extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   width: Motion.slideShadowWidth,
-                  child: IgnorePointer(child: CustomPaint(painter: _EdgeShadowPainter(shadow))),
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: shadow.clamp(0.0, 1.0),
+                      child: const _StaticEdgeShadow(),
+                    ),
+                  ),
                 ),
-              if (radius > 0)
-                ClipRRect(
-                  borderRadius: BorderRadius.horizontal(left: Radius.circular(radius)),
-                  child: child,
-                )
-              else
-                child!,
+              ClipRRect(
+                borderRadius: BorderRadius.horizontal(left: Radius.circular(clip ? radius : 0)),
+                clipBehavior: clip ? Clip.antiAlias : Clip.none,
+                child: cachedChild,
+              ),
             ],
           ),
         );
@@ -84,31 +98,40 @@ class SlideTop extends StatelessWidget {
 }
 
 /// The page beneath a sliding page: drifts and dims.
-class SlideUnder extends StatelessWidget {
+class SlideUnder extends StatefulWidget {
   const SlideUnder({super.key, required this.progress, required this.child});
 
   final Animation<double> progress;
   final Widget child;
 
   @override
+  State<SlideUnder> createState() => _SlideUnderState();
+}
+
+class _SlideUnderState extends State<SlideUnder> {
+  final GlobalKey _childKey = GlobalKey(debugLabel: 'slide_under_child');
+
+  @override
   Widget build(BuildContext context) {
     final dark = context.meetifyy.isDark;
+    final width = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return AnimatedBuilder(
-      animation: progress,
-      child: child,
-      builder: (context, child) {
-        final s = progress.value;
-        if (s <= 0) return child!;
-        final width = MediaQuery.sizeOf(context).width;
-        final dpr = MediaQuery.devicePixelRatioOf(context);
-        final dx = -SlideGeometry.snap(Motion.slideParallax * width * s, dpr);
-        final dim = SlideGeometry.dimAlpha(s, dark: dark);
+      animation: widget.progress,
+      child: KeyedSubtree(
+        key: _childKey,
+        child: RepaintBoundary(child: widget.child),
+      ),
+      builder: (context, cachedChild) {
+        final s = widget.progress.value.clamp(0.0, 1.0);
+        final dx = s <= 0 ? 0.0 : -SlideGeometry.snap(Motion.slideParallax * width * s, dpr);
+        final dim = s <= 0 ? 0.0 : SlideGeometry.dimAlpha(s, dark: dark);
         return Transform.translate(
           offset: Offset(dx, 0),
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              child!,
+              cachedChild!,
               if (dim > 0)
                 Positioned.fill(
                   child: IgnorePointer(child: ColoredBox(color: Color.fromRGBO(0, 0, 0, dim))),
@@ -121,25 +144,25 @@ class SlideUnder extends StatelessWidget {
   }
 }
 
-/// The 16 px shadow to the left of the sliding page's edge: transparent →
-/// black through stops 0 / 0.45 / 0.8 / 1 (alphas 0, 0x14, 0x52, 0xFF), all
-/// scaled by the shadow's alpha (SlidePageEffect's shader with `setAlpha`).
-class _EdgeShadowPainter extends CustomPainter {
-  _EdgeShadowPainter(this.alpha);
-
-  final double alpha;
+/// Static 16 px left-edge gradient modulated via [Opacity] so no per-frame
+/// shader objects are allocated while sliding (`SlidePageEffect`).
+class _StaticEdgeShadow extends StatelessWidget {
+  const _StaticEdgeShadow();
 
   static const _stops = [0.0, 0.45, 0.8, 1.0];
-  static const _alphas = [0x00, 0x14, 0x52, 0xFF];
+  static const _colors = [
+    Color(0x00000000),
+    Color(0x14000000),
+    Color(0x52000000),
+    Color(0xFF000000),
+  ];
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final colors = [for (final a in _alphas) Color.fromARGB((a * alpha).round(), 0, 0, 0)];
-    final paint = Paint()
-      ..shader = LinearGradient(colors: colors, stops: _stops).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, paint);
+  Widget build(BuildContext context) {
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: _colors, stops: _stops),
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_EdgeShadowPainter old) => old.alpha != alpha;
 }

@@ -41,7 +41,7 @@ abstract final class CentreGeometry {
 }
 
 /// The page opening or closing with the centre effect.
-class CentreTop extends StatelessWidget {
+class CentreTop extends StatefulWidget {
   const CentreTop({super.key, required this.progress, required this.motion, required this.child});
 
   /// How far the page covers the screen (1 = fully open), on its curve.
@@ -50,13 +50,23 @@ class CentreTop extends StatelessWidget {
   final Widget child;
 
   @override
+  State<CentreTop> createState() => _CentreTopState();
+}
+
+class _CentreTopState extends State<CentreTop> {
+  final GlobalKey _childKey = GlobalKey(debugLabel: 'centre_top_child');
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([progress, motion]),
-      child: child,
+      animation: Listenable.merge([widget.progress, widget.motion]),
+      child: KeyedSubtree(
+        key: _childKey,
+        child: RepaintBoundary(child: widget.child),
+      ),
       builder: (context, child) {
-        final s = progress.value;
-        switch (motion.value) {
+        final s = widget.progress.value;
+        switch (widget.motion.value) {
           case PageMotion.settled:
             return child!;
           case PageMotion.opening:
@@ -81,7 +91,7 @@ class CentreTop extends StatelessWidget {
 }
 
 /// The page beneath: grows while a page opens over it; still while one closes.
-class CentreUnder extends StatelessWidget {
+class CentreUnder extends StatefulWidget {
   const CentreUnder({super.key, required this.progress, required this.motion, required this.child});
 
   final Animation<double> progress;
@@ -89,13 +99,23 @@ class CentreUnder extends StatelessWidget {
   final Widget child;
 
   @override
+  State<CentreUnder> createState() => _CentreUnderState();
+}
+
+class _CentreUnderState extends State<CentreUnder> {
+  final GlobalKey _childKey = GlobalKey(debugLabel: 'centre_under_child');
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([progress, motion]),
-      child: child,
+      animation: Listenable.merge([widget.progress, widget.motion]),
+      child: KeyedSubtree(
+        key: _childKey,
+        child: RepaintBoundary(child: widget.child),
+      ),
       builder: (context, child) {
-        if (motion.value != PageMotion.opening) return child!;
-        return Transform.scale(scale: CentreGeometry.openingPictureScale(progress.value), child: child);
+        if (widget.motion.value != PageMotion.opening) return child!;
+        return Transform.scale(scale: CentreGeometry.openingPictureScale(widget.progress.value), child: child);
       },
     );
   }

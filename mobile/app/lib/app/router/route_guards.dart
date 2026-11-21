@@ -15,6 +15,7 @@ String? guardRedirect(
   Uri uri, {
   required void Function(String location) rememberIntent,
   String? Function()? takeIntent,
+  bool signupInProgress = false,
 }) {
   final path = Routes.normalise(uri.path);
   String withRest(String target) => uri.replace(path: target).toString();
@@ -26,6 +27,9 @@ String? guardRedirect(
   if (Routes.isStatic(path)) return null;
 
   final signedIn = status == SessionStatus.signedIn;
+  // Sign-up signs in at its code step and still has the photo and the
+  // finishing screen to show (isSignupInProgress, SignupContext.jsx).
+  if (signedIn && path == Routes.signup && signupInProgress) return null;
   if (Routes.isPublicOnly(path)) return signedIn ? (takeIntent?.call() ?? Routes.home) : null;
   if (signedIn) return null;
 

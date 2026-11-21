@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +12,13 @@ import '../../../core/feedback/toasts.dart';
 import '../../../core/lifecycle/frame_report.dart';
 import '../../../core/system_ui/keyboard_motion.dart';
 import '../../../core/theme/theme_reveal.dart';
+import '../../../shared/gates/profile_completion_sheet.dart';
+import '../../../shared/gates/verification_gate.dart';
+import '../../../shared/gates/verification_sheet.dart';
+import '../../../shared/gates/verified_welcome.dart';
+import '../../../shared/media/media_cropper.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
+import '../../auth/auth.dart';
 
 /// The Component Lab (development builds only, `devToolsProvider`): every
 /// shared component in each of its states, for review on the phone beside
@@ -38,6 +46,58 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
   int _refreshes = 0;
   static final _ringProgress = ValueNotifier<double>(0.35);
   static final _ringFull = ValueNotifier<double>(1);
+  String _labOtp = '';
+
+  Future<Uint8List> _sampleCropPng() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    const size = ui.Size(320, 240);
+    final shader = ui.Gradient.linear(
+      Offset.zero,
+      Offset(size.width, size.height),
+      const [Color(0xFF5C47FA), Color(0xFF2563EB), Color(0xFF10B981)],
+      const [0.0, 0.5, 1.0],
+    );
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+    canvas.drawCircle(
+      const Offset(160, 120),
+      64,
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.25),
+    );
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(size.width.toInt(), size.height.toInt());
+    try {
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    } finally {
+      img.dispose();
+    }
+  }
+
+  Future<void> _openCropperPreview() async {
+    final bytes = await _sampleCropPng();
+    if (!mounted) return;
+    final cropped = await showMediaCropper(
+      context: context,
+      imageBytes: bytes,
+      cropShape: CropShape.round,
+    );
+    if (!mounted) return;
+    _report(
+      cropped == null
+          ? 'Media cropper cancelled.'
+          : 'Cropped ${cropped.width}x${cropped.height} (${cropped.bytes.lengthInBytes} B).',
+    );
+  }
+
+  Future<void> _openAvatarPickerPreview() async {
+    final chosen = await showAvatarPickerSheet(
+      context: context,
+      onUpload: () => _report('Avatar picker upload tapped.'),
+    );
+    if (!mounted) return;
+    _report(chosen == null ? 'Avatar picker closed.' : 'Avatar selected.');
+  }
 
   /// Shows a state view as a page of its own: in a list's place under 243 px
   /// of page (as Home's feed puts it), or filling the screen.
@@ -687,6 +747,78 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
                     ),
                     const SizedBox(height: 12),
                     const ActionButton(label: 'Disabled', onPressed: null),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: 'P3 Auth & Gates',
+            children: [
+              _Row(
+                title: 'Profile completion sheet',
+                detail: 'Gender + personal email steps',
+                onTap: () => unawaited(showProfileCompletionPreview(context)),
+              ),
+              _Row(
+                title: 'Verification sheet',
+                detail: 'Unverified account prompt',
+                onTap: () => unawaited(
+                  showVerificationSheet(
+                    context,
+                    onVerify: () => _report('Verification action tapped.'),
+                  ),
+                ),
+              ),
+              _Row(
+                title: 'Verification sheet (pending)',
+                detail: 'Under moderator review banner',
+                onTap: () => unawaited(
+                  showVerificationSheet(
+                    context,
+                    isPending: true,
+                    onVerify: () => _report('Check status tapped.'),
+                  ),
+                ),
+              ),
+              _Row(
+                title: 'Verified welcome',
+                detail: 'Transition celebration sheet',
+                onTap: () => unawaited(showVerifiedWelcomePreview(context)),
+              ),
+              _Row(
+                title: 'Avatar picker sheet',
+                detail: '6 styles, lazy tabs, refresh + upload',
+                onTap: () => unawaited(_openAvatarPickerPreview()),
+              ),
+              _Row(
+                title: 'Media cropper',
+                detail: 'Pan, pinch & zoom to 512 px PNG',
+                onTap: () => unawaited(_openCropperPreview()),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Verification banner (compact)', style: context.text.label),
+                    const SizedBox(height: 8),
+                    VerificationBanner(
+                      onVerify: () => _report('Banner verify tapped.'),
+                    ),
+                    const SizedBox(height: 12),
+                    VerificationBanner(
+                      isPending: true,
+                      onVerify: () => _report('Pending banner tapped.'),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('OTP code input', style: context.text.label),
+                    const SizedBox(height: 8),
+                    OtpCodeInput(
+                      value: _labOtp,
+                      onChanged: (next) => setState(() => _labOtp = next),
+                      onComplete: (code) => _report('OTP complete: $code'),
+                    ),
                   ],
                 ),
               ),

@@ -2,12 +2,18 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
+import '../../../core/session/session_controller.dart';
+import '../../../core/session/session_status.dart';
+import '../../../core/system_ui/system_bars.dart';
+import '../application/signup_controller.dart';
 import '../widgets/open_screen_motion.dart';
 import '../widgets/open_screen_palette.dart';
 
@@ -20,7 +26,7 @@ import '../widgets/open_screen_palette.dart';
 ///
 /// Leaving fades the content out (170 ms), then opens the next screen with no
 /// page motion, as the web navigates; coming back plays the entrance again.
-class AppOpenScreen extends StatefulWidget {
+class AppOpenScreen extends ConsumerStatefulWidget {
   const AppOpenScreen({super.key});
 
   /// The screen fades in once per launch, with the splash's exit; later
@@ -28,7 +34,7 @@ class AppOpenScreen extends StatefulWidget {
   static bool _launchFadeDone = false;
 
   @override
-  State<AppOpenScreen> createState() => _AppOpenScreenState();
+  ConsumerState<AppOpenScreen> createState() => _AppOpenScreenState();
 }
 
 class _Slide {
@@ -137,11 +143,13 @@ const _enterTotal = Duration(milliseconds: 740);
 const _displayTextCap = 1.3;
 const _bodyTextCap = 1.5;
 
-class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateMixin, WidgetsBindingObserver {
+class _AppOpenScreenState extends ConsumerState<AppOpenScreen>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final OpenScreenPager _pager;
   late final AnimationController _screenFade;
+  late final CurvedAnimation _screenFadeCurve;
   late final AnimationController _enter;
-  late final AnimationController _leave;
+  late final List<CurvedAnimation> _enterCurves;
   late final List<AnimationController> _underlines;
   final List<bool> _seen = [true, false, false];
   bool _leaving = false;
@@ -153,8 +161,19 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
     WidgetsBinding.instance.addObserver(this);
     _pager = OpenScreenPager(vsync: this, count: _slides.length, onTarget: _markSeen);
     _screenFade = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+    _screenFadeCurve = CurvedAnimation(parent: _screenFade, curve: Curves.easeOut);
     _enter = AnimationController(vsync: this, duration: _enterTotal);
-    _leave = AnimationController(vsync: this, duration: const Duration(milliseconds: 170));
+    _enterCurves = [
+      for (final delayMs in const [0, 120, 180])
+        CurvedAnimation(
+          parent: _enter,
+          curve: Interval(
+            delayMs / _enterTotal.inMilliseconds,
+            (delayMs + _enterLength.inMilliseconds) / _enterTotal.inMilliseconds,
+            curve: _enterCurve,
+          ),
+        ),
+    ];
     // `.seen .underline`: draws over 520 ms after a 420 ms delay.
     _underlines = [
       for (var i = 0; i < _slides.length; i++) AnimationController(vsync: this, duration: const Duration(milliseconds: 940)),
@@ -171,6 +190,21 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
       _warmed = true;
       _pager.start();
       _warm();
+      unawaited(_checkSignupResume());
+    }
+  }
+
+  Future<void> _checkSignupResume() async {
+    try {
+      if (!mounted) return;
+      if (ref.read(sessionStatusProvider) != SessionStatus.signedOut) return;
+      final resume = await ref.read(signupResumeStoreProvider).take();
+      if (!mounted || resume == null) return;
+      if (ref.read(sessionStatusProvider) != SessionStatus.signedOut) return;
+      ref.read(pendingSignupResumeProvider.notifier).setResume(resume);
+      context.go(Routes.signup);
+    } catch (_) {
+      // MissingPluginException in isolated widget tests or storage issues: open normally.
     }
   }
 
@@ -195,14 +229,17 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
     }
   }
 
-  /// Decodes the sign-in background ahead of need (the web warms the auth
-  /// screens on idle). The photos are decoded by the stages themselves, at
-  /// the size they are drawn ([_Stage]).
+  /// Decodes the sign-in background ahead of need at the exact width drawn by
+  /// AuthShell so the slide push never uploads or decodes mid-transition.
   void _warm() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(precacheImage(const AssetImage('assets/images/auth/auth_bg.webp'), context));
-    });
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final w = (MediaQuery.sizeOf(context).width * dpr).round();
+    final provider = ResizeImage.resizeIfNeeded(
+      w > 0 ? w : null,
+      null,
+      const AssetImage('assets/images/auth/auth_bg.webp'),
+    );
+    unawaited(precacheImage(provider, context));
   }
 
   void _markSeen(int index) {
@@ -222,75 +259,76 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
 
   Future<void> _leaveTo(String location) async {
     if (_leaving) return;
-    setState(() => _leaving = true);
-    _pager.active = false;
-    if (!MediaQuery.disableAnimationsOf(context)) await _leave.forward(from: 0);
-    if (!mounted) return;
-    await context.openPage<void>(location, effect: PageEffect.none, data: const OpenScreenOrigin());
-    // Back here: the web remounts the screen, so it shows again with its
-    // entrance.
-    if (!mounted) return;
-    setState(() => _leaving = false);
-    _leave.value = 0;
-    _pager.active = true;
-    _playEntrance(reduce: MediaQuery.disableAnimationsOf(context));
+    _leaving = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_enter.isAnimating) _enter.stop();
+    for (final u in _underlines) {
+      if (u.isAnimating) u.stop();
+    }
+    _pager
+      ..active = false
+      ..pauseForCover();
+    try {
+      await context.openPage<void>(location, effect: PageEffect.slide, data: const OpenScreenOrigin());
+    } finally {
+      _leaving = false;
+      if (mounted) {
+        _pager
+          ..active = true
+          ..resumeFromCover();
+      }
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pager.dispose();
+    _screenFadeCurve.dispose();
     _screenFade.dispose();
+    for (final c in _enterCurves) {
+      c.dispose();
+    }
     _enter.dispose();
-    _leave.dispose();
     for (final c in _underlines) {
       c.dispose();
     }
     super.dispose();
   }
 
-  Animation<double> _enterAt(int delayMs) => CurvedAnimation(
-        parent: _enter,
-        curve: Interval(
-          delayMs / _enterTotal.inMilliseconds,
-          (delayMs + _enterLength.inMilliseconds) / _enterTotal.inMilliseconds,
-          curve: _enterCurve,
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final palette = OpenScreenPalette.of(colors);
-    final media = MediaQuery.of(context);
-    final size = media.size;
+    final size = MediaQuery.sizeOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
     final h = size.height;
     final gutter = _clamp(20, size.width * 0.06, 40);
 
-    return ColoredBox(
-      color: colors.surfaceScreen(size.width),
-      child: FadeTransition(
-        opacity: CurvedAnimation(parent: _screenFade, curve: Curves.easeOut),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: CustomPaint(painter: _BlobPainter(_pager, palette.blob, _slides.length - 1)),
+    return SystemBarsRegion(
+      child: ColoredBox(
+        color: colors.surfaceScreen(size.width),
+        child: RepaintBoundary(
+          child: FadeTransition(
+            opacity: _screenFadeCurve,
+            child: Stack(
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _BlobPainter(_pager, palette.blob, _slides.length - 1)),
+                ),
               ),
-            ),
-            Semantics(header: true, label: 'Meetifyy', child: const SizedBox.shrink()),
-            FadeTransition(
-              opacity: ReverseAnimation(CurvedAnimation(parent: _leave, curve: Curves.easeIn)),
-              child: Padding(
+              Semantics(header: true, label: 'Meetifyy', child: const SizedBox.shrink()),
+              Padding(
                 padding: EdgeInsets.only(
-                  top: media.padding.top + _clamp(12, h * 0.024, 28),
-                  bottom: media.padding.bottom + _clamp(14, h * 0.026, 30),
+                  top: viewPadding.top + _clamp(12, h * 0.024, 28),
+                  bottom: viewPadding.bottom + _clamp(14, h * 0.026, 30),
                 ),
                 child: Column(
                   children: [
                     Expanded(
                       child: _Enter(
-                        animation: _enterAt(0),
+                        animation: _enterCurves[0],
                         child: _Pager(
                           pager: _pager,
                           seen: _seen,
@@ -305,9 +343,9 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _Enter(animation: _enterAt(120), child: _Dots(pager: _pager, palette: palette)),
+                          _Enter(animation: _enterCurves[1], child: _Dots(pager: _pager, palette: palette)),
                           _Enter(
-                            animation: _enterAt(180),
+                            animation: _enterCurves[2],
                             child: _Actions(
                               palette: palette,
                               onSignup: () => unawaited(_leaveTo(Routes.signup)),
@@ -320,10 +358,11 @@ class _AppOpenScreenState extends State<AppOpenScreen> with TickerProviderStateM
                   ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    ),
     );
   }
 }
@@ -346,10 +385,14 @@ class _Enter extends StatelessWidget {
     return AnimatedBuilder(
       animation: animation,
       child: child,
-      builder: (context, child) => Opacity(
-        opacity: animation.value.clamp(0.0, 1.0),
-        child: Transform.translate(offset: Offset(0, 14 * (1 - animation.value)), child: child),
-      ),
+      builder: (context, cachedChild) {
+        final v = animation.value;
+        if (v >= 1.0) return cachedChild!;
+        return Opacity(
+          opacity: v.clamp(0.0, 1.0),
+          child: Transform.translate(offset: Offset(0, 14 * (1 - v)), child: cachedChild),
+        );
+      },
     );
   }
 }
@@ -463,37 +506,39 @@ class _Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
-    return Semantics(
-      container: true,
-      label: '${index + 1} of ${_slides.length}',
-      child: ClipRect(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: CustomMultiChildLayout(
-            delegate: _PanelLayout(minStage: 130),
-            children: [
-              LayoutId(
-                id: _PanelPart.copy,
-                child: Padding(
-                  padding: EdgeInsets.only(top: _clamp(22, h * 0.065, 72)),
-                  child: _Copy(slide: slide, underline: underline, palette: palette),
+    return RepaintBoundary(
+      child: Semantics(
+        container: true,
+        label: '${index + 1} of ${_slides.length}',
+        child: ClipRect(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: CustomMultiChildLayout(
+              delegate: _PanelLayout(minStage: 130),
+              children: [
+                LayoutId(
+                  id: _PanelPart.copy,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: _clamp(22, h * 0.065, 72)),
+                    child: _Copy(slide: slide, underline: underline, palette: palette),
+                  ),
                 ),
-              ),
-              LayoutId(
-                id: _PanelPart.stage,
-                child: Transform.translate(
-                  offset: Offset(stageShift, 0),
-                  child: _Stage(slide: slide, index: index, palette: palette),
+                LayoutId(
+                  id: _PanelPart.stage,
+                  child: Transform.translate(
+                    offset: Offset(stageShift, 0),
+                    child: _Stage(slide: slide, index: index, palette: palette),
+                  ),
                 ),
-              ),
-              LayoutId(
-                id: _PanelPart.tiles,
-                child: Padding(
-                  padding: EdgeInsets.only(top: _clamp(10, h * 0.02, 20), bottom: _clamp(4, h * 0.01, 10)),
-                  child: _Tiles(slide: slide, palette: palette),
+                LayoutId(
+                  id: _PanelPart.tiles,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: _clamp(10, h * 0.02, 20), bottom: _clamp(4, h * 0.01, 10)),
+                    child: _Tiles(slide: slide, palette: palette),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -535,9 +580,8 @@ class _Copy extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final media = MediaQuery.of(context);
-    final size = media.size;
-    final scaler = media.textScaler;
+    final size = MediaQuery.sizeOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
     // font-size: min(10.4vw, 5.1dvh, 3.6rem), 800, line-height 1.08, -0.04em.
     final headlineSize = math.min(size.width * 0.104, math.min(size.height * 0.051, 57.6));
     final headline = MeetifyyFonts.interStyle(
@@ -615,7 +659,7 @@ class _Copy extends StatelessWidget {
 
 /// The accent word with its hand-drawn underline, drawn from the left when
 /// the slide is first seen (`.underline`, `draw` keyframes).
-class _AccentWord extends StatelessWidget {
+class _AccentWord extends StatefulWidget {
   const _AccentWord({required this.text, required this.style, required this.progress});
 
   final String text;
@@ -625,11 +669,41 @@ class _AccentWord extends StatelessWidget {
   static const _drawCurve = Cubic(0.3, 0.7, 0.2, 1);
 
   @override
+  State<_AccentWord> createState() => _AccentWordState();
+}
+
+class _AccentWordState extends State<_AccentWord> {
+  late CurvedAnimation _draw = _createDraw(widget.progress);
+
+  CurvedAnimation _createDraw(Animation<double> parent) => CurvedAnimation(
+        parent: parent,
+        curve: const Interval(420 / 940, 1, curve: _AccentWord._drawCurve),
+      );
+
+  @override
+  void didUpdateWidget(_AccentWord oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress != widget.progress) {
+      _draw.dispose();
+      _draw = _createDraw(widget.progress);
+    }
+  }
+
+  @override
+  void dispose() {
+    _draw.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final draw = CurvedAnimation(parent: progress, curve: const Interval(420 / 940, 1, curve: _drawCurve));
     return CustomPaint(
-      foregroundPainter: _UnderlinePainter(draw, style.color!, (style.fontSize ?? 16) * MediaQuery.textScalerOf(context).scale(1)),
-      child: Text(text, style: style, softWrap: false),
+      foregroundPainter: _UnderlinePainter(
+        _draw,
+        widget.style.color!,
+        (widget.style.fontSize ?? 16) * MediaQuery.textScalerOf(context).scale(1),
+      ),
+      child: Text(widget.text, style: widget.style, softWrap: false),
     );
   }
 }

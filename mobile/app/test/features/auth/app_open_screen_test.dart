@@ -1,5 +1,6 @@
 import 'dart:ui' show Tristate;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
@@ -37,10 +38,12 @@ void main() {
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
-      WidgetsApp.router(
-        routerConfig: router,
-        color: const Color(0xFF2563EB),
-        builder: (context, child) => MeetifyyTheme(data: MeetifyyThemeData.light, child: child!),
+      ProviderScope(
+        child: WidgetsApp.router(
+          routerConfig: router,
+          color: const Color(0xFF2563EB),
+          builder: (context, child) => MeetifyyTheme(data: MeetifyyThemeData.light, child: child!),
+        ),
       ),
     );
   }
@@ -84,21 +87,19 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Log in fades the content out, then opens Login with no motion', (tester) async {
+  testWidgets('Log in slides cleanly over the opening screen and pops back', (tester) async {
     await pumpScreen(tester);
     await tester.pump(const Duration(milliseconds: 800));
     await tester.tap(find.text('Log in'));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('LOGIN'), findsNothing, reason: 'still fading out');
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('LOGIN'), findsOneWidget);
-    expect(PageOpen.effectOf(loginExtras.last), PageEffect.none);
+    expect(PageOpen.effectOf(loginExtras.last), PageEffect.slide);
     expect(PageOpen.dataOf(loginExtras.last), isA<OpenScreenOrigin>());
 
-    // Back: the opening screen shows again and replays its entrance.
+    // Back: pops smoothly to the opening screen.
     router.pop();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
     expect(find.text('Create your account'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

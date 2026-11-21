@@ -70,6 +70,10 @@ void main() {
     await pumpApp(tester);
     push(PageEffect.slide);
     await tester.pump();
+    // Frame 0: no HeroController offstage slam — top page starts at right edge (width),
+    // and the page beneath stays at dx = 0 with zero dim flicker.
+    expect(dxOf(tester, SlideTop), closeTo(_width, 0.5));
+    expect(dxOf(tester, SlideUnder), closeTo(0, 0.5));
     await tester.pump(const Duration(milliseconds: 190));
     final s = Motion.slideCurve.transform(0.5);
     expect(dxOf(tester, SlideTop), closeTo(_width * (1 - s), 0.5));

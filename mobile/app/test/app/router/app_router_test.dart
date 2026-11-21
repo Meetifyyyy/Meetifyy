@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +11,18 @@ import 'package:meetifyy/app/meetifyy_app.dart';
 import 'package:meetifyy/app/router/app_router.dart';
 import 'package:meetifyy/app/router/routes.dart';
 import 'package:meetifyy/app/shell/bottom_nav.dart';
+import 'package:meetifyy/core/config/app_config.dart';
+import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/session/redirect_intent.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_status.dart';
+import 'package:meetifyy/core/session/session_store.dart';
+import 'package:meetifyy/core/session/signup_in_progress.dart';
 import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy/features/feed/feed.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy_test_support/phone.dart';
 
 void main() {
   late ProviderContainer container;
@@ -182,4 +191,85 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppOpenScreen), findsOneWidget);
   });
+
+  testWidgets('signed in with signupInProgress: stays on /signup until exited', (tester) async {
+    usePhone(tester, top: 30, bottom: 48);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    final store = _NoopSessionStore();
+    final c = ProviderContainer(
+      overrides: [
+        sessionStatusProvider.overrideWithValue(SessionStatus.signedIn),
+        appConfigProvider.overrideWithValue(
+          AppConfig.parse(const {
+            'MEETIFYY_ENV': 'development',
+            'MEETIFYY_API_URL': 'https://api.example.test',
+            'MEETIFYY_SITE_URL': 'https://meetifyy.example.test',
+            'MEETIFYY_SUPABASE_URL': 'https://supabase.example.test',
+            'MEETIFYY_SUPABASE_ANON_KEY': 'anon',
+          }),
+        ),
+        sessionStoreProvider.overrideWithValue(store),
+        apiProvider.overrideWith(
+          (ref) => MeetifyyApi(
+            ApiClient(
+              config: ApiConfig(baseUrl: Uri.parse('https://api.example.test'), userAgent: 'Meetifyy/test (Android)'),
+              credentials: store,
+              onSessionExpired: () {},
+              adapter: _Empty200Adapter(),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+
+    c.read(signupInProgressProvider.notifier).enter();
+    final router = c.read(appRouterProvider);
+    await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const MeetifyyApp()));
+    await tester.pumpAndSettle();
+
+    router.go('/signup');
+    await tester.pumpAndSettle();
+    expect(find.byType(SignupScreen), findsOneWidget);
+    expect(router.state.uri.path, '/signup');
+
+    c.read(signupInProgressProvider.notifier).exit();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(router.state.uri.path, '/home');
+  });
+}
+
+class _NoopSessionStore implements SessionStore {
+  @override
+  Future<SessionTokens?> read() async => null;
+  @override
+  Future<void> save(SessionTokens tokens) async {}
+  @override
+  Future<void> clear() async {}
+  @override
+  Future<Map<String, Object?>?> readProfile() async => null;
+  @override
+  Future<void> saveProfile(Map<String, Object?> profile) async {}
+  @override
+  Future<void> clearProfile() async {}
+}
+
+class _Empty200Adapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromString(
+        jsonEncode({}),
+        200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+      );
+
+  @override
+  void close({bool force = false}) {}
 }

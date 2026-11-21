@@ -45,6 +45,7 @@ Future<T?> showDragSheet<T>({
   bool handle = true,
   bool drag = true,
   bool dismissible = true,
+  bool Function()? canDismiss,
   bool keyboardDock = false,
   bool scrollable = true,
   VoidCallback? onDragStart,
@@ -59,6 +60,7 @@ Future<T?> showDragSheet<T>({
     handle: handle,
     drag: drag,
     dismissible: dismissible,
+    canDismiss: canDismiss,
     keyboardDock: keyboardDock,
     scrollable: scrollable,
     onDragStart: onDragStart,
@@ -147,6 +149,7 @@ class DragSheetRoute<T> extends PopupRoute<T> {
     this.handle = true,
     this.drag = true,
     this.dismissible = true,
+    this.canDismiss,
     this.keyboardDock = false,
     this.scrollable = true,
     this.onDragStart,
@@ -162,7 +165,10 @@ class DragSheetRoute<T> extends PopupRoute<T> {
   final bool handle;
   final bool drag;
   final bool dismissible;
+  final bool Function()? canDismiss;
   final bool keyboardDock;
+
+  bool get _canDismissNow => dismissible && (canDismiss?.call() ?? true);
 
   /// The sheet scrolls its content when it is taller than the sheet may be
   /// (`overflow-y: auto`). False: the content gets the height limit and
@@ -188,7 +194,7 @@ class DragSheetRoute<T> extends PopupRoute<T> {
   Color? get barrierColor => null;
 
   @override
-  bool get barrierDismissible => dismissible;
+  bool get barrierDismissible => _canDismissNow;
 
   @override
   String? get barrierLabel => 'Dismiss';
@@ -360,7 +366,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     super.dispose();
   }
 
-  bool get _dragEnabled => _route.drag && _route.dismissible && !_closing;
+  bool get _dragEnabled => _route.drag && _route._canDismissNow && !_closing;
 
   // -- Gesture ---------------------------------------------------------------
 
@@ -370,7 +376,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
   }
 
   bool _canArm(Offset position) {
-    if (!mounted || _closing || _route._leaving) return false;
+    if (!mounted || _closing || _route._leaving || !_route._canDismissNow) return false;
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, position, View.of(context).viewId);
     var inField = false;
@@ -600,9 +606,9 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     }
 
     return PopScope<T>(
-      canPop: route.dismissible && route.onBack == null,
+      canPop: route.dismissible && route.onBack == null && route.canDismiss == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !route.dismissible) return;
+        if (didPop || !route._canDismissNow) return;
         if (route.onBack?.call() ?? false) return;
         route._closeWith(null);
       },
@@ -615,7 +621,9 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTap: route.dismissible ? () => route._closeWith(null) : null,
+            onTap: () {
+              if (route._canDismissNow) route._closeWith(null);
+            },
           ),
           placed,
         ],

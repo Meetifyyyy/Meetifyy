@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../application/availability_check.dart';
 import 'auth_palette.dart';
 
 /// A sign-in text field (AuthField.jsx / PasswordField.jsx with
@@ -26,13 +28,17 @@ class AuthField extends StatefulWidget {
     this.obscure = false,
     this.keyboardType = TextInputType.text,
     this.textInputAction = TextInputAction.next,
+    this.textCapitalization = TextCapitalization.none,
     this.autofillHints = const [],
     this.inputFormatters = const [],
+    this.maxLength,
     this.onChanged,
     this.onSubmitted,
     this.enabled = true,
     this.hint,
     this.reserveMessage = true,
+    this.invalid = false,
+    this.status,
   });
 
   final String label;
@@ -42,8 +48,10 @@ class AuthField extends StatefulWidget {
   final bool obscure;
   final TextInputType keyboardType;
   final TextInputAction textInputAction;
+  final TextCapitalization textCapitalization;
   final Iterable<String> autofillHints;
   final List<TextInputFormatter> inputFormatters;
+  final int? maxLength;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
@@ -54,6 +62,12 @@ class AuthField extends StatefulWidget {
   /// Keeps the message line's height when there is no message.
   final bool reserveMessage;
 
+  /// Marks the box red without rendering a per-field error message line.
+  final bool invalid;
+
+  /// Optional live availability indicator rendered inside the trailing edge.
+  final AvailabilityStatus? status;
+
   @override
   State<AuthField> createState() => _AuthFieldState();
 }
@@ -61,8 +75,50 @@ class AuthField extends StatefulWidget {
 class _AuthFieldState extends State<AuthField> {
   FocusNode? _ownFocus;
   bool _visible = false;
+  final GlobalKey<EditableTextState> editableTextKey = GlobalKey<EditableTextState>();
+  Offset? _pointerDownPos;
+  Duration? _pointerDownTime;
 
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (!widget.enabled) return;
+    _pointerDownPos = event.position;
+    _pointerDownTime = event.timeStamp;
+    editableTextKey.currentState?.renderEditable.handleTapDown(
+      TapDownDetails(globalPosition: event.position),
+    );
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    final downPos = _pointerDownPos;
+    final downTime = _pointerDownTime;
+    _pointerDownPos = null;
+    _pointerDownTime = null;
+    if (!widget.enabled || downPos == null || downTime == null) return;
+    if ((event.position - downPos).distance <= kTouchSlop &&
+        event.timeStamp - downTime < kLongPressTimeout) {
+      _requestKeyboard(selectAtTap: true);
+    }
+  }
+
+  void _handlePointerCancel(PointerCancelEvent _) {
+    _pointerDownPos = null;
+    _pointerDownTime = null;
+  }
+
+  void _requestKeyboard({bool selectAtTap = false}) {
+    if (!widget.enabled) return;
+    final editable = editableTextKey.currentState;
+    if (editable != null) {
+      if (selectAtTap) {
+        editable.renderEditable.selectPosition(cause: SelectionChangedCause.tap);
+      }
+      editable.requestKeyboard();
+    } else {
+      _focus.requestFocus();
+    }
+  }
 
   @override
   void initState() {
@@ -100,9 +156,19 @@ class _AuthFieldState extends State<AuthField> {
   Widget build(BuildContext context) {
     final palette = AuthPalette.of(context.colors);
     final focused = _focus.hasFocus;
-    final invalid = widget.error != null;
+    final hasError = widget.error != null;
+    final statusInvalid = widget.status == AvailabilityStatus.rejected ||
+        widget.status == AvailabilityStatus.invalid;
+    final invalid = hasError || widget.invalid || statusInvalid;
     final masked = widget.obscure && !_visible;
     final empty = widget.controller.text.isEmpty;
+    final showStatus = !widget.obscure && widget.status != null;
+    final formatters = widget.maxLength == null
+        ? widget.inputFormatters
+        : <TextInputFormatter>[
+            ...widget.inputFormatters,
+            LengthLimitingTextInputFormatter(widget.maxLength),
+          ];
 
     final text = MeetifyyFonts.interStyle(size: 16, color: palette.text);
     // input[type=password]: 1.1rem with 0.1em tracking; its placeholder stays 1rem.
@@ -127,6 +193,7 @@ class _AuthFieldState extends State<AuthField> {
     }
 
     final editable = EditableText(
+      key: editableTextKey,
       controller: widget.controller,
       focusNode: _focus,
       readOnly: !widget.enabled,
@@ -143,12 +210,12 @@ class _AuthFieldState extends State<AuthField> {
       keyboardType: widget.obscure ? TextInputType.visiblePassword : widget.keyboardType,
       textInputAction: widget.textInputAction,
       autofillHints: widget.autofillHints,
-      inputFormatters: widget.inputFormatters,
+      inputFormatters: formatters,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
       maxLines: 1,
       cursorWidth: 1.5,
-      textCapitalization: TextCapitalization.none,
+      textCapitalization: widget.textCapitalization,
     );
 
     return Column(
@@ -160,7 +227,11 @@ class _AuthFieldState extends State<AuthField> {
           label: widget.label,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _focus.requestFocus(),
+            onTapDown: (d) {
+              if (!widget.enabled) return;
+              editableTextKey.currentState?.renderEditable.handleTapDown(d);
+            },
+            onTap: () => _requestKeyboard(selectAtTap: true),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Motion.ease,
@@ -171,29 +242,42 @@ class _AuthFieldState extends State<AuthField> {
                 border: Border.all(color: border),
                 boxShadow: ring,
               ),
-              padding: EdgeInsets.only(left: 16.8, right: widget.obscure ? 42.4 : 16.8),
+              padding: EdgeInsets.only(left: 16.8, right: (widget.obscure || showStatus) ? 42.4 : 16.8),
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.centerLeft,
                 children: [
                   if (empty) IgnorePointer(child: ExcludeSemantics(child: Text(widget.label, style: placeholder, maxLines: 1))),
-                  editable,
+                  Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: _handlePointerDown,
+                    onPointerUp: _handlePointerUp,
+                    onPointerCancel: _handlePointerCancel,
+                    child: editable,
+                  ),
                   if (widget.obscure)
                     Positioned(
                       right: 10.4 - 42.4,
                       top: 0,
                       bottom: 0,
                       child: Center(child: _EyeToggle(visible: _visible, color: palette.eye, onToggle: _toggle)),
+                    )
+                  else if (showStatus)
+                    Positioned(
+                      right: 12 - 42.4,
+                      top: 0,
+                      bottom: 0,
+                      child: Center(child: _AvailabilityIcon(status: widget.status!, palette: palette)),
                     ),
                 ],
               ),
             ),
           ),
         ),
-        if (invalid)
+        if (hasError)
           _FieldError(message: widget.error!, color: palette.messageError, reserve: widget.reserveMessage)
         else if (widget.hint != null)
-          _FieldHint(message: widget.hint!, color: palette.muted)
+          _FieldHint(message: widget.hint!, color: palette.placeholder)
         else if (widget.reserveMessage)
           // 0.35rem above an empty 1.3rem line.
           const SizedBox(height: 5.6 + 20.8),
@@ -205,8 +289,14 @@ class _AuthFieldState extends State<AuthField> {
   /// (PasswordToggle.jsx restores the selection).
   void _toggle() {
     final selection = widget.controller.selection;
+    final hadFocus = _focus.hasFocus;
     setState(() => _visible = !_visible);
     widget.controller.selection = selection;
+    if (hadFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _focus.hasFocus) _requestKeyboard();
+      });
+    }
   }
 }
 
@@ -302,5 +392,38 @@ class _FieldError extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _AvailabilityIcon extends StatelessWidget {
+  const _AvailabilityIcon({required this.status, required this.palette});
+
+  final AvailabilityStatus status;
+  final AuthPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (status) {
+      AvailabilityStatus.checking => const MeetifyySpinner(
+          size: 16,
+          color: AuthPalette.brand,
+          semanticLabel: 'Checking availability',
+        ),
+      AvailabilityStatus.available => const MeetifyyIcon(
+          MeetifyyIcons.check,
+          size: 16,
+          color: AuthPalette.success,
+        ),
+      AvailabilityStatus.rejected || AvailabilityStatus.invalid => MeetifyyIcon(
+          MeetifyyIcons.x,
+          size: 16,
+          color: palette.messageError,
+        ),
+      AvailabilityStatus.error => MeetifyyIcon(
+          MeetifyyIcons.alertCircle,
+          size: 16,
+          color: palette.messageError,
+        ),
+    };
   }
 }

@@ -1,12 +1,19 @@
 /// The Meetifyy API client (mobile/docs/04-structure.md §2). Pure Dart.
 library;
 
+export 'package:dio/dio.dart' show CancelToken;
+
 export 'src/api_client.dart' show ApiClient, Decode;
 export 'src/api_config.dart';
+export 'src/endpoints/academics_api.dart';
+export 'src/endpoints/account_api.dart';
 export 'src/endpoints/app_api.dart';
 export 'src/endpoints/auth_api.dart';
 export 'src/endpoints/communities_api.dart';
+export 'src/endpoints/media_api.dart';
 export 'src/endpoints/notifications_api.dart';
+export 'src/endpoints/supabase_auth_api.dart';
+export 'src/endpoints/users_api.dart';
 export 'src/media/media_fetcher.dart';
 export 'src/media/media_refs.dart';
 export 'src/media/media_signer.dart';

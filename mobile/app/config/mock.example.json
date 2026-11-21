@@ -3,7 +3,7 @@
   "MEETIFYY_API_URL": "http://localhost:4000",
   "MEETIFYY_SITE_URL": "http://localhost:4000",
   "MEETIFYY_STORAGE_PUBLIC_URL": "",
-  "MEETIFYY_SUPABASE_URL": "https://supabase.invalid",
+  "MEETIFYY_SUPABASE_URL": "http://localhost:4000",
   "MEETIFYY_SUPABASE_ANON_KEY": "mock",
   "MEETIFYY_SENTRY_DSN": "",
   "MEETIFYY_SENTRY_ENVIRONMENT": "",

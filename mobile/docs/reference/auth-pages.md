@@ -29,6 +29,8 @@ than Chrome draws it (R-02, half-leading flooring).
 | What | Shipped app | Flutter |
 |---|---|---|
 | Opening an auth page | content in from 20 px right, 0.22 s `cubic-bezier(.2,.8,.2,1)`, opacity riding along (`kitSlideFromRight`) | `AuthSwap` |
-| Returning to one (the page above closed) | the page re-mounts: in from 20 px left | `AuthSwap` replays from the left on the first frame the page is visible again; Log in too (`AuthShell`) |
+| Returning to one (the page above closed) | the page re-mounts: in from 20 px left | `AuthSwap` replays from the left only when the route above closed without its own slide reverse animation; animated `PageEffect.slide` pops glide smoothly via `SlideUnder` without a second post-pop jump |
 | Form → sent screen | content swaps in place; on phones the panel's height transition is off, so it re-centres at once | same |
+| Keyboard open / close | keyboard overlays the page; primary action revealed above keyboard | `AuthShell` and `AuthPage` keep the header (`AuthBackButton` + `AuthProgressBar`) pinned at `13.6 + status inset` and interpolate body spacers/padding from `KeyboardInset.of(context)` in a single pass (no `IntrinsicHeight`); tapping an already-focused field re-invokes `EditableTextState.requestKeyboard()` (D-087) |
+| Route push / pop (`AppOpenScreen` ↔ `LoginScreen` / `SignupScreen` / `ForgotPasswordScreen`) | native Capacitor slide transition (`380 ms` open, `340 ms` close) | `MeetifyyPage(effect: PageEffect.slide)` bound to `TransitionRoute.controller` with `HeroController` Frame-0 offstage probe disabled and invariant `GlobalKey` + `RepaintBoundary` layers (D-088); measured on I2208 in profile mode at `p50 = 16.7 ms, max = 17.0–17.3 ms, 0 janky frames, 0 stalls` |
 | Reduced motion | none | none |

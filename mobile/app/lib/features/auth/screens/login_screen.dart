@@ -13,6 +13,7 @@ import '../../../core/session/session_controller.dart';
 import '../widgets/auth_alert.dart';
 import '../widgets/auth_button.dart';
 import '../widgets/auth_field.dart';
+import '../widgets/auth_page.dart' show LoginOrigin, SignupOrigin;
 import '../widgets/auth_palette.dart';
 import '../widgets/auth_shell.dart';
 
@@ -55,7 +56,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_entrance.isDismissed && !_entrance.isAnimating) {
-      if (MediaQuery.disableAnimationsOf(context)) {
+      final routeEffect = PageTransitionScope.maybeOf(context)?.effect;
+      if (MediaQuery.disableAnimationsOf(context) ||
+          (routeEffect != null && routeEffect != PageEffect.none)) {
         _entrance.value = 1;
       } else {
         unawaited(_entrance.forward());
@@ -111,6 +114,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   }
 
   void _back() {
+    FocusManager.instance.primaryFocus?.unfocus();
     final router = GoRouter.of(context);
     if (router.canPop()) {
       router.pop();
@@ -182,7 +186,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
           _TextButton(
             label: 'Forgot password?',
             color: palette.textButton,
-            onTap: () => unawaited(context.openPage<void>(Routes.forgotPassword, effect: PageEffect.none)),
+            onTap: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              unawaited(context.openPage<void>(Routes.forgotPassword, effect: PageEffect.slide));
+            },
           ),
         ],
       ),
@@ -199,7 +206,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         ),
         const SizedBox(height: 9.6),
         Pressable(
-          onTap: () => unawaited(context.openPage<void>(Routes.signup, effect: PageEffect.none)),
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            final origin = ModalRoute.of(context)?.settings.arguments;
+            final router = GoRouter.maybeOf(context);
+            if (origin is SignupOrigin && (router?.canPop() ?? false)) {
+              router!.pop();
+              return;
+            }
+            unawaited(context.openPage<void>(Routes.signup, effect: PageEffect.slide, data: const LoginOrigin()));
+          },
           pressedScale: 1,
           pressedOpacity: 1,
           builder: (context, pressed) => Transform.translate(

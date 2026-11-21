@@ -8,15 +8,17 @@ import 'auth_palette.dart';
 /// `AuthHeading`: the page title (1.5rem, 800, tight) and its muted line,
 /// 28 px above the form.
 class AuthHeading extends StatelessWidget {
-  const AuthHeading({super.key, required this.title, this.subtitle});
+  const AuthHeading({super.key, required this.title, this.subtitle, this.subtitleWidget});
 
   final String title;
   final String? subtitle;
+  final Widget? subtitleWidget;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuthPalette.of(context.colors);
     final subtitle = this.subtitle;
+    final subtitleWidget = this.subtitleWidget;
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
       child: Column(
@@ -30,7 +32,13 @@ class AuthHeading extends StatelessWidget {
               style: MeetifyyFonts.interStyle(size: 24, weight: FontWeight.w800, height: 1.18, letterSpacingEm: -0.025, color: palette.text),
             ),
           ),
-          if (subtitle != null) ...[
+          if (subtitleWidget != null) ...[
+            const SizedBox(height: 3.2),
+            DefaultTextStyle.merge(
+              style: MeetifyyFonts.interStyle(size: 14.4, height: 1.45, color: palette.muted),
+              child: subtitleWidget,
+            ),
+          ] else if (subtitle != null) ...[
             const SizedBox(height: 3.2),
             Text(subtitle, style: MeetifyyFonts.interStyle(size: 14.4, height: 1.45, color: palette.muted)),
           ],

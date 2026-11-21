@@ -125,6 +125,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   /// The previous page, or Log in when this page was opened directly.
   void _toLogin() {
+    FocusManager.instance.primaryFocus?.unfocus();
     final router = GoRouter.of(context);
     if (router.canPop()) {
       router.pop();
@@ -189,8 +190,39 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       );
     }
 
-    // The sent screen replaces the form in place; on phones the content
-    // re-centres at once (the panel's height transition is off there).
-    return AuthPage(onBack: _toLogin, revealKey: _submitKey, child: content);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    // The sent screen replaces the form cleanly with a short vertical glide and fade.
+    return AuthPage(
+      onBack: _toLogin,
+      revealKey: _submitKey,
+      child: AnimatedSwitcher(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
+        reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 140),
+        switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.center,
+          children: [
+            ...previousChildren,
+            ?currentChild,
+          ],
+        ),
+        transitionBuilder: (child, animation) {
+          if (reduce) return FadeTransition(opacity: animation, child: child);
+          return FadeTransition(
+            opacity: animation,
+            child: AnimatedBuilder(
+              animation: animation,
+              child: child,
+              builder: (context, cachedChild) => Transform.translate(
+                offset: Offset(0, 12.0 * (1.0 - animation.value)),
+                child: cachedChild,
+              ),
+            ),
+          );
+        },
+        child: KeyedSubtree(key: ValueKey<bool>(_submitted), child: content),
+      ),
+    );
   }
 }

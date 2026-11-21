@@ -57,6 +57,21 @@ void main() {
         expect(guard(s, path), isNull, reason: path);
       }
     });
+
+    test('signupInProgress keeps a signed-in user on /signup only', () {
+      expect(
+        guardRedirect(s, Uri.parse('/signup'), rememberIntent: remembered.add, signupInProgress: true),
+        isNull,
+      );
+      expect(
+        guardRedirect(s, Uri.parse('/signup'), rememberIntent: remembered.add, signupInProgress: false),
+        Routes.home,
+      );
+      expect(
+        guardRedirect(s, Uri.parse('/login'), rememberIntent: remembered.add, signupInProgress: true),
+        Routes.home,
+      );
+    });
   });
 
   test('static pages open for everyone', () {

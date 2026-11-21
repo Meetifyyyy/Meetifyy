@@ -1,0 +1,372 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
+import 'package:meetifyy/app/router/routes.dart';
+import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
+import 'package:meetifyy/core/config/app_config.dart';
+import 'package:meetifyy/core/network/api_provider.dart';
+import 'package:meetifyy/core/session/session_controller.dart';
+import 'package:meetifyy/core/session/session_status.dart';
+import 'package:meetifyy/core/session/session_store.dart';
+import 'package:meetifyy/core/session/signup_in_progress.dart';
+import 'package:meetifyy/features/auth/application/signup_controller.dart';
+import 'package:meetifyy/features/auth/application/signup_resume.dart';
+import 'package:meetifyy/features/auth/auth.dart';
+import 'package:meetifyy/features/auth/domain/signup_draft.dart';
+import 'package:meetifyy/features/auth/widgets/signup/signup_finishing.dart';
+import 'package:meetifyy/shared/academics/academic_catalog.dart';
+import 'package:meetifyy/shared/academics/academic_selection.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
+import 'package:meetifyy_test_support/phone.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fonts.dart';
+
+class _MemSessionStore implements SessionStore {
+  SessionTokens? tokens;
+  Map<String, Object?>? profile;
+
+  @override
+  Future<SessionTokens?> read() async => tokens;
+  @override
+  Future<void> save(SessionTokens value) async => tokens = value;
+  @override
+  Future<void> clear() async => tokens = null;
+  @override
+  Future<Map<String, Object?>?> readProfile() async => profile;
+  @override
+  Future<void> saveProfile(Map<String, Object?> value) async => profile = value;
+  @override
+  Future<void> clearProfile() async => profile = null;
+}
+
+class _MemResumeStore implements SignupResumeStore {
+  SignupResume? value;
+  int clears = 0;
+
+  @override
+  Future<void> save(SignupResume resume) async => value = resume;
+  @override
+  Future<SignupResume?> take() async {
+    final v = value;
+    value = null;
+    return v;
+  }
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    value = null;
+  }
+}
+
+class _Adapter implements HttpClientAdapter {
+  _Adapter(this.handler);
+  ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      handler(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _json(int status, Object body) => ResponseBody.fromString(
+      jsonEncode(body),
+      status,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    );
+
+AppConfig _testConfig() => AppConfig.parse(const {
+      'MEETIFYY_ENV': 'development',
+      'MEETIFYY_API_URL': 'https://api.example.test',
+      'MEETIFYY_SITE_URL': 'https://meetifyy.example.test',
+      'MEETIFYY_SUPABASE_URL': 'https://supabase.example.test',
+      'MEETIFYY_SUPABASE_ANON_KEY': 'anon',
+    });
+
+void main() {
+  setUpAll(loadInter);
+
+  late _MemSessionStore sessionStore;
+  late _MemResumeStore resumeStore;
+  late _Adapter apiAdapter;
+  late _Adapter supaAdapter;
+  late GoRouter router;
+  late ProviderContainer container;
+
+  Future<void> pumpFlow(
+    WidgetTester tester, {
+    String initialLocation = Routes.signup,
+    bool disableAnimations = true,
+  }) async {
+    usePhone(tester, top: 30, bottom: 48);
+    if (disableAnimations) {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    }
+    sessionStore = _MemSessionStore();
+    apiAdapter = _Adapter((o) {
+      if (o.uri.path == '/api/auth/check-email' || o.uri.path == '/api/auth/check-username') {
+        return _json(200, {'available': true});
+      }
+      if (o.uri.path == '/api/auth/signup') {
+        return _json(200, {'ok': true});
+      }
+      if (o.uri.path == '/api/users/me') {
+        return _json(200, {
+          'id': 'u1',
+          'username': 'samlee',
+          'displayName': 'Sam Lee',
+          'email': 'sam@example.edu',
+        });
+      }
+      if (o.uri.path == '/api/auth/session/adopt') {
+        return _json(200, {
+          'accessToken': 'a1',
+          'refreshToken': 'r1',
+          'expiresIn': 3600,
+          'sessionId': 's1',
+          'user': {
+            'id': 'u1',
+            'username': 'samlee',
+            'displayName': 'Sam Lee',
+            'email': 'sam@example.edu',
+          },
+        });
+      }
+      return _json(200, {});
+    });
+    supaAdapter = _Adapter((o) => _json(200, {
+          'access_token': 'sa1',
+          'refresh_token': 'sr1',
+          'user': {'id': 'u1', 'email': 'sam@example.edu'},
+        }));
+
+    final refreshTick = ValueNotifier<int>(0);
+    addTearDown(refreshTick.dispose);
+
+    late ProviderContainer c;
+    c = ProviderContainer(
+      overrides: [
+        appConfigProvider.overrideWithValue(_testConfig()),
+        sessionStoreProvider.overrideWithValue(sessionStore),
+        signupResumeStoreProvider.overrideWithValue(resumeStore),
+        academicCatalogProvider.overrideWith(
+          (ref) async => const [
+            Course('btech', 'B.Tech', [Branch('cse', 'Computer Science')]),
+          ],
+        ),
+        apiProvider.overrideWith(
+          (ref) => MeetifyyApi(
+            ApiClient(
+              config: ApiConfig(baseUrl: Uri.parse('https://api.example.test'), userAgent: 'Meetifyy/test (Android)'),
+              credentials: sessionStore,
+              onSessionExpired: () => c.read(sessionControllerProvider.notifier).sessionRefused(),
+              adapter: apiAdapter,
+            ),
+          ),
+        ),
+        supabaseAuthProvider.overrideWith(
+          (ref) => SupabaseAuthApi(
+            baseUrl: Uri.parse('https://supabase.example.test'),
+            anonKey: 'anon',
+            adapter: supaAdapter,
+          ),
+        ),
+      ],
+    );
+    container = c;
+    addTearDown(c.dispose);
+    c.listen(sessionStatusProvider, (_, _) => refreshTick.value++);
+    c.listen(signupInProgressProvider, (_, _) => refreshTick.value++);
+
+    router = GoRouter(
+      initialLocation: initialLocation,
+      refreshListenable: refreshTick,
+      redirect: (context, state) {
+        final signedIn = c.read(sessionStatusProvider) == SessionStatus.signedIn;
+        final inSignup = c.read(signupInProgressProvider);
+        if (signedIn && state.uri.path == Routes.signup && inSignup) return null;
+        if (signedIn && state.uri.path == Routes.signup) return Routes.home;
+        return null;
+      },
+      routes: [
+        GoRoute(
+          path: Routes.opening,
+          pageBuilder: (context, state) => MeetifyyPage.of(state, const AppOpenScreen()),
+        ),
+        GoRoute(
+          path: Routes.signup,
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            const SignupScreen(
+              finishingMessageDuration: Duration(milliseconds: 20),
+              finishingDoneHoldDuration: Duration(milliseconds: 20),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: Routes.home,
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            const Center(child: Text('HOME_DESTINATION', textDirection: TextDirection.ltr)),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: WidgetsApp.router(
+          routerConfig: router,
+          color: const Color(0xFF5C47FA),
+          localizationsDelegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
+          builder: (context, child) => MeetifyyTheme(data: MeetifyyThemeData.light, child: child!),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder field(String label) => find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(EditableText));
+
+  testWidgets('full 6-step walk-through -> Finishing -> /home, with Back rules enforced', (tester) async {
+    resumeStore = _MemResumeStore();
+    await pumpFlow(tester);
+
+    // Step 1: Intro
+    expect(find.text("Let's get you started"), findsOneWidget);
+    await tester.enterText(field('Your name'), 'Sam Lee');
+    await tester.enterText(field('Email'), 'sam@example.edu');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Step 2: Profile -> test Back to Step 1 then Continue again
+    expect(find.text('Nice to meet you, Sam'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Go back'));
+    await tester.pumpAndSettle();
+    expect(find.text("Let's get you started"), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(field('Username'), 'samlee');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jun'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(field('Day'), '15');
+    await tester.enterText(field('Year'), '2003');
+    await tester.tap(find.text('Select gender'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Male'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Step 3: College
+    expect(find.text('What are you studying?'), findsOneWidget);
+    await tester.tap(find.text('Select Course'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('B.Tech'));
+    await tester.pumpAndSettle();
+
+    final currentYear = '${DateTime.now().year}';
+    await tester.tap(find.text('Select Passing Year'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(currentYear));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select Branch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Computer Science'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Step 4: Password
+    expect(find.text('Create a password'), findsOneWidget);
+    await tester.enterText(field('Password'), 'password123');
+    await tester.enterText(field('Confirm password'), 'password123');
+    await tester.tap(find.textContaining('I agree to the'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    // Step 5: Verify OTP
+    expect(find.text('Check your inbox'), findsOneWidget);
+    final otpBoxes = find.descendant(of: find.byType(OtpCodeInput), matching: find.byType(EditableText));
+    expect(otpBoxes, findsNWidgets(6));
+    await tester.enterText(otpBoxes.first, '123456');
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    // Step 6: Photo — Back button is gone and system back cannot leave Step 6.
+    expect(find.text('Add a profile photo'), findsOneWidget);
+    expect(find.bySemanticsLabel('Go back'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Add a profile photo'), findsOneWidget);
+
+    await tester.tap(find.text('Skip for now'));
+    await tester.pump();
+    expect(find.byType(SignupFinishing), findsOneWidget);
+
+    // Wait for short completion timers to navigate to /home.
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.text('HOME_DESTINATION'), findsOneWidget);
+    expect(container.read(signupInProgressProvider), isFalse);
+  });
+
+  testWidgets('Back on Step 1 leaves signup and clears stored resume', (tester) async {
+    resumeStore = _MemResumeStore();
+    await pumpFlow(tester);
+    expect(find.text("Let's get you started"), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Go back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppOpenScreen), findsOneWidget);
+    expect(resumeStore.clears, greaterThanOrEqualTo(1));
+  });
+
+  testWidgets('cold-start resume from AppOpenScreen opens Step 2 with draft intact', (tester) async {
+    resumeStore = _MemResumeStore()
+      ..value = const SignupResume(
+        step: 2,
+        draft: SignupDraft(
+          firstName: 'Maya',
+          lastName: 'Rao',
+          email: 'maya@example.edu',
+          username: 'mayarao',
+        ),
+      );
+    await pumpFlow(tester, initialLocation: Routes.opening);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nice to meet you, Maya'), findsOneWidget);
+    expect(tester.widget<EditableText>(field('Username')).controller.text, 'mayarao');
+  });
+}

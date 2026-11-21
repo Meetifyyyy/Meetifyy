@@ -7,6 +7,7 @@ export 'src/components/buttons/action_button.dart';
 export 'src/components/feedback/pull_to_refresh.dart';
 export 'src/components/feedback/spinner.dart';
 export 'src/components/glass/glass_surface.dart';
+export 'src/components/inputs/otp_code_input.dart';
 export 'src/components/menu/popover_menu.dart';
 export 'src/components/sheet/confirm_sheet.dart';
 export 'src/components/sheet/drag_sheet.dart';

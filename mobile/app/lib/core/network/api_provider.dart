@@ -5,6 +5,7 @@ import '../config/app_config.dart';
 import '../session/foreground_gate.dart';
 import '../session/session_controller.dart';
 import '../session/session_store.dart';
+import 'api_error_hooks.dart';
 
 /// `Meetifyy/<version> (Linux; Android)`: built by bootstrap from the
 /// installed version. It must contain "Android": the Devices screen labels
@@ -28,7 +29,13 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     ),
     credentials: ref.watch(sessionStoreProvider),
     onSessionExpired: () => ref.read(sessionControllerProvider.notifier).sessionRefused(),
+    onForbiddenCode: (code) => handleForbiddenCode(ref, code),
     beforeRotate: gate.wait,
   );
   return MeetifyyApi(client);
+});
+
+final supabaseAuthProvider = Provider<SupabaseAuthApi>((ref) {
+  final config = ref.watch(appConfigProvider);
+  return SupabaseAuthApi(baseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey);
 });

@@ -42,7 +42,12 @@ class UserAvatar extends ConsumerWidget {
       final thumb = thumbnail ?? size <= 48;
       final sources = loader.avatarSources(ref0, thumbnail: thumb);
       if (sources.isNotEmpty) {
-        image = MediaImage(ref: ref0, variant: thumb ? 'avatar-thumb' : 'avatar', sources: sources, loader: loader);
+        final cachePx = _bucketedAvatarPx(size, MediaQuery.devicePixelRatioOf(context));
+        image = ResizeImage.resizeIfNeeded(
+          cachePx,
+          cachePx,
+          MediaImage(ref: ref0, variant: thumb ? 'avatar-thumb' : 'avatar', sources: sources, loader: loader),
+        );
       }
     }
     // A new key on reconnecting re-resolves the picture (a failed load is not
@@ -57,4 +62,11 @@ class UserAvatar extends ConsumerWidget {
       semanticLabel: name,
     );
   }
+}
+
+int _bucketedAvatarPx(double logicalSize, double dpr) {
+  final px = (logicalSize * dpr).round();
+  if (px <= 128) return 128;
+  if (px <= 256) return 256;
+  return 512;
 }

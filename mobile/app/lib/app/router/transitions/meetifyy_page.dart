@@ -37,6 +37,7 @@ class MeetifyyPage<T> extends Page<T> {
   factory MeetifyyPage.of(GoRouterState state, Widget child) => MeetifyyPage(
         key: state.pageKey,
         name: state.name ?? state.path,
+        arguments: PageOpen.dataOf(state.extra),
         effect: PageOpen.effectOf(state.extra),
         child: child,
       );
@@ -45,12 +46,16 @@ class MeetifyyPage<T> extends Page<T> {
   final Widget child;
 
   @override
-  Route<T> createRoute(BuildContext context) => _MeetifyyPageRoute<T>(this);
+  Route<T> createRoute(BuildContext context) => _MeetifyyPageRoute<T>(
+        this,
+        reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+      );
 }
 
 class _MeetifyyPageRoute<T> extends PageRoute<T> {
-  _MeetifyyPageRoute(MeetifyyPage<T> page) : super(settings: page);
+  _MeetifyyPageRoute(MeetifyyPage<T> page, {required this.reduceMotion}) : super(settings: page);
 
+  final bool reduceMotion;
   MeetifyyPage<T> get _page => settings as MeetifyyPage<T>;
   PageEffect get _effect => _page.effect;
 
@@ -66,12 +71,23 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
   @override
   void install() {
     super.install();
+    final raw = controller ?? animation!;
     final (curve, reverse) = switch (_effect) {
       PageEffect.centre => (Motion.centreOpenCurve, Motion.centreCloseCurve.flipped),
       PageEffect.slide || PageEffect.none => (Motion.slideCurve, Motion.slideCurve.flipped),
     };
-    _progress = CurvedAnimation(parent: animation!, curve: curve, reverseCurve: reverse);
-    animation!.addStatusListener(_latchMotion);
+    _progress = CurvedAnimation(parent: raw, curve: curve, reverseCurve: reverse);
+    raw.addStatusListener(_latchMotion);
+  }
+
+  @override
+  set offstage(bool value) {
+    // MeetifyyPage transitions never use Flutter Hero flights. Ignoring
+    // HeroController's Frame-0 offstage probe prevents ModalRoute from setting
+    // _animationProxy to kAlwaysCompleteAnimation (1.0) on Frame 0 (which
+    // otherwise slams SlideUnder/CentreUnder on the visible route beneath to
+    // s = 1.0 with full black dim for one frame while hiding the incoming
+    // page offstage, causing a 1-frame flicker).
   }
 
   void _latchMotion(AnimationStatus status) {
@@ -84,25 +100,31 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
 
   @override
   void dispose() {
-    animation?.removeStatusListener(_latchMotion);
+    (controller ?? animation)?.removeStatusListener(_latchMotion);
     _progress.dispose();
     _motion.dispose();
     super.dispose();
   }
 
   @override
-  Duration get transitionDuration => switch (_effect) {
-        PageEffect.none => Duration.zero,
-        PageEffect.slide => Motion.slideOpen,
-        PageEffect.centre => Motion.centreOpen,
-      };
+  Duration get transitionDuration {
+    if (reduceMotion) return Duration.zero;
+    return switch (_effect) {
+      PageEffect.none => Duration.zero,
+      PageEffect.slide => Motion.slideOpen,
+      PageEffect.centre => Motion.centreOpen,
+    };
+  }
 
   @override
-  Duration get reverseTransitionDuration => switch (_effect) {
-        PageEffect.none => Duration.zero,
-        PageEffect.slide => Motion.slideClose,
-        PageEffect.centre => Motion.centreClose,
-      };
+  Duration get reverseTransitionDuration {
+    if (reduceMotion) return Duration.zero;
+    return switch (_effect) {
+      PageEffect.none => Duration.zero,
+      PageEffect.slide => Motion.slideClose,
+      PageEffect.centre => Motion.centreClose,
+    };
+  }
 
   @override
   bool get maintainState => true;

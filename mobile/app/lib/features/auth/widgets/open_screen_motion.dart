@@ -175,6 +175,23 @@ class OpenScreenPager extends ChangeNotifier {
     _schedule();
   }
 
+  /// Pauses both auto-advance and any active settle spring while another
+  /// screen covers the carousel so ticks never compete with route transitions.
+  void pauseForCover() {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    if (_ticker.isActive) _ticker.stop();
+  }
+
+  /// Resumes auto-advance and completes any paused settle spring on return.
+  void resumeFromCover() {
+    if (!_reduceMotion && (_position - _target).abs() >= 0.0004 && !_ticker.isActive) {
+      _lastElapsed = null;
+      unawaited(_ticker.start());
+    }
+    _schedule();
+  }
+
   /// Starts the auto-advance clock (the web schedules on mount).
   void start() => _schedule();
 

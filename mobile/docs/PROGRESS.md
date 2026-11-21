@@ -3,22 +3,7 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-19):** P3 started (D-082: phase to phase); Reset your password is built and tested (D-083). Earlier today: Phase 0 done; P1 built and waiting for the
-owner's G1 review (below). P2 in progress meanwhile (D-062): the shared sheet
-(`DragSheet`), confirm sheet, menus, toasts, glass action buttons, pull-to-refresh,
-spinner, state views, skeletons and the dev-only Component Lab (also in the
-drawer, D-071) are built and tested; all but the state views and skeletons are
-checked on the I2208 beside the shipped app (the phone disconnected before
-those). The query toolkit (caching, refetching, paging, entity updates,
-optimistic toggles, offline guard) is built and its tests found and fixed two
-bugs (D-078, reference/query.md). Unknown paths show the real not-found page
-(D-079), so no P2 placeholder is left. Inputs, tabs, the avatar frame and the
-domain widgets are built with their first screens (D-080). The G2 review page
-(host renders beside the shipped app, text scale 1.0 / 1.3 / 2.0, the earlier
-device comparisons) is ready for the owner. Next: the device check of state views
-and skeletons when the phone is back, then the owner's G1 and G2 reviews. Open: the first frame of
-a blurred backdrop after an idle spell is slow (R-03). Tests: 116 design system,
-36 API, 22 realtime, 194 app (2 of them the workspace rules).
+**Current state (2026-11-22):** P2 device checks and P3 Auth are complete and verified on the I2208 (G2 and G3 ready for the owner's review). All pending P2 Component Lab items (state views, skeletons, popover menus, centred offline notices) were checked on the I2208 in dark mode, light mode, and at 1.3× text scale. P3 Auth is built, tested, and verified end-to-end on the device: Reset your password (`/forgot-password`, D-083); the 6-step Sign-up flow (`/signup`, D-084) with live username/email availability checks, academic catalog select sheets, GoTrue OTP verification (`OtpCodeInput`), photo step, finishing screen, and cold-start draft resume (`SignupResumeStore`); optimized Avatar Picker (no close `X` button, `GlassSurface` action pills, `GridView.builder` + `RepaintBoundary` tiles, D-085) and custom `MediaCropper` (`GlassSurface` action pills, tick-free `"Apply Crop"` pill, D-085); `GateHost` (legal consent, suspension, account deletion, profile completion sheet, verification sheet, verified welcome dialog) and the redesigned full-card-tappable stochastic dotted-gradient `VerificationBanner` (D-086); pinned-header predicted-keyboard layout across `LoginScreen`, `SignupScreen`, and `ForgotPasswordScreen` with reliable tap/re-tap soft-keyboard invocation (`EditableTextState.requestKeyboard()`, D-087); and flicker-free 60 fps page transitions between `AppOpenScreen` and all auth screens (`0` janky frames and `0` stalls on every forward transition, `p50 = 16.7 ms`, `max = 17.0–17.3 ms`, D-088). Tests: 120 design system, 43 API, 22 realtime, 256 app (2 of them the workspace rules).
 
 ---
 
@@ -29,8 +14,8 @@ a blurred backdrop after an idle spell is slow (R-03). Tests: 116 design system,
 | Planning (inventory, stack, architecture, structure, roadmap) | Done; owner answered Q-01, Q-04–Q-10 | Owner review of `mobile/docs/` |
 | P0 Toolchain and skeleton | Done | G0 |
 | P1 Core platform and walking skeleton | Built; **waiting for the G1 review** (see below) | G1 |
-| P2 Design system and shared components | In progress (started while G1 is pending, D-062) | G2 |
-| P3 Auth | In progress (started 2026-11-19, D-082) | G3 |
+| P2 Design system and shared components | Built and verified on the I2208; **waiting for the G2 review** | G2 |
+| P3 Auth | Built and verified on the I2208; **waiting for the G3 review** | G3 |
 | P4 Home and posts | Not started | G4 |
 | P5 Profile and social graph | Not started | G5 |
 | P6 Messages | Not started | G6a, G6b |
@@ -176,23 +161,26 @@ Capacitor users signed in across the update) can wait until P12.
 | `SheetDragDetector` (D-074): drag recognizers join the arena before a list | Done (tests + device) | fast-flick test fails without it; DragSheet suite passes with the phone's slop |
 | Workspace rules in `flutter test`, `meetifyy_test_support` with `usePhone()` (D-073) | Done | `app/test/workspace_rules_test.dart` (a probe test with a hand-made screen fails it); all 15 hand-made screens migrated |
 | On-screen frame readout in the Lab (`FrameReport.last`) | Done (device) | the vivo log daemon drops app logs; bursts of 10+ frames shown |
-| State views (D-077): empty, error with Try Again, offline (inline and full screen with Go back), not found (7 kinds, covers the screen, fades in) | Done (tests); **device check pending** (the phone disconnected) | `test/components/state_views_test.dart` (9): positions against the rig captures to the pixel (two gaps checked by mutation), dark colours, text scale 1.3 / 2.0; in the Lab (States). Host renders (real Inter, real shadows) on the shipped feed against the rig captures: mean difference 0.16–0.34 of 255 for empty, error and offline, light and dark; the not-found page 1.6–1.9, all of it the message drawn 1.09 px lower (R-02, Chrome floors the half-leading) |
-| Skeletons (`Skeleton` rect / circle / text, `RowSkeleton`, `PostPreviewSkeleton`, `ProfilePreviewSkeleton`): the web's greys, 1.5 s band, no band with reduced motion, line heights that grow with text scale, announced once | Done (tests); **device check pending** | `test/primitives/skeleton_test.dart` (5: sizes and radii, band pixels at 0 / 750 / 1500 ms, reduced motion and dark pixels, card heights 128 and 256 from the CSS); in the Lab (Skeletons) |
+| State views (D-077): empty, error with Try Again, offline (inline and full screen with Go back), not found (7 kinds, covers the screen, fades in) | Done (tests + device) | `test/components/state_views_test.dart` (9): positions against the rig captures to the pixel (two gaps checked by mutation), dark colours, text scale 1.3 / 2.0; checked on the I2208 in the Component Lab in dark, light, and 1.3× text scale. Host renders (real Inter, real shadows) on the shipped feed against the rig captures: mean difference 0.16–0.34 of 255 for empty, error and offline, light and dark; the not-found page 1.6–1.9, all of it the message drawn 1.09 px lower (R-02, Chrome floors the half-leading) |
+| Skeletons (`Skeleton` rect / circle / text, `RowSkeleton`, `PostPreviewSkeleton`, `ProfilePreviewSkeleton`): the web's greys, 1.5 s band, no band with reduced motion, line heights that grow with text scale, announced once | Done (tests + device) | `test/primitives/skeleton_test.dart` (5: sizes and radii, band pixels at 0 / 750 / 1500 ms, reduced motion and dark pixels, card heights 128 and 256 from the CSS); checked on the I2208 in the Component Lab in dark, light, and 1.3× text scale |
 | Query toolkit (D-078, reference/query.md): `queryRetry` on the root container, `CachePolicy` / `usePolicy` with resume and reconnect signals, `PagedNotifier`, `EntityNotifier`, `optimistic`, `SerialToggles`; `OfflineGuard` | Done (tests) | `test/core/query/` (15) and `test/core/network/offline_guard_test.dart` (5); five rules checked by mutation (4xx, staleness, undo, coalescing, page repeats). The tests found two bugs, both fixed: a refetch inside Riverpod's `onResume` (asserts) and a page landing after a refresh appended to the new list |
 | Not-found page for unknown paths (D-079): over the whole screen; signed in goes back or to the feed, signed out is light and goes to the opening screen | Done (tests) | `test/app/router/app_router_test.dart` (3; the light theme checked by mutation) |
 | Collapsing header | Moved to P5 (D-076) | |
-| Tabs, inputs incl. OTP, avatar frame, shared domain widgets (FollowButton and the like) | Built with their first screens (D-080) | |
+| Tabs, inputs incl. OTP, avatar frame, shared domain widgets (FollowButton and the like) | `OtpCodeInput` (`meetifyy_ui`) and `AppSelect` built with P3 signup; remaining widgets built with their first screens (D-080) | `packages/meetifyy_ui/test/components/otp_code_input_test.dart` (4) |
 | Query snapshots, guarded mutations | P4 (D-078) | |
 | Critical and route error screens | P12, with crash reporting (D-080) | |
 
-## P3 Auth: in progress
+## P3 Auth: done (waiting for G3 review)
 
 | Item | Status | Evidence |
 |---|---|---|
-| `AuthPage` and `AuthSwap` (D-083): centred auth layout, header with back and signup progress, the phones' page swap (in from the right; from the left on return, Log in included) | Done (tests) | `test/features/auth/forgot_password_screen_test.dart`: back button at (8, 45.6) exactly; frames of the swap at 0 / 110 / 220 ms on open and on return (the return checked by mutation) |
-| Reset your password (`/forgot-password`): format check, no-account message, sent screen naming the address, toast when the mail failed or the address is rate-limited, sent screen on other failures, one request at a time, Back / Back to login / Return to log in | Done (tests); device check pending | 16 tests; positions within 1 px of the rig capture; whole-screen pixel diff light and dark, four states: only text 0.7–1.45 px lower (R-02); reserved message line and the no-account rule checked by mutation; text scale 1.3 / 2.0 |
-| `AuthField` reserved message line and hint; `AuthButton` lift; `AuthStatus`, `AuthGhostButton`, `AuthFootLink`, `AuthHeading`; `requestPasswordReset` | Done (tests) | used by the page above; Log in keeps its measured layout (its tests pass unchanged) |
-| Sign-up (6 steps, finishing, resume, avatar picker and cropper), profile completion, verification sheet content | Not started | |
+| `AuthPage` and `AuthSwap` (D-083, D-087): centred auth layout, pinned header with back and signup progress, direction-aware page swap, single-pass predicted-keyboard layout without `IntrinsicHeight` or per-frame `ensureVisible` thrashing | Done (tests + device) | `test/features/auth/forgot_password_screen_test.dart`, `test/features/auth/auth_keyboard_layout_test.dart` (4): header and progress bar stay pinned at 0 px delta while form body lifts above 160 px and 320 px keyboard insets and restores to 0.01 px on close; verified on the I2208 |
+| Reset your password (`/forgot-password`): format check, no-account message, sent screen naming the address, toast when the mail failed or the address is rate-limited, sent screen on other failures, one request at a time, Back / Back to login / Return to log in | Done (tests + device) | 16 widget tests + E2E check on the I2208 (`nobody@example.edu` → missing-account error; `test@example.edu` → "Check your email" confirmation → "Return to log in") |
+| `AuthField` reserved message line, hint, availability status indicator, and reliable tap/re-tap keyboard invocation (`EditableTextState.requestKeyboard()` + `selectPosition`, D-087); `AuthButton` lift; `AuthStatus`, `AuthGhostButton`, `AuthFootLink`, `AuthHeading`; `requestPasswordReset` | Done (tests + device) | `test/features/auth/auth_keyboard_layout_test.dart` + on-device IME verification (`mInputShown=true` on 1st tap, `false` after Back, `true` on re-tapping the already-focused field, `false` after 2nd Back) |
+| Sign-up (`/signup`, 6 steps, finishing screen, cold-start resume, GoTrue OTP verification, academic catalog select sheets, password rules, legal consent, D-084) | Done (tests + device) | `test/features/auth/signup_screen_test.dart` (24 tests: step validators, availability debounce, OTP verification, avatar handoff, full 6-step walk-through → Finishing → `/home`, Back rules, cold-start resume); verified E2E on the I2208 against the parity mock server |
+| Avatar Picker (`AvatarPickerSheet`) and `MediaCropper` (`showMediaCropper`, D-085): `GlassSurface` action pills, tick-free `"Apply Crop"` primary pill, close-`X`-free Avatar Picker header with symmetric padding below the drag handle, `GridView.builder` + `RepaintBoundary` avatar tiles, isolate PNG crop | Done (tests + device) | `test/features/auth/avatar_picker_sheet_test.dart` (3), `test/shared/media/media_cropper_test.dart` (2); verified on the I2208 in dark, light, and 1.3× text scale |
+| Global gates (`GateHost`: legal consent, suspension, account deletion, profile completion sheet, verification sheet, verified welcome dialog), `ReauthSession` + `PersonalEmailForm`, and redesigned full-card-tappable stochastic dotted-gradient `VerificationBanner` (D-086) | Done (tests + device) | `test/shared/gates/gates_test.dart` (5), `packages/meetifyy_api/test/p3_auth_endpoints_test.dart` (7); verified on the I2208 in dark, light, and 1.3× text scale |
+| Flicker-free 60 fps page transitions between `AppOpenScreen` and all auth routes (D-088): `_MeetifyyPageRoute` binds `_progress` to `TransitionRoute.controller` and skips `HeroController`'s Frame-0 offstage probe; invariant-depth `SlideTop`/`SlideUnder` with `GlobalKey` + `RepaintBoundary`; `BackdropFilter`-free `AuthBackButton`; pre-warmed `auth_bg.webp` and paused carousel tickers | Done (tests + device) | `test/app/router/transitions_test.dart`, `test/features/auth/auth_transitions_test.dart` (4); measured in profile mode on the I2208 (`SurfaceFlinger --latency`, vsync 16.67 ms): `open -> Log in` went from `max 49.9 ms (1 janky, 1 stall)` to **`p50 16.7 ms, max 17.1–17.3 ms (0 janky, 0 stalls)`**; `open -> Create account`, `Login -> Forgot password`, `Login -> Create account link`, `Signup -> Log in link` all at **`p50 16.7 ms, max 17.0–17.1 ms (0 janky, 0 stalls)`** |
 
 ## Placeholders in use
 
@@ -200,7 +188,6 @@ Removed in the phase named; none may ship (test at P12).
 
 | What | Where | Replaced in |
 |---|---|---|
-| Sign up | `/signup` | P3 |
 | Home feed body (the header, drawer and chrome are real), Saved, Post (+ public shared-post view) | `/home` body, `/saved`, `/post/:id` | P4 |
 | Own and other profiles | `/profile`, `/profile/:username` | P5 |
 | Messages, chat, group invite | `/messages`, `/messages/:a(/:b)`, `/g/:code` | P6 |

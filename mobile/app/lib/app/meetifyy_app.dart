@@ -9,6 +9,7 @@ import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/theme/theme_reveal.dart';
+import '../shared/gates/gate_host.dart';
 import 'router/app_router.dart';
 import 'update_gate.dart';
 
@@ -90,7 +91,16 @@ class _ThemedApp extends ConsumerWidget {
             behavior: const MeetifyyScrollBehavior(),
             child: SystemBarsRegion(
               dark: theme.isDark,
-              child: ToastHost(controller: toasts, child: UpdateGate(child: child)),
+              child: ToastHost(
+                controller: toasts,
+                child: UpdateGate(
+                  child: GateHost(
+                    navigatorKey: rootNavigatorKey,
+                    router: ref.read(appRouterProvider),
+                    child: child,
+                  ),
+                ),
+              ),
             ),
           ),
         );

@@ -4,7 +4,7 @@
 // without hashes, own text, box, computed styles). See README.md.
 //
 //   node capture.mjs --url http://127.0.0.1:5179/home --out <dir>/home-light
-//        [--theme light|dark] [--insets 30,48] [--native] [--signed-in] [--mock]
+//        [--theme light|dark] [--insets 30,48] [--native] [--signed-in] [--mock] [--session json]
 //        [--frontend ../../../../frontend] [--wait 4000] [--root body]
 //        [--eval "<js run before measuring>"] [--log-requests] [--scenario update-blocked]
 //
@@ -12,7 +12,9 @@
 //              plugins (native_shim.mjs), so the bundle runs as in the app;
 // --signed-in  seed a throwaway session and answer the API from mock_api.mjs;
 // --mock       answer the API from mock_api.mjs without a session (sign-up,
-//              password reset).
+//              password reset), Supabase's auth calls included;
+// --session '{"key":"value"}'  seed the tab's sessionStorage before the route
+//              loads (a sign-up part-way through: meetifyy_signup_data/_step/_time).
 // API requests are answered in the browser (CDP Fetch); start Chrome with
 // --host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1" so nothing else
 // can leave the machine.
@@ -34,6 +36,7 @@ const { values: a } = parseArgs({
     native: { type: 'boolean', default: false },
     'signed-in': { type: 'boolean', default: false },
     mock: { type: 'boolean', default: false },
+    session: { type: 'string', default: '' },
     frontend: { type: 'string', default: resolve(here, '../../../../frontend') },
     wait: { type: 'string', default: '4000' },
     root: { type: 'string', default: 'body' },
@@ -102,7 +105,7 @@ if (a['signed-in'] || a.mock) {
       body: Buffer.from(JSON.stringify(body)).toString('base64'),
     });
   });
-  await send('Fetch.enable', { patterns: [{ urlPattern: '*://dev-api.meetifyy.app/*' }, { urlPattern: '*://localhost:4000/*' }] });
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*://dev-api.meetifyy.app/*' }, { urlPattern: '*://localhost:4000/*' }, { urlPattern: '*://*.supabase.co/*' }] });
 }
 
 const origin = new URL(a.url).origin;
@@ -124,7 +127,9 @@ if (a.native) {
 await send('Page.navigate', { url: `${origin}/__blank__` });
 await sleep(800);
 await send('Runtime.evaluate', {
-  expression: `localStorage.clear(); localStorage.setItem('theme', '${a.theme}'); localStorage.setItem('theme_preference_set', 'true');${a['signed-in'] ? " localStorage.setItem('loggedIn', 'true');" : ''}`,
+  expression: `localStorage.clear(); sessionStorage.clear(); localStorage.setItem('theme', '${a.theme}'); localStorage.setItem('theme_preference_set', 'true');${a['signed-in'] ? " localStorage.setItem('loggedIn', 'true');" : ''}${
+    a.session ? ` for (const [k, v] of Object.entries(${a.session})) sessionStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));` : ''
+  }`,
 });
 await send('Page.navigate', { url: a.url });
 await sleep(Number(a.wait));

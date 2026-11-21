@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +9,45 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import 'media_disk_cache.dart';
 import 'svg_raster.dart';
+
+/// Cancellation token wrapper so presentation widgets can abort pending
+/// transient media fetches without importing transport packages directly.
+class MediaCancelGroup {
+  final CancelToken _token = CancelToken();
+
+  bool get isCancelled => _token.isCancelled;
+
+  void cancel([Object? reason]) {
+    if (!_token.isCancelled) {
+      _token.cancel(reason);
+    }
+  }
+}
+
+class _AsyncSemaphore {
+  _AsyncSemaphore(this.maxConcurrent);
+
+  final int maxConcurrent;
+  int _active = 0;
+  final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
+
+  Future<T> run<T>(Future<T> Function() action) async {
+    if (_active >= maxConcurrent) {
+      final waiter = Completer<void>();
+      _waiters.addLast(waiter);
+      await waiter.future;
+    }
+    _active++;
+    try {
+      return await action();
+    } finally {
+      _active--;
+      if (_waiters.isNotEmpty) {
+        _waiters.removeFirst().complete();
+      }
+    }
+  }
+}
 
 /// One place a picture may be loaded from, tried in order by [MediaImage].
 @immutable
@@ -38,6 +79,11 @@ class MediaLoader {
   final Uri apiBase;
   final Uri? publicBase;
   final Future<MediaDiskCache> _cache;
+
+  final Map<String, Future<Uint8List>> _inFlight = <String, Future<Uint8List>>{};
+  final Map<(String, MediaCancelGroup?), Future<Uint8List>> _transientInFlight =
+      <(String, MediaCancelGroup?), Future<Uint8List>>{};
+  final _AsyncSemaphore _transientSemaphore = _AsyncSemaphore(6);
 
   /// The disk cache, once its folder is known.
   Future<MediaDiskCache> get cache => _cache;
@@ -97,9 +143,32 @@ class MediaLoader {
     return [MediaSource(cacheKey: key, url: () => signer.sign(key))];
   }
 
-  /// Bytes for the first source that answers, from disk or the network. An
+  /// Bytes for the first source that answers, from disk or the network,
+  /// deduplicating concurrent requests for the same primary cache key. An
   /// SVG answer is drawn into a PNG once and the PNG is kept ([rasterizeSvg]).
   Future<Uint8List> load(List<MediaSource> sources) async {
+    if (sources.isEmpty) throw const MediaUnavailable(null);
+    final primaryKey = sources.first.cacheKey;
+    final active = _inFlight[primaryKey];
+    if (active != null) return active;
+    final completer = Completer<Uint8List>();
+    completer.future.ignore();
+    _inFlight[primaryKey] = completer.future;
+    try {
+      final bytes = await _loadSequential(sources);
+      completer.complete(bytes);
+      return bytes;
+    } on Object catch (error, stack) {
+      completer.completeError(error, stack);
+      rethrow;
+    } finally {
+      if (identical(_inFlight[primaryKey], completer.future)) {
+        unawaited(_inFlight.remove(primaryKey));
+      }
+    }
+  }
+
+  Future<Uint8List> _loadSequential(List<MediaSource> sources) async {
     final cache = await _cache;
     Object? lastError;
     for (final source in sources) {
@@ -127,6 +196,41 @@ class MediaLoader {
       }
     }
     throw MediaUnavailable(lastError);
+  }
+
+  /// Fetches raw media bytes with bounded concurrency (6 slots) and optional
+  /// cancellation without reading or writing the persistent disk cache.
+  Future<Uint8List> fetchTransient(Uri url, {MediaCancelGroup? cancelGroup}) async {
+    if (cancelGroup?.isCancelled ?? false) {
+      throw const MediaUnavailable('cancelled');
+    }
+    final key = (url.toString(), cancelGroup);
+    final active = _transientInFlight[key];
+    if (active != null) return active;
+    final completer = Completer<Uint8List>();
+    completer.future.ignore();
+    _transientInFlight[key] = completer.future;
+    try {
+      final bytes = await _transientSemaphore.run(() async {
+        if (cancelGroup?.isCancelled ?? false) {
+          throw const MediaUnavailable('cancelled');
+        }
+        try {
+          return await fetcher.fetch(url, cancel: cancelGroup?._token);
+        } on Object catch (error) {
+          throw MediaUnavailable(error);
+        }
+      });
+      completer.complete(bytes);
+      return bytes;
+    } on Object catch (error, stack) {
+      completer.completeError(error, stack);
+      rethrow;
+    } finally {
+      if (identical(_transientInFlight[key], completer.future)) {
+        unawaited(_transientInFlight.remove(key));
+      }
+    }
   }
 }
 
@@ -171,7 +275,11 @@ class MediaImage extends ImageProvider<MediaImage> {
   Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
     final bytes = await loader.load(sources);
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    return decode(buffer);
+    try {
+      return await decode(buffer);
+    } finally {
+      buffer.dispose();
+    }
   }
 
   @override
@@ -182,4 +290,84 @@ class MediaImage extends ImageProvider<MediaImage> {
 
   @override
   String toString() => 'MediaImage($variant, $ref)';
+}
+
+/// Lightweight [ImageProvider] for ephemeral browse grids (such as the avatar
+/// picker): skips disk cache writes, rasterizes SVGs straight into a [ui.Image]
+/// sized to [pixelSize], and respects [cancelGroup] on refresh or close.
+@immutable
+class TransientMediaImage extends ImageProvider<TransientMediaImage> {
+  const TransientMediaImage({
+    required this.url,
+    required this.pixelSize,
+    required this.loader,
+    this.cancelGroup,
+  });
+
+  final Uri url;
+  final int pixelSize;
+  final MediaLoader loader;
+  final MediaCancelGroup? cancelGroup;
+
+  @override
+  Future<TransientMediaImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(TransientMediaImage key, ImageDecoderCallback decode) {
+    return OneFrameImageStreamCompleter(
+      _load(key, decode),
+      informationCollector: () => [DiagnosticsProperty<String>('TransientMedia', '$pixelSize:$url')],
+    );
+  }
+
+  Future<ImageInfo> _load(TransientMediaImage key, ImageDecoderCallback decode) async {
+    try {
+      final bytes = await loader.fetchTransient(url, cancelGroup: cancelGroup);
+      if (looksLikeSvg(bytes)) {
+        final image = await rasterizeSvgToImage(bytes, side: pixelSize);
+        return ImageInfo(image: image, scale: 1);
+      }
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final ui.Codec codec;
+      try {
+        codec = await decode(
+          buffer,
+          getTargetSize: (w, h) {
+            if (w <= 0 || h <= 0) return const ui.TargetImageSize();
+            final longer = math.max(w, h);
+            if (longer <= pixelSize) return const ui.TargetImageSize();
+            final scale = pixelSize / longer;
+            return ui.TargetImageSize(
+              width: math.max(1, (w * scale).round()),
+              height: math.max(1, (h * scale).round()),
+            );
+          },
+        );
+      } finally {
+        buffer.dispose();
+      }
+      try {
+        final frame = await codec.getNextFrame();
+        return ImageInfo(image: frame.image, scale: 1);
+      } finally {
+        codec.dispose();
+      }
+    } on Object {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      rethrow;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransientMediaImage &&
+      other.url == url &&
+      other.pixelSize == pixelSize &&
+      identical(other.loader, loader);
+
+  @override
+  int get hashCode => Object.hash(url, pixelSize, identityHashCode(loader));
+
+  @override
+  String toString() => 'TransientMediaImage($pixelSize, $url)';
 }

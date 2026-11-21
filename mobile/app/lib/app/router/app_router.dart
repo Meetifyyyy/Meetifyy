@@ -7,6 +7,7 @@ import '../../core/dev/dev_tools.dart';
 import '../../core/session/redirect_intent.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
+import '../../core/session/signup_in_progress.dart';
 import '../../features/auth/auth.dart';
 import '../../features/dev_lab/dev_lab.dart';
 import '../../features/feed/feed.dart';
@@ -25,20 +26,34 @@ final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 /// session status changes.
 final appRouterProvider = Provider<GoRouter>((ref) {
   final status = ValueNotifier<SessionStatus>(ref.read(sessionStatusProvider));
-  ref.listen(sessionStatusProvider, (_, next) => status.value = next);
+  final refreshTick = ValueNotifier<int>(0);
+  ref.listen(sessionStatusProvider, (_, next) {
+    status.value = next;
+    refreshTick.value++;
+  });
+  ref.listen(signupInProgressProvider, (_, _) => refreshTick.value++);
   final intent = ref.read(redirectIntentProvider);
   final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.opening,
-    refreshListenable: status,
-    redirect: (context, state) =>
-        guardRedirect(status.value, state.uri, rememberIntent: intent.remember, takeIntent: intent.take),
+    refreshListenable: refreshTick,
+    redirect: (context, state) {
+      final inSignup = ref.read(signupInProgressProvider);
+      return guardRedirect(
+        status.value,
+        inSignup ? Uri.parse(Routes.signup) : state.uri,
+        rememberIntent: intent.remember,
+        takeIntent: intent.take,
+        signupInProgress: inSignup,
+      );
+    },
     errorBuilder: (context, state) => const _NotFound(),
     routes: buildAppRoutes(devTools: ref.read(devToolsProvider)),
   );
   ref.onDispose(() {
     router.dispose();
     status.dispose();
+    refreshTick.dispose();
   });
   return router;
 });
@@ -62,7 +77,10 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
         path: Routes.login,
         pageBuilder: (context, state) => MeetifyyPage.of(state, const LoginScreen()),
       ),
-      _bare(Routes.signup, 'Sign up', 'Six steps with live username check, emailed code, photo, and resume after the app is closed.', 'P3'),
+      GoRoute(
+        path: Routes.signup,
+        pageBuilder: (context, state) => MeetifyyPage.of(state, const SignupScreen()),
+      ),
       GoRoute(
         path: Routes.forgotPassword,
         pageBuilder: (context, state) => MeetifyyPage.of(state, const ForgotPasswordScreen()),

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui show lerpDouble;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -63,11 +65,19 @@ class AuthPage extends StatefulWidget {
 }
 
 class _AuthPageState extends State<AuthPage> {
+  final ScrollController _scrollController = ScrollController();
   double _lastKeyboard = 0;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void _revealPrimary() {
     final context = widget.revealKey?.currentContext;
     if (context == null || !mounted) return;
+    if (!_scrollController.hasClients || _scrollController.position.maxScrollExtent <= 1) return;
     unawaited(
       Scrollable.ensureVisible(
         context,
@@ -81,12 +91,8 @@ class _AuthPageState extends State<AuthPage> {
   @override
   Widget build(BuildContext context) {
     final palette = AuthPalette.of(context.colors);
-    final media = MediaQuery.of(context);
-    final keyboard = media.viewInsets.bottom;
-    if (keyboard > _lastKeyboard + 1 && FocusManager.instance.primaryFocus?.context != null) {
-      SchedulerBinding.instance.addPostFrameCallback((_) => _revealPrimary());
-    }
-    _lastKeyboard = keyboard;
+    final size = MediaQuery.sizeOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
 
     final onBack = widget.onBack;
     final progress = widget.progress;
@@ -95,7 +101,7 @@ class _AuthPageState extends State<AuthPage> {
       child: Row(
         children: [
           if (onBack != null) AuthBackButton(onTap: onBack, palette: palette) else const SizedBox(width: 40),
-          if (progress != null && onBack != null) ...[
+          if (progress != null) ...[
             const SizedBox(width: 13.6),
             Expanded(child: AuthProgressBar(progress: progress, palette: palette)),
           ],
@@ -103,44 +109,81 @@ class _AuthPageState extends State<AuthPage> {
       ),
     );
 
+    final swappedChild = AuthSwap(from: widget.swapFrom, child: widget.child);
+    final headerBottom = 13.6 + viewPadding.top + 40.0;
+    final headerFade = Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: headerBottom + 12.0,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [palette.page, palette.page, palette.page.withValues(alpha: 0)],
+              stops: const [0.0, 0.82, 1.0],
+            ),
+          ),
+        ),
+      ),
+    );
+    final pinnedHeader = Positioned(
+      left: 8 + viewPadding.left,
+      right: 14 + viewPadding.right,
+      top: 13.6 + viewPadding.top,
+      child: header,
+    );
+
     return SystemBarsRegion(
       dark: palette.page.computeLuminance() < 0.5,
       child: ColoredBox(
         color: palette.page,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              bottom: keyboard,
-              child: SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: media.size.height),
-                  child: IntrinsicHeight(
-                    child: Stack(
-                      children: [
-                        Padding(
+        child: Builder(
+          builder: (context) {
+            final kb = KeyboardInset.of(context);
+            if (_lastKeyboard <= 1 && kb > 1 && FocusManager.instance.primaryFocus?.context != null) {
+              SchedulerBinding.instance.addPostFrameCallback((_) => _revealPrimary());
+            }
+            _lastKeyboard = kb;
+
+            final t = (kb / 200.0).clamp(0.0, 1.0);
+            final padTop = ui.lerpDouble(AuthPage.verticalRoom, headerBottom + 16.0, t)!;
+            final padBottom = ui.lerpDouble(AuthPage.verticalRoom + viewPadding.bottom, 16.0, t)!;
+            final viewportHeight = math.max(0.0, size.height - kb);
+
+            return Stack(
+              children: [
+                Positioned.fill(
+                  bottom: kb,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      physics: const ClampingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: viewportHeight),
+                        child: Padding(
                           padding: EdgeInsets.fromLTRB(
-                            16 + media.padding.left,
-                            AuthPage.verticalRoom,
-                            16 + media.padding.right,
-                            AuthPage.verticalRoom + media.padding.bottom,
+                            16 + viewPadding.left,
+                            padTop,
+                            16 + viewPadding.right,
+                            padBottom,
                           ),
-                          child: Center(child: AuthSwap(from: widget.swapFrom, child: widget.child)),
+                          child: Center(child: swappedChild),
                         ),
-                        Positioned(
-                          left: 8 + media.padding.left,
-                          right: 14 + media.padding.right,
-                          top: 13.6 + media.padding.top,
-                          child: header,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            ?widget.overlay,
-          ],
+                headerFade,
+                pinnedHeader,
+                ?widget.overlay,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -206,14 +249,24 @@ class AuthProgressBar extends StatelessWidget {
   }
 }
 
+/// Origin markers passed via [MeetifyyPage] arguments so circular auth links
+/// ("Create account" ↔ "Log in") pop cleanly when returning to an already-open
+/// sibling screen instead of pushing duplicates onto the back stack.
+class LoginOrigin {
+  const LoginOrigin();
+}
+
+class SignupOrigin {
+  const SignupOrigin();
+}
+
 /// Where an auth page's content comes in from.
 enum AuthSwapFrom { right, left }
 
 /// The phones' page swap between auth routes (`.panelSwap[data-slide]`):
 /// the content comes in 20 px from the right (forward) or the left (back)
 /// over 0.22 s, opacity riding along. It plays when the page opens, and from
-/// the left when a page above it closes, as the web re-mounts the page it
-/// returns to. Reduced motion: none.
+/// the left when a non-animated page above it closes. Reduced motion: none.
 class AuthSwap extends StatefulWidget {
   const AuthSwap({super.key, required this.child, this.from = AuthSwapFrom.right, this.onOpen = true});
 
@@ -236,6 +289,7 @@ class _AuthSwapState extends State<AuthSwap> with SingleTickerProviderStateMixin
   late double _sign = widget.from == AuthSwapFrom.right ? 1 : -1;
   Animation<double>? _above;
   bool _covered = false;
+  bool _aboveAnimatedReverse = false;
   bool _started = false;
 
   @override
@@ -243,7 +297,8 @@ class _AuthSwapState extends State<AuthSwap> with SingleTickerProviderStateMixin
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
-      if (widget.onOpen) {
+      final routeEffect = PageTransitionScope.maybeOf(context)?.effect;
+      if (widget.onOpen && (routeEffect == null || routeEffect == PageEffect.none)) {
         _play(_sign);
       } else {
         _swap.value = 1;
@@ -269,9 +324,17 @@ class _AuthSwapState extends State<AuthSwap> with SingleTickerProviderStateMixin
     switch (status) {
       case AnimationStatus.forward || AnimationStatus.completed:
         _covered = true;
+        _aboveAnimatedReverse = false;
+      case AnimationStatus.reverse:
+        if (_covered) _aboveAnimatedReverse = true;
       case AnimationStatus.dismissed when _covered:
+        // Only replay the 20 px slide-in when the route above closed without
+        // its own slide transition (PageEffect.none). Animated slide pops already
+        // glide this screen smoothly back from SlideUnder.
+        final animated = _aboveAnimatedReverse;
         _covered = false;
-        _play(-1);
+        _aboveAnimatedReverse = false;
+        if (!animated) _play(-1);
       case _:
         break;
     }
@@ -289,11 +352,11 @@ class _AuthSwapState extends State<AuthSwap> with SingleTickerProviderStateMixin
     return AnimatedBuilder(
       animation: _swap,
       child: widget.child,
-      builder: (context, child) {
-        final t = AuthSwap.curve.transform(_swap.value);
+      builder: (context, cachedChild) {
+        final t = _swap.value >= 1.0 ? 1.0 : AuthSwap.curve.transform(_swap.value);
         return Opacity(
           opacity: t,
-          child: Transform.translate(offset: Offset(_sign * AuthSwap.travel * (1 - t), 0), child: child),
+          child: Transform.translate(offset: Offset(_sign * AuthSwap.travel * (1 - t), 0), child: cachedChild),
         );
       },
     );
