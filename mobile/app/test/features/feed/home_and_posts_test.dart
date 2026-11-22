@@ -848,6 +848,19 @@ void main() {
     expect(tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy, closeTo(communitiesStartTop, 0.5));
   });
 
+  testWidgets('HomeScreen keeps an 8 px vertical gap between HomeHeader buttons and PostComposer', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final headerBottom = tester.getBottomLeft(find.byType(HomeHeader)).dy;
+    final menuButtonBottom = tester.getBottomLeft(find.bySemanticsLabel('Open sidebar')).dy;
+    final composerTop = tester.getTopLeft(find.byType(PostComposer)).dy;
+
+    expect(composerTop - menuButtonBottom, closeTo(8.0, 0.01));
+    expect(composerTop, greaterThan(headerBottom));
+  });
+
   testWidgets('HomeScreen PullToRefresh positions RefreshRing below HomeHeader when pulled', (tester) async {
     final env = await _pumpApp(tester);
     env.router.go('/home');

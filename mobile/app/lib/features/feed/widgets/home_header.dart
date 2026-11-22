@@ -4,11 +4,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../shared/chrome/chrome_controller.dart';
 import '../../notifications/notifications.dart';
 
-/// Home's header on a phone (layout/Header.jsx with `homeHeader`), measured
-/// in the shipped app: 56 px below the status bar, 12 px side padding, the
-/// menu circle on the left, the wordmark (15 px tall) centred, search and the
-/// bell on the right 7.2 px apart; each a 38 px glass circle with a 22 px icon
-/// that presses to 0.94.
+/// Home's header on a phone (layout/Header.jsx with `homeHeader`): 51 px below
+/// the status bar (9 px top inset, 38 px button row, 4 px bottom inset so the
+/// header buttons sit 8 px above `PostComposer`), 12 px side padding, the menu
+/// circle on the left, the wordmark (15 px tall) centred, search and the bell
+/// on the right 7.2 px apart; each a 38 px glass circle with a 22 px icon that
+/// presses to 0.94.
 ///
 /// The page gradient behind it is fixed to the screen
 /// (`background-attachment: fixed`), not to the header, and the strip under
@@ -35,7 +36,10 @@ class HomeHeader extends StatelessWidget {
   /// A long press on the wordmark (development builds: the Component Lab).
   final VoidCallback? onBrandLongPress;
 
-  static const double height = 56;
+  static const double topInset = 9;
+  static const double buttonSize = 38;
+  static const double bottomInset = 4;
+  static const double height = topInset + buttonSize + bottomInset;
 
   /// The gradient's colour at the header's top centre (installSystemBars
   /// samples the header's top edge).
@@ -58,9 +62,14 @@ class HomeHeader extends StatelessWidget {
     final chrome = ChromeScope.read(context);
 
     final row = Padding(
-      padding: EdgeInsets.only(top: inset, left: 12 + media.padding.left, right: 12 + media.padding.right),
+      padding: EdgeInsets.only(
+        top: inset + topInset,
+        bottom: bottomInset,
+        left: 12 + media.padding.left,
+        right: 12 + media.padding.right,
+      ),
       child: SizedBox(
-        height: height,
+        height: buttonSize,
         child: Stack(
           alignment: Alignment.center,
           children: [

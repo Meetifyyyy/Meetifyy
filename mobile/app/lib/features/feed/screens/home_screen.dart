@@ -23,7 +23,7 @@ import '../widgets/home_skeleton.dart';
 
 /// The Home tab (`features/feed/pages/FeedRoute.jsx` + `components/Feed.jsx`):
 /// - Fixed `--page-gradient` background (`_PageGradient`).
-/// - Auto-hiding [HomeHeader] (`58 px + safeTop`).
+/// - Auto-hiding [HomeHeader] (`51 px + safeTop`).
 /// - [AppPullToRefresh] wrapping the feed list:
 ///   - [VerificationGate] banner when unverified, or [PostComposer] when verified.
 ///   - [HomeCommunitiesStrip] (`"Your communities"`).
@@ -213,7 +213,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                   padding: EdgeInsets.fromLTRB(
                     8,
-                    headerBottom + 8,
+                    headerBottom + (8 - HomeHeader.bottomInset),
                     8,
                     bottomPadding,
                   ),
