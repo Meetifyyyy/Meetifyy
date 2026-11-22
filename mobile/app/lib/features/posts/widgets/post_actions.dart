@@ -148,53 +148,98 @@ class _PostActionsState extends State<PostActions>
         height: 40.73,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            GlassSurface(
-              shape: GlassShape.pill,
-              padding: const EdgeInsets.all(2.91),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Pressable(
-                    enabled: !widget.disabled,
-                    onTap: widget.onLike,
-                    pressedScale: 0.94,
-                    semanticLabel: widget.isLiked ? 'Unlike post' : 'Like post',
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: widget.isLiked ? activeLikeBg : const Color(0x00000000),
-                        borderRadius: BorderRadius.circular(Radii.full),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12.1,
-                          vertical: 5.82,
+            SizedBox(
+              height: 40.73,
+              child: GlassSurface(
+                shape: GlassShape.pill,
+                padding: const EdgeInsets.all(3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Pressable(
+                      enabled: !widget.disabled,
+                      onTap: widget.onLike,
+                      pressedScale: 0.94,
+                      semanticLabel:
+                          widget.isLiked ? 'Unlike post' : 'Like post',
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: widget.isLiked
+                              ? activeLikeBg
+                              : const Color(0x00000000),
+                          borderRadius: BorderRadius.circular(Radii.full),
                         ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 13),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              AnimatedBuilder(
+                                animation: _pop,
+                                builder: (context, child) => Transform.scale(
+                                  scale: _thumbScale,
+                                  child: child,
+                                ),
+                                child: MeetifyyIcon(
+                                  widget.isLiked
+                                      ? PostActions.thumbUpSolid
+                                      : PostActions.thumbUpOutline,
+                                  size: 18,
+                                  color: widget.isLiked
+                                      ? activeLikeColor
+                                      : idleColor,
+                                ),
+                              ),
+                              if (widget.likesCount > 0) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${widget.likesCount}',
+                                  style: MeetifyyFonts.interStyle(
+                                    size: 13.4,
+                                    height: 1.0,
+                                    weight: FontWeight.w600,
+                                    color: widget.isLiked
+                                        ? activeLikeColor
+                                        : idleColor,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Pressable(
+                      enabled: !widget.disabled,
+                      onTap: widget.onComment,
+                      pressedScale: 0.94,
+                      semanticLabel: 'Comments',
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 13),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            AnimatedBuilder(
-                              animation: _pop,
-                              builder: (context, child) => Transform.scale(
-                                scale: _thumbScale,
-                                child: child,
-                              ),
-                              child: MeetifyyIcon(
-                                widget.isLiked
-                                    ? PostActions.thumbUpSolid
-                                    : PostActions.thumbUpOutline,
-                                size: 17.45,
-                                color: widget.isLiked ? activeLikeColor : idleColor,
-                              ),
+                            MeetifyyIcon(
+                              MeetifyyIcons.messageCircle,
+                              size: 18,
+                              strokeWidth: 1.75,
+                              color: idleColor,
                             ),
-                            if (widget.likesCount > 0) ...[
-                              const SizedBox(width: 5.82),
+                            if (widget.commentsCount > 0) ...[
+                              const SizedBox(width: 6),
                               Text(
-                                '${widget.likesCount}',
+                                '${widget.commentsCount}',
                                 style: MeetifyyFonts.interStyle(
-                                  size: 13.19,
+                                  size: 13.4,
+                                  height: 1.0,
                                   weight: FontWeight.w600,
-                                  color: widget.isLiked ? activeLikeColor : idleColor,
+                                  color: idleColor,
                                 ),
                               ),
                             ],
@@ -202,43 +247,8 @@ class _PostActionsState extends State<PostActions>
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 1.94),
-                  Pressable(
-                    enabled: !widget.disabled,
-                    onTap: widget.onComment,
-                    pressedScale: 0.94,
-                    semanticLabel: 'Comments',
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12.1,
-                        vertical: 5.82,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          MeetifyyIcon(
-                            MeetifyyIcons.messageCircle,
-                            size: 17.45,
-                            strokeWidth: 1.75,
-                            color: idleColor,
-                          ),
-                          if (widget.commentsCount > 0) ...[
-                            const SizedBox(width: 5.82),
-                            Text(
-                              '${widget.commentsCount}',
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.19,
-                                weight: FontWeight.w600,
-                                color: idleColor,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Pressable(
@@ -254,7 +264,7 @@ class _PostActionsState extends State<PostActions>
                   child: Center(
                     child: MeetifyyIcon(
                       PostActions.shareCurved,
-                      size: 17.45,
+                      size: 18,
                       color: idleColor,
                     ),
                   ),

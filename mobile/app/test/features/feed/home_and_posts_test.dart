@@ -645,4 +645,130 @@ void main() {
     expect(env.adapter.calls, contains('DELETE /api/posts/p-2/bookmark'));
     expect(find.text('Nothing saved yet'), findsOneWidget);
   });
+
+  testWidgets('MediaGrid hides multi-media count badge and omits play button on failed/missing video poster', (tester) async {
+    final mediaPosts = <Map<String, Object?>>[
+      {
+        'id': 'p-multi',
+        'authorId': 'u-other',
+        'author': {'id': 'u-other', 'username': 'ananya', 'displayName': 'Ananya Rao'},
+        'text': 'Multi-media post',
+        'media': [
+          {'url': 'https://example.invalid/a.jpg', 'type': 'image', 'width': 800, 'height': 600},
+          {'url': 'https://example.invalid/b.jpg', 'type': 'image', 'width': 800, 'height': 600},
+        ],
+        'likeCount': 5,
+        'commentCount': 2,
+        'isLiked': false,
+        'isBookmarked': false,
+        'createdAt': '2026-11-22T01:00:00.000Z',
+      },
+      {
+        'id': 'p-vid',
+        'authorId': 'u-other',
+        'author': {'id': 'u-other', 'username': 'kabir', 'displayName': 'Kabir Singh'},
+        'text': 'Video without thumbnail',
+        'media': [
+          {'url': 'https://example.invalid/clip.mp4', 'type': 'video', 'width': 1280, 'height': 720},
+        ],
+        'likeCount': 1,
+        'commentCount': 0,
+        'isLiked': false,
+        'isBookmarked': false,
+        'createdAt': '2026-11-22T00:30:00.000Z',
+      },
+    ];
+
+    final env = await _pumpApp(tester, posts: mediaPosts);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    // No "1 / 2" number badge on multi-media posts
+    expect(find.text('1 / 2'), findsNothing);
+
+    // Scroll to video post and confirm play icon is NOT rendered over the unavailable placeholder
+    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    final playIcons = tester.widgetList<MeetifyyIcon>(find.byType(MeetifyyIcon)).where(
+          (i) => i.icon == MeetifyyIcons.play || i.icon == MeetifyyIcons.pause,
+        );
+    expect(playIcons, isEmpty);
+  });
+
+  testWidgets('PostActions pill matches share button height and vertical alignment', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final actions = find.byType(PostActions).first;
+    final surfaces = find.descendant(of: actions, matching: find.byType(GlassSurface));
+    expect(surfaces, findsNWidgets(2));
+
+    final pillRect = tester.getRect(surfaces.at(0));
+    final shareRect = tester.getRect(surfaces.at(1));
+    expect(pillRect.height, closeTo(shareRect.height, 0.1));
+    expect(pillRect.center.dy, closeTo(shareRect.center.dy, 0.1));
+  });
+
+  testWidgets('PostComposer expands and collapses continuously without Frame-0 snapping', (tester) async {
+    final env = await _pumpApp(tester);
+    // Re-enable animations to verify smooth intermediate frames on open and close
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final collapsedHeight = tester.getSize(find.byType(PostComposer)).height;
+    final communitiesStartTop = tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy;
+    expect(collapsedHeight, closeTo(60.13, 2.5));
+
+    // Open composer
+    await tester.tap(find.byType(PostComposer));
+    await tester.pump();
+    // Frame 0 starts from collapsed height (no instant jump)
+    expect(tester.getSize(find.byType(PostComposer)).height, closeTo(collapsedHeight, 1.0));
+
+    // Mid-open frame: smoothly grown between collapsed and full
+    await tester.pump(const Duration(milliseconds: 90));
+    final midOpenHeight = tester.getSize(find.byType(PostComposer)).height;
+    final midCommunitiesTop = tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy;
+    expect(midOpenHeight, greaterThan(collapsedHeight + 10));
+    expect(midCommunitiesTop - communitiesStartTop, closeTo(midOpenHeight - collapsedHeight, 1.0));
+
+    await tester.pumpAndSettle();
+    final expandedHeight = tester.getSize(find.byType(PostComposer)).height;
+    expect(expandedHeight, greaterThan(midOpenHeight));
+
+    // Close composer via Cancel: Frame 0 stays at expandedHeight, mid-close smoothly shrinks
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(tester.getSize(find.byType(PostComposer)).height, closeTo(expandedHeight, 1.0));
+
+    await tester.pump(const Duration(milliseconds: 90));
+    final midCloseHeight = tester.getSize(find.byType(PostComposer)).height;
+    expect(midCloseHeight, inExclusiveRange(collapsedHeight, expandedHeight));
+
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(PostComposer)).height, closeTo(collapsedHeight, 0.5));
+    expect(tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy, closeTo(communitiesStartTop, 0.5));
+  });
+
+  testWidgets('HomeScreen PullToRefresh positions RefreshRing below HomeHeader when pulled', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final headerBottom = tester.getBottomLeft(find.byType(HomeHeader)).dy;
+    final gesture = await tester.startGesture(const Offset(200, 320));
+    for (var i = 0; i < 40; i++) {
+      await gesture.moveBy(const Offset(0, 3));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    final ringRect = tester.getRect(find.byType(RefreshRing));
+    expect(ringRect.top, greaterThan(headerBottom));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
 }

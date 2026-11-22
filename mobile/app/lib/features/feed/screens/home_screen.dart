@@ -42,6 +42,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   late final ScrollController _scroll = ScrollController(
     initialScrollOffset: ref.read(feedScrollMemoryProvider).lastOffset,
   );
+  final PullToRefreshController _pullController = PullToRefreshController();
   bool _markedDrawn = false;
 
   @override
@@ -88,7 +89,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       }
     }
-    unawaited(ref.read(homeFeedProvider.notifier).refresh());
+    unawaited(_pullController.refresh(ref.read(homeFeedProvider.notifier).refresh));
   }
 
   @override
@@ -112,7 +113,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: SizedBox.shrink(),
         ),
       const SizedBox(height: 11.64),
-      const HomeCommunitiesStrip(),
+      const RepaintBoundary(child: HomeCommunitiesStrip()),
       const SizedBox(height: 11.64),
     ];
 
@@ -151,11 +152,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children.add(const SizedBox(height: 11.64));
         }
         children.add(
-          ViewedPostDetector(
+          RepaintBoundary(
             key: ValueKey('feed-post-$postId'),
-            postId: postId,
-            onViewed: feedNotifier.notePostViewed,
-            child: PostCard(post: post),
+            child: ViewedPostDetector(
+              postId: postId,
+              onViewed: feedNotifier.notePostViewed,
+              child: PostCard(post: post),
+            ),
           ),
         );
       }
@@ -195,6 +198,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: PrimaryScrollController(
                 controller: _scroll,
                 child: AppPullToRefresh(
+                  controller: _pullController,
+                  topOffset: headerBottom,
                   quietOffline: feed.postIds.isNotEmpty,
                   onRefresh: feedNotifier.refresh,
                   child: ListView(

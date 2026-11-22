@@ -313,71 +313,97 @@ class _MediaSlideState extends ConsumerState<_MediaSlide> {
   Widget build(BuildContext context) {
     final loader = ref.watch(mediaLoaderProvider);
     final item = widget.item;
-    final refUrl = item.isVideo ? (item.thumbnailUrl ?? item.url) : item.url;
+    // Only decode an explicit thumbnail image for videos; never feed a raw
+    // video stream URL into the still-image decoder.
+    final refUrl = item.isVideo ? item.thumbnailUrl : item.url;
     final sources = loader.signedSources(refUrl);
 
-    Widget content;
-    if (sources.isEmpty) {
-      content = const Center(
-        child: MeetifyyIcon(
-          MeetifyyIcons.imageOff,
-          size: 40,
-          color: Color(0xFF94A3B8),
-        ),
-      );
-    } else {
-      content = Image(
+    Widget unavailablePlaceholder() => const Center(
+          child: MeetifyyIcon(
+            MeetifyyIcons.imageOff,
+            size: 40,
+            color: Color(0xFF94A3B8),
+          ),
+        );
+
+    Widget videoControls() => Stack(
+          alignment: Alignment.center,
+          children: [
+            GestureDetector(
+              onTap: () => setState(() => _videoPlaying = !_videoPlaying),
+              child: Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: const Color.fromRGBO(0, 0, 0, 0.58),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: const Color.fromRGBO(255, 255, 255, 0.22),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: MeetifyyIcon(
+                  _videoPlaying ? MeetifyyIcons.pause : MeetifyyIcons.play,
+                  size: 26,
+                  color: const Color(0xFFFFFFFF),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: math.max(28, MediaQuery.paddingOf(context).bottom + 18),
+              right: 20,
+              child: _ViewerCircleButton(
+                icon: _videoMuted
+                    ? MeetifyyIcons.volumeMute
+                    : MeetifyyIcons.volumeHigh,
+                semanticLabel: _videoMuted ? 'Unmute video' : 'Mute video',
+                onTap: () => setState(() => _videoMuted = !_videoMuted),
+              ),
+            ),
+          ],
+        );
+
+    if (item.isVideo) {
+      if (sources.isEmpty) {
+        return unavailablePlaceholder();
+      }
+      return Image(
         image: MediaImage(
-          ref: refUrl,
+          ref: refUrl!,
           variant: 'signed',
           sources: sources,
           loader: loader,
         ),
         fit: BoxFit.contain,
         gaplessPlayback: true,
-        errorBuilder: (context, error, stack) => const Center(
-          child: MeetifyyIcon(
-            MeetifyyIcons.imageOff,
-            size: 40,
-            color: Color(0xFF94A3B8),
-          ),
-        ),
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          final loaded = wasSynchronouslyLoaded || frame != null;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (loaded) child,
+              if (loaded) videoControls(),
+            ],
+          );
+        },
+        errorBuilder: (context, error, stack) => unavailablePlaceholder(),
       );
     }
 
-    if (item.isVideo) {
-      return Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(child: content),
-          GestureDetector(
-            onTap: () => setState(() => _videoPlaying = !_videoPlaying),
-            child: Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: const Color.fromRGBO(0, 0, 0, 0.58),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color.fromRGBO(255, 255, 255, 0.22)),
-              ),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(
-                _videoPlaying ? MeetifyyIcons.pause : MeetifyyIcons.play,
-                size: 26,
-                color: const Color(0xFFFFFFFF),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: math.max(28, MediaQuery.paddingOf(context).bottom + 18),
-            right: 20,
-            child: _ViewerCircleButton(
-              icon: _videoMuted ? MeetifyyIcons.volumeMute : MeetifyyIcons.volumeHigh,
-              semanticLabel: _videoMuted ? 'Unmute video' : 'Mute video',
-              onTap: () => setState(() => _videoMuted = !_videoMuted),
-            ),
-          ),
-        ],
+    Widget content;
+    if (sources.isEmpty) {
+      content = unavailablePlaceholder();
+    } else {
+      content = Image(
+        image: MediaImage(
+          ref: refUrl!,
+          variant: 'signed',
+          sources: sources,
+          loader: loader,
+        ),
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (context, error, stack) => unavailablePlaceholder(),
       );
     }
 

@@ -45,6 +45,13 @@ abstract final class PullMetrics {
   /// The rubber band (`damp`): attached near the top, more reluctant the
   /// further it stretches, never past [maxPull].
   static double damp(double delta) => delta <= 0 ? 0 : maxPull * (1 - math.exp(-delta / (maxPull * 0.9)));
+
+  /// Inverse of [damp], used to continue a pull smoothly if re-grabbed mid-settle.
+  static double undamp(double distance) {
+    if (distance <= 0) return 0;
+    final ratio = (distance / maxPull).clamp(0.0, 0.995);
+    return -maxPull * 0.9 * math.log(1 - ratio);
+  }
 }
 
 /// Starts a screen's refresh from code, indicator and all (the Home logo):
@@ -89,6 +96,7 @@ class PullToRefresh extends StatefulWidget {
     this.controller,
     this.isOnline,
     this.onOffline,
+    this.topOffset = 0,
   });
 
   final Future<void> Function() onRefresh;
@@ -102,6 +110,10 @@ class PullToRefresh extends StatefulWidget {
 
   /// Called instead of refreshing when [isOnline] says no.
   final VoidCallback? onOffline;
+
+  /// Top inset (logical px) below which the pull ring emerges, used when
+  /// [PullToRefresh] sits behind an overlaid header such as `HomeHeader`.
+  final double topOffset;
 
   @override
   State<PullToRefresh> createState() => _PullToRefreshState();
@@ -118,14 +130,22 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     animationBehavior: AnimationBehavior.preserve,
   );
 
-  /// The ring's progress, from the distance the pull is going to (as the web
-  /// sets it: at once, without a transition).
+  /// The ring's progress, synced continuously with [_distance].
   final _progress = ValueNotifier<double>(0);
 
   /// Where the distance is headed (the finger's, or a settle's target).
   double _target = 0;
+
+  /// Residual damped delta when a user re-grabs mid-settle so the pull
+  /// continues seamlessly instead of jumping back toward 0.
+  double _regrabBaseDelta = 0;
+
   PullPhase _phase = PullPhase.idle;
   bool _active = false;
+
+  /// Keeps the spinning gradient arc alive while the ring fades & glides
+  /// back behind the header after a refresh completes.
+  bool _settlingFromRefresh = false;
   Timer? _hold;
 
   /// The last metrics of each vertical scrollable inside, to tell whether a
@@ -136,6 +156,21 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   void initState() {
     super.initState();
     widget.controller?._state = this;
+    _distance.addListener(_syncProgressFromDistance);
+    _fade.addStatusListener(_handleFadeStatus);
+  }
+
+  void _syncProgressFromDistance() {
+    final next = (math.max(0.0, _distance.value) / PullMetrics.trigger).clamp(0.0, 1.0);
+    if ((_progress.value - next).abs() > 0.0005) {
+      _progress.value = next;
+    }
+  }
+
+  void _handleFadeStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _settlingFromRefresh && mounted) {
+      setState(() => _settlingFromRefresh = false);
+    }
   }
 
   @override
@@ -151,8 +186,12 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   void dispose() {
     if (widget.controller?._state == this) widget.controller?._state = null;
     _hold?.cancel();
-    _distance.dispose();
-    _fade.dispose();
+    _distance
+      ..removeListener(_syncProgressFromDistance)
+      ..dispose();
+    _fade
+      ..removeStatusListener(_handleFadeStatus)
+      ..dispose();
     _progress.dispose();
     super.dispose();
   }
@@ -167,11 +206,11 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     if (dragging) {
       _distance.value = _target;
       _fade.value = opacity;
+      _progress.value = math.min(1.0, _target / PullMetrics.trigger);
     } else {
       unawaited(_distance.animateTo(_target, duration: PullMetrics.settle, curve: PullMetrics.settleCurve));
       unawaited(_fade.animateTo(opacity, duration: PullMetrics.fade, curve: Curves.linear));
     }
-    _progress.value = math.min(1.0, _target / PullMetrics.trigger);
   }
 
   void _setPhase(PullPhase phase) {
@@ -179,9 +218,13 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     setState(() => _phase = phase);
   }
 
-  void _settle() {
+  void _settle({bool fromRefresh = false}) {
     _active = false;
+    _regrabBaseDelta = 0;
     if (!mounted) return;
+    if (fromRefresh && !_settlingFromRefresh) {
+      setState(() => _settlingFromRefresh = true);
+    }
     _moveTo(0, dragging: false);
     _setPhase(PullPhase.idle);
   }
@@ -189,6 +232,10 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   Future<void> _runRefresh([Future<void> Function()? reload]) async {
     if (_phase == PullPhase.refreshing) return;
     _active = false;
+    _regrabBaseDelta = 0;
+    if (_settlingFromRefresh && mounted) {
+      setState(() => _settlingFromRefresh = false);
+    }
     _setPhase(PullPhase.refreshing);
     _moveTo(PullMetrics.trigger, dragging: false);
     var held = false;
@@ -196,7 +243,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     _hold?.cancel();
     _hold = Timer(PullMetrics.minRefresh, () {
       held = true;
-      if (done) _settle();
+      if (done) _settle(fromRefresh: true);
     });
     try {
       await (reload ?? widget.onRefresh)();
@@ -205,7 +252,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
       // its own errors; the indicator must never stay up.
     } finally {
       done = true;
-      if (held) _settle();
+      if (held) _settle(fromRefresh: true);
     }
   }
 
@@ -234,21 +281,36 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     return true;
   }
 
-  void _onStart() => _active = true;
+  void _onStart() {
+    _active = true;
+    final current = math.max(0.0, _distance.value);
+    if (current > 0.5) {
+      _distance.stop();
+      _fade.stop();
+      _regrabBaseDelta = PullMetrics.undamp(current);
+      if (_settlingFromRefresh && mounted) {
+        setState(() => _settlingFromRefresh = false);
+      }
+    } else {
+      _regrabBaseDelta = 0;
+    }
+  }
 
   /// [delta]: the finger's travel since it landed, down positive.
   void _onUpdate(double delta) {
     if (!_active) return;
-    if (delta <= 0) {
+    final effective = delta + _regrabBaseDelta;
+    if (effective <= 0) {
       // Back above where it started: the pull is over for this touch.
       if (_target != 0) {
         _moveTo(0, dragging: false);
         _setPhase(PullPhase.idle);
       }
       _active = false;
+      _regrabBaseDelta = 0;
       return;
     }
-    final damped = PullMetrics.damp(delta);
+    final damped = PullMetrics.damp(effective);
     _moveTo(damped, dragging: true);
     _setPhase(damped >= PullMetrics.trigger ? PullPhase.ready : PullPhase.pulling);
   }
@@ -256,6 +318,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   void _onEnd(double _) {
     if (!_active) return;
     _active = false;
+    _regrabBaseDelta = 0;
     if (_target == 0) return;
     if (_target < PullMetrics.trigger) return _settle();
     if (!(widget.isOnline?.call() ?? true)) {
@@ -271,7 +334,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     final width = MediaQuery.sizeOf(context).width;
     final content = AnimatedBuilder(
       animation: _distance,
-      child: widget.child,
+      child: RepaintBoundary(child: widget.child),
       builder: (context, child) => Transform.translate(offset: Offset(0, math.max(0, _distance.value)), child: child),
     );
     return NotificationListener<ScrollMetricsNotification>(
@@ -298,7 +361,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                 // Parked above the top edge and moved with the content, so the
                 // page reads as one surface being pulled.
                 Positioned(
-                  top: -PullMetrics.maxPull,
+                  top: widget.topOffset - PullMetrics.maxPull,
                   left: 0,
                   right: 0,
                   height: PullMetrics.maxPull,
@@ -314,7 +377,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                 ),
               content,
               Positioned(
-                top: -54,
+                top: widget.topOffset - 54,
                 left: 0,
                 right: 0,
                 height: 44,
@@ -322,13 +385,15 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                   child: Center(
                     child: AnimatedBuilder(
                       animation: Listenable.merge([_distance, _fade]),
-                      child: SizedBox.square(
-                        dimension: 44,
-                        child: Center(
-                          child: RefreshRing(
-                            progress: _progress,
-                            armed: _phase == PullPhase.ready,
-                            refreshing: _phase == PullPhase.refreshing,
+                      child: RepaintBoundary(
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                            child: RefreshRing(
+                              progress: _progress,
+                              armed: _phase == PullPhase.ready,
+                              refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
+                            ),
                           ),
                         ),
                       ),

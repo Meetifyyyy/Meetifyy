@@ -23,6 +23,7 @@ class AppPullToRefresh extends ConsumerWidget {
     this.surface = PullSurface.canvas,
     this.controller,
     this.quietOffline = false,
+    this.topOffset = 0,
   });
 
   final Future<void> Function() onRefresh;
@@ -31,6 +32,7 @@ class AppPullToRefresh extends ConsumerWidget {
   final PullSurface surface;
   final PullToRefreshController? controller;
   final bool quietOffline;
+  final double topOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,6 +41,7 @@ class AppPullToRefresh extends ConsumerWidget {
       enabled: enabled,
       surface: surface,
       controller: controller,
+      topOffset: topOffset,
       isOnline: () => ref.read(onlineProvider),
       onOffline: quietOffline ? null : () => ref.read(toastsProvider).notice(offlineMessage),
       child: child,

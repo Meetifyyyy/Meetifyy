@@ -14,13 +14,18 @@ import 'poll_editor.dart';
 
 /// Home inline post composer (`features/posts/components/PostComposer.jsx` + `.module.css`).
 ///
-/// Collapsed state matches the 0.97-scaled reference measurements in
-/// `mobile/docs/reference/home-and-posts.md`:
-/// - Card: `377 × 60.13`, `borderRadius: 24`, `bgWhite`, `border: 1 px borderLight`
-/// - Trigger row: `38.8 × 38.8` `UserAvatar`, `"What's on your mind?"` (`14.55 px / w450`),
-///   and two `32.98 × 32.98` icon buttons (Attach Media + Create Poll).
-/// - Expanding opens the multiline [MentionInput], media attachment strip,
-///   optional [PollEditor], character limit ring, and `"Post"` pill button.
+/// Uses a **single unified widget tree** driven by explicit animation
+/// controllers (`_expandCtrl`, `_pollCtrl`, `_mediaCtrl`) instead of swapping
+/// between separate collapsed/expanded subtrees:
+/// - Avatar (`38.8 × 38.8`) and first text baseline stay anchored at the exact
+///   same coordinates (`top: 10.665`, `left: 13.58`) across collapsed (`60.13 px`)
+///   and expanded states — zero vertical snap.
+/// - Collapsed inline media/poll triggers smoothly fade and slide out while the
+///   expanded body (`MentionInput` breathing space, media strip, [PollEditor],
+///   divider, and bottom toolbar) glides open via `Align(heightFactor: t)`.
+/// - On close, the expanded body stays mounted while reversing `1.0 → 0.0`, so
+///   every card below (`HomeCommunitiesStrip`, `PostCard`s) moves in exact
+///   frame-locked continuity with zero blank gap or snap.
 class PostComposer extends ConsumerStatefulWidget {
   const PostComposer({
     super.key,
@@ -35,15 +40,184 @@ class PostComposer extends ConsumerStatefulWidget {
   ConsumerState<PostComposer> createState() => _PostComposerState();
 }
 
-class _PostComposerState extends ConsumerState<PostComposer> {
+class _PostComposerState extends ConsumerState<PostComposer>
+    with TickerProviderStateMixin {
+  static const _expandDuration = Duration(milliseconds: 300);
+  static const _collapseDuration = Duration(milliseconds: 260);
+  static const _sectionDuration = Duration(milliseconds: 250);
+  static const _sectionReverseDuration = Duration(milliseconds: 210);
+  static const _easeOut = Cubic(0.22, 1.0, 0.36, 1.0);
+
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
 
+  late final AnimationController _expandCtrl = AnimationController(
+    vsync: this,
+    duration: _expandDuration,
+    reverseDuration: _collapseDuration,
+  );
+  late final Animation<double> _expandAnim = CurvedAnimation(
+    parent: _expandCtrl,
+    curve: _easeOut,
+    reverseCurve: _easeOut,
+  );
+
+  late final AnimationController _pollCtrl = AnimationController(
+    vsync: this,
+    duration: _sectionDuration,
+    reverseDuration: _sectionReverseDuration,
+  );
+  late final Animation<double> _pollAnim = CurvedAnimation(
+    parent: _pollCtrl,
+    curve: _easeOut,
+    reverseCurve: _easeOut,
+  );
+
+  late final AnimationController _mediaCtrl = AnimationController(
+    vsync: this,
+    duration: _sectionDuration,
+    reverseDuration: _sectionReverseDuration,
+  );
+  late final Animation<double> _mediaAnim = CurvedAnimation(
+    parent: _mediaCtrl,
+    curve: _easeOut,
+    reverseCurve: _easeOut,
+  );
+
+  bool _lastExpanded = false;
+  bool _lastShowPoll = false;
+  bool _lastHasMedia = false;
+  bool _cancelWasVisible = true;
+
+  /// Retained while folding shut so closing never flashes an empty box.
+  List<ComposerMediaAttachment> _retainedMedia = const [];
+  List<String> _retainedPollOptions = const ['', ''];
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = ref.read(postComposerProvider);
+    _lastExpanded = initial.isExpanded;
+    _lastShowPoll = initial.showPoll;
+    _lastHasMedia = initial.media.isNotEmpty;
+    if (_lastExpanded) _expandCtrl.value = 1.0;
+    if (_lastShowPoll) {
+      _pollCtrl.value = 1.0;
+      _retainedPollOptions = initial.pollOptions;
+    }
+    if (_lastHasMedia) {
+      _mediaCtrl.value = 1.0;
+      _retainedMedia = initial.media;
+    }
+    _expandCtrl.addStatusListener(_onExpandStatus);
+    _pollCtrl.addStatusListener(_onPollStatus);
+    _mediaCtrl.addStatusListener(_onMediaStatus);
+  }
+
+  void _onExpandStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      if (!_lastShowPoll && _pollCtrl.value > 0) {
+        _pollCtrl.value = 0;
+      }
+      if (!_lastHasMedia && _mediaCtrl.value > 0) {
+        _mediaCtrl.value = 0;
+        _retainedMedia = const [];
+      }
+      setState(() {});
+    }
+  }
+
+  void _onPollStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _onMediaStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      _retainedMedia = const [];
+      setState(() {});
+    }
+  }
+
   @override
   void dispose() {
+    _expandCtrl
+      ..removeStatusListener(_onExpandStatus)
+      ..dispose();
+    _pollCtrl
+      ..removeStatusListener(_onPollStatus)
+      ..dispose();
+    _mediaCtrl
+      ..removeStatusListener(_onMediaStatus)
+      ..dispose();
     _textController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _syncAnimations(PostComposerState state, {required bool reduced}) {
+    if (state.showPoll) {
+      _retainedPollOptions = state.pollOptions;
+    }
+    if (state.media.isNotEmpty) {
+      _retainedMedia = state.media;
+    }
+
+    final expandedChanged = state.isExpanded != _lastExpanded;
+    final pollChanged = state.showPoll != _lastShowPoll;
+    final hasMedia = state.media.isNotEmpty;
+    final mediaChanged = hasMedia != _lastHasMedia;
+
+    if (expandedChanged) {
+      _lastExpanded = state.isExpanded;
+      if (reduced) {
+        _expandCtrl.value = state.isExpanded ? 1.0 : 0.0;
+      } else if (state.isExpanded) {
+        unawaited(_expandCtrl.forward());
+      } else {
+        unawaited(_expandCtrl.reverse());
+      }
+    }
+
+    if (pollChanged) {
+      _lastShowPoll = state.showPoll;
+      if (reduced) {
+        _pollCtrl.value = state.showPoll ? 1.0 : 0.0;
+      } else if (state.showPoll) {
+        // Opening composer + poll together from collapsed: snap poll height to
+        // full so the outer expand animation reveals both in one smooth wave.
+        if (expandedChanged && state.isExpanded && _expandCtrl.value < 0.05) {
+          _pollCtrl.value = 1.0;
+        } else {
+          unawaited(_pollCtrl.forward());
+        }
+      } else {
+        // Closing the whole composer (Cancel/Submit): let the outer collapse
+        // fold the poll smoothly with it instead of double-animating.
+        if (!state.isExpanded) {
+          // Reset once _expandCtrl finishes in _onExpandStatus.
+        } else {
+          unawaited(_pollCtrl.reverse());
+        }
+      }
+    }
+
+    if (mediaChanged) {
+      _lastHasMedia = hasMedia;
+      if (reduced) {
+        _mediaCtrl.value = hasMedia ? 1.0 : 0.0;
+        if (!hasMedia) _retainedMedia = const [];
+      } else if (hasMedia) {
+        if (expandedChanged && state.isExpanded && _expandCtrl.value < 0.05) {
+          _mediaCtrl.value = 1.0;
+        } else {
+          unawaited(_mediaCtrl.forward());
+        }
+      } else if (state.isExpanded) {
+        unawaited(_mediaCtrl.reverse());
+      }
+    }
   }
 
   void _expandAndFocus({bool withPoll = false}) {
@@ -51,6 +225,11 @@ class _PostComposerState extends ConsumerState<PostComposer> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
+  }
+
+  void _collapse() {
+    _focusNode.unfocus();
+    ref.read(postComposerProvider.notifier).collapseIfEmpty();
   }
 
   Future<void> _submit() async {
@@ -70,6 +249,9 @@ class _PostComposerState extends ConsumerState<PostComposer> {
     final notifier = ref.read(postComposerProvider.notifier);
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final colors = context.colors;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    _syncAnimations(state, reduced: disableAnimations);
 
     if (_textController.text != state.content) {
       _textController.value = TextEditingValue(
@@ -83,264 +265,364 @@ class _PostComposerState extends ConsumerState<PostComposer> {
       maxLength: postMaxLength,
       warnAt: postWarnAt,
     );
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final inner = !state.isExpanded
-        ? _CollapsedTrigger(
-            avatar: user?.avatar,
-            name: user?.shownName,
-            hasDraft: state.content.trim().isNotEmpty,
-            draftPreview: state.content.trim(),
-            onTapText: _expandAndFocus,
-            onTapImage: () => unawaited(notifier.pickAndAttachImage()),
-            onTapPoll: () => _expandAndFocus(withPoll: true),
-          )
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(13.58, 12.6, 13.58, 12.6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+
+    final expandedBorder =
+        colors.primary.withValues(alpha: colors.isDark ? 0.45 : 0.28);
+
+    final showExpandedBody = state.isExpanded || !_expandCtrl.isDismissed;
+    final showPollSection = state.showPoll || !_pollCtrl.isDismissed;
+    final showMediaSection =
+        state.media.isNotEmpty || (!_mediaCtrl.isDismissed && _retainedMedia.isNotEmpty);
+    final pollOptionsToRender =
+        state.showPoll ? state.pollOptions : _retainedPollOptions;
+    final mediaToRender =
+        state.media.isNotEmpty ? state.media : _retainedMedia;
+
+    final canShowCancelNow =
+        state.content.trim().isEmpty && state.media.isEmpty && !state.showPoll;
+    if (state.isExpanded) {
+      _cancelWasVisible = canShowCancelNow;
+    }
+    final showCancel = state.isExpanded ? canShowCancelNow : _cancelWasVisible;
+
+    return RepaintBoundary(
+      child: TapRegion(
+        onTapOutside: (_) {
+          if (state.isExpanded) {
+            _focusNode.unfocus();
+            notifier.collapseIfEmpty();
+          }
+        },
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_expandCtrl, _pollCtrl, _mediaCtrl]),
+          builder: (context, _) {
+            final t = _expandAnim.value.clamp(0.0, 1.0);
+            final inlineT = (1.0 - (t / 0.55)).clamp(0.0, 1.0);
+            final bodyOpacity = ((t - 0.14) / 0.86).clamp(0.0, 1.0);
+            final pollT = _pollAnim.value.clamp(0.0, 1.0);
+            final mediaT = _mediaAnim.value.clamp(0.0, 1.0);
+            final borderColor = Color.lerp(colors.borderLight, expandedBorder, t)!;
+
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.bgWhite,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: borderColor),
+                boxShadow: Shadows.sm(colors),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(23),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    UserAvatar(
-                      avatar: user?.avatar,
-                      size: 38.8,
-                      name: user?.shownName,
-                    ),
-                    const SizedBox(width: 11.64),
-                    Expanded(
-                      child: MentionInput(
-                        controller: _textController,
-                        focusNode: _focusNode,
-                        placeholder: "What's on your mind?",
-                        minLines: 2,
-                        maxLines: 8,
-                        maxLength: postMaxLength,
-                        enabled: !state.submitting,
-                        contentPadding: const EdgeInsets.only(top: 6, bottom: 6),
-                        style: MeetifyyFonts.interStyle(
-                          size: 15.2,
-                          height: 1.5,
-                          color: colors.textMain,
+                    // Unified header/input row:
+                    // At t = 0: top 10.665 + avatar 38.8 + bottom 10.665 = 60.13 px exact.
+                    // Avatar and line-1 text never jump vertically while expanding or closing.
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: !state.isExpanded
+                          ? _expandAndFocus
+                          : _focusNode.requestFocus,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          13.58,
+                          10.665,
+                          13.58,
+                          10.665 * (1.0 - t),
                         ),
-                        placeholderStyle: MeetifyyFonts.interStyle(
-                          size: 15.2,
-                          height: 1.5,
-                          color: colors.textLight,
-                        ),
-                        onChanged: notifier.updateContent,
-                      ),
-                    ),
-                  ],
-                ),
-                if (state.media.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  _ComposerMediaStrip(
-                    items: state.media,
-                    onRemove: notifier.removeMedia,
-                    onRetry: (id) => unawaited(notifier.retryMediaUpload(id)),
-                  ),
-                ],
-                if (state.showPoll) ...[
-                  const SizedBox(height: 10),
-                  PollEditor(
-                    options: state.pollOptions,
-                    enabled: !state.submitting,
-                    onOptionChanged: notifier.updatePollOption,
-                    onAddOption: notifier.addPollOption,
-                    onRemoveOption: notifier.removePollOption,
-                    onClosePoll: notifier.togglePoll,
-                  ),
-                ],
-                if (state.error != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    state.error!,
-                    style: MeetifyyFonts.interStyle(
-                      size: 12.6,
-                      weight: FontWeight.w500,
-                      color: colors.danger,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 1,
-                  child: ColoredBox(color: colors.borderLight),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _ComposerToolButton(
-                      icon: MeetifyyIcons.image,
-                      semanticLabel: 'Attach image',
-                      active: state.media.isNotEmpty,
-                      enabled: !state.submitting &&
-                          state.media.length < maxPostMediaItems,
-                      onTap: () => unawaited(notifier.pickAndAttachImage()),
-                    ),
-                    const SizedBox(width: 6),
-                    _ComposerToolButton(
-                      icon: MeetifyyIcons.barChart2,
-                      semanticLabel: 'Toggle poll',
-                      active: state.showPoll,
-                      enabled: !state.submitting,
-                      onTap: notifier.togglePoll,
-                    ),
-                    const Spacer(),
-                    if (state.content.isNotEmpty) ...[
-                      _CharacterLimitRing(limit: limit),
-                      const SizedBox(width: 10),
-                    ],
-                    if (state.content.trim().isEmpty &&
-                        state.media.isEmpty &&
-                        !state.showPoll)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Pressable(
-                          onTap: () {
-                            _focusNode.unfocus();
-                            notifier.collapseIfEmpty();
-                          },
-                          child: Text(
-                            'Cancel',
-                            style: MeetifyyFonts.interStyle(
-                              size: 13,
-                              weight: FontWeight.w500,
-                              color: colors.textMuted,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            UserAvatar(
+                              avatar: user?.avatar,
+                              size: 38.8,
+                              name: user?.shownName,
                             ),
-                          ),
-                        ),
-                      ),
-                    Pressable(
-                      enabled: state.canSubmit,
-                      onTap: () => unawaited(_submit()),
-                      semanticLabel: 'Publish post',
-                      child: Opacity(
-                        opacity: state.canSubmit ? 1.0 : 0.45,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.primary,
-                            borderRadius: BorderRadius.circular(Radii.full),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 8.5,
-                            ),
-                            child: state.submitting
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: MeetifyySpinner.button(
-                                      color: Color(0xFFFFFFFF),
-                                    ),
-                                  )
-                                : Text(
-                                    'Post',
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 13.8,
-                                      weight: FontWeight.w600,
-                                      color: const Color(0xFFFFFFFF),
+                            const SizedBox(width: 11.64),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  IgnorePointer(
+                                    ignoring: !state.isExpanded,
+                                    child: MentionInput(
+                                      controller: _textController,
+                                      focusNode: _focusNode,
+                                      placeholder: "What's on your mind?",
+                                      minLines: 1,
+                                      maxLines: showExpandedBody ? 8 : 1,
+                                      maxLength: postMaxLength,
+                                      enabled: !state.submitting,
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        vertical: 8.5,
+                                      ),
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 14.8,
+                                        height: 1.45,
+                                        color: colors.textMain,
+                                      ),
+                                      placeholderStyle: MeetifyyFonts.interStyle(
+                                        size: 14.8,
+                                        height: 1.45,
+                                        color: colors.textLight,
+                                      ),
+                                      onChanged: notifier.updateContent,
                                     ),
                                   ),
-                          ),
+                                  if (t > 0.001) SizedBox(height: 24.0 * t),
+                                ],
+                              ),
+                            ),
+                            if (inlineT > 0.001)
+                              IgnorePointer(
+                                ignoring: state.isExpanded,
+                                child: ClipRect(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    widthFactor: inlineT,
+                                    child: Opacity(
+                                      opacity: inlineT,
+                                      child: Transform.scale(
+                                        scale: 0.88 + 0.12 * inlineT,
+                                        alignment: Alignment.centerRight,
+                                        child: SizedBox(
+                                          height: 38.8,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            children: [
+                                              const SizedBox(width: 3.88),
+                                              _ComposerToolButton(
+                                                icon: MeetifyyIcons.image,
+                                                semanticLabel: 'Attach media',
+                                                onTap: () => unawaited(
+                                                  notifier.pickAndAttachImage(),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 3.88),
+                                              _ComposerToolButton(
+                                                icon: MeetifyyIcons.barChart2,
+                                                semanticLabel: 'Create poll',
+                                                onTap: () => _expandAndFocus(
+                                                  withPoll: true,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
+                    if (showExpandedBody)
+                      ClipRect(
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          heightFactor: t,
+                          child: IgnorePointer(
+                            ignoring: !state.isExpanded,
+                            child: Opacity(
+                              opacity: bodyOpacity,
+                              child: Transform.translate(
+                                offset: Offset(0, -6.0 * (1.0 - bodyOpacity)),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    13.58,
+                                    0,
+                                    13.58,
+                                    12.6,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (showMediaSection)
+                                        ClipRect(
+                                          child: Align(
+                                            alignment: Alignment.topCenter,
+                                            heightFactor: mediaT,
+                                            child: Opacity(
+                                              opacity: mediaT,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 8,
+                                                  bottom: 2,
+                                                ),
+                                                child: _ComposerMediaStrip(
+                                                  items: mediaToRender,
+                                                  onRemove: notifier.removeMedia,
+                                                  onRetry: (id) => unawaited(
+                                                    notifier
+                                                        .retryMediaUpload(id),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      if (showPollSection)
+                                        ClipRect(
+                                          child: Align(
+                                            alignment: Alignment.topCenter,
+                                            heightFactor: pollT,
+                                            child: Opacity(
+                                              opacity: pollT,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 8,
+                                                  bottom: 2,
+                                                ),
+                                                child: PollEditor(
+                                                  options: pollOptionsToRender,
+                                                  enabled: !state.submitting,
+                                                  onOptionChanged:
+                                                      notifier.updatePollOption,
+                                                  onAddOption:
+                                                      notifier.addPollOption,
+                                                  onRemoveOption:
+                                                      notifier.removePollOption,
+                                                  onClosePoll:
+                                                      notifier.togglePoll,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      if (state.error != null) ...[
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          state.error!,
+                                          style: MeetifyyFonts.interStyle(
+                                            size: 12.6,
+                                            weight: FontWeight.w500,
+                                            color: colors.danger,
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 10),
+                                      SizedBox(
+                                        height: 1,
+                                        child: ColoredBox(
+                                          color: colors.borderLight,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          _ComposerToolButton(
+                                            icon: MeetifyyIcons.image,
+                                            semanticLabel: 'Attach image',
+                                            active: state.media.isNotEmpty,
+                                            enabled: !state.submitting &&
+                                                state.media.length <
+                                                    maxPostMediaItems,
+                                            onTap: () => unawaited(
+                                              notifier.pickAndAttachImage(),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          _ComposerToolButton(
+                                            icon: MeetifyyIcons.barChart2,
+                                            semanticLabel: 'Toggle poll',
+                                            active: state.showPoll,
+                                            enabled: !state.submitting,
+                                            onTap: notifier.togglePoll,
+                                          ),
+                                          const Spacer(),
+                                          if (state.content.isNotEmpty) ...[
+                                            _CharacterLimitRing(limit: limit),
+                                            const SizedBox(width: 10),
+                                          ],
+                                          if (showCancel)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 8,
+                                              ),
+                                              child: Pressable(
+                                                onTap: _collapse,
+                                                child: Text(
+                                                  'Cancel',
+                                                  style:
+                                                      MeetifyyFonts.interStyle(
+                                                    size: 13,
+                                                    weight: FontWeight.w500,
+                                                    color: colors.textMuted,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          Pressable(
+                                            enabled: state.canSubmit,
+                                            onTap: () => unawaited(_submit()),
+                                            semanticLabel: 'Publish post',
+                                            child: Opacity(
+                                              opacity:
+                                                  state.canSubmit ? 1.0 : 0.45,
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: colors.primary,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    Radii.full,
+                                                  ),
+                                                ),
+                                                child: Padding(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 18,
+                                                    vertical: 8.5,
+                                                  ),
+                                                  child: state.submitting
+                                                      ? const SizedBox(
+                                                          width: 16,
+                                                          height: 16,
+                                                          child: MeetifyySpinner
+                                                              .button(
+                                                            color: Color(
+                                                              0xFFFFFFFF,
+                                                            ),
+                                                          ),
+                                                        )
+                                                      : Text(
+                                                          'Post',
+                                                          style: MeetifyyFonts
+                                                              .interStyle(
+                                                            size: 13.8,
+                                                            weight:
+                                                                FontWeight.w600,
+                                                            color: const Color(
+                                                              0xFFFFFFFF,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-              ],
-            ),
-          );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: state.isExpanded
-              ? colors.primary.withValues(alpha: colors.isDark ? 0.45 : 0.28)
-              : colors.borderLight,
-        ),
-        boxShadow: Shadows.sm(colors),
-      ),
-      child: disableAnimations
-          ? inner
-          : AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: const Cubic(0.22, 1, 0.36, 1),
-              alignment: Alignment.topCenter,
-              child: inner,
-            ),
-    );
-  }
-}
-
-class _CollapsedTrigger extends StatelessWidget {
-  const _CollapsedTrigger({
-    required this.avatar,
-    required this.name,
-    required this.hasDraft,
-    required this.draftPreview,
-    required this.onTapText,
-    required this.onTapImage,
-    required this.onTapPoll,
-  });
-
-  final String? avatar;
-  final String? name;
-  final bool hasDraft;
-  final String draftPreview;
-  final VoidCallback onTapText;
-  final VoidCallback onTapImage;
-  final VoidCallback onTapPoll;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTapText,
-      child: SizedBox(
-        height: 60.13,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13.58),
-          child: Row(
-            children: [
-              UserAvatar(
-                avatar: avatar,
-                size: 38.8,
-                name: name,
               ),
-              const SizedBox(width: 11.64),
-              Expanded(
-                child: Text(
-                  hasDraft ? draftPreview : "What's on your mind?",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: MeetifyyFonts.interStyle(
-                    size: 14.55,
-                    weight: FontWeight.w400,
-                    color: hasDraft ? colors.textMain : colors.textLight,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 3.88),
-              _ComposerToolButton(
-                icon: MeetifyyIcons.image,
-                semanticLabel: 'Attach media',
-                onTap: onTapImage,
-              ),
-              const SizedBox(width: 3.88),
-              _ComposerToolButton(
-                icon: MeetifyyIcons.barChart2,
-                semanticLabel: 'Create poll',
-                onTap: onTapPoll,
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
