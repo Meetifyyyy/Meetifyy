@@ -7,6 +7,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/dev/dev_tools.dart';
 import '../../core/session/session_controller.dart';
+import '../../core/theme/theme_reveal.dart';
 import '../../features/feed/feed.dart';
 import '../router/routes.dart';
 import '../router/transitions/meetifyy_page.dart';
@@ -38,8 +39,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   static const _drawerExit = Duration(milliseconds: 250);
 
   final _drawer = AppDrawerController();
+  final _shellSnapshot = SnapshotController();
+  ThemeRevealController? _reveal;
   Animation<double>? _covered;
   Timer? _afterClose;
+  bool _drawerVisible = false;
+  bool? _lastDark;
 
   @override
   void initState() {
@@ -56,6 +61,33 @@ class _AppShellState extends ConsumerState<AppShell> {
       _covered = covered;
       covered?.addStatusListener(_onCovered);
     }
+    final reveal = ref.read(themeRevealProvider);
+    if (!identical(_reveal, reveal)) {
+      _reveal?.removeListener(_syncShellSnapshot);
+      _reveal = reveal..addListener(_syncShellSnapshot);
+    }
+    final isDark = context.colors.isDark;
+    if (_lastDark != null && _lastDark != isDark) {
+      // Theme flipped while drawer was open: clear the old-theme shell texture
+      // so the live shell paints the new theme immediately under the reveal.
+      _shellSnapshot.clear();
+    }
+    _lastDark = isDark;
+    _syncShellSnapshot();
+  }
+
+  void _syncShellSnapshot() {
+    final revealing = _reveal?.running ?? false;
+    final freeze = _drawerVisible && !revealing;
+    if (_shellSnapshot.allowSnapshotting != freeze) {
+      _shellSnapshot.allowSnapshotting = freeze;
+    }
+  }
+
+  void _onDrawerVisibility(bool visible) {
+    if (_drawerVisible == visible) return;
+    _drawerVisible = visible;
+    _syncShellSnapshot();
   }
 
   void _onDrawer() => setState(() {});
@@ -68,6 +100,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   void dispose() {
     _afterClose?.cancel();
     _covered?.removeStatusListener(_onCovered);
+    _reveal?.removeListener(_syncShellSnapshot);
+    _shellSnapshot.dispose();
     _drawer
       ..removeListener(_onDrawer)
       ..dispose();
@@ -120,22 +154,32 @@ class _AppShellState extends ConsumerState<AppShell> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: NavChrome(
-                activeIndex: index,
-                // A tab always opens at its root, as the web navigates to the
-                // tab's path (pages above the tabs are popped by the change).
-                // Re-tapping the already-active Home tab scrolls Home to top.
-                onTab: (tab) {
-                  if (tab == 0 && index == 0) {
-                    ref.read(feedTopProvider.notifier).request();
-                    return;
-                  }
-                  shell.goBranch(tab, initialLocation: true);
-                },
-                child: shell,
+              child: SnapshotWidget(
+                controller: _shellSnapshot,
+                mode: SnapshotMode.permissive,
+                child: NavChrome(
+                  activeIndex: index,
+                  // A tab always opens at its root, as the web navigates to the
+                  // tab's path (pages above the tabs are popped by the change).
+                  // Re-tapping the already-active Home tab scrolls Home to top.
+                  onTab: (tab) {
+                    if (tab == 0 && index == 0) {
+                      ref.read(feedTopProvider.notifier).request();
+                      return;
+                    }
+                    shell.goBranch(tab, initialLocation: true);
+                  },
+                  child: shell,
+                ),
               ),
             ),
-            Positioned.fill(child: AppDrawer(controller: _drawer, actions: _actions)),
+            Positioned.fill(
+              child: AppDrawer(
+                controller: _drawer,
+                actions: _actions,
+                onVisibilityChanged: _onDrawerVisibility,
+              ),
+            ),
           ],
         ),
       ),

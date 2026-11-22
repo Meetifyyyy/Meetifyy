@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -83,10 +85,19 @@ class AppDrawerActions {
 /// screen with the drawer still on it, as the Capacitor app's window snapshot
 /// does.
 class AppDrawer extends StatefulWidget {
-  const AppDrawer({super.key, required this.controller, required this.actions});
+  const AppDrawer({
+    super.key,
+    required this.controller,
+    required this.actions,
+    this.onVisibilityChanged,
+  });
 
   final AppDrawerController controller;
   final AppDrawerActions actions;
+
+  /// Fired when the drawer enters or completely leaves the screen (including
+  /// its slide animation) so the shell can freeze the static background tab.
+  final ValueChanged<bool>? onVisibilityChanged;
 
   @override
   State<AppDrawer> createState() => _AppDrawerState();
@@ -101,22 +112,51 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
     duration: const Duration(milliseconds: 340),
     reverseDuration: const Duration(milliseconds: 250),
   );
-  late final Animation<double> _panel = CurvedAnimation(parent: _motion, curve: _openCurve, reverseCurve: _closeCurve.flipped);
+  late final Animation<double> _panel =
+      CurvedAnimation(parent: _motion, curve: _openCurve, reverseCurve: _closeCurve.flipped);
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(-1, 0),
+    end: Offset.zero,
+  ).animate(_panel);
   late final Animation<double> _scrim = CurvedAnimation(parent: _motion, curve: _openCurve);
+
+  final SnapshotController _panelSnapshot = SnapshotController();
+  PerformanceModeRequestHandle? _perfHandle;
   bool _visible = false;
+  bool _everOpened = false;
 
   @override
   void initState() {
     super.initState();
     _visible = !_motion.isDismissed;
+    _everOpened = _visible;
     _motion.addStatusListener(_onMotionStatus);
     widget.controller.addListener(_sync);
   }
 
+  void _syncPerfAndSnapshot(AnimationStatus status) {
+    final sliding = status == AnimationStatus.forward || status == AnimationStatus.reverse;
+    // Snapshot the panel texture during slide-out (when already rasterized on
+    // screen); stay live on open so Frame-0 avatar/community hydration renders
+    // without freezing.
+    final shouldSnap = status == AnimationStatus.reverse;
+    if (_panelSnapshot.allowSnapshotting != shouldSnap) {
+      _panelSnapshot.allowSnapshotting = shouldSnap;
+    }
+    if (sliding) {
+      _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    } else {
+      _perfHandle?.dispose();
+      _perfHandle = null;
+    }
+  }
+
   void _onMotionStatus(AnimationStatus status) {
+    _syncPerfAndSnapshot(status);
     final nextVisible = status != AnimationStatus.dismissed;
     if (nextVisible != _visible && mounted) {
       setState(() => _visible = nextVisible);
+      widget.onVisibilityChanged?.call(nextVisible);
     }
   }
 
@@ -132,6 +172,11 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
   void _sync() {
     final instant = widget.controller.takeInstant || MediaQuery.disableAnimationsOf(context);
     if (widget.controller.isOpen) {
+      _everOpened = true;
+      if (!_visible) {
+        _visible = true;
+        widget.onVisibilityChanged?.call(true);
+      }
       if (instant) {
         _motion.value = 1;
       } else {
@@ -140,16 +185,24 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
     } else {
       if (instant) {
         _motion.value = 0;
+        if (_visible) {
+          _visible = false;
+          widget.onVisibilityChanged?.call(false);
+        }
       } else {
         unawaited(_motion.reverse());
       }
     }
+    _syncPerfAndSnapshot(_motion.status);
     setState(() {});
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_sync);
+    _perfHandle?.dispose();
+    _perfHandle = null;
+    _panelSnapshot.dispose();
     _motion
       ..removeStatusListener(_onMotionStatus)
       ..dispose();
@@ -158,30 +211,26 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    if (!_visible && _motion.isDismissed) return const SizedBox.shrink();
+    // Never inflate the drawer at app launch before the user opens it once.
+    if (!_everOpened) return const SizedBox.shrink();
     final colors = context.colors;
     final width = math.min(300.0, MediaQuery.sizeOf(context).width * 0.84);
     final open = widget.controller.isOpen;
-    // Cached inside AnimatedBuilder.child + RepaintBoundary so the drawer's
-    // glass cards and communities box build ONCE instead of ~41 times per slide.
-    final panel = RepaintBoundary(
-      child: IgnorePointer(
-        ignoring: !open,
-        child: _Panel(controller: widget.controller, actions: widget.actions),
-      ),
-    );
-    return AnimatedBuilder(
-      animation: _motion,
-      child: panel,
-      builder: (context, cachedPanel) {
-        return Stack(
+
+    // Keep the panel warm offstage after first open so subsequent opens skip
+    // full widget/render tree inflation (0 ms build spike, 0 paint when closed).
+    return Offstage(
+      offstage: !_visible,
+      child: TickerMode(
+        enabled: _visible,
+        child: Stack(
           children: [
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: open ? widget.controller.close : null,
-                child: ColoredBox(
-                  color: colors.isDark ? rgba(0, 0, 0, 0.58 * _scrim.value) : rgba(15, 23, 42, 0.4 * _scrim.value),
+                child: CustomPaint(
+                  painter: _DrawerScrimPainter(progress: _scrim, isDark: colors.isDark),
                 ),
               ),
             ),
@@ -190,16 +239,103 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
               bottom: 0,
               left: 0,
               width: width,
-              child: FractionalTranslation(
-                translation: Offset(_panel.value - 1, 0),
-                child: cachedPanel,
+              child: SlideTransition(
+                position: _slide,
+                child: RepaintBoundary(
+                  child: SnapshotWidget(
+                    controller: _panelSnapshot,
+                    mode: SnapshotMode.permissive,
+                    child: IgnorePointer(
+                      ignoring: !open,
+                      child: _Panel(controller: widget.controller, actions: widget.actions),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
+}
+
+class _DrawerScrimPainter extends CustomPainter {
+  _DrawerScrimPainter({required this.progress, required this.isDark}) : super(repaint: progress);
+
+  final Animation<double> progress;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = progress.value;
+    if (v <= 0.001) return;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = isDark ? rgba(0, 0, 0, 0.58 * v) : rgba(15, 23, 42, 0.4 * v),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DrawerScrimPainter old) => old.isDark != isDark || !identical(old.progress, progress);
+}
+
+/// Paints the drawer's analytic uniform-radius drop shadow, rounded panel
+/// fill, and 1 px right hairline without non-uniform BoxShadow offscreen FBOs.
+class _DrawerPanelShellPainter extends CustomPainter {
+  const _DrawerPanelShellPainter({
+    required this.fill,
+    required this.border,
+    required this.isDark,
+  });
+
+  final Color fill;
+  final Color border;
+  final bool isDark;
+
+  static final _shadowsDark = [
+    cssShadow(0, 12, 32, rgba(0, 0, 0, 0.6)),
+    cssShadow(0, 2, 6, rgba(0, 0, 0, 0.4)),
+  ];
+  static final _shadowsLight = [
+    cssShadow(0, 12, 32, rgba(15, 23, 42, 0.08)),
+    cssShadow(0, 2, 6, rgba(15, 23, 42, 0.04)),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Extend left by 22 px off-screen so all 4 corners share uniform radius 22,
+    // allowing Impeller to use its single-pass analytic RRect blur shader.
+    final uniformShadow = RRect.fromRectAndRadius(
+      Rect.fromLTWH(-22, 0, size.width + 22, size.height),
+      const Radius.circular(22),
+    );
+    for (final s in (isDark ? _shadowsDark : _shadowsLight)) {
+      canvas.drawRRect(
+        uniformShadow.shift(s.offset).inflate(s.spreadRadius),
+        Paint()
+          ..color = s.color
+          ..maskFilter = s.blurSigma > 0 ? MaskFilter.blur(BlurStyle.normal, s.blurSigma) : null,
+      );
+    }
+    final panelRRect = RRect.fromRectAndCorners(
+      Offset.zero & size,
+      topRight: const Radius.circular(22),
+      bottomRight: const Radius.circular(22),
+    );
+    canvas.drawRRect(panelRRect, Paint()..color = fill);
+    canvas.drawLine(
+      Offset(size.width - 0.5, 22),
+      Offset(size.width - 0.5, size.height - 22),
+      Paint()
+        ..color = border
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DrawerPanelShellPainter old) =>
+      old.fill != fill || old.border != border || old.isDark != isDark;
 }
 
 class _Panel extends ConsumerWidget {
@@ -211,7 +347,7 @@ class _Panel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final media = MediaQuery.of(context);
+    final padding = MediaQuery.paddingOf(context);
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final json = user?.json ?? const {};
     int count(String key, String list) {
@@ -229,63 +365,62 @@ class _Panel extends ConsumerWidget {
       namesRoute: true,
       explicitChildNodes: true,
       label: 'Menu',
-      // A Container, not a DecoratedBox: like CSS, the 1 px right border
-      // insets the content (299 px inside a 300 px panel).
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.surfaceScreenCompact,
-          borderRadius: const BorderRadius.horizontal(right: Radius.circular(22)),
-          border: Border(right: BorderSide(color: colors.borderLight)),
-          boxShadow: colors.isDark
-              ? [cssShadow(0, 12, 32, rgba(0, 0, 0, 0.6)), cssShadow(0, 2, 6, rgba(0, 0, 0, 0.4))]
-              : [cssShadow(0, 12, 32, rgba(15, 23, 42, 0.08)), cssShadow(0, 2, 6, rgba(15, 23, 42, 0.04))],
+      // 1 px right padding mirrors CSS's 1 px right border inset (299 px
+      // content inside a 300 px panel).
+      child: CustomPaint(
+        painter: _DrawerPanelShellPainter(
+          fill: colors.surfaceScreenCompact,
+          border: colors.borderLight,
+          isDark: colors.isDark,
         ),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.horizontal(right: Radius.circular(22)),
-          child: Padding(
-            padding: EdgeInsets.only(top: media.padding.top),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 56,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 20, right: 8),
-                    child: Row(
-                      children: [
-                        Pressable(
-                          onTap: () {
-                            actions.onBrand();
-                            controller.close();
-                          },
-                          semanticLabel: 'Meetifyy, back to the top',
-                          pressedScale: 1,
-                          pressedOpacity: 0.7,
-                          child: Wordmark(height: 16, semanticLabel: null, tint: colors.isDark ? const Color(0xFFFFFFFF) : null),
-                        ),
-                        const Spacer(),
-                        Pressable(
-                          onTap: controller.close,
-                          semanticLabel: 'Close menu',
-                          pressedScale: 1,
-                          pressedOpacity: 1,
-                          builder: (context, pressed) => Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: pressed ? colors.borderLight : const Color(0x00000000),
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: MeetifyyIcon(MeetifyyIcons.x, size: 18, strokeWidth: 2, color: colors.iconBase),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 1),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.horizontal(right: Radius.circular(21)),
+            child: Padding(
+              padding: EdgeInsets.only(top: padding.top),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 56,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 20, right: 8),
+                      child: Row(
+                        children: [
+                          Pressable(
+                            onTap: () {
+                              actions.onBrand();
+                              controller.close();
+                            },
+                            semanticLabel: 'Meetifyy, back to the top',
+                            pressedScale: 1,
+                            pressedOpacity: 0.7,
+                            child: Wordmark(height: 16, semanticLabel: null, tint: colors.isDark ? const Color(0xFFFFFFFF) : null),
                           ),
-                        ),
-                      ],
+                          const Spacer(),
+                          Pressable(
+                            onTap: controller.close,
+                            semanticLabel: 'Close menu',
+                            pressedScale: 1,
+                            pressedOpacity: 1,
+                            builder: (context, pressed) => Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: pressed ? colors.borderLight : const Color(0x00000000),
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: MeetifyyIcon(MeetifyyIcons.x, size: 18, strokeWidth: 2, color: colors.iconBase),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: ListView(
+                  Expanded(
+                    child: ListView(
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                       children: [
                         _ProfileCard(
@@ -302,36 +437,37 @@ class _Panel extends ConsumerWidget {
                           onAll: actions.onAllCommunities,
                         ),
                       ],
+                    ),
                   ),
-                ),
-                Container(
-                  padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + media.padding.bottom),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceScreenCompact,
-                    border: Border(top: BorderSide(color: colors.borderLight)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (actions.onComponentLab case final openLab?)
-                        _FooterRow(icon: MeetifyyIcons.grid, label: 'Component Lab', onTap: openLab),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _FooterRow(
-                              icon: MeetifyyIcons.heroCog6ToothOutline,
-                              label: 'Settings',
-                              onTap: actions.onSettings,
+                  Container(
+                    padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + padding.bottom),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceScreenCompact,
+                      border: Border(top: BorderSide(color: colors.borderLight)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (actions.onComponentLab case final openLab?)
+                          _FooterRow(icon: MeetifyyIcons.grid, label: 'Component Lab', onTap: openLab),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _FooterRow(
+                                icon: MeetifyyIcons.heroCog6ToothOutline,
+                                label: 'Settings',
+                                onTap: actions.onSettings,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          const _ThemeToggle(),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(width: 8),
+                            const _ThemeToggle(),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -426,68 +562,76 @@ class _ProfileCard extends StatelessWidget {
         );
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    return Pressable(
-      onTap: () => onOpen(null),
-      semanticLabel: 'View profile',
-      pressedScale: 0.99,
-      pressedOpacity: 1,
-      builder: (context, pressed) => CustomPaint(
-        painter: GlassPainter(
-          spec: GlassSpec.of(GlassTone.neutral, colors),
-          shape: GlassShape.pill,
-          radius: Radii.lg,
-          devicePixelRatio: dpr,
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.lg),
-          child: ColoredBox(
-            color: pressed
-                ? (colors.isDark
-                    ? const Color.fromRGBO(255, 255, 255, 0.04)
-                    : const Color.fromRGBO(41, 37, 36, 0.04))
-                : const Color(0x00000000),
-            child: Padding(
-              padding: const EdgeInsets.all(13),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      UserAvatar(avatar: avatar, size: 48, name: name),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: MeetifyyFonts.interStyle(
-                                size: 15,
-                                weight: FontWeight.w600,
-                                height: 1.2,
-                                letterSpacingEm: -0.02,
-                                color: colors.textMain,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '@$username',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: MeetifyyFonts.interStyle(size: 13, height: 1.2, color: colors.textLight),
-                            ),
-                          ],
-                        ),
+    final pressedTint = colors.isDark
+        ? const Color.fromRGBO(255, 255, 255, 0.04)
+        : const Color.fromRGBO(41, 37, 36, 0.04);
+    final content = Padding(
+      padding: const EdgeInsets.all(13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              UserAvatar(avatar: avatar, size: 48, name: name),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MeetifyyFonts.interStyle(
+                        size: 15,
+                        weight: FontWeight.w600,
+                        height: 1.2,
+                        letterSpacingEm: -0.02,
+                        color: colors.textMain,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(children: [stat(followers, 'Followers', 'followers'), stat(following, 'Following', 'following')]),
-                ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '@$username',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MeetifyyFonts.interStyle(size: 13, height: 1.2, color: colors.textLight),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(children: [stat(followers, 'Followers', 'followers'), stat(following, 'Following', 'following')]),
+        ],
+      ),
+    );
+
+    // RepaintBoundary isolates this glass pill card from CommunitiesBox below;
+    // hoisting `content` + `GlassPainter` outside Pressable.builder ensures
+    // press feedback never rebuilds the avatar, stats, or glass painter.
+    return RepaintBoundary(
+      child: Pressable(
+        onTap: () => onOpen(null),
+        semanticLabel: 'View profile',
+        pressedScale: 0.99,
+        pressedOpacity: 1,
+        builder: (context, pressed) => CustomPaint(
+          painter: GlassPainter(
+            spec: GlassSpec.of(GlassTone.neutral, colors),
+            shape: GlassShape.pill,
+            radius: Radii.lg,
+            devicePixelRatio: dpr,
+          ),
+          child: DecoratedBox(
+            decoration: pressed
+                ? BoxDecoration(
+                    color: pressedTint,
+                    borderRadius: BorderRadius.circular(Radii.lg),
+                  )
+                : const BoxDecoration(),
+            child: content,
           ),
         ),
       ),

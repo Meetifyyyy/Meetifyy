@@ -328,32 +328,24 @@ class GlassPainter extends CustomPainter {
         final minSpan = corner * 2 + 24;
         if (size.width >= minSpan && size.height >= minSpan) {
           final nine = _GlassImages.instance.lookupNineSlice(this, corner, dpr);
-          canvas
-            ..save()
-            ..clipRRect(padding)
-            ..drawImageNine(
-              nine.image,
-              nine.center,
-              Offset.zero & size,
-              Paint()..filterQuality = FilterQuality.low,
-            )
-            ..restore();
+          canvas.drawImageNine(
+            nine.image,
+            nine.center,
+            Offset.zero & size,
+            Paint()..filterQuality = FilterQuality.low,
+          );
           return;
         }
       }
       final image = _GlassImages.instance.lookup(this, size, dpr);
       if (image == null) return;
-      // Clipped here, live, so the edge stays sharp wherever the box lands.
-      canvas
-        ..save()
-        ..clipRRect(padding)
-        ..drawImageRect(
-          image,
-          Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-          Offset.zero & Size(image.width / dpr, image.height / dpr),
-          Paint()..filterQuality = FilterQuality.low,
-        )
-        ..restore();
+      // Caller already holds `clipRRect(padding)` so edges stay sharp at every DPR.
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        Offset.zero & Size(image.width / dpr, image.height / dpr),
+        Paint()..filterQuality = FilterQuality.low,
+      );
     });
   }
 
@@ -401,9 +393,15 @@ class GlassPainter extends CustomPainter {
 
     if (blurred == null) {
       paintInsetShadows(canvas, padding, spec.insets);
-    } else {
+    } else if (spec._blurredInsets.isNotEmpty || spec._sharpInsets.isNotEmpty) {
+      // Single clipRRect(padding) shared across both the cached blurred inner
+      // shade and the sharp 1 px rims, halving stencil clip passes per glass pill.
+      canvas
+        ..save()
+        ..clipRRect(padding);
       blurred(canvas, padding);
-      paintInsetShadows(canvas, padding, spec._sharpInsets);
+      paintInsetShadows(canvas, padding, spec._sharpInsets, clip: false);
+      canvas.restore();
     }
 
     if (spec.border.a > 0) {

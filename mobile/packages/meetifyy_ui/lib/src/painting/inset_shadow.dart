@@ -44,10 +44,15 @@ void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows, {boo
   for (final s in shadows.reversed) {
     final hole = box.shift(Offset(s.dx, s.dy)).deflate(s.spread);
     final paint = Paint()..color = s.color;
-    // Fast path for unblurred concentric inner rings (e.g. `inset 0 0 0 1px`):
-    // `drawDRRect` skips Path allocation and CPU even-odd tessellation.
-    if (s.blur <= 0 && s.dx == 0 && s.dy == 0 && s.spread > 0) {
-      canvas.drawDRRect(box, hole, paint);
+    // Fast path for ALL unblurred inset shadows (including `inset 0 1px 0`,
+    // `inset 0 -1px 0`, and `inset 0 0 0 1px`): inside `clipRRect(box)`,
+    // `(outer \ hole) ∩ box == (ℝ² \ hole) ∩ box` whenever `outer` contains
+    // both `box` and `hole`. `drawDRRect` skips Path allocation and CPU
+    // even-odd tessellation on every glass pill and card.
+    if (s.blur <= 0 && hole.width > 0 && hole.height > 0) {
+      final pad = math.max(s.dx.abs(), s.dy.abs()) + math.max(0.0, -s.spread) + 2.0;
+      final outer = (s.dx == 0 && s.dy == 0 && s.spread > 0) ? box : box.inflate(pad);
+      canvas.drawDRRect(outer, hole, paint);
       continue;
     }
     // Tightly bound the inverted shadow mask to only the blur + offset margin

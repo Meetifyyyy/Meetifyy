@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -9,8 +11,8 @@ import '../application/my_communities.dart';
 import 'community_avatar.dart';
 
 /// The collapsible list of joined communities (layout/CommunitiesBox.jsx), as
-/// the drawer shows it: a soft panel (radius 16, 8 px padding) with a
-/// "COMMUNITIES" header whose chevron turns over 0.25 s; opening grows the
+/// the drawer shows it: a soft glass pill panel (radius 16, 8 px padding) with
+/// a "COMMUNITIES" header whose chevron turns over 0.25 s; opening grows the
 /// list (0.25 s ease-out) while it fades in (0.2 s). Rows are the community's
 /// 28 px icon and name; then "Explore communities" (or "All communities"
 /// once any are joined). Touching the header fetches the list if it is stale.
@@ -28,10 +30,64 @@ class CommunitiesBox extends ConsumerStatefulWidget {
   ConsumerState<CommunitiesBox> createState() => _CommunitiesBoxState();
 }
 
-class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
+class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> with SingleTickerProviderStateMixin {
   bool _open = false;
+  PerformanceModeRequestHandle? _perfHandle;
+
+  /// Single unified controller driving chevron rotation (0.25 s), height
+  /// expansion (0.25 s ease-out), and row fade (0.20 s ease-out) with zero
+  /// per-frame widget rebuilds.
+  late final AnimationController _expandCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 250),
+  )..addStatusListener(_onExpandStatus);
+
+  late final Animation<double> _sizeFactor = CurvedAnimation(
+    parent: _expandCtrl,
+    curve: Curves.easeOut,
+    reverseCurve: Curves.easeIn,
+  );
+  late final Animation<double> _fadeFactor = CurvedAnimation(
+    parent: _expandCtrl,
+    curve: const Interval(0.0, 0.8, curve: Curves.easeOut),
+    reverseCurve: const Interval(0.2, 1.0, curve: Curves.easeIn),
+  );
+  late final Animation<double> _chevronTurns = Tween<double>(begin: 0, end: -0.5).animate(
+    CurvedAnimation(parent: _expandCtrl, curve: Curves.ease),
+  );
+
+  void _onExpandStatus(AnimationStatus status) {
+    if (status == AnimationStatus.forward || status == AnimationStatus.reverse) {
+      _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    } else {
+      _perfHandle?.dispose();
+      _perfHandle = null;
+    }
+  }
 
   void _prime() => unawaited(ref.read(myCommunitiesProvider.notifier).prime());
+
+  void _toggle(bool reduce) {
+    _prime();
+    setState(() => _open = !_open);
+    if (reduce) {
+      _expandCtrl.value = _open ? 1.0 : 0.0;
+    } else if (_open) {
+      unawaited(_expandCtrl.forward());
+    } else {
+      unawaited(_expandCtrl.reverse());
+    }
+  }
+
+  @override
+  void dispose() {
+    _perfHandle?.dispose();
+    _perfHandle = null;
+    _expandCtrl
+      ..removeStatusListener(_onExpandStatus)
+      ..dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,13 +95,10 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
     final state = ref.watch(myCommunitiesProvider);
     final communities = state.communities;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final quarter = reduce ? Duration.zero : const Duration(milliseconds: 250);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
 
     final header = Pressable(
-      onTap: () {
-        _prime();
-        setState(() => _open = !_open);
-      },
+      onTap: () => _toggle(reduce),
       onPressDown: _prime,
       pressedScale: 1,
       pressedOpacity: 1,
@@ -62,10 +115,8 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
                   style: MeetifyyFonts.interStyle(size: 14.4, weight: FontWeight.w600, color: colors.iconBase),
                 ),
               ),
-              AnimatedRotation(
-                turns: _open ? -0.5 : 0,
-                duration: quarter,
-                curve: Curves.ease,
+              RotationTransition(
+                turns: _chevronTurns,
                 child: MeetifyyIcon(MeetifyyIcons.chevronDown, size: 16, color: colors.iconBase),
               ),
             ],
@@ -121,16 +172,17 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
       ),
     ];
 
-    return CustomPaint(
-      painter: GlassPainter(
-        spec: GlassSpec.of(GlassTone.neutral, colors),
-        shape: GlassShape.pill,
-        radius: Radii.lg,
-        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-        resizable: true,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.lg),
+    // RepaintBoundary isolates the glass pill accordion so expanding/collapsing
+    // never dirties the drawer shell or _ProfileCard above it.
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: GlassPainter(
+          spec: GlassSpec.of(GlassTone.neutral, colors),
+          shape: GlassShape.pill,
+          radius: Radii.lg,
+          devicePixelRatio: dpr,
+          resizable: true,
+        ),
         child: Padding(
           // 8 px content padding + 1 px glass hairline inset.
           padding: const EdgeInsets.all(9),
@@ -138,28 +190,20 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               header,
-              // grid-template-rows 0fr → 1fr (0.25 s ease-out) with the opacity
+              // grid-template-rows 0fr → 1fr (0.25 s ease-out) with fade
               // (0.2 s ease-out); closed, the list is out of the tab order.
-              ClipRect(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: _open ? 1 : 0),
-                  duration: quarter,
-                  curve: Curves.easeOut,
-                  builder: (context, grow, child) => Align(
-                    alignment: Alignment.topCenter,
-                    heightFactor: grow,
-                    child: child,
-                  ),
-                  child: AnimatedOpacity(
-                    opacity: _open ? 1 : 0,
-                    duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    child: ExcludeFocus(
-                      excluding: !_open,
-                      child: IgnorePointer(
-                        ignoring: !_open,
-                        child: ExcludeSemantics(
-                          excluding: !_open,
+              SizeTransition(
+                sizeFactor: _sizeFactor,
+                alignment: Alignment.topCenter,
+                child: FadeTransition(
+                  opacity: _fadeFactor,
+                  child: ExcludeFocus(
+                    excluding: !_open,
+                    child: IgnorePointer(
+                      ignoring: !_open,
+                      child: ExcludeSemantics(
+                        excluding: !_open,
+                        child: RepaintBoundary(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
