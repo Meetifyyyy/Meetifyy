@@ -3,7 +3,7 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-22):** P2 device checks and P3 Auth are complete and verified on the I2208 (G2 and G3 ready for the owner's review). All pending P2 Component Lab items (state views, skeletons, popover menus, centred offline notices) were checked on the I2208 in dark mode, light mode, and at 1.3× text scale. P3 Auth is built, tested, and verified end-to-end on the device: Reset your password (`/forgot-password`, D-083); the 6-step Sign-up flow (`/signup`, D-084) with live username/email availability checks, academic catalog select sheets, GoTrue OTP verification (`OtpCodeInput`), photo step, finishing screen, and cold-start draft resume (`SignupResumeStore`); optimized Avatar Picker (no close `X` button, `GlassSurface` action pills, `GridView.builder` + `RepaintBoundary` tiles, D-085) and custom `MediaCropper` (`GlassSurface` action pills, tick-free `"Apply Crop"` pill, D-085); `GateHost` (legal consent, suspension, account deletion, profile completion sheet, verification sheet, verified welcome dialog) and the redesigned full-card-tappable stochastic dotted-gradient `VerificationBanner` (D-086); pinned-header predicted-keyboard layout across `LoginScreen`, `SignupScreen`, and `ForgotPasswordScreen` with reliable tap/re-tap soft-keyboard invocation (`EditableTextState.requestKeyboard()`, D-087); and flicker-free 60 fps page transitions between `AppOpenScreen` and all auth screens (`0` janky frames and `0` stalls on every forward transition, `p50 = 16.7 ms`, `max = 17.0–17.3 ms`, D-088). Tests: 120 design system, 43 API, 22 realtime, 256 app (2 of them the workspace rules).
+**Current state (2026-11-22):** P4 Home and posts is implemented, tested, and verified on host (`meetifyy_api`, `meetifyy_ui`, `app`, `check_imports`, and Android `dev` profile APK build; on-device I2208 check pending USB reconnect per D-082). Every P4 screen and shared component is wired: `/home` body (`PostComposer` + `PollEditor` / `VerificationGate`, `HomeCommunitiesStrip` sorted by `lastPostAt`, ranked `"For You"` `PostCard` feed with `AppPullToRefresh`, `FeedSnapshotStore` launch restore, `ViewedPostDetector`, `FeedScrollMemory`, and `HomePostSkeleton`s), `/post/:id` signed-in (`PostDetailScreen`, 2-level flattened `CommentTreeView`, `ReplyDock` lifted by `KeyboardLift`, `post:join`/`post:leave` socket room) and signed-out (`PublicPostScreen` with redirect intent), `/saved` (`SavedScreen` with persisted expanded/compact toggle and empty state), plus shared `CollegeRepresentativeBadge`, `RichTextView`, `MentionInput`, `showReportSheet`, `showSharePostSheet`, `showMediaViewer`, and Spike S5 `FeedVideoRegistry` (D-089). Tests: 120 design system, 48 API, 22 realtime, 272 app (including workspace rules).
 
 ---
 
@@ -16,7 +16,7 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 | P1 Core platform and walking skeleton | Built; **waiting for the G1 review** (see below) | G1 |
 | P2 Design system and shared components | Built and verified on the I2208; **waiting for the G2 review** | G2 |
 | P3 Auth | Built and verified on the I2208; **waiting for the G3 review** | G3 |
-| P4 Home and posts | Not started | G4 |
+| P4 Home and posts | Built and tested; **device check pending USB reconnect (D-082)** | G4 |
 | P5 Profile and social graph | Not started | G5 |
 | P6 Messages | Not started | G6a, G6b |
 | P7 Notifications, search, push, links | Not started | G7 |
@@ -167,7 +167,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Not-found page for unknown paths (D-079): over the whole screen; signed in goes back or to the feed, signed out is light and goes to the opening screen | Done (tests) | `test/app/router/app_router_test.dart` (3; the light theme checked by mutation) |
 | Collapsing header | Moved to P5 (D-076) | |
 | Tabs, inputs incl. OTP, avatar frame, shared domain widgets (FollowButton and the like) | `OtpCodeInput` (`meetifyy_ui`) and `AppSelect` built with P3 signup; remaining widgets built with their first screens (D-080) | `packages/meetifyy_ui/test/components/otp_code_input_test.dart` (4) |
-| Query snapshots, guarded mutations | P4 (D-078) | |
+| Query snapshots, guarded mutations | Done in P4 (D-089) | `FileFeedSnapshotStore`, `FileDraftsStore`, `MutationRegistry`, `LikeSync` |
 | Critical and route error screens | P12, with crash reporting (D-080) | |
 
 ## P3 Auth: done (waiting for G3 review)
@@ -182,13 +182,23 @@ Capacitor users signed in across the update) can wait until P12.
 | Global gates (`GateHost`: legal consent, suspension, account deletion, profile completion sheet, verification sheet, verified welcome dialog), `ReauthSession` + `PersonalEmailForm`, and redesigned full-card-tappable stochastic dotted-gradient `VerificationBanner` (D-086) | Done (tests + device) | `test/shared/gates/gates_test.dart` (5), `packages/meetifyy_api/test/p3_auth_endpoints_test.dart` (7); verified on the I2208 in dark, light, and 1.3× text scale |
 | Flicker-free 60 fps page transitions between `AppOpenScreen` and all auth routes (D-088): `_MeetifyyPageRoute` binds `_progress` to `TransitionRoute.controller` and skips `HeroController`'s Frame-0 offstage probe; invariant-depth `SlideTop`/`SlideUnder` with `GlobalKey` + `RepaintBoundary`; `BackdropFilter`-free `AuthBackButton`; pre-warmed `auth_bg.webp` and paused carousel tickers | Done (tests + device) | `test/app/router/transitions_test.dart`, `test/features/auth/auth_transitions_test.dart` (4); measured in profile mode on the I2208 (`SurfaceFlinger --latency`, vsync 16.67 ms): `open -> Log in` went from `max 49.9 ms (1 janky, 1 stall)` to **`p50 16.7 ms, max 17.1–17.3 ms (0 janky, 0 stalls)`**; `open -> Create account`, `Login -> Forgot password`, `Login -> Create account link`, `Signup -> Log in link` all at **`p50 16.7 ms, max 17.0–17.1 ms (0 janky, 0 stalls)`** |
 
+## P4 Home and posts: built & tested (device check pending USB reconnect, D-082)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Shipped Capacitor bundle reference capture (`docs/reference/home-and-posts.md`): `/home` (dark & light), `/post/p-1`, `/saved`, and `PublicPostPage` layout + 0.97-zoom geometry | Done | `mobile/docs/reference/home-and-posts.md`; `tool/parity/web_reference/mock_api.mjs` updated with P4 fixtures |
+| `meetifyy_api` P4 endpoints & models: `PostsApi`, `ShareApi`, `ReportsApi`, `UsersApi.searchMentions`, `Post`, `Comment`, `PostPoll`, `PollOption`, `PostMediaItem`, `PostLinkPreview`, `PostMention`, `PostAuthor`, `FeedPage`, `CommentsPage`, `LikeResult`, `PublicSharedPost`, `applyOptimisticCommentDelete` | Done (tests) | `packages/meetifyy_api/test/posts_and_share_api_test.dart` (48/48 API tests pass, 0 analyzer issues) |
+| Core query, snapshots, drafts, video pool (Spike S5), and pure text/link/time utilities: `MutationRegistry`, `LikeSync`, `FileFeedSnapshotStore`, `FileDraftsStore`, `FeedVideoRegistry`, `time_format`, `body_text`, `text_limit`, `post_links`, `hashtags`; sign-out reset in `SessionController` | Done (tests) | `app/test/core/query/p4_query_and_drafts_test.dart` (10 unit tests covering coalescing, rollback, user-scoped snapshot isolation, mention validation, TTL, video priority preemption, and all utils) |
+| Shared P4 widgets & sheets: `CollegeRepresentativeBadge`, `RichTextView` (`@mentions`, `#hashtags`, shortened links, `"See more"`/`"See less"`), `MentionInput` (with D-087 keyboard re-assertion & `@query` autocomplete), `showReportSheet` (12 reasons, scrollable body + pinned actions), `showSharePostSheet` (copy link + centred toast), `showMediaViewer` (pinch/double-tap zoom, paging, drag-to-dismiss, `PlaybackPriority.viewer`) | Done (tests) | `app/test/features/feed/home_and_posts_test.dart`; `dart run tool/check_imports.dart` (0 violations) |
+| Posts feature (`features/posts/`): single-source `postEntityProvider` + `PostCacheController`, `PostActionsController` (like via `LikeSync`, save via `SerialToggles` + `MutationRegistry`, poll vote with largest-remainder percentages, 12s delete with `"Deleting post…"` overlay), `PostComposer` + `PollEditor` (draft persistence, background media upload up to 6 items, 2–5 poll options), `PostCard`, `PostActions` (`FadeEarly`), `MediaGrid`, `PollCard`, `LinkPreviewCard`, `PostDetailScreen` + 2-level `CommentTreeView` + `ReplyDock` (`KeyboardLift`), `PublicPostScreen` | Done (tests); device check pending USB reconnect | `app/test/features/feed/home_and_posts_test.dart` (6 end-to-end widget tests covering Home feed, composer + poll creation, like/vote/share/report, 2-level comments + reply dock + 404, public shared post + redirect intent, and Saved expanded/compact/empty); `flutter test` (272/272 pass); dev profile APK builds cleanly |
+| Feed & Saved (`features/feed/`): `HomeFeedController` (snapshot restore + head-only refresh + pagination + `ViewedPostDetector` + `FeedScrollMemory`), `HomeCommunitiesStrip` (`lastPostAt` sort, loading ghost, empty prompt), `HomePostSkeleton`, `HomeScreen` (`/home`), `SavedScreen` (`/saved`, expanded/compact toggle persisted in `LocalFlagsStore`), router wiring (`/saved`, `/post/:id`) | Done (tests); device check pending USB reconnect | `app/test/features/feed/home_and_posts_test.dart`, `app/test/app/router/app_router_test.dart` |
+
 ## Placeholders in use
 
 Removed in the phase named; none may ship (test at P12).
 
 | What | Where | Replaced in |
 |---|---|---|
-| Home feed body (the header, drawer and chrome are real), Saved, Post (+ public shared-post view) | `/home` body, `/saved`, `/post/:id` | P4 |
 | Own and other profiles | `/profile`, `/profile/:username` | P5 |
 | Messages, chat, group invite | `/messages`, `/messages/:a(/:b)`, `/g/:code` | P6 |
 | Search, Notifications, Follow requests | `/search`, `/notifications`, `/notifications/follow-requests` | P7 |
@@ -207,7 +217,7 @@ Removed in the phase named; none may ship (test at P12).
 | S2 realtime polling | Done 2026-11-18 | Own client works against the real server library and the dev API through Cloudflare (D-059); `socket_io_client` not needed as a fallback |
 | S3 image cache | Done 2026-11-18 (SVG sources added, D-058) | No image package: a custom `MediaImage` keyed by media key (signed URLs change hourly) walks the web's own fallback chains, keeps bytes on disk (LRU, 200 MB) so pictures show offline, and sends the bearer token only to our API (D-050). Device timing pending. |
 | S4 chat list | Not started | |
-| S5 video pool | Not started | |
+| S5 video pool | Done 2026-11-22 | `FeedVideoRegistry` (`core/media/video_pool.dart`) enforces a single-active-player policy with `PlaybackPriority` (`feed < voice < viewer`), pausing inline feed video when another plays or when `showMediaViewer` opens (`app/test/core/query/p4_query_and_drafts_test.dart`). |
 | S6 Cronet adapter | Not started | |
 
 ## Screen sign-off tracker

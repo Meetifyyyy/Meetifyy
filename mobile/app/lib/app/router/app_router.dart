@@ -11,6 +11,7 @@ import '../../core/session/signup_in_progress.dart';
 import '../../features/auth/auth.dart';
 import '../../features/dev_lab/dev_lab.dart';
 import '../../features/feed/feed.dart';
+import '../../features/posts/posts.dart';
 import '../shell/app_drawer.dart';
 import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';
@@ -116,7 +117,16 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
 
       // Pages above the tabs, each with its own chrome.
       _page(Routes.search, 'Search', 'Results across people, posts, communities and activities; trending hashtags.', 'P7'),
-      _page(Routes.saved, 'Saved', 'Bookmarked posts and saved activities.', 'P4'),
+      GoRoute(
+        path: Routes.saved,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const SavedScreen(),
+          ),
+        ),
+      ),
       _page(Routes.communities, 'Communities', 'Yours and Explore tabs, join and request.', 'P8'),
       _page(Routes.communitySearch, 'Community search', 'Search communities.', 'P8'),
       _page('/communities/:id', 'Community', 'Cover, collapsing header, join state, posts, about, members, admin.', 'P8'),
@@ -125,7 +135,13 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       _page('/g/:code', 'Group invite', 'Group preview with join or request to join.', 'P6'),
       GoRoute(
         path: '/post/:id',
-        pageBuilder: (context, state) => MeetifyyPage.of(state, _PostRoute(location: state.uri.path)),
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          _PostRoute(
+            location: state.uri.path,
+            postId: state.pathParameters['id'] ?? '',
+          ),
+        ),
       ),
       _page('/profile/:username', 'Profile', 'Someone\'s profile: follow, message, posts, private state.', 'P5'),
       _page(Routes.notifications, 'Notifications', 'All and Invitations tabs, grouped by day, follow requests.', 'P7'),
@@ -188,28 +204,19 @@ String _documentTitle(String path) => switch (path) {
 /// /post/:id: the full post for a signed-in user; the public view of a shared
 /// post otherwise (App.jsx PUBLIC_VIEW_ROUTES).
 class _PostRoute extends ConsumerWidget {
-  const _PostRoute({required this.location});
+  const _PostRoute({required this.location, required this.postId});
 
   final String location;
+  final String postId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(sessionStatusProvider) != SessionStatus.signedIn) {
-      return PlaceholderScreen(
-        title: 'Shared post',
-        location: location,
-        missing: 'The public view of a shared post, with sign-in prompts.',
-        phase: 'P4',
-      );
+      return PublicPostScreen(postId: postId);
     }
     return PageChrome(
       location: location,
-      child: PlaceholderScreen(
-        title: 'Post',
-        location: location,
-        missing: 'Full post, threaded comments and the reply dock (centre transition).',
-        phase: 'P4',
-      ),
+      child: PostDetailScreen(postId: postId),
     );
   }
 }

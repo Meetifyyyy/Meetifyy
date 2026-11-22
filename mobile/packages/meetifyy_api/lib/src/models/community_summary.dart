@@ -34,6 +34,20 @@ class CommunitySummary {
   /// False once the user has left it (the list may still carry it briefly).
   bool get isJoined => JsonReader.boolOr(json, 'isJoined', true);
 
+  /// Timestamp of the latest post in this community, used by HomeCommunities
+  /// to sort most-recently-active communities first (`communityMeta.js`).
+  DateTime? get lastPostAt {
+    final raw = _text('lastPostAt');
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  int get memberCount =>
+      JsonReader.numOrNull(json, 'memberCount')?.toInt() ??
+      JsonReader.numOrNull(json, 'membersCount')?.toInt() ??
+      0;
+
+  Map<String, Object?> toJson() => json;
+
   String? _text(String key) {
     final value = JsonReader.stringOrNull(json, key);
     return value == null || value.isEmpty ? null : value;

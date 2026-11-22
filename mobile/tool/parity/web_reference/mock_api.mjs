@@ -48,40 +48,138 @@ const people = [
   { id: 'u-4', username: 'rohan.m', displayName: 'Rohan Mehta', avatar: avatar('RM', '#11998e', '#38ef7d') },
 ];
 
+const communities = [
+  { id: 'comm-1', name: 'Robotics & AI', avatar: avatar('RA', '#4f46e5', '#06b6d4'), color: '#4f46e5', memberCount: 142, isJoined: true, lastPostAt: ago(25) },
+  { id: 'comm-2', name: 'Campus Football', avatar: avatar('CF', '#16a34a', '#22c55e'), color: '#16a34a', memberCount: 89, isJoined: true, lastPostAt: ago(110) },
+  { id: 'comm-3', name: 'Design Guild', avatar: avatar('DG', '#db2777', '#f43f5e'), color: '#db2777', memberCount: 64, isJoined: true, lastPostAt: ago(320) },
+];
+
+const commentsByPost = {
+  'p-1': [
+    {
+      id: 'cm-1',
+      postId: 'p-1',
+      parentId: null,
+      authorId: people[1].id,
+      author: people[1],
+      text: 'Best view on campus honestly. Save a spot on the east bench!',
+      mentions: [],
+      likeCount: 5,
+      likesCount: 5,
+      isLiked: false,
+      hasLiked: false,
+      isDeleted: false,
+      canDelete: false,
+      createdAt: ago(30),
+    },
+    {
+      id: 'cm-2',
+      postId: 'p-1',
+      parentId: 'cm-1',
+      authorId: people[0].id,
+      author: people[0],
+      text: '@kabir_dev Already held! Bring coffee from the kiosk.',
+      mentions: [{ userId: people[1].id, username: people[1].username, start: 0, end: 10 }],
+      likeCount: 2,
+      likesCount: 2,
+      isLiked: true,
+      hasLiked: true,
+      isDeleted: false,
+      canDelete: false,
+      createdAt: ago(24),
+    },
+    {
+      id: 'cm-3',
+      postId: 'p-1',
+      parentId: null,
+      authorId: me.id,
+      author: { id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar },
+      text: 'Heading up in ten minutes after the algorithms tutorial.',
+      mentions: [],
+      likeCount: 1,
+      likesCount: 1,
+      isLiked: false,
+      hasLiked: false,
+      isDeleted: false,
+      canDelete: true,
+      createdAt: ago(15),
+    },
+  ],
+};
+
 const posts = [
   {
     id: 'p-1',
-    author: people[0],
-    content: 'Golden hour from the library terrace today. Exams can wait five minutes.',
+    authorId: people[0].id,
+    author: { ...people[0], isCampusRep: true, collegeName: 'NIT-N' },
+    communityId: communities[2].id,
+    community: communities[2],
+    text: 'Golden hour from the library terrace today. Exams can wait five minutes. #campuslife',
+    content: 'Golden hour from the library terrace today. Exams can wait five minutes. #campuslife',
     media: [{ url: photo('#f6d365', '#fda085'), type: 'image', width: 1080, height: 1350 }],
+    likeCount: 132,
     likesCount: 132,
+    commentCount: 18,
     commentsCount: 18,
     isLiked: false,
+    hasLiked: false,
+    isBookmarked: false,
+    hasBookmarked: false,
     isSaved: false,
     createdAt: ago(42),
   },
   {
     id: 'p-2',
+    authorId: people[1].id,
     author: people[1],
+    text: 'Anyone up for a 5-a-side on Saturday morning? We need two more. Ground behind hostel C, 7 am.',
     content: 'Anyone up for a 5-a-side on Saturday morning? We need two more. Ground behind hostel C, 7 am.',
     media: [],
+    poll: {
+      question: 'Saturday kick-off slot?',
+      totalVotes: 18,
+      userVotedOptionId: null,
+      options: [
+        { id: 'opt-1', text: '7:00 AM — beat the heat', votes: 11 },
+        { id: 'opt-2', text: '8:30 AM — sleep in a bit', votes: 7 },
+      ],
+    },
+    likeCount: 24,
     likesCount: 24,
+    commentCount: 9,
     commentsCount: 9,
     isLiked: true,
+    hasLiked: true,
+    isBookmarked: false,
+    hasBookmarked: false,
     isSaved: false,
     createdAt: ago(180),
   },
   {
     id: 'p-3',
+    authorId: people[2].id,
     author: people[2],
+    text: 'Our design club poster drop is live. Swipe through and tell us your favourite.',
     content: 'Our design club poster drop is live. Swipe through and tell us your favourite.',
     media: [
       { url: photo('#a18cd1', '#fbc2eb'), type: 'image', width: 1080, height: 1080 },
       { url: photo('#84fab0', '#8fd3f4'), type: 'image', width: 1080, height: 1080 },
     ],
+    linkPreview: {
+      url: 'https://meetifyy.app/about',
+      site: 'MEETIFYY.APP',
+      title: 'Design Guild Annual Showcase',
+      description: 'Posters, zines and interactive prototypes from 40 student designers.',
+      image: photo('#a18cd1', '#fbc2eb', 400, 300),
+    },
+    likeCount: 87,
     likesCount: 87,
+    commentCount: 31,
     commentsCount: 31,
     isLiked: false,
+    hasLiked: false,
+    isBookmarked: true,
+    hasBookmarked: true,
     isSaved: true,
     createdAt: ago(60 * 26),
   },
@@ -94,12 +192,19 @@ const ownPost = {
   id: 'p-0',
   authorId: me.id,
   author: { id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar },
+  text: 'Notes from the robotics club demo day are up on the board outside lab 2.',
   content: 'Notes from the robotics club demo day are up on the board outside lab 2.',
   media: [],
+  likeCount: 6,
   likesCount: 6,
+  commentCount: 1,
   commentsCount: 1,
   isLiked: false,
+  hasLiked: false,
+  isBookmarked: false,
+  hasBookmarked: false,
   isSaved: false,
+  canDelete: true,
   createdAt: ago(12),
 };
 
@@ -148,7 +253,127 @@ export function createMockApi({ scenario = '' } = {}) {
       scenario === 'feed-error'
         ? json(500, { message: 'Internal server error' })
         : json(200, { posts: scenario === 'empty-feed' ? [] : scenario === 'own-post' ? [ownPost, ...posts] : posts, nextCursor: null })],
-    ['GET', /^\/api\/posts\/[^/]+$/, () => json(404, { statusCode: 404 })],
+    ['GET', /^\/api\/posts\/bookmarks/, () =>
+      json(200, { posts: scenario === 'empty-saved' ? [] : [posts[2]], nextCursor: null })],
+    ['POST', /^\/api\/posts$/, ({ body }) =>
+      json(201, {
+        id: 'p-created',
+        authorId: me.id,
+        author: { id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar },
+        text: String(body?.text ?? ''),
+        content: String(body?.text ?? ''),
+        media: [],
+        poll: body?.poll
+          ? {
+              question: String(body.poll.question ?? 'Poll'),
+              totalVotes: 0,
+              userVotedOptionId: null,
+              options: (Array.isArray(body.poll.options) ? body.poll.options : []).map((text, idx) => ({
+                id: `opt-created-${idx + 1}`,
+                text: String(text),
+                votes: 0,
+              })),
+            }
+          : null,
+        mentions: Array.isArray(body?.mentions) ? body.mentions : [],
+        likeCount: 0,
+        likesCount: 0,
+        commentCount: 0,
+        commentsCount: 0,
+        isLiked: false,
+        hasLiked: false,
+        isBookmarked: false,
+        hasBookmarked: false,
+        canDelete: true,
+        createdAt: new Date().toISOString(),
+      })],
+    ['GET', /^\/api\/posts\/([^/]+)\/comments$/, ({ url }) => {
+      const m = /^\/api\/posts\/([^/]+)\/comments$/.exec(url.pathname);
+      const id = m?.[1] ?? '';
+      return json(200, { comments: commentsByPost[id] ?? [], nextCursor: null });
+    }],
+    ['POST', /^\/api\/posts\/([^/]+)\/comments$/, ({ url, body }) => {
+      const m = /^\/api\/posts\/([^/]+)\/comments$/.exec(url.pathname);
+      const postId = m?.[1] ?? 'p-1';
+      return json(201, {
+        id: 'cm-created',
+        postId,
+        parentId: body?.parentId ?? null,
+        authorId: me.id,
+        author: { id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar },
+        text: String(body?.text ?? ''),
+        mentions: Array.isArray(body?.mentions) ? body.mentions : [],
+        likeCount: 0,
+        likesCount: 0,
+        isLiked: false,
+        hasLiked: false,
+        isDeleted: false,
+        canDelete: true,
+        createdAt: new Date().toISOString(),
+      });
+    }],
+    ['POST', /^\/api\/posts\/comments\/([^/]+)\/like$/, () => json(200, { liked: true, version: 2 })],
+    ['POST', /^\/api\/posts\/comments\/([^/]+)\/unlike$/, () => json(200, { liked: false, version: 3 })],
+    ['DELETE', /^\/api\/posts\/comments\/([^/]+)$/, () => json(200, { deleted: true })],
+    ['POST', /^\/api\/posts\/([^/]+)\/like$/, () => json(200, { liked: true, version: 2 })],
+    ['POST', /^\/api\/posts\/([^/]+)\/unlike$/, () => json(200, { liked: false, version: 3 })],
+    ['POST', /^\/api\/posts\/([^/]+)\/bookmark$/, () => json(200, { bookmarked: true })],
+    ['DELETE', /^\/api\/posts\/([^/]+)\/bookmark$/, () => json(200, { bookmarked: false })],
+    ['POST', /^\/api\/posts\/([^/]+)\/vote$/, ({ body }) => {
+      const optId = String(body?.optionId ?? 'opt-1');
+      return json(200, {
+        poll: {
+          question: 'Saturday kick-off slot?',
+          totalVotes: 19,
+          userVotedOptionId: optId,
+          options: [
+            { id: 'opt-1', text: '7:00 AM — beat the heat', votes: optId === 'opt-1' ? 12 : 11 },
+            { id: 'opt-2', text: '8:30 AM — sleep in a bit', votes: optId === 'opt-2' ? 8 : 7 },
+          ],
+        },
+      });
+    }],
+    ['DELETE', /^\/api\/posts\/([^/]+)$/, () => json(200, { deleted: true })],
+    ['GET', /^\/api\/posts\/([^/]+)$/, ({ url }) => {
+      const m = /^\/api\/posts\/([^/]+)$/.exec(url.pathname);
+      const id = m?.[1] ?? '';
+      const found = [ownPost, ...posts].find((p) => p.id === id);
+      if (!found) return json(404, { statusCode: 404, message: 'This post may have been removed or deleted.' });
+      return json(200, { ...found, comments: commentsByPost[id] ?? [], commentsNextCursor: null });
+    }],
+    ['GET', /^\/api\/share\/post\/([^/]+)$/, ({ url }) => {
+      const m = /^\/api\/share\/post\/([^/]+)$/.exec(url.pathname);
+      const id = m?.[1] ?? '';
+      const found = [ownPost, ...posts].find((p) => p.id === id);
+      if (!found) return json(404, { statusCode: 404, message: 'Post not available' });
+      return json(200, {
+        available: true,
+        post: {
+          id: found.id,
+          text: found.text,
+          author: {
+            username: found.author.username,
+            displayName: found.author.displayName,
+            avatarUrl: found.author.avatar,
+          },
+          communityName: found.community?.name ?? null,
+          gallery: (found.media ?? []).map((item) => ({ url: item.url, width: item.width, height: item.height })),
+          imageCount: (found.media ?? []).length,
+          videoCount: 0,
+          isPoll: Boolean(found.poll),
+          pollOptions: found.poll ? found.poll.options.map((o) => o.text) : [],
+          pollOptionCount: found.poll ? found.poll.options.length : 0,
+        },
+      });
+    }],
+    ['GET', /^\/api\/communities\/mine$/, () =>
+      json(200, scenario === 'no-communities' || scenario === 'empty-feed' ? [] : communities)],
+    ['GET', /^\/api\/users\/mention-search/, ({ url }) => {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const hits = people.filter((p) => !q || p.username.toLowerCase().includes(q) || p.displayName.toLowerCase().includes(q));
+      return json(200, hits);
+    }],
+    ['POST', /^\/api\/reports$/, () => json(201, { id: 'rep-1', status: 'PENDING' })],
     ['GET', /^\/api\/users\/me$/, () => json(200, me)],
     ['GET', /^\/api\/notifications\/unread-count/, () => json(200, { count: 3 })],
     ['GET', /^\/api\/messages\/unread-count/, () => json(200, { count: 2 })],

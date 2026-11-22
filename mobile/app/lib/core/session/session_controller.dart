@@ -7,6 +7,9 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../network/api_provider.dart';
+import '../query/guarded_mutation.dart';
+import '../query/query_snapshots.dart';
+import '../storage/drafts_store.dart';
 import 'session_status.dart';
 import 'session_store.dart';
 
@@ -144,8 +147,14 @@ class SessionController extends Notifier<SessionState> {
 
   Future<void> _resetLocal() async {
     final store = ref.read(sessionStoreProvider);
-    await store.clear();
-    await store.clearProfile();
+    ref.read(likeSyncProvider).clear();
+    ref.read(mutationRegistryProvider).clear();
+    await (
+      store.clear(),
+      store.clearProfile(),
+      ref.read(feedSnapshotStoreProvider).clear(),
+      ref.read(draftsStoreProvider).clearAll(),
+    ).wait;
     state = SessionState.signedOut;
   }
 }

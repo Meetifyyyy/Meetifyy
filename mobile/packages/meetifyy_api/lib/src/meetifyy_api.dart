@@ -6,6 +6,9 @@ import 'endpoints/auth_api.dart';
 import 'endpoints/communities_api.dart';
 import 'endpoints/media_api.dart';
 import 'endpoints/notifications_api.dart';
+import 'endpoints/posts_api.dart';
+import 'endpoints/reports_api.dart';
+import 'endpoints/share_api.dart';
 import 'endpoints/users_api.dart';
 
 /// The API, one object per module (core/api/endpoints.js). Modules are added
@@ -19,7 +22,10 @@ class MeetifyyApi {
         users = UsersApi(client),
         academics = AcademicsApi(client),
         account = AccountApi(client),
-        media = MediaApi(client);
+        media = MediaApi(client),
+        posts = PostsApi(client),
+        share = ShareApi(client),
+        reports = ReportsApi(client);
 
   final ApiClient client;
   final AuthApi auth;
@@ -30,4 +36,7 @@ class MeetifyyApi {
   final AcademicsApi academics;
   final AccountApi account;
   final MediaApi media;
+  final PostsApi posts;
+  final ShareApi share;
+  final ReportsApi reports;
 }
