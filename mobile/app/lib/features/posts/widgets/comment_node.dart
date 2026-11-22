@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -7,6 +9,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../core/feedback/toasts.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../shared/badges/college_rep_badge.dart';
@@ -21,8 +24,8 @@ import 'post_actions.dart';
 /// - Replies indented `46.8 px` under the top comment's text, starting folded
 ///   behind `"View N replies"` and opening 5 at a time (`"View N more replies"`
 ///   → `"Hide replies"`).
-/// - Header: `Display Name` + rep badge + `@handle · time` + `⋯` popover menu
-///   holding `Delete` / `Report`.
+/// - Header: `Display Name` + rep badge + `@handle · time` (long-press any
+///   comment to open the context menu with `Copy` / `Delete` / `Report`).
 /// - Action row: `[ThumbsUp count]` + `[Reply]`.
 /// - Active reply target carries a subtle primary-tinted rounded highlight.
 class CommentTreeView extends StatelessWidget {
@@ -65,7 +68,7 @@ class CommentTreeView extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      padding: const EdgeInsets.only(top: 10, bottom: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,7 +253,7 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
   }
 }
 
-class CommentNodeView extends ConsumerWidget {
+class CommentNodeView extends ConsumerStatefulWidget {
   const CommentNodeView({
     super.key,
     required this.comment,
@@ -276,17 +279,34 @@ class CommentNodeView extends ConsumerWidget {
   final VoidCallback onLike;
   final VoidCallback onDelete;
 
-  void _openProfile(BuildContext context) {
-    if (comment.author.username.isEmpty) return;
+  @override
+  ConsumerState<CommentNodeView> createState() => _CommentNodeViewState();
+}
+
+class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
+  static const Duration _holdPreviewDelay = Duration(milliseconds: 120);
+
+  Timer? _holdPreviewTimer;
+  bool _holding = false;
+  bool _menuOpen = false;
+
+  @override
+  void dispose() {
+    _holdPreviewTimer?.cancel();
+    super.dispose();
+  }
+
+  void _openProfile() {
+    if (widget.comment.author.username.isEmpty) return;
     unawaited(
       context.openPage<void>(
-        Routes.userProfile(comment.author.username),
+        Routes.userProfile(widget.comment.author.username),
         effect: PageEffect.centre,
       ),
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
+  Future<void> _confirmDelete() async {
     final confirmed = await showConfirmSheet(
       context: context,
       title: 'Delete comment?',
@@ -296,30 +316,147 @@ class CommentNodeView extends ConsumerWidget {
       destructive: true,
       icon: MeetifyyIcons.trash2,
     );
-    if (confirmed) onDelete();
+    if (confirmed && mounted) widget.onDelete();
   }
 
-  void _reportComment(BuildContext context) {
+  void _reportComment() {
+    final c = widget.comment;
     unawaited(
       showReportSheet(
         context: context,
         targetType: ReportTargetType.comment,
-        targetId: comment.id,
-        targetTitle: comment.author.shownName,
-        targetSubtitle: '@${comment.author.username}',
-        targetSnippet: comment.content,
+        targetId: c.id,
+        targetTitle: c.author.shownName,
+        targetSubtitle: '@${c.author.username}',
+        targetSnippet: c.content,
       ),
     );
   }
 
+  Future<void> _copyComment() async {
+    final text = widget.comment.content.trim();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ref.read(toastsProvider).success('Comment copied');
+    }
+  }
+
+  void _startHoldPreview() {
+    if (_menuOpen) return;
+    _holdPreviewTimer?.cancel();
+    _holdPreviewTimer = Timer(_holdPreviewDelay, () {
+      if (!mounted || _menuOpen) return;
+      setState(() => _holding = true);
+    });
+  }
+
+  void _cancelHoldPreview() {
+    _holdPreviewTimer?.cancel();
+    _holdPreviewTimer = null;
+    if (_holding && mounted) {
+      setState(() => _holding = false);
+    }
+  }
+
+  Future<void> _openContextMenu({
+    required Offset? globalPoint,
+    required bool isOwn,
+    required bool canDelete,
+  }) async {
+    _holdPreviewTimer?.cancel();
+    _holdPreviewTimer = null;
+    if (_menuOpen || !mounted || widget.comment.isDeleted) return;
+
+    final hasText = widget.comment.content.trim().isNotEmpty;
+    final menuChildren = <Widget>[
+      if (hasText)
+        PopoverMenuItem(
+          label: 'Copy',
+          icon: MeetifyyIcons.copy,
+          onSelected: () => unawaited(_copyComment()),
+        ),
+      if (canDelete) ...[
+        if (hasText) const PopoverMenuSeparator(),
+        PopoverMenuItem(
+          label: 'Delete',
+          icon: MeetifyyIcons.trash2,
+          danger: true,
+          onSelected: () => unawaited(_confirmDelete()),
+        ),
+      ],
+      if (!isOwn) ...[
+        if (hasText || canDelete) const PopoverMenuSeparator(),
+        PopoverMenuItem(
+          label: 'Report',
+          icon: MeetifyyIcons.flag,
+          danger: true,
+          onSelected: _reportComment,
+        ),
+      ],
+    ];
+    if (menuChildren.isEmpty) {
+      _cancelHoldPreview();
+      return;
+    }
+
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() {
+      _holding = false;
+      _menuOpen = true;
+    });
+
+    // Derive anchor point from finger position (or widget center for TalkBack
+    // accessibility long-press), clamped cleanly above ReplyDock so the menu
+    // never lands behind the bottom composer bar.
+    final media = MediaQuery.of(context);
+    Offset point;
+    if (globalPoint != null) {
+      point = globalPoint;
+    } else {
+      final box = context.findRenderObject();
+      point = box is RenderBox && box.hasSize
+          ? box.localToGlobal(Offset(box.size.width * 0.5, box.size.height * 0.5))
+          : Offset(media.size.width * 0.5, media.size.height * 0.5);
+    }
+    final maxY = math.max(
+      media.viewPadding.top + 48.0,
+      media.size.height - media.viewPadding.bottom - 72.0,
+    );
+    final clampedPoint = Offset(
+      point.dx.clamp(12.0, math.max(12.0, media.size.width - 12.0)),
+      math.min(point.dy, maxY),
+    );
+
+    try {
+      await showPopoverMenu(
+        context: context,
+        point: clampedPoint,
+        align: PopoverMenuAlign.start,
+        size: PopoverMenuSize.sm,
+        semanticLabel: 'Comment options',
+        children: menuChildren,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _holding = false;
+          _menuOpen = false;
+        });
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final comment = widget.comment;
     final colors = context.colors;
     final currentUserId =
         ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final isOwn = currentUserId != null && currentUserId == comment.author.id;
     final canDelete = comment.canDelete ??
-        (currentUserId != null && (isOwn || currentUserId == postAuthorId));
+        (currentUserId != null &&
+            (isOwn || currentUserId == widget.postAuthorId));
 
     if (comment.isDeleted) {
       return Row(
@@ -354,16 +491,17 @@ class CommentNodeView extends ConsumerWidget {
     }
 
     final timeAgo = formatTimeAgo(comment.createdAt);
-    final showReplyTarget = isReply &&
+    final showReplyTarget = widget.isReply &&
         comment.parentId != null &&
-        comment.parentId != rootCommentId &&
-        (parentAuthorUsername?.trim().isNotEmpty ?? false);
+        comment.parentId != widget.rootCommentId &&
+        (widget.parentAuthorUsername?.trim().isNotEmpty ?? false);
     final prependParent = showReplyTarget &&
         !comment.content
             .trimLeft()
             .toLowerCase()
-            .startsWith('@${parentAuthorUsername!.toLowerCase()}');
-    final replyPrefix = prependParent ? '@$parentAuthorUsername ' : '';
+            .startsWith('@${widget.parentAuthorUsername!.toLowerCase()}');
+    final replyPrefix =
+        prependParent ? '@${widget.parentAuthorUsername} ' : '';
     final displayBody = prependParent
         ? '$replyPrefix${comment.content}'
         : comment.content;
@@ -373,9 +511,9 @@ class CommentNodeView extends ConsumerWidget {
             ? [
                 PostMention(
                   userId: '',
-                  username: parentAuthorUsername!,
+                  username: widget.parentAuthorUsername!,
                   start: 0,
-                  end: 1 + parentAuthorUsername!.length,
+                  end: 1 + widget.parentAuthorUsername!.length,
                 ),
                 for (final m in comment.mentions) m.shift(replyPrefix.length),
               ]
@@ -383,12 +521,15 @@ class CommentNodeView extends ConsumerWidget {
 
     final activeLikeColor =
         colors.isDark ? const Color(0xFF60A5FA) : colors.primary;
+    final hasMenuActions =
+        comment.content.trim().isNotEmpty || canDelete || !isOwn;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         GestureDetector(
-          onTap: () => _openProfile(context),
+          onTap: _openProfile,
           child: UserAvatar(
             avatar: comment.author.avatar,
             size: 38.8,
@@ -401,121 +542,76 @@ class CommentNodeView extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Header: Display Name [badge] @handle · time …… ⋯
+              // Header: Display Name [badge] @handle · time
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: GestureDetector(
-                            onTap: () => _openProfile(context),
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: comment.author.shownName,
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 14.4,
-                                      weight: FontWeight.w600,
-                                      height: 1.15,
-                                      color: colors.textMain,
-                                    ),
+                  Flexible(
+                    child: GestureDetector(
+                      onTap: _openProfile,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: comment.author.shownName,
+                              style: MeetifyyFonts.interStyle(
+                                size: 14.4,
+                                weight: FontWeight.w600,
+                                height: 1.15,
+                                color: colors.textMain,
+                              ),
+                            ),
+                            if (comment.author.isCollegeRepresentative)
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: CollegeRepresentativeBadge(
+                                    collegeName: comment.author.collegeName,
+                                    size: 14,
                                   ),
-                                  if (comment.author.isCollegeRepresentative)
-                                    WidgetSpan(
-                                      alignment: PlaceholderAlignment.middle,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(left: 4),
-                                        child: CollegeRepresentativeBadge(
-                                          collegeName:
-                                              comment.author.collegeName,
-                                          size: 14,
-                                        ),
-                                      ),
-                                    ),
-                                  if (comment.author.username.isNotEmpty)
-                                    TextSpan(
-                                      text: ' @${comment.author.username}',
-                                      style: MeetifyyFonts.interStyle(
-                                        size: 13.4,
-                                        height: 1.15,
-                                        color: colors.textMuted,
-                                      ),
-                                    ),
-                                ],
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textHeightBehavior: const TextHeightBehavior(
-                                applyHeightToFirstAscent: false,
-                                applyHeightToLastDescent: false,
+                            if (comment.author.username.isNotEmpty)
+                              TextSpan(
+                                text: ' @${comment.author.username}',
+                                style: MeetifyyFonts.interStyle(
+                                  size: 13.4,
+                                  height: 1.15,
+                                  color: colors.textMuted,
+                                ),
                               ),
-                            ),
-                          ),
+                          ],
                         ),
-                        if (timeAgo.isNotEmpty) ...[
-                          const SizedBox(width: 4),
-                          Text(
-                            '·',
-                            style: MeetifyyFonts.interStyle(
-                              size: 13.4,
-                              height: 1.15,
-                              color: colors.textMuted.withValues(alpha: 0.6),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            timeAgo,
-                            style: MeetifyyFonts.interStyle(
-                              size: 13.4,
-                              height: 1.15,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (canDelete || !isOwn)
-                    PopoverMenuAnchor(
-                      semanticLabel: 'Comment options',
-                      menuChildren: [
-                        if (canDelete)
-                          PopoverMenuItem(
-                            label: 'Delete',
-                            icon: MeetifyyIcons.trash2,
-                            danger: true,
-                            onSelected: () => unawaited(_confirmDelete(context)),
-                          ),
-                        if (!isOwn) ...[
-                          if (canDelete) const PopoverMenuSeparator(),
-                          PopoverMenuItem(
-                            label: 'Report',
-                            icon: MeetifyyIcons.flag,
-                            danger: true,
-                            onSelected: () => _reportComment(context),
-                          ),
-                        ],
-                      ],
-                      builder: (context, menu) => Pressable(
-                        onTap: menu.toggle,
-                        semanticLabel: 'More options',
-                        child: SizedBox(
-                          width: 28,
-                          height: 18,
-                          child: Center(
-                            child: MeetifyyIcon(
-                              MeetifyyIcons.moreHorizontal,
-                              size: 16,
-                              color: colors.textMuted,
-                            ),
-                          ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: const TextHeightBehavior(
+                          applyHeightToFirstAscent: false,
+                          applyHeightToLastDescent: false,
                         ),
                       ),
                     ),
+                  ),
+                  if (timeAgo.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      '·',
+                      style: MeetifyyFonts.interStyle(
+                        size: 13.4,
+                        height: 1.15,
+                        color: colors.textMuted.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      timeAgo,
+                      style: MeetifyyFonts.interStyle(
+                        size: 13.4,
+                        height: 1.15,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 1.5),
@@ -535,7 +631,7 @@ class CommentNodeView extends ConsumerWidget {
               Row(
                 children: [
                   Pressable(
-                    onTap: onLike,
+                    onTap: widget.onLike,
                     semanticLabel:
                         comment.isLiked ? 'Unlike comment' : 'Like comment',
                     child: ConstrainedBox(
@@ -578,7 +674,7 @@ class CommentNodeView extends ConsumerWidget {
                   ),
                   const SizedBox(width: 6),
                   Pressable(
-                    onTap: onReply,
+                    onTap: widget.onReply,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 24),
                       child: Padding(
@@ -590,7 +686,7 @@ class CommentNodeView extends ConsumerWidget {
                               size: 12.4,
                               height: 1.0,
                               weight: FontWeight.w600,
-                              color: isReplying
+                              color: widget.isReplying
                                   ? activeLikeColor
                                   : colors.textMuted,
                             ),
@@ -607,29 +703,79 @@ class CommentNodeView extends ConsumerWidget {
       ],
     );
 
-    if (!isReplying && !isHighlighted) return row;
+    final Color? highlightColor;
+    if (_holding || _menuOpen) {
+      highlightColor = colors.textMain.withValues(
+        alpha: colors.isDark ? 0.09 : 0.06,
+      );
+    } else if (widget.isHighlighted) {
+      highlightColor = colors.primary.withValues(alpha: 0.12);
+    } else if (widget.isReplying) {
+      highlightColor = colors.primary.withValues(alpha: 0.07);
+    } else {
+      highlightColor = null;
+    }
 
-    // Bleed the active-reply / highlight tint outside the row bounds so
-    // activating Reply or highlighting a deep-linked comment never shifts layout.
-    return Stack(
+    // Bleed the hold / menu / reply / highlight tint outside the row bounds so
+    // activating any state never shifts layout.
+    final content = Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned(
-          left: -8,
-          right: -8,
-          top: -6,
-          bottom: -6,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: isHighlighted ? 0.12 : 0.07),
-                borderRadius: BorderRadius.circular(12),
+        if (highlightColor != null)
+          Positioned(
+            left: -8,
+            right: -8,
+            top: -6,
+            bottom: -6,
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
+                decoration: BoxDecoration(
+                  color: highlightColor,
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
+        AnimatedScale(
+          scale: _holding && !reduceMotion ? 0.985 : 1.0,
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: row,
         ),
-        row,
       ],
+    );
+
+    if (!hasMenuActions) return content;
+
+    return Semantics(
+      onLongPressHint: 'Open comment options',
+      onLongPress: () => unawaited(
+        _openContextMenu(
+          globalPoint: null,
+          isOwn: isOwn,
+          canDelete: canDelete,
+        ),
+      ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onLongPressDown: (_) => _startHoldPreview(),
+        onLongPressCancel: _cancelHoldPreview,
+        onLongPressUp: _cancelHoldPreview,
+        onLongPressStart: (details) => unawaited(
+          _openContextMenu(
+            globalPoint: details.globalPosition,
+            isOwn: isOwn,
+            canDelete: canDelete,
+          ),
+        ),
+        child: content,
+      ),
     );
   }
 }

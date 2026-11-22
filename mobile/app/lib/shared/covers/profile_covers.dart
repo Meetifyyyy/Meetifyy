@@ -216,10 +216,26 @@ bool hasVisibleCover(String? cover, {Uint8List? previewBytes}) =>
         cover.trim().isNotEmpty &&
         !isLegacyDefaultCover(cover));
 
-/// Theme-aware default/empty cover surface (`CoverImage.jsx`: `#F1F3F5` light,
-/// `#202225` dark).
+/// Theme-aware default/empty cover base color fallback.
 Color emptyCoverColor(MeetifyyColors colors) =>
-    colors.isDark ? const Color(0xFF202225) : const Color(0xFFF1F3F5);
+    colors.isDark ? const Color(0xFF22262C) : const Color(0xFFECF1F6);
+
+/// Theme-aware default/empty cover gradient matching Capacitor
+/// `styles/variables.css` (`--empty-cover-gradient`):
+/// - Light: `linear-gradient(135deg, #ecf1f6 0%, #c8d3db 100%)`
+/// - Dark:  `linear-gradient(135deg, #404650 0%, #22262c 100%)`
+LinearGradient emptyCoverGradient(MeetifyyColors colors) => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: colors.isDark
+          ? const [Color(0xFF404650), Color(0xFF22262C)]
+          : const [Color(0xFFECF1F6), Color(0xFFC8D3DB)],
+    );
+
+Widget _emptyCoverSurface(MeetifyyColors colors) => DecoratedBox(
+      decoration: BoxDecoration(gradient: emptyCoverGradient(colors)),
+      child: const SizedBox.expand(),
+    );
 
 /// Renders a user profile cover (`shared/components/ui/CoverImage.jsx`):
 /// - Local [previewBytes] during optimistic upload
@@ -274,7 +290,7 @@ class CoverImage extends ConsumerWidget {
         final sources = loader.signedSources(coverRef);
         final reconnects = ref.watch(reconnectEpochProvider);
         if (sources.isEmpty) {
-          background = ColoredBox(color: emptyCoverColor(colors));
+          background = _emptyCoverSurface(colors);
         } else {
           final dpr = MediaQuery.devicePixelRatioOf(context);
           final screenW = MediaQuery.sizeOf(context).width;
@@ -295,14 +311,13 @@ class CoverImage extends ConsumerWidget {
             gaplessPlayback: true,
             frameBuilder: (context, imgChild, frame, wasSynchronouslyLoaded) {
               if (wasSynchronouslyLoaded || frame != null) return imgChild;
-              return ColoredBox(color: emptyCoverColor(colors));
+              return _emptyCoverSurface(colors);
             },
-            errorBuilder: (context, error, stack) =>
-                ColoredBox(color: emptyCoverColor(colors)),
+            errorBuilder: (context, error, stack) => _emptyCoverSurface(colors),
           );
         }
       } else {
-        background = ColoredBox(color: emptyCoverColor(colors));
+        background = _emptyCoverSurface(colors);
       }
     }
 

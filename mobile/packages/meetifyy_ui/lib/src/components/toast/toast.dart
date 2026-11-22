@@ -428,7 +428,7 @@ class _ToastLayerState extends State<_ToastLayer> with TickerProviderStateMixin 
               builder: (context, card) {
                 final now = _now;
                 return Opacity(
-                  opacity: now.opacity,
+                  opacity: now.opacity.clamp(0.0, 1.0),
                   child: Transform(
                     alignment: Alignment.center,
                     transform: _transform(context, now.move, bar, size, safe, wide),

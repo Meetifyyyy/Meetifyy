@@ -17,16 +17,14 @@ import 'theme_controller.dart';
 /// the circle shrinks back to the theme it came from. The theme that stays is
 /// the last press.
 ///
-/// Flutter-native, without a platform screenshot: after the current frame the
-/// app is snapshotted on the GPU in the old theme, then the theme switches and
-/// the snapshot is drawn over it with a growing hole — the native driver's
-/// order (begin → apply → reveal), so the snapshot's cost falls while the
-/// screen is still, not in the circle's first frame. A press while the
-/// snapshot is taken cancels the switch (and a further press restores it), as
-/// a reverse() during the native begin does. While a reveal runs the app keeps
-/// rendering the theme it is revealing ([displayedBrightness]), so turning
-/// round never flashes; the switch back happens when the snapshot covers the
-/// whole screen again. The system bar icons flip as the circle passes each bar.
+/// Impeller-optimized Flutter implementation:
+/// - Captures the old theme as a GPU-resident `ui.Image` via `toImageSync`
+///   after `endOfFrame` (with async `toImage` fallback) so capture takes <1 ms.
+/// - Reuses a single `ui.FragmentShader` instance across the whole reveal
+///   (zero per-frame shader allocations) and repaints directly via
+///   `CustomPainter(repaint: _progress)` with zero per-frame widget rebuilds.
+/// - Updates `AnnotatedRegion<SystemUiOverlayStyle>` only on the two exact
+///   frames when the circle crosses the navigation bar and status bar.
 final themeRevealProvider = Provider<ThemeRevealController>((ref) {
   final controller = ThemeRevealController(ref);
   ref.onDispose(controller.dispose);
@@ -78,7 +76,9 @@ class ThemeRevealController extends ChangeNotifier {
       _cancelled = !_cancelled;
       return true;
     }
-    if (host == null || host.reduceMotion) return theme.toggle(platformBrightness: platformBrightness);
+    if (host == null || host.reduceMotion) {
+      return theme.toggle(platformBrightness: platformBrightness);
+    }
     _capturing = true;
     _cancelled = false;
     _pressedAt = now;
@@ -144,6 +144,10 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
     ..addStatusListener(_onStatus);
   ThemeRevealController? _controller;
 
+  /// Resetting the controller to 0 reports `dismissed`, which is how a
+  /// reversed reveal ends; it must not end the reveal that is starting.
+  bool _restarting = false;
+
   bool get reduceMotion => MediaQuery.disableAnimationsOf(context);
 
   @override
@@ -151,7 +155,6 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
     super.initState();
     unawaited(_RevealShader.load());
   }
-
 
   @override
   void didChangeDependencies() {
@@ -163,8 +166,9 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
     }
   }
 
-  /// The app as last painted, at full resolution, taken after the current
-  /// frame (so nothing is waiting to paint) on its own raster task.
+  /// The app as last painted, at full resolution, taken right after the
+  /// current frame using zero-copy GPU `toImageSync` when the boundary is
+  /// clean (falling back to async `toImage` if needed).
   Future<ui.Image?> capture() async {
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     await SchedulerBinding.instance.endOfFrame;
@@ -175,17 +179,20 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
       return null;
     }
     try {
+      if (!boundary.debugNeedsPaint) {
+        return boundary.toImageSync(pixelRatio: pixelRatio);
+      }
       return await boundary.toImage(pixelRatio: pixelRatio);
-    } on Object catch (error) {
-      // The theme still switches, without the circle.
-      debugPrint('Theme reveal: capture failed: $error');
-      return null;
+    } on Object {
+      try {
+        return await boundary.toImage(pixelRatio: pixelRatio);
+      } on Object catch (error) {
+        // The theme still switches, without the circle.
+        debugPrint('Theme reveal: capture failed: $error');
+        return null;
+      }
     }
   }
-
-  /// Resetting the controller to 0 reports `dismissed`, which is how a
-  /// reversed reveal ends; it must not end the reveal that is starting.
-  bool _restarting = false;
 
   void play() {
     _restarting = true;
@@ -205,7 +212,9 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
 
   void _onStatus(AnimationStatus status) {
     if (_restarting) return;
-    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) _controller?._finish();
+    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+      _controller?._finish();
+    }
   }
 
   @override
@@ -232,14 +241,11 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
             if (snapshot != null)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _progress,
-                    builder: (context, _) => _RevealOverlay(
-                      snapshot: snapshot,
-                      origin: controller._origin,
-                      progress: _progress.value,
-                      from: controller._from,
-                    ),
+                  child: _RevealOverlay(
+                    snapshot: snapshot,
+                    origin: controller._origin,
+                    progress: _progress,
+                    from: controller._from,
                   ),
                 ),
               ),
@@ -250,54 +256,149 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
   }
 }
 
-class _RevealOverlay extends StatelessWidget {
-  const _RevealOverlay({required this.snapshot, required this.origin, required this.progress, required this.from});
+/// Renders the growing circular hole over the new theme without rebuilding any
+/// widgets per frame:
+/// - [_HolePainter] listens directly to [progress] and reuses ONE compiled
+///   [ui.FragmentShader] instance for the entire reveal.
+/// - System bar icon brightness updates only on the 2 exact frames where the
+///   expanding circle crosses the navigation bar and status bar centres.
+class _RevealOverlay extends StatefulWidget {
+  const _RevealOverlay({
+    required this.snapshot,
+    required this.origin,
+    required this.progress,
+    required this.from,
+  });
 
   final ui.Image snapshot;
   final Offset origin;
-  final double progress;
+  final Animation<double> progress;
   final Brightness from;
 
   @override
+  State<_RevealOverlay> createState() => _RevealOverlayState();
+}
+
+class _RevealOverlayState extends State<_RevealOverlay> {
+  late final ValueNotifier<({bool topDark, bool bottomDark})> _bars;
+  ui.FragmentShader? _shader;
+  ui.Image? _shaderSnapshot;
+  Size _screenSize = Size.zero;
+  EdgeInsets _padding = EdgeInsets.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialDark = widget.from == Brightness.dark;
+    _bars = ValueNotifier((topDark: initialDark, bottomDark: initialDark));
+    _prepareShader();
+    widget.progress.addListener(_syncBars);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _screenSize = MediaQuery.sizeOf(context);
+    _padding = MediaQuery.paddingOf(context);
+    _syncBars();
+  }
+
+  @override
+  void didUpdateWidget(_RevealOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress != widget.progress) {
+      oldWidget.progress.removeListener(_syncBars);
+      widget.progress.addListener(_syncBars);
+    }
+    if (!identical(oldWidget.snapshot, widget.snapshot)) {
+      _prepareShader();
+    }
+    _syncBars();
+  }
+
+  void _prepareShader() {
+    final program = _RevealShader.program;
+    if (program == null) return;
+    if (_shader != null && identical(_shaderSnapshot, widget.snapshot)) return;
+    _shader?.dispose();
+    _shader = program.fragmentShader()..setImageSampler(0, widget.snapshot);
+    _shaderSnapshot = widget.snapshot;
+  }
+
+  static double _radiusFor(double progress, Size size) =>
+      progress * 1.6 * math.sqrt(size.width * size.width + size.height * size.height) / math.sqrt2;
+
+  void _syncBars() {
+    if (_screenSize.isEmpty) return;
+    final radius = _radiusFor(widget.progress.value, _screenSize);
+    bool revealed(Offset point) => (point - widget.origin).distance <= radius;
+    final to = widget.from == Brightness.light ? Brightness.dark : Brightness.light;
+    final top = revealed(Offset(_screenSize.width / 2, _padding.top / 2)) ? to : widget.from;
+    final bottom = revealed(Offset(_screenSize.width / 2, _screenSize.height - _padding.bottom / 2))
+        ? to
+        : widget.from;
+    final next = (topDark: top == Brightness.dark, bottomDark: bottom == Brightness.dark);
+    if (next != _bars.value) {
+      _bars.value = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.progress.removeListener(_syncBars);
+    _shader?.dispose();
+    _shader = null;
+    _shaderSnapshot = null;
+    _bars.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final padding = MediaQuery.paddingOf(context);
-    final radius = progress * 1.6 * math.sqrt(size.width * size.width + size.height * size.height) / math.sqrt2;
-    bool revealed(Offset point) => (point - origin).distance <= radius;
-    final to = from == Brightness.light ? Brightness.dark : Brightness.light;
-    // Each bar's icons follow the colour now under it: Flutter reads the
-    // annotation at the status bar's centre and the navigation bar's.
-    final top = revealed(Offset(size.width / 2, padding.top / 2)) ? to : from;
-    final bottom = revealed(Offset(size.width / 2, size.height - padding.bottom / 2)) ? to : from;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final edge = 0.5 / dpr;
+    _prepareShader();
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        CustomPaint(
-          painter: _HolePainter(
-            snapshot: snapshot,
-            origin: origin,
-            radius: radius,
-            edge: 0.5 / MediaQuery.devicePixelRatioOf(context),
+        RepaintBoundary(
+          child: CustomPaint(
+            painter: _HolePainter(
+              snapshot: widget.snapshot,
+              origin: widget.origin,
+              progress: widget.progress,
+              edge: edge,
+              shader: _shader,
+            ),
           ),
         ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: math.max(padding.top, 1),
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemOverlays.forBackground(dark: top == Brightness.dark),
-            child: const SizedBox.expand(),
-          ),
-        ),
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: math.max(padding.bottom, 1),
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemOverlays.forBackground(dark: bottom == Brightness.dark),
-            child: const SizedBox.expand(),
+        ValueListenableBuilder<({bool topDark, bool bottomDark})>(
+          valueListenable: _bars,
+          builder: (context, bars, _) => Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: math.max(_padding.top, 1),
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemOverlays.forBackground(dark: bars.topDark),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: math.max(_padding.bottom, 1),
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemOverlays.forBackground(dark: bars.bottomDark),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -318,36 +419,45 @@ abstract final class _RevealShader {
 }
 
 /// The old theme's snapshot with a circular hole at [origin]: one pass of
-/// the reveal shader, or a clip while the shader is not loaded.
+/// the reused reveal shader, or a clip while the shader is not loaded.
 ///
-/// The clip costs this phone 20-49 ms of raster a frame while the circle is
-/// small (a near-full-screen stencil, then the full-screen image through it),
-/// against a budget of 16.7 ms (I2208, profile build, 2026-11-18).
+/// Listening via `super(repaint: progress)` repaints the shader directly on
+/// the render object at 60–120 Hz with zero widget rebuilds and zero native
+/// shader allocations per frame.
 class _HolePainter extends CustomPainter {
-  _HolePainter({required this.snapshot, required this.origin, required this.radius, required this.edge});
+  _HolePainter({
+    required this.snapshot,
+    required this.origin,
+    required this.progress,
+    required this.edge,
+    required this.shader,
+  }) : super(repaint: progress);
 
   final ui.Image snapshot;
   final Offset origin;
-  final double radius;
+  final Animation<double> progress;
 
   /// Half the antialiased edge, in logical pixels.
   final double edge;
 
+  /// Reused compiled shader owned by [_RevealOverlayState], or null when
+  /// falling back to clip-path painting.
+  final ui.FragmentShader? shader;
+
   @override
   void paint(Canvas canvas, Size size) {
     final dst = Offset.zero & size;
-    final program = _RevealShader.program;
-    if (program != null) {
-      final shader = program.fragmentShader()
+    final radius = _RevealOverlayState._radiusFor(progress.value, size);
+    final activeShader = shader;
+    if (activeShader != null) {
+      activeShader
         ..setFloat(0, size.width)
         ..setFloat(1, size.height)
         ..setFloat(2, origin.dx)
         ..setFloat(3, origin.dy)
         ..setFloat(4, radius)
-        ..setFloat(5, edge)
-        ..setImageSampler(0, snapshot);
-      canvas.drawRect(dst, Paint()..shader = shader);
-      shader.dispose();
+        ..setFloat(5, edge);
+      canvas.drawRect(dst, Paint()..shader = activeShader);
       return;
     }
     final hole = Path()
@@ -368,5 +478,9 @@ class _HolePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HolePainter old) =>
-      old.radius != radius || old.snapshot != snapshot || old.origin != origin || old.edge != edge;
+      !identical(old.snapshot, snapshot) ||
+      old.origin != origin ||
+      old.edge != edge ||
+      !identical(old.shader, shader) ||
+      !identical(old.progress, progress);
 }

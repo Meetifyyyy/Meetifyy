@@ -323,57 +323,72 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
-              child: detail.loadingComments
-                  ? const CommentsSkeleton()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        CommentTreeView(
-                          threads: threads,
-                          postAuthorId: post.author.id,
-                          replyTargetId: detail.replyTo?.id,
-                          highlightCommentId: widget.highlightCommentId,
-                          commentKeys: _commentKeys,
-                          onReply: _startReply,
-                          onLike: notifier.toggleCommentLike,
-                          onDelete: (c) =>
-                              unawaited(notifier.deleteComment(c.id)),
-                        ),
-                        if (detail.hasMoreComments) ...[
-                          const SizedBox(height: 12),
-                          Center(
-                            child: detail.loadingMoreComments
-                                ? const MeetifyySpinner(size: 18)
-                                : Pressable(
-                                    onTap: () =>
-                                        unawaited(notifier.loadMoreComments()),
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        borderRadius:
-                                            BorderRadius.circular(Radii.full),
-                                        border:
-                                            Border.all(color: colors.border),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 18,
-                                          vertical: 8,
-                                        ),
-                                        child: Text(
-                                          'Load more comments',
-                                          style: MeetifyyFonts.interStyle(
-                                            size: 13.4,
-                                            weight: FontWeight.w600,
-                                            color: colors.primary,
-                                          ),
-                                        ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 2),
+                    child: Text(
+                      'Comments',
+                      style: MeetifyyFonts.interStyle(
+                        size: 15.5,
+                        weight: FontWeight.w700,
+                        letterSpacingEm: -0.01,
+                        height: 1.25,
+                        color: colors.textMain,
+                      ),
+                    ),
+                  ),
+                  if (detail.loadingComments)
+                    const CommentsSkeleton()
+                  else ...[
+                    CommentTreeView(
+                      threads: threads,
+                      postAuthorId: post.author.id,
+                      replyTargetId: detail.replyTo?.id,
+                      highlightCommentId: widget.highlightCommentId,
+                      commentKeys: _commentKeys,
+                      onReply: _startReply,
+                      onLike: notifier.toggleCommentLike,
+                      onDelete: (c) =>
+                          unawaited(notifier.deleteComment(c.id)),
+                    ),
+                    if (detail.hasMoreComments) ...[
+                      const SizedBox(height: 12),
+                      Center(
+                        child: detail.loadingMoreComments
+                            ? const MeetifyySpinner(size: 18)
+                            : Pressable(
+                                onTap: () =>
+                                    unawaited(notifier.loadMoreComments()),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius:
+                                        BorderRadius.circular(Radii.full),
+                                    border:
+                                        Border.all(color: colors.border),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 18,
+                                      vertical: 8,
+                                    ),
+                                    child: Text(
+                                      'Load more comments',
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 13.4,
+                                        weight: FontWeight.w600,
+                                        color: colors.primary,
                                       ),
                                     ),
                                   ),
-                          ),
-                        ],
-                      ],
-                    ),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
             ),
           ],
         ),

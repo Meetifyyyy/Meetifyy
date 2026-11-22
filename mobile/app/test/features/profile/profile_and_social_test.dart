@@ -730,12 +730,12 @@ void main() {
     expect(find.byKey(const ValueKey('profile-cover-blur')), findsNothing);
     expect(find.byKey(const ValueKey('profile-default-header-hairline')), findsNothing);
 
-    // Scrolled past pin: still no dark blur overlay, crisp 1 px hairline shown.
+    // Scrolled past pin: still no dark blur overlay and header remains borderless.
     final scrollView = tester.widget<CustomScrollView>(find.byType(CustomScrollView));
     scrollView.controller!.jumpTo(200);
     await tester.pump();
     expect(find.byKey(const ValueKey('profile-cover-blur')), findsNothing);
-    expect(find.byKey(const ValueKey('profile-default-header-hairline')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-default-header-hairline')), findsNothing);
 
     // Reset to top and check the 4 circular overlay buttons force dark theme
     // even in light mode while card action buttons remain in light theme.

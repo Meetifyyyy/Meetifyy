@@ -121,55 +121,62 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
       ),
     ];
 
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: colors.bgSoft,
-        borderRadius: BorderRadius.circular(Radii.lg),
-        border: Border.all(color: const Color(0x00000000)),
+    return CustomPaint(
+      painter: GlassPainter(
+        spec: GlassSpec.of(GlassTone.neutral, colors),
+        shape: GlassShape.pill,
+        radius: Radii.lg,
+        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          // grid-template-rows 0fr → 1fr (0.25 s ease-out) with the opacity
-          // (0.2 s ease-out); closed, the list is out of the tab order.
-          ClipRect(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _open ? 1 : 0),
-              duration: quarter,
-              curve: Curves.easeOut,
-              builder: (context, grow, child) => Align(
-                alignment: Alignment.topCenter,
-                heightFactor: grow,
-                child: child,
-              ),
-              child: AnimatedOpacity(
-                opacity: _open ? 1 : 0,
-                duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-                child: ExcludeFocus(
-                  excluding: !_open,
-                  child: IgnorePointer(
-                    ignoring: !_open,
-                    child: ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Radii.lg),
+        child: Padding(
+          // 8 px content padding + 1 px glass hairline inset.
+          padding: const EdgeInsets.all(9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              // grid-template-rows 0fr → 1fr (0.25 s ease-out) with the opacity
+              // (0.2 s ease-out); closed, the list is out of the tab order.
+              ClipRect(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: _open ? 1 : 0),
+                  duration: quarter,
+                  curve: Curves.easeOut,
+                  builder: (context, grow, child) => Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: grow,
+                    child: child,
+                  ),
+                  child: AnimatedOpacity(
+                    opacity: _open ? 1 : 0,
+                    duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    child: ExcludeFocus(
                       excluding: !_open,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < rows.length; i++) ...[
-                            if (i > 0 && i < rows.length - 1) const SizedBox(height: 4),
-                            rows[i],
-                          ],
-                        ],
+                      child: IgnorePointer(
+                        ignoring: !_open,
+                        child: ExcludeSemantics(
+                          excluding: !_open,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < rows.length; i++) ...[
+                                if (i > 0 && i < rows.length - 1) const SizedBox(height: 4),
+                                rows[i],
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -921,24 +921,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                             ),
                           ),
-                          // For default/empty covers, keep the clean default
-                          // surface continuously during pull and scroll, adding
-                          // only a 1 px bottom hairline outside Transform.scale
-                          // once scrolled toward the pinned header.
-                          if (!coverIsVisual && scrollBlur > 0.01 && pull <= 0.5)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              height: 1,
-                              child: IgnorePointer(
-                                child: ColoredBox(
-                                  key: const ValueKey('profile-default-header-hairline'),
-                                  color: colors.borderLight
-                                      .withValues(alpha: scrollBlur),
-                                ),
-                              ),
-                            ),
                           if (state.coverUploadProgress != null)
                             Positioned(
                               left: 0,

@@ -534,33 +534,13 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
       ),
     );
 
-    final moving = AnimatedBuilder(
-      animation: Listenable.merge([route.animation, _drag]),
+    final moving = _SheetMotion(
+      animation: route.animation!,
+      drag: _drag,
+      frame: this,
+      dialog: dialog,
+      canLift: _canLift,
       child: surface,
-      builder: (context, surface) {
-        final motion = _transition();
-        if (dialog) {
-          // dsPopIn / dsPopOut, inside the backdrop's own fade.
-          final scale = motion.leaving ? 1 - 0.03 * motion.travel : 0.95 + 0.05 * (1 - motion.travel);
-          final rise = motion.leaving ? 4 * motion.travel : 8 * motion.travel;
-          final own = 1 - motion.travel;
-          return Opacity(
-            opacity: (motion.overlay * own).clamp(0.0, 1.0),
-            child: Transform.translate(
-              offset: Offset(0, rise),
-              child: Transform.scale(scale: scale, child: surface),
-            ),
-          );
-        }
-        final y = math.max(_canLift ? -_stretch : 0.0, _drag.value);
-        return Opacity(
-          opacity: motion.overlay.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, y),
-            child: FractionalTranslation(translation: Offset(0, motion.travel), child: surface),
-          ),
-        );
-      },
     );
 
     final Widget placed;
@@ -615,7 +595,14 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _Backdrop(animation: route.animation!, drag: _drag, frame: this),
+          IgnorePointer(
+            child: _SheetBackdrop(
+              animation: route.animation!,
+              drag: _drag,
+              frame: this,
+              sigma: _blurSigma,
+            ),
+          ),
           // A tap on the dim closes a dismissible sheet. Opaque either way:
           // the page behind never takes a touch while a sheet is up.
           GestureDetector(
@@ -632,80 +619,314 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
   }
 }
 
-/// The dim and the blur. The blur clears ahead of the dim, on the exit and
-/// as a drag pulls the sheet away (the web's dsBlurOut and its lifted blur
-/// layer).
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.animation, required this.drag, required this.frame});
+/// Layer-driven sheet motion (translate + optional scale + optional opacity)
+/// listening directly to [animation] and [drag] on the render object so
+/// opening, 120 Hz dragging, spring snap-back, and closing cause ZERO widget
+/// rebuilds and skip `OpacityLayer` completely whenever alpha == 255.
+class _SheetMotion extends SingleChildRenderObjectWidget {
+  const _SheetMotion({
+    required this.animation,
+    required this.drag,
+    required this.frame,
+    required this.dialog,
+    required this.canLift,
+    required super.child,
+  });
 
   final Animation<double> animation;
   final AnimationController drag;
   final _DragSheetFrameState<dynamic> frame;
+  final bool dialog;
+  final bool canLift;
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: Listenable.merge([animation, drag]),
-        builder: (context, _) {
-          final motion = frame._transition();
-          // How much of the sheet is still on the screen, from the drag.
-          final shown = 1 - (math.max(0.0, drag.value) / frame._height).clamp(0.0, 1.0);
-          final blurShown = math.max(0.0, 1 - (1 - shown) / Motion.sheetBlurGone);
-          final dim = (motion.overlay * shown).clamp(0.0, 1.0);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              _FadingBlur(sigma: _blurSigma, opacity: (motion.blur * blurShown).clamp(0.0, 1.0)),
-              if (dim > 0) Opacity(opacity: dim, child: const ColoredBox(color: _dim)),
-            ],
-          );
-        },
-      ),
+  RenderObject createRenderObject(BuildContext context) => _RenderSheetMotion(
+        animation: animation,
+        drag: drag,
+        frame: frame,
+        dialog: dialog,
+        canLift: canLift,
+      );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSheetMotion renderObject) => renderObject
+    ..updateSources(animation, drag, frame)
+    ..dialog = dialog
+    ..canLift = canLift;
+}
+
+class _RenderSheetMotion extends RenderProxyBox {
+  _RenderSheetMotion({
+    required this._animation,
+    required this._drag,
+    required this._frame,
+    required this._dialog,
+    required this._canLift,
+  });
+
+  Animation<double> _animation;
+  AnimationController _drag;
+  _DragSheetFrameState<dynamic> _frame;
+  bool _dialog;
+  bool _canLift;
+
+  final Matrix4 _matrix = Matrix4.identity();
+  final _transformLayer = LayerHandle<TransformLayer>();
+  final _opacityLayer = LayerHandle<OpacityLayer>();
+
+  void updateSources(
+    Animation<double> animation,
+    AnimationController drag,
+    _DragSheetFrameState<dynamic> frame,
+  ) {
+    final changed = !identical(_animation, animation) || !identical(_drag, drag);
+    if (changed && attached) {
+      _animation.removeListener(markNeedsPaint);
+      _drag.removeListener(markNeedsPaint);
+    }
+    _animation = animation;
+    _drag = drag;
+    _frame = frame;
+    if (changed) {
+      if (attached) {
+        _animation.addListener(markNeedsPaint);
+        _drag.addListener(markNeedsPaint);
+      }
+      markNeedsPaint();
+    }
+  }
+
+  set dialog(bool value) {
+    if (_dialog == value) return;
+    _dialog = value;
+    markNeedsPaint();
+  }
+
+  set canLift(bool value) {
+    if (_canLift == value) return;
+    _canLift = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _animation.addListener(markNeedsPaint);
+    _drag.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _animation.removeListener(markNeedsPaint);
+    _drag.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _transformLayer.layer = null;
+    _opacityLayer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  ({int alpha, Matrix4 matrix, bool identity}) _resolveTransform() {
+    final motion = _frame._transition();
+    _matrix.setIdentity();
+    if (_dialog) {
+      final scale = motion.leaving ? 1 - 0.03 * motion.travel : 0.95 + 0.05 * (1 - motion.travel);
+      final rise = motion.leaving ? 4 * motion.travel : 8 * motion.travel;
+      final own = 1 - motion.travel;
+      final alpha = Color.getAlphaFromOpacity((motion.overlay * own).clamp(0.0, 1.0));
+      final isId = (scale - 1.0).abs() < 1e-5 && rise.abs() < 1e-4;
+      if (!isId) {
+        final dx = (size.width - size.width * scale) * 0.5;
+        final dy = (size.height - size.height * scale) * 0.5 + rise;
+        _matrix
+          ..translateByDouble(dx, dy, 0, 1)
+          ..scaleByDouble(scale, scale, 1, 1);
+      }
+      return (alpha: alpha, matrix: _matrix, identity: isId);
+    }
+    final y = math.max(_canLift ? -_stretch : 0.0, _drag.value);
+    final dy = y + motion.travel * size.height;
+    final alpha = Color.getAlphaFromOpacity(motion.overlay.clamp(0.0, 1.0));
+    final isId = dy.abs() < 1e-4;
+    if (!isId) {
+      _matrix.translateByDouble(0, dy, 0, 1);
+    }
+    return (alpha: alpha, matrix: _matrix, identity: isId);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final resolved = _resolveTransform();
+    if (!resolved.identity) {
+      transform.multiply(resolved.matrix);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    final resolved = _resolveTransform();
+    if (resolved.alpha == 0) return false;
+    if (resolved.identity) {
+      return child.hitTest(result, position: position);
+    }
+    return result.addWithPaintTransform(
+      transform: resolved.matrix,
+      position: position,
+      hitTest: (result, position) => child.hitTest(result, position: position),
     );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final resolved = _resolveTransform();
+    if (resolved.alpha == 0) {
+      _opacityLayer.layer = null;
+      _transformLayer.layer = null;
+      return;
+    }
+
+    void paintTransformed(PaintingContext context, Offset offset) {
+      if (resolved.identity) {
+        _transformLayer.layer = null;
+        context.paintChild(child, offset);
+      } else {
+        _transformLayer.layer = context.pushTransform(
+          true,
+          offset,
+          resolved.matrix,
+          (context, offset) => context.paintChild(child, offset),
+          oldLayer: _transformLayer.layer,
+        );
+      }
+    }
+
+    if (resolved.alpha >= 255) {
+      _opacityLayer.layer = null;
+      paintTransformed(context, offset);
+    } else {
+      _opacityLayer.layer = context.pushOpacity(
+        offset,
+        resolved.alpha,
+        paintTransformed,
+        oldLayer: _opacityLayer.layer,
+      );
+    }
   }
 }
 
-/// A full-screen backdrop blur faded by [opacity], always on an opacity layer
-/// of its own, fully shown too.
-///
-/// Measured on the I2208 (profile, 2026-11-18): an opacity layer that comes
-/// and goes (an [Opacity] drops it at 1) cost the first frame of every drag
-/// 18-20 ms of raster; fading by a changing blur radius instead cost 16-28 ms
-/// on every frame. A fixed radius on a layer that stays is neither.
-class _FadingBlur extends LeafRenderObjectWidget {
-  const _FadingBlur({required this.sigma, required this.opacity});
-
-  final double sigma;
-  final double opacity;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderFadingBlur(sigma, opacity);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderFadingBlur renderObject) => renderObject
-    ..sigma = sigma
-    ..opacity = opacity;
+/// Read-only backdrop inspection interface for tests.
+abstract interface class DragSheetBackdropMetrics {
+  double get currentDim;
 }
 
-class _RenderFadingBlur extends RenderBox {
-  _RenderFadingBlur(this._sigma, this._opacity);
+/// Unified render-object backdrop: fixed-sigma cached [BackdropFilterLayer]
+/// faded via a persistent [OpacityLayer] (avoiding first-drag layer churn) +
+/// direct solid-color dim quad (zero `OpacityLayer` for the dim), listening
+/// directly to [animation] and [drag] with ZERO per-frame widget rebuilds.
+class _SheetBackdrop extends LeafRenderObjectWidget {
+  const _SheetBackdrop({
+    required this.animation,
+    required this.drag,
+    required this.frame,
+    required this.sigma,
+  });
 
+  final Animation<double> animation;
+  final AnimationController drag;
+  final _DragSheetFrameState<dynamic> frame;
+  final double sigma;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSheetBackdrop(
+        animation: animation,
+        drag: drag,
+        frame: frame,
+        sigma: sigma,
+      );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSheetBackdrop renderObject) => renderObject
+    ..updateSources(animation, drag, frame)
+    ..sigma = sigma;
+}
+
+class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics {
+  _RenderSheetBackdrop({
+    required this._animation,
+    required this._drag,
+    required this._frame,
+    required this._sigma,
+  }) : _cachedFilter = _sigma > 0 ? ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma) : null;
+
+  Animation<double> _animation;
+  AnimationController _drag;
+  _DragSheetFrameState<dynamic> _frame;
   double _sigma;
+  ui.ImageFilter? _cachedFilter;
+
+  final _blur = LayerHandle<BackdropFilterLayer>();
+  final _blurOpacity = LayerHandle<OpacityLayer>();
+
+  /// Current normalized dim factor (`0..1`) for tests.
+  @override
+  double get currentDim {
+    final motion = _frame._transition();
+    final shown = 1 - (math.max(0.0, _drag.value) / _frame._height).clamp(0.0, 1.0);
+    return (motion.overlay * shown).clamp(0.0, 1.0);
+  }
+
+  void updateSources(
+    Animation<double> animation,
+    AnimationController drag,
+    _DragSheetFrameState<dynamic> frame,
+  ) {
+    final changed = !identical(_animation, animation) || !identical(_drag, drag);
+    if (changed && attached) {
+      _animation.removeListener(markNeedsPaint);
+      _drag.removeListener(markNeedsPaint);
+    }
+    _animation = animation;
+    _drag = drag;
+    _frame = frame;
+    if (changed) {
+      if (attached) {
+        _animation.addListener(markNeedsPaint);
+        _drag.addListener(markNeedsPaint);
+      }
+      markNeedsPaint();
+    }
+  }
+
   set sigma(double value) {
     if (value == _sigma) return;
     _sigma = value;
+    _cachedFilter = value > 0 ? ui.ImageFilter.blur(sigmaX: value, sigmaY: value) : null;
     markNeedsPaint();
   }
 
-  double _opacity;
-  set opacity(double value) {
-    if (value == _opacity) return;
-    _opacity = value;
-    markNeedsPaint();
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _animation.addListener(markNeedsPaint);
+    _drag.addListener(markNeedsPaint);
   }
 
-  final _blur = LayerHandle<BackdropFilterLayer>();
+  @override
+  void detach() {
+    _animation.removeListener(markNeedsPaint);
+    _drag.removeListener(markNeedsPaint);
+    super.detach();
+  }
 
   @override
   bool get sizedByParent => true;
@@ -718,23 +939,39 @@ class _RenderFadingBlur extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final alpha = Color.getAlphaFromOpacity(_opacity);
-    if (alpha == 0 || _sigma <= 0) {
-      layer = null;
-      return;
+    final motion = _frame._transition();
+    final shown = 1 - (math.max(0.0, _drag.value) / _frame._height).clamp(0.0, 1.0);
+    final blurShown = math.max(0.0, 1 - (1 - shown) / Motion.sheetBlurGone);
+    final blurAlpha = Color.getAlphaFromOpacity((motion.blur * blurShown).clamp(0.0, 1.0));
+    final dim = (motion.overlay * shown).clamp(0.0, 1.0);
+
+    final filter = _cachedFilter;
+    if (blurAlpha > 0 && filter != null) {
+      final blur = _blur.layer ??= BackdropFilterLayer();
+      if (!identical(blur.filter, filter)) {
+        blur.filter = filter;
+      }
+      _blurOpacity.layer = context.pushOpacity(
+        offset,
+        blurAlpha,
+        (context, offset) => context.pushLayer(blur, (_, _) {}, offset),
+        oldLayer: _blurOpacity.layer,
+      );
+    } else {
+      _blurOpacity.layer = null;
     }
-    final blur = _blur.layer ??= BackdropFilterLayer();
-    blur.filter = ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma);
-    layer = context.pushOpacity(
-      offset,
-      alpha,
-      (context, offset) => context.pushLayer(blur, (_, _) {}, offset),
-      oldLayer: layer as OpacityLayer?,
-    );
+
+    if (dim > 0) {
+      context.canvas.drawRect(
+        offset & size,
+        Paint()..color = _dim.withValues(alpha: _dim.a * dim),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _blurOpacity.layer = null;
     _blur.layer = null;
     super.dispose();
   }

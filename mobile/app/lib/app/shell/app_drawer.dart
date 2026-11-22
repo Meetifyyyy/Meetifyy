@@ -103,11 +103,21 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
   );
   late final Animation<double> _panel = CurvedAnimation(parent: _motion, curve: _openCurve, reverseCurve: _closeCurve.flipped);
   late final Animation<double> _scrim = CurvedAnimation(parent: _motion, curve: _openCurve);
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
+    _visible = !_motion.isDismissed;
+    _motion.addStatusListener(_onMotionStatus);
     widget.controller.addListener(_sync);
+  }
+
+  void _onMotionStatus(AnimationStatus status) {
+    final nextVisible = status != AnimationStatus.dismissed;
+    if (nextVisible != _visible && mounted) {
+      setState(() => _visible = nextVisible);
+    }
   }
 
   @override
@@ -140,19 +150,30 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
   @override
   void dispose() {
     widget.controller.removeListener(_sync);
-    _motion.dispose();
+    _motion
+      ..removeStatusListener(_onMotionStatus)
+      ..dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_visible && _motion.isDismissed) return const SizedBox.shrink();
     final colors = context.colors;
     final width = math.min(300.0, MediaQuery.sizeOf(context).width * 0.84);
+    final open = widget.controller.isOpen;
+    // Cached inside AnimatedBuilder.child + RepaintBoundary so the drawer's
+    // glass cards and communities box build ONCE instead of ~41 times per slide.
+    final panel = RepaintBoundary(
+      child: IgnorePointer(
+        ignoring: !open,
+        child: _Panel(controller: widget.controller, actions: widget.actions),
+      ),
+    );
     return AnimatedBuilder(
       animation: _motion,
-      builder: (context, _) {
-        if (_motion.isDismissed) return const SizedBox.shrink();
-        final open = widget.controller.isOpen;
+      child: panel,
+      builder: (context, cachedPanel) {
         return Stack(
           children: [
             Positioned.fill(
@@ -171,10 +192,7 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
               width: width,
               child: FractionalTranslation(
                 translation: Offset(_panel.value - 1, 0),
-                child: IgnorePointer(
-                  ignoring: !open,
-                  child: _Panel(controller: widget.controller, actions: widget.actions),
-                ),
+                child: cachedPanel,
               ),
             ),
           ],
@@ -407,55 +425,70 @@ class _ProfileCard extends StatelessWidget {
           ),
         );
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return Pressable(
       onTap: () => onOpen(null),
       semanticLabel: 'View profile',
-      pressedScale: 1,
+      pressedScale: 0.99,
       pressedOpacity: 1,
-      builder: (context, pressed) => Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: pressed ? colors.borderLight : colors.bgSoft,
-          borderRadius: BorderRadius.circular(Radii.md),
+      builder: (context, pressed) => CustomPaint(
+        painter: GlassPainter(
+          spec: GlassSpec.of(GlassTone.neutral, colors),
+          shape: GlassShape.pill,
+          radius: Radii.lg,
+          devicePixelRatio: dpr,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                UserAvatar(avatar: avatar, size: 48, name: name),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(Radii.lg),
+          child: ColoredBox(
+            color: pressed
+                ? (colors.isDark
+                    ? const Color.fromRGBO(255, 255, 255, 0.04)
+                    : const Color.fromRGBO(41, 37, 36, 0.04))
+                : const Color(0x00000000),
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MeetifyyFonts.interStyle(
-                          size: 15,
-                          weight: FontWeight.w600,
-                          height: 1.2,
-                          letterSpacingEm: -0.02,
-                          color: colors.textMain,
+                      UserAvatar(avatar: avatar, size: 48, name: name),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: MeetifyyFonts.interStyle(
+                                size: 15,
+                                weight: FontWeight.w600,
+                                height: 1.2,
+                                letterSpacingEm: -0.02,
+                                color: colors.textMain,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '@$username',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: MeetifyyFonts.interStyle(size: 13, height: 1.2, color: colors.textLight),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '@$username',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MeetifyyFonts.interStyle(size: 13, height: 1.2, color: colors.textLight),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  Row(children: [stat(followers, 'Followers', 'followers'), stat(following, 'Following', 'following')]),
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
-            Row(children: [stat(followers, 'Followers', 'followers'), stat(following, 'Following', 'following')]),
-          ],
+          ),
         ),
       ),
     );

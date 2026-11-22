@@ -1008,27 +1008,41 @@ void main() {
     env.router.go('/post/p-1?commentId=cm-m-0');
     await tester.pumpAndSettle();
 
-    // Restored per-post comment draft appears in ReplyDock
+    // Restored per-post comment draft appears in ReplyDock and Comments header is rendered
     expect(find.text('Saved draft reply'), findsOneWidget);
+    expect(find.text('Comments'), findsOneWidget);
 
-    // Moderator comment (cm-m-0, scrolled into view by highlightCommentId) shows Delete via canDelete: true
+    // Moderator comment (cm-m-0, scrolled into view by highlightCommentId) has
+    // no inline ⋯ menu button; holding the comment opens the menu with Copy,
+    // Delete (via canDelete: true), and Report.
     final modCommentFinder = find.ancestor(
       of: find.textContaining('Moderator-deletable comment #0'),
       matching: find.byType(CommentNodeView),
     );
     await tester.ensureVisible(modCommentFinder);
     await tester.pumpAndSettle();
-    await tester.tap(
+    expect(
       find.descendant(
         of: modCommentFinder,
         matching: find.bySemanticsLabel('More options'),
       ),
+      findsNothing,
     );
+    // Short tap must not open the context menu.
+    await tester.tap(modCommentFinder);
     await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsNothing);
+
+    // Long-press opens the popover menu with Copy, Delete, and Report.
+    await tester.longPress(modCommentFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Report'), findsOneWidget);
     // Close popover menu by tapping outside
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsNothing);
 
     // Scroll to bottom auto-loads next comments page
     await tester.drag(find.byType(ListView).first, const Offset(0, -1200));

@@ -132,7 +132,17 @@ class MediaGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
     final viewportHeight = MediaQuery.sizeOf(context).height;
+    final mediaBorder = BoxDecoration(
+      borderRadius: BorderRadius.circular(_tileRadius),
+      border: Border.all(
+        color: colors.isDark
+            ? const Color.fromRGBO(255, 255, 255, 0.10)
+            : const Color.fromRGBO(41, 37, 36, 0.09),
+        width: 1.0,
+      ),
+    );
 
     if (items.length == 1) {
       final item = items.first;
@@ -150,9 +160,10 @@ class MediaGrid extends StatelessWidget {
           final desiredH = (desiredW / frame.aspect).clamp(minH, maxH);
 
           return Center(
-            child: SizedBox(
+            child: Container(
               width: desiredW,
               height: desiredH,
+              foregroundDecoration: mediaBorder,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(_tileRadius),
                 child: item.isVideo
@@ -199,10 +210,11 @@ class MediaGrid extends StatelessWidget {
                 final frame = frameForAspect(declaredMediaAspect(item));
                 final tileWidth =
                     math.min(rowHeight * frame.aspect, maxTileWidth);
-                return SizedBox(
+                return Container(
                   key: ValueKey('carousel-tile-$postId-$index'),
                   width: tileWidth,
                   height: rowHeight,
+                  foregroundDecoration: mediaBorder,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(_tileRadius),
                     child: item.isVideo

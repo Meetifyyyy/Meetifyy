@@ -190,8 +190,10 @@ void main() {
       await _app(tester);
       await _open<void>(tester);
       double dim() => tester
-          .widget<Opacity>(find.ancestor(of: find.byType(ColoredBox), matching: find.byType(Opacity)).first)
-          .opacity;
+          .renderObjectList(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_SheetBackdrop'))
+          .whereType<DragSheetBackdropMetrics>()
+          .first
+          .currentDim;
       expect(dim(), 1);
       final rest = _contentRect(tester).top;
       final height = _height - (rest - 42);
