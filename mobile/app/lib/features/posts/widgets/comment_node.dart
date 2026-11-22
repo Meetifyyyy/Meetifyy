@@ -61,13 +61,13 @@ class CommentTreeView extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < threads.length; i++) ...[
-            if (i > 0) const SizedBox(height: 18),
+            if (i > 0) const SizedBox(height: 16),
             _CommentThreadBlock(
               key: ValueKey('thread-${threads[i].root.id}'),
               thread: threads[i],
@@ -168,7 +168,7 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < visibleReplies.length; i++) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   CommentNodeView(
                     comment: visibleReplies[i],
                     postAuthorId: widget.postAuthorId,
@@ -182,7 +182,6 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
                     onDelete: () => widget.onDelete(visibleReplies[i]),
                   ),
                 ],
-                const SizedBox(height: 2),
                 Pressable(
                   onTap: () {
                     setState(() {
@@ -196,7 +195,11 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
                     });
                   },
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: EdgeInsets.only(
+                      top: visibleReplies.isEmpty ? 4 : 6,
+                      bottom: 2,
+                      right: 8,
+                    ),
                     child: Text(
                       hiddenCount == 0
                           ? 'Hide replies'
@@ -362,58 +365,54 @@ class CommentNodeView extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Flexible(
-                          flex: 3,
                           child: GestureDetector(
                             onTap: () => _openProfile(context),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    comment.author.shownName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: comment.author.shownName,
                                     style: MeetifyyFonts.interStyle(
-                                      size: 14.55,
+                                      size: 14.5,
                                       weight: FontWeight.w600,
                                       height: 1.25,
                                       color: colors.textMain,
                                     ),
                                   ),
-                                ),
-                                if (comment.author.isCollegeRepresentative) ...[
-                                  const SizedBox(width: 4),
-                                  CollegeRepresentativeBadge(
-                                    collegeName: comment.author.collegeName,
-                                    size: 15,
-                                  ),
+                                  if (comment.author.isCollegeRepresentative)
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 4),
+                                        child: CollegeRepresentativeBadge(
+                                          collegeName:
+                                              comment.author.collegeName,
+                                          size: 15,
+                                        ),
+                                      ),
+                                    ),
+                                  if (comment.author.username.isNotEmpty)
+                                    TextSpan(
+                                      text: ' @${comment.author.username}',
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 13.6,
+                                        height: 1.25,
+                                        color: colors.textMuted,
+                                      ),
+                                    ),
                                 ],
-                              ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
-                        if (comment.author.username.isNotEmpty) ...[
-                          const SizedBox(width: 5),
-                          Flexible(
-                            flex: 2,
-                            child: Text(
-                              '@${comment.author.username}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.8,
-                                height: 1.25,
-                                color: colors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
                         if (timeAgo.isNotEmpty) ...[
                           const SizedBox(width: 4),
                           Text(
                             '·',
                             style: MeetifyyFonts.interStyle(
-                              size: 13.8,
+                              size: 13.6,
                               height: 1.25,
                               color: colors.textMuted.withValues(alpha: 0.6),
                             ),
@@ -422,7 +421,7 @@ class CommentNodeView extends ConsumerWidget {
                           Text(
                             timeAgo,
                             style: MeetifyyFonts.interStyle(
-                              size: 13.8,
+                              size: 13.6,
                               height: 1.25,
                               color: colors.textMuted,
                             ),
@@ -456,8 +455,8 @@ class CommentNodeView extends ConsumerWidget {
                         onTap: menu.toggle,
                         semanticLabel: 'More options',
                         child: SizedBox(
-                          width: 30,
-                          height: 24,
+                          width: 28,
+                          height: 22,
                           child: Center(
                             child: MeetifyyIcon(
                               MeetifyyIcons.moreHorizontal,
@@ -470,15 +469,15 @@ class CommentNodeView extends ConsumerWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2.5),
               RichTextView(
                 text: displayBody,
                 truncate: true,
                 maxChars: 220,
                 maxLines: 5,
                 style: MeetifyyFonts.interStyle(
-                  size: 15.52,
-                  height: 1.55,
+                  size: 15.0,
+                  height: 1.5,
                   color: colors.textMain,
                 ),
               ),
@@ -491,8 +490,8 @@ class CommentNodeView extends ConsumerWidget {
                         comment.isLiked ? 'Unlike comment' : 'Like comment',
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
-                        minWidth: 44,
-                        minHeight: 30,
+                        minWidth: 42,
+                        minHeight: 26,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -507,7 +506,7 @@ class CommentNodeView extends ConsumerWidget {
                                 ? activeLikeColor
                                 : colors.textMuted,
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 4.5),
                           Text(
                             '${comment.likesCount}',
                             style: MeetifyyFonts.interStyle(
@@ -517,17 +516,21 @@ class CommentNodeView extends ConsumerWidget {
                               color: comment.isLiked
                                   ? activeLikeColor
                                   : colors.textMuted,
+                            ).copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   Pressable(
                     onTap: onReply,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 30),
+                      constraints: const BoxConstraints(minHeight: 26),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Center(

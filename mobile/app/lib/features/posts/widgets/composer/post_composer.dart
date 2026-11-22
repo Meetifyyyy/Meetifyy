@@ -48,12 +48,14 @@ class PostComposer extends ConsumerStatefulWidget {
 class _PostComposerState extends ConsumerState<PostComposer>
     with TickerProviderStateMixin {
   static const _expandDuration = Duration(milliseconds: 280);
-  static const _collapseDuration = Duration(milliseconds: 250);
+  static const _collapseDuration = Duration(milliseconds: 280);
   static const _sectionDuration = Duration(milliseconds: 240);
-  static const _sectionReverseDuration = Duration(milliseconds: 200);
+  static const _sectionReverseDuration = Duration(milliseconds: 240);
 
-  /// Material 3 Emphasized / `useExpandFlip.js` `cubic-bezier(0.2, 0, 0, 1)`:
-  /// starts with zero snap velocity and lands feather-soft.
+  /// Material 3 Emphasized / `useExpandFlip.js` `cubic-bezier(0.2, 0, 0, 1)`.
+  /// `CurvedAnimation` evaluates `reverseCurve` directly at `t` (`1 → 0`), so
+  /// `.flipped` (`1 - curve(1 - t)`) is required to get the exact same smooth
+  /// start and feather-soft landing when closing instead of slamming shut.
   static const _flipCurve = Cubic(0.2, 0.0, 0.0, 1.0);
 
   final TextEditingController _textController = TextEditingController();
@@ -67,17 +69,17 @@ class _PostComposerState extends ConsumerState<PostComposer>
   late final Animation<double> _expandAnim = CurvedAnimation(
     parent: _expandCtrl,
     curve: _flipCurve,
-    reverseCurve: _flipCurve,
+    reverseCurve: _flipCurve.flipped,
   );
-  // Opening: fades in from 20% → 85%; Closing: fades out first (100% → 55%)
-  // before the collapsing edge reaches the action buttons.
+  // Opening: fades in from 18% → 85%; Closing: fades out smoothly across the
+  // first half of the glide (`t: 1.0 → 0.45`) before the card finishes closing.
   late final Animation<double> _contentOpacityAnim = CurvedAnimation(
     parent: _expandCtrl,
-    curve: const Interval(0.20, 0.85, curve: Curves.easeOut),
-    reverseCurve: const Interval(0.55, 1.0, curve: Curves.easeIn),
+    curve: const Interval(0.18, 0.85, curve: Curves.easeOut),
+    reverseCurve: const Interval(0.45, 1.0, curve: Curves.easeOut),
   );
   late final Animation<Offset> _contentSlideAnim = Tween<Offset>(
-    begin: const Offset(0, -0.08),
+    begin: const Offset(0, -0.06),
     end: Offset.zero,
   ).animate(_contentOpacityAnim);
 
@@ -89,7 +91,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
   late final Animation<double> _pollAnim = CurvedAnimation(
     parent: _pollCtrl,
     curve: _flipCurve,
-    reverseCurve: _flipCurve,
+    reverseCurve: _flipCurve.flipped,
   );
 
   late final AnimationController _mediaCtrl = AnimationController(
@@ -100,7 +102,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
   late final Animation<double> _mediaAnim = CurvedAnimation(
     parent: _mediaCtrl,
     curve: _flipCurve,
-    reverseCurve: _flipCurve,
+    reverseCurve: _flipCurve.flipped,
   );
 
   bool _lastExpanded = false;
@@ -412,6 +414,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
             ),
           // Tight action row directly under the text input (no divider line).
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               _ComposerToolButton(
                 icon: MeetifyyIcons.image,
@@ -432,7 +435,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
               const Spacer(),
               if (state.content.isNotEmpty) ...[
                 _CharacterLimitRing(limit: limit),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
               ],
               Pressable(
                 enabled: state.canSubmit,
@@ -440,33 +443,31 @@ class _PostComposerState extends ConsumerState<PostComposer>
                 semanticLabel: 'Publish post',
                 child: Opacity(
                   opacity: state.canSubmit ? 1.0 : 0.45,
-                  child: DecoratedBox(
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 17),
                     decoration: BoxDecoration(
                       color: colors.primary,
                       borderRadius: BorderRadius.circular(Radii.full),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 17,
-                        vertical: 8,
-                      ),
-                      child: state.submitting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: MeetifyySpinner.button(
-                                color: Color(0xFFFFFFFF),
-                              ),
-                            )
-                          : Text(
-                              'Post',
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.8,
-                                weight: FontWeight.w600,
-                                color: const Color(0xFFFFFFFF),
-                              ),
+                    alignment: Alignment.center,
+                    child: state.submitting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: MeetifyySpinner.button(
+                              color: Color(0xFFFFFFFF),
                             ),
-                    ),
+                          )
+                        : Text(
+                            'Post',
+                            style: MeetifyyFonts.interStyle(
+                              size: 13.8,
+                              height: 1.0,
+                              weight: FontWeight.w600,
+                              color: const Color(0xFFFFFFFF),
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -502,10 +503,6 @@ class _PostComposerState extends ConsumerState<PostComposer>
       ),
     );
 
-    final baseBorder = colors.borderLight;
-    final expandedBorder =
-        colors.primary.withValues(alpha: colors.isDark ? 0.42 : 0.25);
-
     return RepaintBoundary(
       child: TapRegion(
         onTapOutside: (event) {
@@ -521,22 +518,14 @@ class _PostComposerState extends ConsumerState<PostComposer>
             notifier.collapseIfEmpty();
           }
         },
-        child: AnimatedBuilder(
-          animation: _expandAnim,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bgWhite,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.borderLight),
+            boxShadow: Shadows.sm(colors),
+          ),
           child: cardContent,
-          builder: (context, child) {
-            final borderColor =
-                Color.lerp(baseBorder, expandedBorder, _expandAnim.value)!;
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.bgWhite,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: borderColor),
-                boxShadow: Shadows.sm(colors),
-              ),
-              child: child,
-            );
-          },
         ),
       ),
     );
@@ -567,24 +556,21 @@ class _ComposerToolButton extends StatelessWidget {
       semanticLabel: semanticLabel,
       child: Opacity(
         opacity: enabled ? 1.0 : 0.4,
-        child: DecoratedBox(
+        child: Container(
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             color: active
                 ? colors.primary.withValues(alpha: colors.isDark ? 0.18 : 0.10)
                 : const Color(0x00000000),
             borderRadius: BorderRadius.circular(Radii.full),
           ),
-          child: SizedBox(
-            width: 36,
-            height: 34,
-            child: Center(
-              child: MeetifyyIcon(
-                icon,
-                size: 18.5,
-                strokeWidth: 1.9,
-                color: active ? colors.primary : colors.iconBase,
-              ),
-            ),
+          alignment: Alignment.center,
+          child: MeetifyyIcon(
+            icon,
+            size: 19,
+            strokeWidth: 1.9,
+            color: active ? colors.primary : colors.iconBase,
           ),
         ),
       ),
@@ -679,44 +665,203 @@ class _ComposerMediaStrip extends StatelessWidget {
   }
 }
 
-class _CharacterLimitRing extends StatelessWidget {
+class _CharacterLimitRing extends StatefulWidget {
   const _CharacterLimitRing({required this.limit});
 
   final TextLimitStatus limit;
 
   @override
+  State<_CharacterLimitRing> createState() => _CharacterLimitRingState();
+}
+
+class _CharacterLimitRingState extends State<_CharacterLimitRing>
+    with SingleTickerProviderStateMixin {
+  static const _autoHideDuration = Duration(milliseconds: 2600);
+
+  late final AnimationController _pillCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 170),
+  );
+  late final Animation<double> _pillAnim = CurvedAnimation(
+    parent: _pillCtrl,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  late final Animation<double> _pillScale = Tween<double>(
+    begin: 0.90,
+    end: 1.0,
+  ).animate(_pillAnim);
+
+  Timer? _hideTimer;
+  bool _showPill = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pillCtrl.addStatusListener(_onPillStatus);
+  }
+
+  void _onPillStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _pillCtrl
+      ..removeStatusListener(_onPillStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _togglePill() {
+    _hideTimer?.cancel();
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_showPill) {
+      setState(() => _showPill = false);
+      if (reduced) {
+        _pillCtrl.value = 0.0;
+      } else {
+        unawaited(_pillCtrl.reverse());
+      }
+      return;
+    }
+
+    setState(() => _showPill = true);
+    if (reduced) {
+      _pillCtrl.value = 1.0;
+    } else {
+      unawaited(_pillCtrl.forward());
+    }
+    _hideTimer = Timer(_autoHideDuration, () {
+      if (!mounted) return;
+      setState(() => _showPill = false);
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _pillCtrl.value = 0.0;
+      } else {
+        unawaited(_pillCtrl.reverse());
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final limit = widget.limit;
     final ringColor = limit.isAtLimit
         ? colors.danger
         : (limit.isNearLimit ? const Color(0xFFF59E0B) : colors.primary);
+    final pillVisible = _showPill || !_pillCtrl.isDismissed;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (limit.isNearLimit) ...[
-          Text(
-            '${limit.remaining}',
-            style: MeetifyyFonts.interStyle(
-              size: 11.5,
-              weight: FontWeight.w600,
-              color: ringColor,
-            ),
-          ),
-          const SizedBox(width: 6),
-        ],
-        SizedBox(
-          width: 20,
-          height: 20,
-          child: CustomPaint(
-            painter: _RingPainter(
-              progress: limit.progress,
-              trackColor: colors.border,
-              fillColor: ringColor,
-            ),
+    final Color pillBg;
+    final Color pillBorder;
+    final Color pillTextColor;
+    if (limit.isAtLimit) {
+      pillBg = colors.danger.withValues(alpha: colors.isDark ? 0.22 : 0.12);
+      pillBorder = colors.danger.withValues(alpha: colors.isDark ? 0.42 : 0.28);
+      pillTextColor = colors.danger;
+    } else if (limit.isNearLimit) {
+      pillBg = const Color(0xFFF59E0B)
+          .withValues(alpha: colors.isDark ? 0.20 : 0.13);
+      pillBorder = const Color(0xFFF59E0B)
+          .withValues(alpha: colors.isDark ? 0.40 : 0.28);
+      pillTextColor =
+          colors.isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    } else {
+      pillBg = colors.isDark ? const Color(0xFF1F242D) : colors.bgSoft;
+      pillBorder = colors.borderLight;
+      pillTextColor = colors.textMuted;
+    }
+
+    return Semantics(
+      button: true,
+      label: '${limit.chars} of ${limit.max} characters',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _togglePill,
+        child: SizedBox(
+          height: 36,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (pillVisible)
+                SizeTransition(
+                  axis: Axis.horizontal,
+                  alignment: Alignment.centerRight,
+                  sizeFactor: _pillAnim,
+                  child: FadeTransition(
+                    opacity: _pillAnim,
+                    child: ScaleTransition(
+                      scale: _pillScale,
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 7),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: pillBg,
+                            borderRadius: BorderRadius.circular(Radii.full),
+                            border: Border.all(color: pillBorder, width: 0.75),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              '${limit.chars}/${limit.max}',
+                              style: MeetifyyFonts.interStyle(
+                                size: 11.5,
+                                height: 1.0,
+                                weight: FontWeight.w600,
+                                color: pillTextColor,
+                              ).copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (limit.isNearLimit) ...[
+                Text(
+                  '${limit.remaining}',
+                  style: MeetifyyFonts.interStyle(
+                    size: 11.5,
+                    height: 1.0,
+                    weight: FontWeight.w600,
+                    color: ringColor,
+                  ).copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CustomPaint(
+                    painter: _RingPainter(
+                      progress: limit.progress,
+                      trackColor: colors.border,
+                      fillColor: ringColor,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

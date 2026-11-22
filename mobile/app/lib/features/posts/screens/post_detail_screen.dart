@@ -134,9 +134,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
     Widget body;
     if (post == null && detail.loading) {
-      body = const Padding(
-        padding: EdgeInsets.all(16),
-        child: PostPreviewSkeleton(),
+      body = ListView(
+        padding: EdgeInsets.only(bottom: navInset + 84),
+        children: const [
+          _PostContentSkeleton(),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: CommentsSkeleton(),
+          ),
+        ],
       );
     } else if (post == null && detail.error != null) {
       body = !online
@@ -162,51 +168,55 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  CommentTreeView(
-                    threads: threads,
-                    postAuthorId: post.author.id,
-                    replyTargetId: detail.replyTo?.id,
-                    onReply: _startReply,
-                    onLike: notifier.toggleCommentLike,
-                    onDelete: (c) => unawaited(notifier.deleteComment(c.id)),
-                  ),
-                  if (detail.hasMoreComments) ...[
-                    const SizedBox(height: 12),
-                    Center(
-                      child: detail.loadingMoreComments
-                          ? const MeetifyySpinner(size: 18)
-                          : Pressable(
-                              onTap: () =>
-                                  unawaited(notifier.loadMoreComments()),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius:
-                                      BorderRadius.circular(Radii.full),
-                                  border: Border.all(color: colors.border),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                    vertical: 8,
-                                  ),
-                                  child: Text(
-                                    'Load more comments',
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 13.4,
-                                      weight: FontWeight.w600,
-                                      color: colors.primary,
+              child: detail.loadingComments
+                  ? const CommentsSkeleton()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CommentTreeView(
+                          threads: threads,
+                          postAuthorId: post.author.id,
+                          replyTargetId: detail.replyTo?.id,
+                          onReply: _startReply,
+                          onLike: notifier.toggleCommentLike,
+                          onDelete: (c) =>
+                              unawaited(notifier.deleteComment(c.id)),
+                        ),
+                        if (detail.hasMoreComments) ...[
+                          const SizedBox(height: 12),
+                          Center(
+                            child: detail.loadingMoreComments
+                                ? const MeetifyySpinner(size: 18)
+                                : Pressable(
+                                    onTap: () =>
+                                        unawaited(notifier.loadMoreComments()),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius:
+                                            BorderRadius.circular(Radii.full),
+                                        border:
+                                            Border.all(color: colors.border),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                          vertical: 8,
+                                        ),
+                                        child: Text(
+                                          'Load more comments',
+                                          style: MeetifyyFonts.interStyle(
+                                            size: 13.4,
+                                            weight: FontWeight.w600,
+                                            color: colors.primary,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
-                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
             ),
           ],
         ),
@@ -238,7 +248,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               child: Padding(
                 padding: EdgeInsets.only(
                   top: viewPadding.top,
-                  left: 8,
+                  left: 6,
                   right: 14,
                 ),
                 child: Row(
@@ -247,22 +257,22 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       onTap: _goBack,
                       semanticLabel: 'Back',
                       child: SizedBox(
-                        width: 38,
-                        height: 38,
+                        width: 40,
+                        height: 40,
                         child: Center(
                           child: MeetifyyIcon(
                             MeetifyyIcons.chevronLeft,
-                            size: 21,
+                            size: 20,
                             color: colors.textMain,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Text(
                       'Post',
                       style: MeetifyyFonts.interStyle(
-                        size: 18.8,
+                        size: 19,
                         weight: FontWeight.w700,
                         letterSpacingEm: -0.015,
                         color: colors.textMain,
@@ -308,6 +318,138 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Simple full-bleed post placeholder for cold permalink opens (`PostView.jsx`
+/// `PostContentSkeleton`).
+class _PostContentSkeleton extends StatelessWidget {
+  const _PostContentSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.borderLight)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Skeleton.circle(size: 38.8),
+                  SizedBox(width: 10.18),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Skeleton.text(width: 136, height: 14),
+                      SizedBox(height: 6),
+                      Skeleton.text(width: 88, height: 11),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Skeleton(width: constraints.maxWidth, height: 14, radius: 4),
+              const SizedBox(height: 10),
+              Skeleton(width: constraints.maxWidth * 0.92, height: 14, radius: 4),
+              const SizedBox(height: 10),
+              Skeleton(width: constraints.maxWidth * 0.60, height: 14, radius: 4),
+              const SizedBox(height: 40),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Simple 3-row comment list placeholder while comments load (`PostView.jsx`
+/// `CommentsSkeleton`). Mirrors `CommentNodeView`'s exact `38.8 px` avatar,
+/// `8 px` gap, header row, and varied body lines.
+class CommentsSkeleton extends StatelessWidget {
+  const CommentsSkeleton({super.key});
+
+  static const _rows = <({double name, double handle, List<double> lines})>[
+    (name: 84, handle: 64, lines: [0.92, 0.58]),
+    (name: 104, handle: 72, lines: [0.74]),
+    (name: 68, handle: 56, lines: [0.96, 0.81]),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Loading comments',
+      liveRegion: true,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < _rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 18),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Skeleton.circle(size: 38.8),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              height: 20,
+                              child: Row(
+                                children: [
+                                  Skeleton(
+                                    width: _rows[i].name,
+                                    height: 12,
+                                    radius: 4,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Skeleton(
+                                    width: _rows[i].handle,
+                                    height: 10,
+                                    radius: 4,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Skeleton(
+                                    width: 22,
+                                    height: 10,
+                                    radius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            for (final widthFrac in _rows[i].lines) ...[
+                              const SizedBox(height: 8),
+                              Skeleton(
+                                width: constraints.maxWidth * widthFrac,
+                                height: 12,
+                                radius: 4,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

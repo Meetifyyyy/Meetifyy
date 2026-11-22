@@ -147,7 +147,7 @@ class PostCard extends ConsumerWidget {
       children: [
         Padding(
           padding: isDetailed
-              ? const EdgeInsets.fromLTRB(14, 14, 14, 12)
+              ? const EdgeInsets.fromLTRB(14, 16, 14, 12)
               : const EdgeInsets.all(15.52),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -258,17 +258,25 @@ class PostCard extends ConsumerWidget {
 
                   // Body text
                   if (current.content.trim().isNotEmpty) ...[
-                    const SizedBox(height: 11.64),
+                    SizedBox(height: isDetailed ? 12 : 11.64),
                     RichTextView(
                       text: current.content,
                       truncate: !isDetailed,
+                      style: isDetailed
+                          ? MeetifyyFonts.interStyle(
+                              size: 16.5,
+                              height: 1.5,
+                              weight: FontWeight.w400,
+                              color: colors.textMain,
+                            )
+                          : null,
                       onTapBackground: isDetailed ? null : () => _openPost(context),
                     ),
                   ],
 
                   // Media attachments
                   if (current.media.isNotEmpty) ...[
-                    const SizedBox(height: 11.64),
+                    SizedBox(height: isDetailed ? 12 : 11.64),
                     MediaGrid(
                       postId: current.id,
                       items: current.media,
@@ -278,13 +286,13 @@ class PostCard extends ConsumerWidget {
 
                   // Link preview (shown when no media is attached)
                   if (current.media.isEmpty && current.linkPreview != null) ...[
-                    const SizedBox(height: 11.64),
+                    SizedBox(height: isDetailed ? 12 : 11.64),
                     LinkPreviewCard(preview: current.linkPreview!),
                   ],
 
                   // Poll
                   if (current.poll != null) ...[
-                    const SizedBox(height: 11.64),
+                    SizedBox(height: isDetailed ? 12 : 11.64),
                     PollCard(
                       poll: current.poll!,
                       viewerId: userId,
@@ -294,19 +302,31 @@ class PostCard extends ConsumerWidget {
                     ),
                   ],
 
-                  // Detailed date-time stamp on /post/:id
+                  // Detailed date-time stamp on /post/:id with hairline divider
+                  // so PostActions sits midway between the two dividers
+                  // (`Post.module.css` `.postDetailed > .postExactTime`).
                   if (isDetailed) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      formatDetailedDateTime(current.createdAt),
-                      style: MeetifyyFonts.interStyle(
-                        size: 12.6,
-                        color: colors.textLight,
+                    SizedBox(height: current.poll != null ? 16 : 12),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: colors.borderLight),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          formatDetailedDateTime(current.createdAt),
+                          style: MeetifyyFonts.interStyle(
+                            size: 12.6,
+                            color: colors.textMuted,
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-
-                  const SizedBox(height: 13.58),
+                    const SizedBox(height: 12),
+                  ] else
+                    const SizedBox(height: 13.58),
                   PostActions(
                     isLiked: current.isLiked,
                     likesCount: current.likesCount,
@@ -411,18 +431,19 @@ class _PostSubtitle extends StatelessWidget {
     );
 
     if (community != null && community.name.trim().isNotEmpty) {
+      final highlightColor =
+          colors.isDark ? const Color(0xFF3B82F6) : colors.primary;
       return GestureDetector(
         onTap: onTapCommunity,
         child: Text.rich(
           TextSpan(
             style: baseStyle,
             children: [
-              const TextSpan(text: 'in '),
               TextSpan(
                 text: community.name.trim(),
                 style: baseStyle.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colors.textMuted,
+                  fontWeight: FontWeight.w700,
+                  color: highlightColor,
                 ),
               ),
               if (timeLabel.isNotEmpty) TextSpan(text: ' · $timeLabel'),

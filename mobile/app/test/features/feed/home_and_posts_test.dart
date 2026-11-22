@@ -129,12 +129,14 @@ class _MockApiAdapter implements HttpClientAdapter {
     required this.communities,
     this.bookmarks = const <Map<String, Object?>>[],
     this.commentsByPost = const <String, List<Map<String, Object?>>>{},
+    this.postDetailGate,
   });
 
   final List<Map<String, Object?>> posts;
   final List<Map<String, Object?>> communities;
   final List<Map<String, Object?>> bookmarks;
   final Map<String, List<Map<String, Object?>>> commentsByPost;
+  final Completer<void>? postDetailGate;
   final List<String> calls = <String>[];
 
   ResponseBody _json(int status, Object body) => ResponseBody.fromString(
@@ -260,6 +262,9 @@ class _MockApiAdapter implements HttpClientAdapter {
     }
     if (method == 'GET' && path.startsWith('/api/posts/')) {
       final id = path.split('/').last;
+      if (postDetailGate != null && !postDetailGate!.isCompleted) {
+        await postDetailGate!.future;
+      }
       if (id == 'missing') return _json(404, {'message': 'Post not found'});
       final found = posts.cast<Map<String, Object?>?>().firstWhere(
             (p) => p?['id'] == id,
@@ -413,6 +418,7 @@ Future<({ProviderContainer container, GoRouter router, _MockApiAdapter adapter})
   List<Map<String, Object?>>? communities,
   List<Map<String, Object?>>? bookmarks,
   Map<String, List<Map<String, Object?>>>? commentsByPost,
+  Completer<void>? postDetailGate,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -425,6 +431,7 @@ Future<({ProviderContainer container, GoRouter router, _MockApiAdapter adapter})
     communities: communities ?? _fixtureCommunities(),
     bookmarks: bookmarks ?? [_fixturePosts()[1]],
     commentsByPost: commentsByPost ?? {'p-1': _fixtureComments()},
+    postDetailGate: postDetailGate,
   );
   final resolvedSession =
       session ?? SessionState.signedIn(CurrentUser.fromJson(_verifiedUserJson()));
@@ -774,5 +781,50 @@ void main() {
 
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('PostComposer character ring shows N/2000 pill on tap and auto-hides', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PostComposer));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).first, 'Hello campus');
+    await tester.pumpAndSettle();
+
+    expect(find.text('12/2000'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('12 of 2000 characters'));
+    await tester.pumpAndSettle();
+    expect(find.text('12/2000'), findsOneWidget);
+
+    // Auto-hides cleanly after the 2.6s timer elapses
+    await tester.pump(const Duration(milliseconds: 2700));
+    await tester.pumpAndSettle();
+    expect(find.text('12/2000'), findsNothing);
+  });
+
+  testWidgets('PostDetailScreen shows CommentsSkeleton while seeded post comments load', (tester) async {
+    final gate = Completer<void>();
+    final env = await _pumpApp(tester, postDetailGate: gate);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    // Community post subtitle on Home shows the community name directly without "in "
+    expect(find.textContaining('in Design Club'), findsNothing);
+
+    // Navigate to seeded post p-1 while comments request is still in flight
+    unawaited(env.router.push('/post/p-1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(CommentsSkeleton), findsOneWidget);
+    expect(find.text('No comments yet. Start the conversation!'), findsNothing);
+
+    // Complete comments request -> skeleton disappears and real comments render
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(CommentsSkeleton), findsNothing);
+    expect(find.text('Count me in!'), findsOneWidget);
   });
 }

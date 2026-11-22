@@ -96,6 +96,7 @@ class PostDetailState {
     this.comments = const <Comment>[],
     this.commentsNextCursor,
     this.loading = false,
+    this.loadingComments = false,
     this.loadingMoreComments = false,
     this.notFound = false,
     this.error,
@@ -107,6 +108,7 @@ class PostDetailState {
   final List<Comment> comments;
   final String? commentsNextCursor;
   final bool loading;
+  final bool loadingComments;
   final bool loadingMoreComments;
   final bool notFound;
   final Object? error;
@@ -124,6 +126,7 @@ class PostDetailState {
     String? commentsNextCursor,
     bool clearCommentsNextCursor = false,
     bool? loading,
+    bool? loadingComments,
     bool? loadingMoreComments,
     bool? notFound,
     Object? error,
@@ -139,6 +142,7 @@ class PostDetailState {
           ? null
           : (commentsNextCursor ?? this.commentsNextCursor),
       loading: loading ?? this.loading,
+      loadingComments: loadingComments ?? this.loadingComments,
       loadingMoreComments: loadingMoreComments ?? this.loadingMoreComments,
       notFound: notFound ?? this.notFound,
       error: clearError ? null : (error ?? this.error),
@@ -181,6 +185,7 @@ class PostDetailController extends Notifier<PostDetailState> {
       comments: seededComments,
       commentsNextCursor: seeded?.commentsNextCursor,
       loading: seeded == null,
+      loadingComments: seeded != null && seeded.comments == null,
     );
   }
 
@@ -245,19 +250,33 @@ class PostDetailController extends Notifier<PostDetailState> {
         commentsNextCursor: fetched.commentsNextCursor,
         clearCommentsNextCursor: fetched.commentsNextCursor == null,
         loading: false,
+        loadingComments: false,
         notFound: false,
         clearError: true,
       );
     } on HttpFailure catch (failure) {
       if (!ref.mounted) return;
       if (failure.isNotFound) {
-        state = state.copyWith(loading: false, notFound: true, clearError: true);
+        state = state.copyWith(
+          loading: false,
+          loadingComments: false,
+          notFound: true,
+          clearError: true,
+        );
       } else {
-        state = state.copyWith(loading: false, error: failure);
+        state = state.copyWith(
+          loading: false,
+          loadingComments: false,
+          error: failure,
+        );
       }
     } on Object catch (error) {
       if (!ref.mounted) return;
-      state = state.copyWith(loading: false, error: error);
+      state = state.copyWith(
+        loading: false,
+        loadingComments: false,
+        error: error,
+      );
     }
   }
 
