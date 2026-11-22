@@ -61,13 +61,13 @@ class CommentTreeView extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < threads.length; i++) ...[
-            if (i > 0) const SizedBox(height: 16),
+            if (i > 0) const SizedBox(height: 14),
             _CommentThreadBlock(
               key: ValueKey('thread-${threads[i].root.id}'),
               thread: threads[i],
@@ -168,7 +168,7 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < visibleReplies.length; i++) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   CommentNodeView(
                     comment: visibleReplies[i],
                     postAuthorId: widget.postAuthorId,
@@ -196,7 +196,7 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
                   },
                   child: Padding(
                     padding: EdgeInsets.only(
-                      top: visibleReplies.isEmpty ? 4 : 6,
+                      top: visibleReplies.isEmpty ? 2 : 5,
                       bottom: 2,
                       right: 8,
                     ),
@@ -373,9 +373,9 @@ class CommentNodeView extends ConsumerWidget {
                                   TextSpan(
                                     text: comment.author.shownName,
                                     style: MeetifyyFonts.interStyle(
-                                      size: 14.5,
+                                      size: 14.4,
                                       weight: FontWeight.w600,
-                                      height: 1.25,
+                                      height: 1.15,
                                       color: colors.textMain,
                                     ),
                                   ),
@@ -387,7 +387,7 @@ class CommentNodeView extends ConsumerWidget {
                                         child: CollegeRepresentativeBadge(
                                           collegeName:
                                               comment.author.collegeName,
-                                          size: 15,
+                                          size: 14,
                                         ),
                                       ),
                                     ),
@@ -395,8 +395,8 @@ class CommentNodeView extends ConsumerWidget {
                                     TextSpan(
                                       text: ' @${comment.author.username}',
                                       style: MeetifyyFonts.interStyle(
-                                        size: 13.6,
-                                        height: 1.25,
+                                        size: 13.4,
+                                        height: 1.15,
                                         color: colors.textMuted,
                                       ),
                                     ),
@@ -404,6 +404,10 @@ class CommentNodeView extends ConsumerWidget {
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              textHeightBehavior: const TextHeightBehavior(
+                                applyHeightToFirstAscent: false,
+                                applyHeightToLastDescent: false,
+                              ),
                             ),
                           ),
                         ),
@@ -412,8 +416,8 @@ class CommentNodeView extends ConsumerWidget {
                           Text(
                             '·',
                             style: MeetifyyFonts.interStyle(
-                              size: 13.6,
-                              height: 1.25,
+                              size: 13.4,
+                              height: 1.15,
                               color: colors.textMuted.withValues(alpha: 0.6),
                             ),
                           ),
@@ -421,8 +425,8 @@ class CommentNodeView extends ConsumerWidget {
                           Text(
                             timeAgo,
                             style: MeetifyyFonts.interStyle(
-                              size: 13.6,
-                              height: 1.25,
+                              size: 13.4,
+                              height: 1.15,
                               color: colors.textMuted,
                             ),
                           ),
@@ -456,7 +460,7 @@ class CommentNodeView extends ConsumerWidget {
                         semanticLabel: 'More options',
                         child: SizedBox(
                           width: 28,
-                          height: 22,
+                          height: 18,
                           child: Center(
                             child: MeetifyyIcon(
                               MeetifyyIcons.moreHorizontal,
@@ -469,15 +473,15 @@ class CommentNodeView extends ConsumerWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 2.5),
+              const SizedBox(height: 1.5),
               RichTextView(
                 text: displayBody,
                 truncate: true,
                 maxChars: 220,
                 maxLines: 5,
                 style: MeetifyyFonts.interStyle(
-                  size: 15.0,
-                  height: 1.5,
+                  size: 14.8,
+                  height: 1.45,
                   color: colors.textMain,
                 ),
               ),
@@ -491,7 +495,7 @@ class CommentNodeView extends ConsumerWidget {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         minWidth: 42,
-                        minHeight: 26,
+                        minHeight: 24,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -501,7 +505,7 @@ class CommentNodeView extends ConsumerWidget {
                             comment.isLiked
                                 ? PostActions.thumbUpSolid
                                 : PostActions.thumbUpOutline,
-                            size: 14.5,
+                            size: 14,
                             color: comment.isLiked
                                 ? activeLikeColor
                                 : colors.textMuted,
@@ -510,7 +514,7 @@ class CommentNodeView extends ConsumerWidget {
                           Text(
                             '${comment.likesCount}',
                             style: MeetifyyFonts.interStyle(
-                              size: 12.6,
+                              size: 12.4,
                               height: 1.0,
                               weight: FontWeight.w600,
                               color: comment.isLiked
@@ -530,14 +534,14 @@ class CommentNodeView extends ConsumerWidget {
                   Pressable(
                     onTap: onReply,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 26),
+                      constraints: const BoxConstraints(minHeight: 24),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Center(
                           child: Text(
                             'Reply',
                             style: MeetifyyFonts.interStyle(
-                              size: 12.6,
+                              size: 12.4,
                               height: 1.0,
                               weight: FontWeight.w600,
                               color: isReplying
@@ -559,15 +563,27 @@ class CommentNodeView extends ConsumerWidget {
 
     if (!isReplying) return row;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: row,
-      ),
+    // Bleed the active-reply tint outside the row bounds so activating Reply
+    // never shifts the comment's position (`CommentNode.module.css` ::before).
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -8,
+          right: -8,
+          top: -6,
+          bottom: -6,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        row,
+      ],
     );
   }
 }

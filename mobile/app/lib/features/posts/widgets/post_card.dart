@@ -147,7 +147,7 @@ class PostCard extends ConsumerWidget {
       children: [
         Padding(
           padding: isDetailed
-              ? const EdgeInsets.fromLTRB(14, 16, 14, 12)
+              ? const EdgeInsets.fromLTRB(14, 14, 14, 10)
               : const EdgeInsets.all(15.52),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -306,7 +306,7 @@ class PostCard extends ConsumerWidget {
                   // so PostActions sits midway between the two dividers
                   // (`Post.module.css` `.postDetailed > .postExactTime`).
                   if (isDetailed) ...[
-                    SizedBox(height: current.poll != null ? 16 : 12),
+                    SizedBox(height: current.poll != null ? 14 : 10),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         border: Border(
@@ -314,7 +314,7 @@ class PostCard extends ConsumerWidget {
                         ),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: Text(
                           formatDetailedDateTime(current.createdAt),
                           style: MeetifyyFonts.interStyle(
@@ -324,9 +324,9 @@ class PostCard extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                   ] else
-                    const SizedBox(height: 13.58),
+                    const SizedBox(height: 12),
                   PostActions(
                     isLiked: current.isLiked,
                     likesCount: current.likesCount,

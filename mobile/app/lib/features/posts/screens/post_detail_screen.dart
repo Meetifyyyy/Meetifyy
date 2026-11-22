@@ -390,13 +390,13 @@ class CommentsSkeleton extends StatelessWidget {
       liveRegion: true,
       child: ExcludeSemantics(
         child: Padding(
-          padding: const EdgeInsets.only(top: 16, bottom: 8),
+          padding: const EdgeInsets.only(top: 14, bottom: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < _rows.length; i++) ...[
-                if (i > 0) const SizedBox(height: 18),
+                if (i > 0) const SizedBox(height: 16),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -409,7 +409,7 @@ class CommentsSkeleton extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             SizedBox(
-                              height: 20,
+                              height: 16,
                               child: Row(
                                 children: [
                                   Skeleton(
@@ -433,7 +433,7 @@ class CommentsSkeleton extends StatelessWidget {
                               ),
                             ),
                             for (final widthFrac in _rows[i].lines) ...[
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               Skeleton(
                                 width: constraints.maxWidth * widthFrac,
                                 height: 12,

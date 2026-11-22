@@ -179,6 +179,12 @@ class _RichTextViewState extends State<RichTextView> {
 
     final rich = Text.rich(
       TextSpan(style: baseStyle, children: spans),
+      // Trim excess top/bottom half-leading while preserving multi-line
+      // line-height rhythm so gaps above and below body/comment text stay exact.
+      textHeightBehavior: const TextHeightBehavior(
+        applyHeightToFirstAscent: false,
+        applyHeightToLastDescent: false,
+      ),
     );
 
     if (widget.onTapBackground == null) return rich;
