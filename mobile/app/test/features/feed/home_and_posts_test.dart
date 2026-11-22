@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/meetifyy_app.dart';
 import 'package:meetifyy/app/router/app_router.dart';
+import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/core/config/app_config.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/network/connectivity.dart';
@@ -508,7 +509,9 @@ void main() {
     env.router.go('/home');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Create poll'));
+    await tester.tap(find.byType(PostComposer));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Toggle poll'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PollEditor), findsOneWidget);
@@ -577,24 +580,24 @@ void main() {
     expect(env.adapter.calls, contains('POST /api/reports'));
   });
 
-  testWidgets('PostDetailScreen renders 2-level comments, expands hidden replies, and submits new comment via ReplyDock', (tester) async {
+  testWidgets('PostDetailScreen renders 2-level comments without BottomNav, expands folded replies, and submits new comment via ReplyDock', (tester) async {
     final env = await _pumpApp(tester);
     env.router.go('/post/p-1');
     await tester.pumpAndSettle();
 
     expect(find.text('Post'), findsOneWidget);
-    expect(find.text('Comments'), findsOneWidget);
+    expect(find.byType(BottomNav), findsNothing);
     expect(find.text('Count me in!'), findsOneWidget);
-    expect(find.text('View 1 more reply'), findsOneWidget);
+    expect(find.text('View 3 replies'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).first, const Offset(0, -250));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -200));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('View 1 more reply'));
+    await tester.tap(find.text('View 3 replies'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Awesome thanks!'), findsOneWidget);
     expect(find.text('Hide replies'), findsOneWidget);
 
-    // Add a new comment via ReplyDock
+    // Add a new comment via ReplyDock (Send button opens once text is entered)
     await tester.enterText(find.byType(EditableText).first, 'See you all soon!');
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Send comment'));
@@ -739,8 +742,9 @@ void main() {
     final expandedHeight = tester.getSize(find.byType(PostComposer)).height;
     expect(expandedHeight, greaterThan(midOpenHeight));
 
-    // Close composer via Cancel: Frame 0 stays at expandedHeight, mid-close smoothly shrinks
-    await tester.tap(find.text('Cancel'));
+    // Close composer via tapping outside on the communities strip:
+    // Frame 0 stays at expandedHeight, mid-close smoothly shrinks without snapping.
+    await tester.tap(find.text('Your communities'));
     await tester.pump();
     expect(tester.getSize(find.byType(PostComposer)).height, closeTo(expandedHeight, 1.0));
 

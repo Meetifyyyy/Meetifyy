@@ -22,6 +22,9 @@ void main() {
     expect(MeetifyyFonts.interStyle(size: 40).fontVariations!.last, const FontVariation('opsz', 32));
     expect(style.leadingDistribution, TextLeadingDistribution.even);
     expect(style.fontFamily, 'packages/meetifyy_ui/Inter');
+    if (style.fontFamilyFallback != null) {
+      expect(style.fontFamilyFallback, ['packages/meetifyy_ui/NotoColorEmoji']);
+    }
   });
 
   test('restyling keeps the axes in step', () {

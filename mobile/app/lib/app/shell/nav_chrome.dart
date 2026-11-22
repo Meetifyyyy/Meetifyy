@@ -65,9 +65,7 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
       router?.routerDelegate.addListener(_onRoute);
       _path = router?.routerDelegate.currentConfiguration.uri.path;
     }
-    final media = MediaQuery.of(context);
-    _chrome.reduceMotion = media.disableAnimations;
-    if (media.viewInsets.bottom > 0) _chrome.onKeyboard(open: true);
+    _chrome.reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   void _onRoute() {
@@ -105,8 +103,8 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final inset = media.padding.bottom;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final inset = viewPadding.bottom;
     final page = NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child);
     if (!widget.showNav) return ChromeScope(controller: _chrome, child: page);
 
@@ -118,14 +116,23 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
       child: Stack(
         children: [
           Positioned.fill(
-            child: MediaQuery(
-              data: media.copyWith(padding: media.padding.copyWith(bottom: navHeight)),
-              child: page,
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: Builder(
+                builder: (innerContext) {
+                  final base = MediaQuery.of(innerContext);
+                  return MediaQuery(
+                    data: base.copyWith(padding: base.padding.copyWith(bottom: navHeight)),
+                    child: page,
+                  );
+                },
+              ),
             ),
           ),
           if (launcher != null)
             Positioned(
-              right: 18 + media.padding.right,
+              right: 18 + viewPadding.right,
               bottom: 76 + inset,
               child: ChromeSlide(
                 distance: 56 + 78 + inset,
@@ -182,7 +189,7 @@ class PageChrome extends StatelessWidget {
       },
       child: NavChrome(
         activeIndex: Routes.tabIndexFor(location),
-        showNav: !Routes.isChatOpen(location),
+        showNav: !Routes.hidesBottomNav(location),
         onTab: (index) => context.go(Routes.tabRoots[index]),
         child: child,
       ),

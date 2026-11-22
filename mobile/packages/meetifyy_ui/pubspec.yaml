@@ -39,3 +39,6 @@ flutter:
         - asset: assets/fonts/ChangaOne-Regular.ttf
         - asset: assets/fonts/ChangaOne-Italic.ttf
           style: italic
+    - family: NotoColorEmoji
+      fonts:
+        - asset: assets/fonts/NotoColorEmoji.ttf

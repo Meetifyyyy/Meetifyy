@@ -9,6 +9,17 @@ abstract final class MeetifyyFonts {
   static const inter = 'Inter';
   static const changa = 'Changa';
   static const changaOne = 'Changa One';
+  static const notoColorEmoji = 'NotoColorEmoji';
+
+  /// Platform-native emoji fallback: iOS already ships Apple Color Emoji with
+  /// current Unicode coverage, while Android 10–14 system fonts lack Unicode
+  /// 16.0+ glyphs (such as U+1FAE9). Bundling Google's official COLRv1
+  /// `NotoColorEmoji` (noflags, falling through to the OS flag font) renders
+  /// authentic native Android emojis with zero `[NO GLYPH]` boxes.
+  static List<String>? get emojiFallback =>
+      defaultTargetPlatform == TargetPlatform.android
+          ? const <String>[notoColorEmoji]
+          : null;
 
   /// Inter with both variation axes set the way a browser sets them.
   ///
@@ -33,6 +44,7 @@ abstract final class MeetifyyFonts {
   }) {
     return TextStyle(
       fontFamily: inter,
+      fontFamilyFallback: emojiFallback,
       package: package,
       fontSize: size,
       fontWeight: weight,
@@ -60,6 +72,7 @@ abstract final class MeetifyyFonts {
   }) {
     return TextStyle(
       fontFamily: changa,
+      fontFamilyFallback: emojiFallback,
       package: package,
       fontSize: size,
       fontWeight: weight,
@@ -80,6 +93,7 @@ abstract final class MeetifyyFonts {
   }) {
     return TextStyle(
       fontFamily: changaOne,
+      fontFamilyFallback: emojiFallback,
       package: package,
       fontSize: size,
       fontWeight: FontWeight.w400,

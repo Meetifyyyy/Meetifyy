@@ -11,14 +11,17 @@ import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/media/video_pool.dart';
 
-/// Opens the full-screen media viewer (`shared/components/media-viewer/MediaViewer.jsx`).
+/// Opens the full-screen media viewer (`shared/components/MediaViewer/MediaViewer.jsx`).
 ///
 /// Features:
 /// - Acquires [PlaybackPriority.viewer] on [feedVideoRegistryProvider] so any
 ///   inline feed video pauses while the viewer is open.
 /// - Horizontal paging across [items] when `items.length > 1`.
 /// - Pinch-to-zoom and double-tap zoom (`1.0x` ↔ `2.5x`).
-/// - Vertical drag-to-dismiss with backdrop opacity fade and 24 px corner rounding.
+/// - Vertical drag-to-dismiss: hides top controls and fades any unavailable
+///   placeholder immediately as the drag begins, smoothly rounds corners and
+///   fades backdrop on the compositor, and springs back smoothly if released
+///   short of the dismiss threshold.
 Future<void> showMediaViewer({
   required BuildContext context,
   required List<PostMediaItem> items,
@@ -63,11 +66,11 @@ class _MediaViewerRoute extends PageRoute<void> {
 
   @override
   Duration get transitionDuration =>
-      reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
 
   @override
   Duration get reverseTransitionDuration =>
-      reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
 
   @override
   Widget buildPage(
@@ -101,13 +104,18 @@ class _MediaViewerScreen extends ConsumerStatefulWidget {
   ConsumerState<_MediaViewerScreen> createState() => _MediaViewerScreenState();
 }
 
-class _MediaViewerScreenState extends ConsumerState<_MediaViewerScreen> {
+class _MediaViewerScreenState extends ConsumerState<_MediaViewerScreen>
+    with SingleTickerProviderStateMixin {
   late final PageController _pageController =
       PageController(initialPage: widget.initialIndex);
+  late final AnimationController _dragCtrl = AnimationController.unbounded(
+    vsync: this,
+  );
   late int _index = widget.initialIndex;
-  double _dragY = 0;
   bool _zoomed = false;
   bool _controlsVisible = true;
+  bool _draggingVertically = false;
+  bool _dismissing = false;
   VoidCallback? _unregisterPlayback;
 
   @override
@@ -128,137 +136,213 @@ class _MediaViewerScreenState extends ConsumerState<_MediaViewerScreen> {
   @override
   void dispose() {
     _unregisterPlayback?.call();
+    _dragCtrl.dispose();
     _pageController.dispose();
     super.dispose();
   }
 
+  void _onVerticalDragStart(DragStartDetails details) {
+    if (_zoomed || _dismissing) return;
+    _dragCtrl.stop();
+    if (!_draggingVertically) {
+      setState(() => _draggingVertically = true);
+    }
+  }
+
   void _onVerticalDragUpdate(DragUpdateDetails details) {
-    if (_zoomed) return;
-    setState(() {
-      _dragY += details.delta.dy;
-    });
+    if (_zoomed || _dismissing) return;
+    _dragCtrl.value += details.delta.dy;
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
-    if (_zoomed) return;
+    if (_zoomed || _dismissing) return;
+    final y = _dragCtrl.value;
     final velocity = details.primaryVelocity ?? 0;
-    if (_dragY.abs() > 110 || velocity.abs() > 650) {
-      Navigator.of(context).maybePop();
+    final vh = MediaQuery.sizeOf(context).height;
+    final pastDistance = y.abs() > math.min(130.0, vh * 0.24);
+    final pastVelocity =
+        velocity.abs() > 680 && y.abs() > 36 && (velocity.sign == y.sign);
+
+    if (pastDistance || pastVelocity) {
+      _dismissing = true;
+      final sign = y >= 0 ? 1.0 : -1.0;
+      unawaited(
+        _dragCtrl.animateTo(
+          sign * vh * 0.75,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      unawaited(Navigator.of(context).maybePop());
     } else {
-      setState(() => _dragY = 0);
+      setState(() => _draggingVertically = false);
+      unawaited(
+        _dragCtrl.animateTo(
+          0,
+          duration: const Duration(milliseconds: 260),
+          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+        ),
+      );
     }
+  }
+
+  void _onVerticalDragCancel() {
+    if (_dismissing) return;
+    if (_draggingVertically) {
+      setState(() => _draggingVertically = false);
+    }
+    unawaited(
+      _dragCtrl.animateTo(
+        0,
+        duration: const Duration(milliseconds: 240),
+        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final dragProgress = (_dragY.abs() / 280).clamp(0.0, 1.0);
-    final backdropAlpha = (1.0 - dragProgress * 0.65).clamp(0.0, 1.0);
-    final cornerRadius = dragProgress * 24.0;
-    final scale = 1.0 - dragProgress * 0.12;
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    final screenHeight = MediaQuery.sizeOf(context).height;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: AnimatedBuilder(
-        animation: widget.routeAnimation,
-        builder: (context, child) {
-          final enter = Curves.easeOutCubic.transform(widget.routeAnimation.value);
-          return Opacity(
-            opacity: enter.clamp(0.0, 1.0),
-            child: child,
-          );
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(
-              color: Color.fromRGBO(0, 0, 0, backdropAlpha),
-            ),
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-              onVerticalDragUpdate: _zoomed ? null : _onVerticalDragUpdate,
-              onVerticalDragEnd: _zoomed ? null : _onVerticalDragEnd,
-              child: Transform.translate(
-                offset: Offset(0, _dragY),
-                child: Transform.scale(
-                  scale: scale,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(cornerRadius),
-                    child: PageView.builder(
-                      controller: _pageController,
-                      physics: _zoomed
-                          ? const NeverScrollableScrollPhysics()
-                          : const PageScrollPhysics(),
-                      itemCount: widget.items.length,
-                      onPageChanged: (idx) => setState(() {
-                        _index = idx;
-                        _zoomed = false;
-                      }),
-                      itemBuilder: (context, idx) {
-                        final item = widget.items[idx];
-                        return _MediaSlide(
-                          item: item,
-                          onZoomChanged: (zoomed) {
-                            if (_zoomed != zoomed) {
-                              setState(() => _zoomed = zoomed);
-                            }
+        animation: Listenable.merge([widget.routeAnimation, _dragCtrl]),
+        builder: (context, _) {
+          final routeValue =
+              Curves.easeOutCubic.transform(widget.routeAnimation.value);
+          final dragY = _dragCtrl.value;
+          final dragProgress =
+              (dragY.abs() / (screenHeight * 0.45)).clamp(0.0, 1.0);
+          final backdropAlpha =
+              (routeValue * (1.0 - dragProgress * 0.85)).clamp(0.0, 1.0);
+          final cornerRadius =
+              (dragProgress / 0.25).clamp(0.0, 1.0) * 24.0;
+          final scale = 1.0 - dragProgress * 0.12;
+          // Chrome hides immediately as vertical drag starts or while closing.
+          final chromeDragFade = _draggingVertically || _dismissing
+              ? (1.0 - (dragY.abs() / 24.0)).clamp(0.0, 1.0)
+              : 1.0;
+          final chromeOpacity =
+              (_controlsVisible ? routeValue : 0.0) * chromeDragFade;
+          // Unavailable placeholder card fades out smoothly with the drag.
+          final placeholderOpacity =
+              (routeValue * (1.0 - dragProgress * 1.45)).clamp(0.0, 1.0);
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(
+                color: Color.fromRGBO(0, 0, 0, backdropAlpha),
+              ),
+              Opacity(
+                opacity: routeValue.clamp(0.0, 1.0),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () =>
+                      setState(() => _controlsVisible = !_controlsVisible),
+                  onVerticalDragStart: _zoomed ? null : _onVerticalDragStart,
+                  onVerticalDragUpdate: _zoomed ? null : _onVerticalDragUpdate,
+                  onVerticalDragEnd: _zoomed ? null : _onVerticalDragEnd,
+                  onVerticalDragCancel: _zoomed ? null : _onVerticalDragCancel,
+                  child: Transform.translate(
+                    offset: Offset(0, dragY),
+                    child: Transform.scale(
+                      scale: scale,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(cornerRadius),
+                        child: PageView.builder(
+                          controller: _pageController,
+                          physics: _zoomed
+                              ? const NeverScrollableScrollPhysics()
+                              : const PageScrollPhysics(),
+                          itemCount: widget.items.length,
+                          onPageChanged: (idx) => setState(() {
+                            _index = idx;
+                            _zoomed = false;
+                          }),
+                          itemBuilder: (context, idx) {
+                            final item = widget.items[idx];
+                            return _MediaSlide(
+                              item: item,
+                              controlsOpacity: chromeOpacity,
+                              placeholderOpacity: placeholderOpacity,
+                              onZoomChanged: (zoomed) {
+                                if (_zoomed != zoomed) {
+                                  setState(() => _zoomed = zoomed);
+                                }
+                              },
+                            );
                           },
-                        );
-                      },
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (_controlsVisible)
               Positioned(
-                top: media.padding.top + 10,
+                top: topInset + 10,
                 left: 14,
                 right: 14,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _ViewerCircleButton(
-                      icon: MeetifyyIcons.x,
-                      semanticLabel: 'Close viewer',
-                      onTap: () => Navigator.of(context).maybePop(),
+                child: IgnorePointer(
+                  ignoring: chromeOpacity < 0.05,
+                  child: AnimatedOpacity(
+                    opacity: chromeOpacity.clamp(0.0, 1.0),
+                    duration: _draggingVertically
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _ViewerCircleButton(
+                          icon: MeetifyyIcons.x,
+                          semanticLabel: 'Close viewer',
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                        if (widget.items.length > 1)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color.fromRGBO(18, 18, 18, 0.72),
+                              borderRadius: BorderRadius.circular(Radii.full),
+                              border: Border.all(
+                                color: const Color.fromRGBO(255, 255, 255, 0.14),
+                              ),
+                            ),
+                            child: Text(
+                              '${_index + 1} / ${widget.items.length}',
+                              style: MeetifyyFonts.interStyle(
+                                size: 13,
+                                weight: FontWeight.w600,
+                                color: const Color(0xFFFFFFFF),
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox.shrink(),
+                        if (widget.onReport != null)
+                          _ViewerCircleButton(
+                            icon: MeetifyyIcons.flag,
+                            semanticLabel: 'Report media',
+                            onTap: () {
+                              Navigator.of(context).maybePop();
+                              widget.onReport?.call();
+                            },
+                          )
+                        else
+                          const SizedBox(width: 40, height: 40),
+                      ],
                     ),
-                    if (widget.items.length > 1)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color.fromRGBO(18, 18, 18, 0.72),
-                          borderRadius: BorderRadius.circular(Radii.full),
-                          border: Border.all(color: const Color.fromRGBO(255, 255, 255, 0.14)),
-                        ),
-                        child: Text(
-                          '${_index + 1} / ${widget.items.length}',
-                          style: MeetifyyFonts.interStyle(
-                            size: 13,
-                            weight: FontWeight.w600,
-                            color: const Color(0xFFFFFFFF),
-                          ),
-                        ),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    if (widget.onReport != null)
-                      _ViewerCircleButton(
-                        icon: MeetifyyIcons.flag,
-                        semanticLabel: 'Report media',
-                        onTap: () {
-                          Navigator.of(context).maybePop();
-                          widget.onReport?.call();
-                        },
-                      )
-                    else
-                      const SizedBox(width: 40, height: 40),
-                  ],
+                  ),
                 ),
               ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -267,10 +351,14 @@ class _MediaViewerScreenState extends ConsumerState<_MediaViewerScreen> {
 class _MediaSlide extends ConsumerStatefulWidget {
   const _MediaSlide({
     required this.item,
+    required this.controlsOpacity,
+    required this.placeholderOpacity,
     required this.onZoomChanged,
   });
 
   final PostMediaItem item;
+  final double controlsOpacity;
+  final double placeholderOpacity;
   final ValueChanged<bool> onZoomChanged;
 
   @override
@@ -309,24 +397,55 @@ class _MediaSlideState extends ConsumerState<_MediaSlide> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final loader = ref.watch(mediaLoaderProvider);
-    final item = widget.item;
-    // Only decode an explicit thumbnail image for videos; never feed a raw
-    // video stream URL into the still-image decoder.
-    final refUrl = item.isVideo ? item.thumbnailUrl : item.url;
-    final sources = loader.signedSources(refUrl);
-
-    Widget unavailablePlaceholder() => const Center(
-          child: MeetifyyIcon(
-            MeetifyyIcons.imageOff,
-            size: 40,
-            color: Color(0xFF94A3B8),
+  Widget _unavailablePlaceholder() {
+    final opacity = widget.placeholderOpacity.clamp(0.0, 1.0);
+    if (opacity <= 0.01) return const SizedBox.shrink();
+    return Center(
+      child: Opacity(
+        opacity: opacity,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 280),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+          decoration: BoxDecoration(
+            color: const Color.fromRGBO(24, 24, 27, 0.92),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: const Color.fromRGBO(255, 255, 255, 0.10),
+            ),
           ),
-        );
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MeetifyyIcon(
+                MeetifyyIcons.imageOff,
+                size: 36,
+                color: Color.fromRGBO(255, 255, 255, 0.45),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                widget.item.isVideo
+                    ? 'Video unavailable'
+                    : 'Media unavailable',
+                style: MeetifyyFonts.interStyle(
+                  size: 14.5,
+                  weight: FontWeight.w500,
+                  color: const Color.fromRGBO(255, 255, 255, 0.88),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-    Widget videoControls() => Stack(
+  Widget _videoControls(BuildContext context) {
+    final opacity = widget.controlsOpacity.clamp(0.0, 1.0);
+    return IgnorePointer(
+      ignoring: opacity < 0.05,
+      child: Opacity(
+        opacity: opacity,
+        child: Stack(
           alignment: Alignment.center,
           children: [
             GestureDetector(
@@ -350,7 +469,7 @@ class _MediaSlideState extends ConsumerState<_MediaSlide> {
               ),
             ),
             Positioned(
-              bottom: math.max(28, MediaQuery.paddingOf(context).bottom + 18),
+              bottom: math.max(28, MediaQuery.viewPaddingOf(context).bottom + 18),
               right: 20,
               child: _ViewerCircleButton(
                 icon: _videoMuted
@@ -361,11 +480,21 @@ class _MediaSlideState extends ConsumerState<_MediaSlide> {
               ),
             ),
           ],
-        );
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loader = ref.watch(mediaLoaderProvider);
+    final item = widget.item;
+    final refUrl = item.isVideo ? item.thumbnailUrl : item.url;
+    final sources = loader.signedSources(refUrl);
 
     if (item.isVideo) {
       if (sources.isEmpty) {
-        return unavailablePlaceholder();
+        return _unavailablePlaceholder();
       }
       return Image(
         image: MediaImage(
@@ -382,17 +511,17 @@ class _MediaSlideState extends ConsumerState<_MediaSlide> {
             fit: StackFit.expand,
             children: [
               if (loaded) child,
-              if (loaded) videoControls(),
+              if (loaded) _videoControls(context),
             ],
           );
         },
-        errorBuilder: (context, error, stack) => unavailablePlaceholder(),
+        errorBuilder: (context, error, stack) => _unavailablePlaceholder(),
       );
     }
 
     Widget content;
     if (sources.isEmpty) {
-      content = unavailablePlaceholder();
+      content = _unavailablePlaceholder();
     } else {
       content = Image(
         image: MediaImage(
@@ -403,7 +532,7 @@ class _MediaSlideState extends ConsumerState<_MediaSlide> {
         ),
         fit: BoxFit.contain,
         gaplessPlayback: true,
-        errorBuilder: (context, error, stack) => unavailablePlaceholder(),
+        errorBuilder: (context, error, stack) => _unavailablePlaceholder(),
       );
     }
 

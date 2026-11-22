@@ -17,15 +17,19 @@ import '../widgets/comment_node.dart';
 import '../widgets/post_card.dart';
 import '../widgets/reply_dock.dart';
 
-/// Signed-in `/post/:id` screen (`features/posts/pages/PostDetailRoute.jsx` +
-/// `features/posts/components/PostView.jsx`).
+/// Signed-in `/post/:id` screen (`features/feed/components/post/PostView.jsx`
+/// + `PostView.module.css`).
 ///
-/// Matches the reference layout in `mobile/docs/reference/home-and-posts.md` §2:
-/// - Sticky top bar (`54 px + safeTop`) with `36 × 36` circular back button and
-///   centered `"Post"` title (`16 px / w700`).
-/// - Detailed [PostCard] (`isDetailed: true`).
-/// - `"Comments"` section header + 2-level flattened [CommentTreeView].
-/// - Fixed bottom [ReplyDock] (or [VerificationGate] banner if unverified).
+/// Matches the Capacitor app's full-bleed phone layout:
+/// - No bottom navigation bar (`Routes.hidesBottomNav`).
+/// - One continuous screen surface (`colors.surfaceScreen`: `#000000` dark,
+///   `#FFFFFF` light) with no card wrappers around the post or comments.
+/// - Sticky top bar with left-aligned transparent back chevron + `"Post"` title
+///   (`19 px / w700`) and a bottom `1 px` hairline.
+/// - Flat detailed [PostCard] separated from the Instagram-style 2-level
+///   [CommentTreeView] by a subtle hairline.
+/// - Floating bottom [ReplyDock] riding above the navigation bar and lifting
+///   smoothly with the IME via [KeyboardLift].
 class PostDetailScreen extends ConsumerStatefulWidget {
   const PostDetailScreen({
     super.key,
@@ -41,6 +45,7 @@ class PostDetailScreen extends ConsumerStatefulWidget {
 class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   final TextEditingController _commentController = TextEditingController();
   final FocusNode _commentFocus = FocusNode();
+  String? _lastAutoMention;
 
   @override
   void dispose() {
@@ -58,8 +63,33 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
   }
 
+  void _focusPostComment() {
+    ref.read(postDetailProvider(widget.postId).notifier).setReplyTo(null);
+    _commentFocus.requestFocus();
+  }
+
   void _startReply(Comment target) {
     ref.read(postDetailProvider(widget.postId).notifier).setReplyTo(target);
+    final currentUserId = ref.read(sessionControllerProvider).user?.id;
+    final username = target.author.username;
+    final isOwn = username.isEmpty || target.author.id == currentUserId;
+    final prev = _lastAutoMention;
+    _lastAutoMention = isOwn ? null : username;
+
+    if (!isOwn) {
+      var text = _commentController.text;
+      if (prev != null && text.trim() == '@$prev') {
+        text = '';
+      }
+      final tag = '@$username';
+      if (!text.trimLeft().toLowerCase().startsWith(tag.toLowerCase())) {
+        final next = text.trimLeft().isEmpty ? '$tag ' : '$tag ${text.trimLeft()}';
+        _commentController.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+      }
+    }
     _commentFocus.requestFocus();
   }
 
@@ -70,6 +100,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         .read(postDetailProvider(widget.postId).notifier)
         .addComment(text);
     if (ok && mounted) {
+      _lastAutoMention = null;
       _commentController.clear();
       _commentFocus.unfocus();
     }
@@ -80,11 +111,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final detail = ref.watch(postDetailProvider(widget.postId));
     final notifier = ref.read(postDetailProvider(widget.postId).notifier);
     final deletedIds = ref.watch(deletedPostIdsProvider);
-    final isVerified =
-        ref.watch(sessionControllerProvider.select((s) => s.user?.isVerified ?? false));
+    final isVerified = ref.watch(
+      sessionControllerProvider.select((s) => s.user?.isVerified ?? false),
+    );
     final online = ref.watch(onlineProvider);
     final colors = context.colors;
-    final media = MediaQuery.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final surface = colors.surfaceScreen(screenSize.width);
 
     if (detail.notFound || deletedIds.contains(widget.postId)) {
       return NotFoundState(
@@ -94,8 +128,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
 
     final post = detail.post;
-    final topBarHeight = media.padding.top + 54;
-    final bottomNavPadding = media.padding.bottom;
+    const barContentHeight = 52.0;
+    final topBarHeight = viewPadding.top + barContentHeight;
+    final navInset = viewPadding.bottom;
 
     Widget body;
     if (post == null && detail.loading) {
@@ -114,84 +149,63 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     } else if (post != null) {
       final threads = detail.threads;
       body = AppPullToRefresh(
+        surface: PullSurface.sheet,
         onRefresh: notifier.refresh,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            8,
-            10,
-            8,
-            bottomNavPadding + 92,
-          ),
+          padding: EdgeInsets.only(bottom: navInset + 84),
           children: [
             PostCard(
               post: post,
               isDetailed: true,
-              onCommentTap: _commentFocus.requestFocus,
+              onCommentTap: _focusPostComment,
               onDeleted: _goBack,
             ),
-            const SizedBox(height: 12),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.bgWhite,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: colors.borderLight),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(15.52),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Comments',
-                          style: MeetifyyFonts.interStyle(
-                            size: 15,
-                            weight: FontWeight.w700,
-                            color: colors.textMain,
-                          ),
-                        ),
-                        if (post.commentsCount > 0) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '(${post.commentsCount})',
-                            style: MeetifyyFonts.interStyle(
-                              size: 13.5,
-                              weight: FontWeight.w600,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    CommentTreeView(
-                      threads: threads,
-                      postAuthorId: post.author.id,
-                      onReply: _startReply,
-                      onLike: notifier.toggleCommentLike,
-                      onDelete: (c) => unawaited(notifier.deleteComment(c.id)),
-                    ),
-                    if (detail.hasMoreComments) ...[
-                      const SizedBox(height: 14),
-                      Center(
-                        child: detail.loadingMoreComments
-                            ? const MeetifyySpinner(size: 18)
-                            : Pressable(
-                                onTap: () => unawaited(notifier.loadMoreComments()),
-                                child: Text(
-                                  'Load more comments',
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 13,
-                                    weight: FontWeight.w600,
-                                    color: colors.primary,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CommentTreeView(
+                    threads: threads,
+                    postAuthorId: post.author.id,
+                    replyTargetId: detail.replyTo?.id,
+                    onReply: _startReply,
+                    onLike: notifier.toggleCommentLike,
+                    onDelete: (c) => unawaited(notifier.deleteComment(c.id)),
+                  ),
+                  if (detail.hasMoreComments) ...[
+                    const SizedBox(height: 12),
+                    Center(
+                      child: detail.loadingMoreComments
+                          ? const MeetifyySpinner(size: 18)
+                          : Pressable(
+                              onTap: () =>
+                                  unawaited(notifier.loadMoreComments()),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(Radii.full),
+                                  border: Border.all(color: colors.border),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    'Load more comments',
+                                    style: MeetifyyFonts.interStyle(
+                                      size: 13.4,
+                                      weight: FontWeight.w600,
+                                      color: colors.primary,
+                                    ),
                                   ),
                                 ),
                               ),
-                      ),
-                    ],
+                            ),
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ],
@@ -202,13 +216,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
 
     return ColoredBox(
-      color: colors.surfaceScreen(media.size.width),
+      color: surface,
       child: Stack(
         children: [
           Positioned.fill(
             top: topBarHeight,
             child: body,
           ),
+          // Sticky top bar matching PostView.module.css (.postViewTopbar):
+          // left-aligned transparent back chevron + "Post" heading + hairline.
           Positioned(
             top: 0,
             left: 0,
@@ -216,46 +232,42 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             height: topBarHeight,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.surfaceScreen(media.size.width),
+                color: surface,
                 border: Border(bottom: BorderSide(color: colors.borderLight)),
               ),
               child: Padding(
                 padding: EdgeInsets.only(
-                  top: media.padding.top,
-                  left: 12,
-                  right: 12,
+                  top: viewPadding.top,
+                  left: 8,
+                  right: 14,
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Pressable(
                       onTap: _goBack,
                       semanticLabel: 'Back',
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: colors.bgSoft,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: MeetifyyIcon(
-                          MeetifyyIcons.chevronLeft,
-                          size: 20,
-                          color: colors.textMain,
+                      child: SizedBox(
+                        width: 38,
+                        height: 38,
+                        child: Center(
+                          child: MeetifyyIcon(
+                            MeetifyyIcons.chevronLeft,
+                            size: 21,
+                            color: colors.textMain,
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       'Post',
                       style: MeetifyyFonts.interStyle(
-                        size: 16,
+                        size: 18.8,
                         weight: FontWeight.w700,
-                        letterSpacingEm: -0.01,
+                        letterSpacingEm: -0.015,
                         color: colors.textMain,
                       ),
                     ),
-                    const SizedBox(width: 36, height: 36),
                   ],
                 ),
               ),
@@ -277,15 +289,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     )
                   : DecoratedBox(
                       decoration: BoxDecoration(
-                        color: colors.surfaceScreen(media.size.width),
-                        border: Border(top: BorderSide(color: colors.borderLight)),
+                        color: surface,
+                        border:
+                            Border(top: BorderSide(color: colors.borderLight)),
                       ),
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                           12,
                           8,
                           12,
-                          8 + bottomNavPadding,
+                          8 + navInset,
                         ),
                         child: const VerificationGate(
                           message: 'Verify your account to comment on posts.',

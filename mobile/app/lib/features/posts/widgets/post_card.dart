@@ -143,23 +143,16 @@ class PostCard extends ConsumerWidget {
     final actions = ref.read(postActionsProvider);
     final timeLabel = formatTimeAgo(current.createdAt);
 
-    final cardContent = DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.borderLight),
-        boxShadow: Shadows.sm(colors),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(15.52),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+    final innerStack = Stack(
+      children: [
+        Padding(
+          padding: isDetailed
+              ? const EdgeInsets.fromLTRB(14, 14, 14, 12)
+              : const EdgeInsets.all(15.52),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                   // Header
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -359,11 +352,33 @@ class PostCard extends ConsumerWidget {
                 ),
               ),
           ],
+        );
+
+    // On /post/:id (`PostView.module.css` `.postViewMain > div`), the post is
+    // rendered seamlessly on the screen's surface with a bottom hairline
+    // instead of inside a rounded card box.
+    if (isDetailed) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.borderLight)),
         ),
+        child: innerStack,
+      );
+    }
+
+    final cardContent = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.bgWhite,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.borderLight),
+        boxShadow: Shadows.sm(colors),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: innerStack,
       ),
     );
 
-    if (isDetailed) return cardContent;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => _openPost(context),

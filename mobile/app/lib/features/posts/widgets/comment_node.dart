@@ -16,13 +16,21 @@ import '../../../shared/widgets/user_avatar.dart';
 import '../application/post_detail_controller.dart';
 import 'post_actions.dart';
 
-/// Renders the 2-level flattened comment threads on `/post/:id`
-/// (`features/posts/components/CommentNode.jsx` + `.module.css`).
+/// Instagram-style 2-level comment section (`CommentNode.jsx` + `.module.css`):
+/// - Same `38.8 px` avatar for top-level comments and replies (`8 px` gap).
+/// - Replies indented `46.8 px` under the top comment's text, starting folded
+///   behind `"View N replies"` and opening 5 at a time (`"View N more replies"`
+///   → `"Hide replies"`).
+/// - Header: `Display Name` + rep badge + `@handle · time` + `⋯` popover menu
+///   holding `Delete` / `Report`.
+/// - Action row: `[ThumbsUp count]` + `[Reply]`.
+/// - Active reply target carries a subtle primary-tinted rounded highlight.
 class CommentTreeView extends StatelessWidget {
   const CommentTreeView({
     super.key,
     required this.threads,
     required this.postAuthorId,
+    this.replyTargetId,
     required this.onReply,
     required this.onLike,
     required this.onDelete,
@@ -30,6 +38,7 @@ class CommentTreeView extends StatelessWidget {
 
   final List<CommentThread> threads;
   final String postAuthorId;
+  final String? replyTargetId;
   final ValueChanged<Comment> onReply;
   final ValueChanged<Comment> onLike;
   final ValueChanged<Comment> onDelete;
@@ -38,12 +47,12 @@ class CommentTreeView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (threads.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
         child: Center(
           child: Text(
             'No comments yet. Start the conversation!',
             style: MeetifyyFonts.interStyle(
-              size: 13.8,
+              size: 14,
               color: context.colors.textMuted,
             ),
           ),
@@ -51,29 +60,36 @@ class CommentTreeView extends StatelessWidget {
       );
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < threads.length; i++) ...[
-          if (i > 0) const SizedBox(height: 14),
-          _CommentThreadBlock(
-            thread: threads[i],
-            postAuthorId: postAuthorId,
-            onReply: onReply,
-            onLike: onLike,
-            onDelete: onDelete,
-          ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < threads.length; i++) ...[
+            if (i > 0) const SizedBox(height: 18),
+            _CommentThreadBlock(
+              key: ValueKey('thread-${threads[i].root.id}'),
+              thread: threads[i],
+              postAuthorId: postAuthorId,
+              replyTargetId: replyTargetId,
+              onReply: onReply,
+              onLike: onLike,
+              onDelete: onDelete,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
 
 class _CommentThreadBlock extends StatefulWidget {
   const _CommentThreadBlock({
+    super.key,
     required this.thread,
     required this.postAuthorId,
+    this.replyTargetId,
     required this.onReply,
     required this.onLike,
     required this.onDelete,
@@ -81,6 +97,7 @@ class _CommentThreadBlock extends StatefulWidget {
 
   final CommentThread thread;
   final String postAuthorId;
+  final String? replyTargetId;
   final ValueChanged<Comment> onReply;
   final ValueChanged<Comment> onLike;
   final ValueChanged<Comment> onDelete;
@@ -90,8 +107,32 @@ class _CommentThreadBlock extends StatefulWidget {
 }
 
 class _CommentThreadBlockState extends State<_CommentThreadBlock> {
-  static const int _initialVisibleReplies = 2;
-  bool _expanded = false;
+  static const int _repliesPageSize = 5;
+  int _shown = 0;
+  bool _forceExpanded = false;
+
+  @override
+  void didUpdateWidget(covariant _CommentThreadBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Auto-expand when a new reply is added to this thread or user taps Reply
+    // on anything inside this thread.
+    final oldCount = oldWidget.thread.replies.length;
+    final newCount = widget.thread.replies.length;
+    if (newCount > oldCount) {
+      _forceExpanded = true;
+    }
+    final targetId = widget.replyTargetId;
+    if (targetId != null &&
+        (targetId == widget.thread.root.id ||
+            widget.thread.replies.any((r) => r.id == targetId))) {
+      _forceExpanded = true;
+    }
+  }
+
+  void _handleReply(Comment target) {
+    setState(() => _forceExpanded = true);
+    widget.onReply(target);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,10 +141,10 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
       for (final r in widget.thread.replies)
         if (!r.isDeleted) r,
     ];
-    final showAll = _expanded || replies.length <= _initialVisibleReplies;
-    final visibleReplies =
-        showAll ? replies : replies.sublist(0, _initialVisibleReplies);
-    final hiddenCount = replies.length - visibleReplies.length;
+    final total = replies.length;
+    final visibleCount = _forceExpanded ? total : _shown.clamp(0, total);
+    final hiddenCount = total - visibleCount;
+    final visibleReplies = replies.take(visibleCount).toList(growable: false);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -113,64 +154,66 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
           comment: widget.thread.root,
           postAuthorId: widget.postAuthorId,
           isReply: false,
-          onReply: () => widget.onReply(widget.thread.root),
+          isReplying: widget.replyTargetId == widget.thread.root.id,
+          onReply: () => _handleReply(widget.thread.root),
           onLike: () => widget.onLike(widget.thread.root),
           onDelete: () => widget.onDelete(widget.thread.root),
         ),
-        if (visibleReplies.isNotEmpty) ...[
-          const SizedBox(height: 10),
+        if (total > 0)
           Padding(
-            padding: const EdgeInsets.only(left: 38),
+            // Aligned directly under the top comment's text (`38.8 + 8 = 46.8`).
+            padding: const EdgeInsets.only(left: 46.8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < visibleReplies.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   CommentNodeView(
                     comment: visibleReplies[i],
                     postAuthorId: widget.postAuthorId,
                     isReply: true,
+                    isReplying: widget.replyTargetId == visibleReplies[i].id,
                     rootCommentId: widget.thread.root.id,
-                    parentAuthorUsername: widget.thread.parentUsernamesByCommentId[visibleReplies[i].id],
-                    onReply: () => widget.onReply(visibleReplies[i]),
+                    parentAuthorUsername: widget
+                        .thread.parentUsernamesByCommentId[visibleReplies[i].id],
+                    onReply: () => _handleReply(visibleReplies[i]),
                     onLike: () => widget.onLike(visibleReplies[i]),
                     onDelete: () => widget.onDelete(visibleReplies[i]),
                   ),
                 ],
-                if (hiddenCount > 0) ...[
-                  const SizedBox(height: 8),
-                  Pressable(
-                    onTap: () => setState(() => _expanded = true),
+                const SizedBox(height: 2),
+                Pressable(
+                  onTap: () {
+                    setState(() {
+                      if (hiddenCount > 0) {
+                        _shown = visibleCount + _repliesPageSize;
+                        if (_shown >= total) _forceExpanded = true;
+                      } else {
+                        _shown = 0;
+                        _forceExpanded = false;
+                      }
+                    });
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Text(
-                      hiddenCount == 1
-                          ? 'View 1 more reply'
-                          : 'View $hiddenCount more replies',
+                      hiddenCount == 0
+                          ? 'Hide replies'
+                          : visibleCount == 0
+                              ? 'View $total ${total == 1 ? 'reply' : 'replies'}'
+                              : 'View $hiddenCount more ${hiddenCount == 1 ? 'reply' : 'replies'}',
                       style: MeetifyyFonts.interStyle(
-                        size: 12.5,
+                        size: 12.6,
                         weight: FontWeight.w600,
                         color: colors.textMuted,
                       ),
                     ),
                   ),
-                ] else if (_expanded && replies.length > _initialVisibleReplies) ...[
-                  const SizedBox(height: 8),
-                  Pressable(
-                    onTap: () => setState(() => _expanded = false),
-                    child: Text(
-                      'Hide replies',
-                      style: MeetifyyFonts.interStyle(
-                        size: 12.5,
-                        weight: FontWeight.w600,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ],
             ),
           ),
-        ],
       ],
     );
   }
@@ -182,6 +225,7 @@ class CommentNodeView extends ConsumerWidget {
     required this.comment,
     required this.postAuthorId,
     required this.isReply,
+    this.isReplying = false,
     this.rootCommentId,
     this.parentAuthorUsername,
     required this.onReply,
@@ -192,6 +236,7 @@ class CommentNodeView extends ConsumerWidget {
   final Comment comment;
   final String postAuthorId;
   final bool isReply;
+  final bool isReplying;
   final String? rootCommentId;
   final String? parentAuthorUsername;
   final VoidCallback onReply;
@@ -211,8 +256,9 @@ class CommentNodeView extends ConsumerWidget {
   Future<void> _confirmDelete(BuildContext context) async {
     final confirmed = await showConfirmSheet(
       context: context,
-      title: 'Delete Comment?',
-      description: 'Are you sure you want to delete this comment?',
+      title: 'Delete comment?',
+      description:
+          'This comment will be permanently removed. This action cannot be undone.',
       confirmText: 'Delete',
       destructive: true,
       icon: MeetifyyIcons.trash2,
@@ -238,24 +284,42 @@ class CommentNodeView extends ConsumerWidget {
     final colors = context.colors;
     final currentUserId =
         ref.watch(sessionControllerProvider.select((s) => s.user?.id));
+    final isOwn = currentUserId != null && currentUserId == comment.author.id;
     final canDelete = currentUserId != null &&
-        (currentUserId == comment.author.id || currentUserId == postAuthorId);
+        (isOwn || currentUserId == postAuthorId);
 
     if (comment.isDeleted) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(
-          '[Comment deleted]',
-          style: MeetifyyFonts.interStyle(
-            size: 13,
-            style: FontStyle.italic,
-            color: colors.textLight,
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 38.8,
+            height: 38.8,
+            decoration: BoxDecoration(
+              color: colors.bgSoft,
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.border),
+            ),
+            alignment: Alignment.center,
+            child: MeetifyyIcon(
+              MeetifyyIcons.user,
+              size: 15,
+              color: colors.textMuted,
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Text(
+            'This comment has been deleted.',
+            style: MeetifyyFonts.interStyle(
+              size: 13.4,
+              style: FontStyle.italic,
+              color: colors.textMuted,
+            ),
+          ),
+        ],
       );
     }
 
-    final avatarSize = isReply ? 25.22 : 31.04;
     final timeAgo = formatTimeAgo(comment.createdAt);
     final showReplyTarget = isReply &&
         comment.parentId != null &&
@@ -264,155 +328,243 @@ class CommentNodeView extends ConsumerWidget {
     final displayBody = showReplyTarget &&
             !comment.content
                 .trimLeft()
-                .startsWith('@$parentAuthorUsername')
+                .toLowerCase()
+                .startsWith('@${parentAuthorUsername!.toLowerCase()}')
         ? '@$parentAuthorUsername ${comment.content}'
         : comment.content;
 
     final activeLikeColor =
         colors.isDark ? const Color(0xFF60A5FA) : colors.primary;
 
-    return Row(
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         GestureDetector(
           onTap: () => _openProfile(context),
           child: UserAvatar(
             avatar: comment.author.avatar,
-            size: avatarSize,
+            size: 38.8,
             name: comment.author.shownName,
           ),
         ),
-        const SizedBox(width: 9.7),
+        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Header: Display Name [badge] @handle · time …… ⋯
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Flexible(
-                    child: GestureDetector(
-                      onTap: () => _openProfile(context),
-                      child: Text(
-                        comment.author.shownName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MeetifyyFonts.interStyle(
-                          size: 13.09,
-                          weight: FontWeight.w600,
-                          color: colors.textMain,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (comment.author.isCollegeRepresentative) ...[
-                    const SizedBox(width: 4),
-                    CollegeRepresentativeBadge(
-                      collegeName: comment.author.collegeName,
-                      size: 15,
-                    ),
-                  ],
-                  if (timeAgo.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      timeAgo,
-                      style: MeetifyyFonts.interStyle(
-                        size: 11.64,
-                        color: colors.textLight,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 3),
-              RichTextView(
-                text: displayBody,
-                truncate: true,
-                maxChars: 240,
-                maxLines: 4,
-                style: MeetifyyFonts.interStyle(
-                  size: 14.06,
-                  height: 1.45,
-                  color: colors.textMain,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Pressable(
-                    onTap: onLike,
-                    semanticLabel:
-                        comment.isLiked ? 'Unlike comment' : 'Like comment',
+                  Expanded(
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        MeetifyyIcon(
-                          comment.isLiked
-                              ? PostActions.thumbUpSolid
-                              : PostActions.thumbUpOutline,
-                          size: 13.5,
-                          color: comment.isLiked ? activeLikeColor : colors.textLight,
+                        Flexible(
+                          flex: 3,
+                          child: GestureDetector(
+                            onTap: () => _openProfile(context),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    comment.author.shownName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: MeetifyyFonts.interStyle(
+                                      size: 14.55,
+                                      weight: FontWeight.w600,
+                                      height: 1.25,
+                                      color: colors.textMain,
+                                    ),
+                                  ),
+                                ),
+                                if (comment.author.isCollegeRepresentative) ...[
+                                  const SizedBox(width: 4),
+                                  CollegeRepresentativeBadge(
+                                    collegeName: comment.author.collegeName,
+                                    size: 15,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
-                        if (comment.likesCount > 0) ...[
+                        if (comment.author.username.isNotEmpty) ...[
+                          const SizedBox(width: 5),
+                          Flexible(
+                            flex: 2,
+                            child: Text(
+                              '@${comment.author.username}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: MeetifyyFonts.interStyle(
+                                size: 13.8,
+                                height: 1.25,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (timeAgo.isNotEmpty) ...[
                           const SizedBox(width: 4),
                           Text(
-                            '${comment.likesCount}',
+                            '·',
                             style: MeetifyyFonts.interStyle(
-                              size: 11.8,
-                              weight: FontWeight.w600,
-                              color:
-                                  comment.isLiked ? activeLikeColor : colors.textLight,
+                              size: 13.8,
+                              height: 1.25,
+                              color: colors.textMuted.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            timeAgo,
+                            style: MeetifyyFonts.interStyle(
+                              size: 13.8,
+                              height: 1.25,
+                              color: colors.textMuted,
                             ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  if (canDelete || !isOwn)
+                    PopoverMenuAnchor(
+                      semanticLabel: 'Comment options',
+                      menuChildren: [
+                        if (canDelete)
+                          PopoverMenuItem(
+                            label: 'Delete',
+                            icon: MeetifyyIcons.trash2,
+                            danger: true,
+                            onSelected: () => unawaited(_confirmDelete(context)),
+                          ),
+                        if (!isOwn) ...[
+                          if (canDelete) const PopoverMenuSeparator(),
+                          PopoverMenuItem(
+                            label: 'Report',
+                            icon: MeetifyyIcons.flag,
+                            danger: true,
+                            onSelected: () => _reportComment(context),
+                          ),
+                        ],
+                      ],
+                      builder: (context, menu) => Pressable(
+                        onTap: menu.toggle,
+                        semanticLabel: 'More options',
+                        child: SizedBox(
+                          width: 30,
+                          height: 24,
+                          child: Center(
+                            child: MeetifyyIcon(
+                              MeetifyyIcons.moreHorizontal,
+                              size: 16,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              RichTextView(
+                text: displayBody,
+                truncate: true,
+                maxChars: 220,
+                maxLines: 5,
+                style: MeetifyyFonts.interStyle(
+                  size: 15.52,
+                  height: 1.55,
+                  color: colors.textMain,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: [
                   Pressable(
-                    onTap: onReply,
-                    child: Text(
-                      'Reply',
-                      style: MeetifyyFonts.interStyle(
-                        size: 12,
-                        weight: FontWeight.w600,
-                        color: colors.textMuted,
+                    onTap: onLike,
+                    semanticLabel:
+                        comment.isLiked ? 'Unlike comment' : 'Like comment',
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 30,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          MeetifyyIcon(
+                            comment.isLiked
+                                ? PostActions.thumbUpSolid
+                                : PostActions.thumbUpOutline,
+                            size: 14.5,
+                            color: comment.isLiked
+                                ? activeLikeColor
+                                : colors.textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${comment.likesCount}',
+                            style: MeetifyyFonts.interStyle(
+                              size: 12.6,
+                              height: 1.0,
+                              weight: FontWeight.w600,
+                              color: comment.isLiked
+                                  ? activeLikeColor
+                                  : colors.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  if (canDelete)
-                    Pressable(
-                      onTap: () => unawaited(_confirmDelete(context)),
-                      semanticLabel: 'Delete comment',
-                      child: Text(
-                        'Delete',
-                        style: MeetifyyFonts.interStyle(
-                          size: 12,
-                          weight: FontWeight.w500,
-                          color: colors.textLight,
-                        ),
-                      ),
-                    )
-                  else
-                    Pressable(
-                      onTap: () => _reportComment(context),
-                      semanticLabel: 'Report comment',
-                      child: Text(
-                        'Report',
-                        style: MeetifyyFonts.interStyle(
-                          size: 12,
-                          weight: FontWeight.w500,
-                          color: colors.textLight,
+                  const SizedBox(width: 4),
+                  Pressable(
+                    onTap: onReply,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 30),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Center(
+                          child: Text(
+                            'Reply',
+                            style: MeetifyyFonts.interStyle(
+                              size: 12.6,
+                              height: 1.0,
+                              weight: FontWeight.w600,
+                              color: isReplying
+                                  ? activeLikeColor
+                                  : colors.textMuted,
+                            ),
+                          ),
                         ),
                       ),
                     ),
+                  ),
                 ],
               ),
             ],
           ),
         ),
       ],
+    );
+
+    if (!isReplying) return row;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: row,
+      ),
     );
   }
 }

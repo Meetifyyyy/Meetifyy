@@ -95,10 +95,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(feedTopProvider, (_, _) => _toTopAndRefresh());
-    final media = MediaQuery.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final padding = MediaQuery.paddingOf(context);
     final colors = context.colors;
-    final headerBottom = media.padding.top + HomeHeader.height;
-    final bottomPadding = media.padding.bottom + 24;
+    final headerBottom = viewPadding.top + HomeHeader.height;
+    final bottomPadding = (padding.bottom > 0 ? padding.bottom : viewPadding.bottom) + 24;
     final feed = ref.watch(homeFeedProvider);
     final feedNotifier = ref.read(homeFeedProvider.notifier);
     final online = ref.watch(onlineProvider);
@@ -187,32 +189,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     return CustomPaint(
-      painter: _PageGradient(colors: colors, screen: media.size),
+      painter: _PageGradient(colors: colors, screen: screenSize),
       child: Stack(
         children: [
           Positioned.fill(
-            child: MediaQuery(
-              data: media.copyWith(
-                padding: media.padding.copyWith(top: headerBottom),
-              ),
-              child: PrimaryScrollController(
-                controller: _scroll,
-                child: AppPullToRefresh(
-                  controller: _pullController,
-                  topOffset: headerBottom,
-                  quietOffline: feed.postIds.isNotEmpty,
-                  onRefresh: feedNotifier.refresh,
-                  child: ListView(
-                    controller: _scroll,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      8,
-                      headerBottom + 10,
-                      8,
-                      bottomPadding,
-                    ),
-                    children: children,
+            child: PrimaryScrollController(
+              controller: _scroll,
+              child: AppPullToRefresh(
+                controller: _pullController,
+                topOffset: headerBottom,
+                quietOffline: feed.postIds.isNotEmpty,
+                onRefresh: feedNotifier.refresh,
+                child: ListView(
+                  controller: _scroll,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    8,
+                    headerBottom + 10,
+                    8,
+                    bottomPadding,
                   ),
+                  children: children,
                 ),
               ),
             ),
