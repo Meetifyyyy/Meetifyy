@@ -188,4 +188,37 @@ void main() {
     expect(reveal().running, isFalse);
     expect(page(tester), MeetifyyColors.dark.surfaceScreenCompact);
   });
+
+  testWidgets('originOverlay mounts over dual-snapshot reveal and updates target on reversal', (tester) async {
+    await pump(tester);
+    final seenTargets = <Brightness>[];
+    final started = reveal().toggle(
+      origin: const Offset(40, 800),
+      platformBrightness: Brightness.light,
+      originOverlaySize: const Size(40, 40),
+      originOverlay: (context, from, target) {
+        seenTargets.add(target);
+        return SizedBox.square(dimension: 40, key: ValueKey('toggle-$from-$target'));
+      },
+    );
+    expect(started, isTrue);
+    await captured(tester);
+    // Let async newSnapshot capture settle so originOverlay mounts.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byKey(const ValueKey('toggle-Brightness.light-Brightness.dark')), findsOneWidget);
+
+    // Reverse mid-reveal: target flips back to light while still running.
+    now += const Duration(milliseconds: 200);
+    expect(press(), isTrue);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('toggle-Brightness.light-Brightness.light')), findsOneWidget);
+    expect(seenTargets, containsAllInOrder([Brightness.dark, Brightness.light]));
+
+    // Finish reversal and ensure overlay unmounts cleanly.
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(reveal().running, isFalse);
+    expect(find.byKey(const ValueKey('toggle-Brightness.light-Brightness.light')), findsNothing);
+  });
 }

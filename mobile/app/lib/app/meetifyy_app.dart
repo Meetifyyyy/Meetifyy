@@ -81,9 +81,22 @@ class _ThemedApp extends ConsumerWidget {
     final reveal = ref.watch(themeRevealProvider);
     final preference = ref.watch(themeControllerProvider);
     final toasts = ref.watch(toastsProvider);
+    final appChrome = ToastHost(
+      controller: toasts,
+      child: OfflineNotice(
+        child: UpdateGate(
+          child: GateHost(
+            navigatorKey: rootNavigatorKey,
+            router: ref.read(appRouterProvider),
+            child: BackdropCaptureScope(child: child),
+          ),
+        ),
+      ),
+    );
     return ListenableBuilder(
       listenable: reveal,
-      builder: (context, _) {
+      child: appChrome,
+      builder: (context, appChrome) {
         final brightness = reveal.displayedBrightness ?? preference.resolve(MediaQuery.platformBrightnessOf(context));
         final theme = MeetifyyThemeData.of(brightness);
         return MeetifyyTheme(
@@ -92,18 +105,7 @@ class _ThemedApp extends ConsumerWidget {
             behavior: const MeetifyyScrollBehavior(),
             child: SystemBarsRegion(
               dark: theme.isDark,
-              child: ToastHost(
-                controller: toasts,
-                child: OfflineNotice(
-                  child: UpdateGate(
-                    child: GateHost(
-                      navigatorKey: rootNavigatorKey,
-                      router: ref.read(appRouterProvider),
-                      child: BackdropCaptureScope(child: child),
-                    ),
-                  ),
-                ),
-              ),
+              child: appChrome!,
             ),
           ),
         );

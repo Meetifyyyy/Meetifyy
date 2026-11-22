@@ -661,53 +661,193 @@ class _ThemeToggle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final dark = colors.isDark;
-    Widget glyph(IconPathData icon, {required bool shown, required double turns}) {
-      return AnimatedRotation(
-        turns: shown ? 0 : turns,
-        duration: const Duration(milliseconds: 600),
-        curve: const Cubic(0.22, 0.9, 0.3, 1),
-        child: AnimatedScale(
-          scale: shown ? 1 : 0.55,
-          duration: const Duration(milliseconds: 600),
-          curve: const Cubic(0.22, 0.9, 0.3, 1),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: shown ? 1 : 0),
-            duration: shown ? const Duration(milliseconds: 300) : const Duration(milliseconds: 120),
-            curve: shown ? const Interval(0.4, 1, curve: Curves.easeOut) : Curves.easeIn,
-            builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
-            child: MeetifyyIcon(icon, size: 20, color: colors.iconBase),
-          ),
-        ),
-      );
-    }
 
     // RepaintBoundary isolates the 600 ms rotating moon/sun icon so it never
     // dirties the drawer or root RepaintBoundary during the 800 ms theme reveal.
     return RepaintBoundary(
       child: Pressable(
-        // The reveal grows from the toggle's centre.
+        // The reveal grows from the toggle's centre; pass a live 40 × 40 disc
+        // overlay so the moon/sun spin plays smoothly at 120 Hz over the
+        // single-pass dual-snapshot reveal shader.
         onTap: () {
           final box = context.findRenderObject();
           final origin = box is RenderBox ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
-          ref.read(themeRevealProvider).toggle(origin: origin, platformBrightness: MediaQuery.platformBrightnessOf(context));
+          ref.read(themeRevealProvider).toggle(
+                origin: origin,
+                platformBrightness: MediaQuery.platformBrightnessOf(context),
+                originOverlaySize: const Size(40, 40),
+                originOverlay: (ctx, from, target) => _ThemeToggleDisc(
+                  initialDark: from == Brightness.dark,
+                  dark: target == Brightness.dark,
+                  opaqueFill: true,
+                ),
+              );
         },
         semanticLabel: dark ? 'Switch to light mode' : 'Switch to dark mode',
         pressedScale: 0.9,
         pressedOpacity: 1,
         duration: const Duration(milliseconds: 180),
         curve: const Cubic(0.22, 0.9, 0.3, 1),
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: colors.border)),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              glyph(MeetifyyIcons.moon, shown: !dark, turns: -1 / 3),
-              glyph(MeetifyyIcons.sun, shown: dark, turns: 1 / 3),
-            ],
+        child: _ThemeToggleDisc(dark: dark, opaqueFill: false),
+      ),
+    );
+  }
+}
+
+/// The 40 × 40 animated moon/sun disc shared by [_ThemeToggle] and its live
+/// reveal overlay. Driven by a single [AnimationController] with compositor
+/// transitions (zero per-frame widget rebuilds).
+class _ThemeToggleDisc extends StatefulWidget {
+  const _ThemeToggleDisc({
+    required this.dark,
+    required this.opaqueFill,
+    this.initialDark,
+  });
+
+  final bool dark;
+  final bool opaqueFill;
+
+  /// Starting brightness when mounted mid-transition (e.g. inside the
+  /// dual-snapshot reveal overlay), so the 600 ms moon↔sun spin plays from the
+  /// previous icon to [dark] instead of jumping straight to [dark].
+  final bool? initialDark;
+
+  @override
+  State<_ThemeToggleDisc> createState() => _ThemeToggleDiscState();
+}
+
+class _ThemeToggleDiscState extends State<_ThemeToggleDisc> with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 600);
+  static const _motionCurve = Cubic(0.22, 0.9, 0.3, 1);
+
+  late final AnimationController _controller;
+  late final CurvedAnimation _motion;
+  late final CurvedAnimation _moonOpacityCurve;
+  late final CurvedAnimation _sunOpacityCurve;
+
+  late final Animation<double> _moonTurns;
+  late final Animation<double> _moonScale;
+  late final Animation<double> _moonOpacity;
+  late final Animation<double> _sunTurns;
+  late final Animation<double> _sunScale;
+  late final Animation<double> _sunOpacity;
+
+  @override
+  void initState() {
+    super.initState();
+    final startDark = widget.initialDark ?? widget.dark;
+    _controller = AnimationController(
+      vsync: this,
+      duration: _duration,
+      value: startDark ? 1.0 : 0.0,
+    );
+    _motion = CurvedAnimation(
+      parent: _controller,
+      curve: _motionCurve,
+      reverseCurve: _motionCurve.flipped,
+    );
+    _moonOpacityCurve = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.2, curve: Curves.easeIn),
+      reverseCurve: const Interval(0.2, 0.5, curve: Curves.easeOut).flipped,
+    );
+    _sunOpacityCurve = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.2, 0.5, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.0, 0.2, curve: Curves.easeIn).flipped,
+    );
+
+    _moonTurns = Tween<double>(begin: 0.0, end: -1 / 3).animate(_motion);
+    _moonScale = Tween<double>(begin: 1.0, end: 0.55).animate(_motion);
+    _moonOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(_moonOpacityCurve);
+
+    _sunTurns = Tween<double>(begin: 1 / 3, end: 0.0).animate(_motion);
+    _sunScale = Tween<double>(begin: 0.55, end: 1.0).animate(_motion);
+    _sunOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(_sunOpacityCurve);
+
+    if (widget.dark != startDark) {
+      if (widget.dark) {
+        unawaited(_controller.forward());
+      } else {
+        unawaited(_controller.reverse());
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ThemeToggleDisc oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dark != widget.dark) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = widget.dark ? 1.0 : 0.0;
+      } else if (widget.dark) {
+        unawaited(_controller.forward());
+      } else {
+        unawaited(_controller.reverse());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _sunOpacityCurve.dispose();
+    _moonOpacityCurve.dispose();
+    _motion.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: widget.opaqueFill ? colors.surfaceScreenCompact : null,
+        shape: BoxShape.circle,
+        border: Border.all(color: colors.border),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          RotationTransition(
+            turns: _moonTurns,
+            child: ScaleTransition(
+              scale: _moonScale,
+              child: AnimatedBuilder(
+                animation: _moonOpacity,
+                builder: (context, _) {
+                  final alpha = _moonOpacity.value;
+                  if (alpha <= 0.001) return const SizedBox.shrink();
+                  return MeetifyyIcon(
+                    MeetifyyIcons.moon,
+                    size: 20,
+                    color: colors.iconBase.withValues(alpha: colors.iconBase.a * alpha),
+                  );
+                },
+              ),
+            ),
           ),
-        ),
+          RotationTransition(
+            turns: _sunTurns,
+            child: ScaleTransition(
+              scale: _sunScale,
+              child: AnimatedBuilder(
+                animation: _sunOpacity,
+                builder: (context, _) {
+                  final alpha = _sunOpacity.value;
+                  if (alpha <= 0.001) return const SizedBox.shrink();
+                  return MeetifyyIcon(
+                    MeetifyyIcons.sun,
+                    size: 20,
+                    color: colors.iconBase.withValues(alpha: colors.iconBase.a * alpha),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
