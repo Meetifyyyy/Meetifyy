@@ -135,10 +135,10 @@ class _AvatarPickerBodyState extends ConsumerState<_AvatarPickerBody> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final media = MediaQuery.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final loader = ref.watch(mediaLoaderProvider);
-    final dpr = media.devicePixelRatio;
-    final isWide = media.size.width >= LayoutTokens.compactMaxWidth;
+    final isWide = screenSize.width >= LayoutTokens.compactMaxWidth;
 
     final avatars = _cache[_activeTab] ?? const <DicebearAvatar>[];
     final tabs = <({String key, String label})>[
@@ -151,7 +151,7 @@ class _AvatarPickerBodyState extends ConsumerState<_AvatarPickerBody> {
         final maxH = sheetConstraints.maxHeight;
         final targetH = isWide
             ? math.min(maxH, 560.0)
-            : math.min(maxH, math.min(600.0, media.size.height * 0.72));
+            : math.min(maxH, math.min(600.0, screenSize.height * 0.72));
         final sheetH = math.max(math.min(320.0, maxH), targetH);
         final hPad = sheetConstraints.maxWidth <= 360 ? 16.0 : 20.0;
 
@@ -222,45 +222,48 @@ class _AvatarPickerBodyState extends ConsumerState<_AvatarPickerBody> {
                 ),
                 Container(height: 1, color: colors.border),
                 Expanded(
-                  child: PageStorage(
-                    bucket: _storageBucket,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final gridPad = constraints.maxWidth <= 360 ? 16.0 : 20.0;
-                        final gap = constraints.maxWidth <= 360 ? 12.0 : 14.0;
-                        final cols = constraints.maxWidth >= 460 ? 5 : 4;
-                        final cellSize = math.max(
-                          48.0,
-                          (constraints.maxWidth - (gridPad * 2) - (gap * (cols - 1))) / cols,
-                        );
-                        final pixelSize = (cellSize * dpr).round().clamp(128, 256);
+                  child: RepaintBoundary(
+                    child: PageStorage(
+                      bucket: _storageBucket,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final gridPad = constraints.maxWidth <= 360 ? 16.0 : 20.0;
+                          final gap = constraints.maxWidth <= 360 ? 12.0 : 14.0;
+                          final cols = constraints.maxWidth >= 460 ? 5 : 4;
+                          final cellSize = math.max(
+                            48.0,
+                            (constraints.maxWidth - (gridPad * 2) - (gap * (cols - 1))) / cols,
+                          );
+                          final pixelSize = (cellSize * dpr).round().clamp(128, 256);
 
-                        return GridView.builder(
-                          key: PageStorageKey<String>('avatar-grid-$_activeTab-${_tabRevision[_activeTab] ?? 0}'),
-                          padding: EdgeInsets.fromLTRB(gridPad, 16, gridPad, 20),
-                          addAutomaticKeepAlives: false,
-                          addRepaintBoundaries: true,
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: cols,
-                            mainAxisSpacing: gap,
-                            crossAxisSpacing: gap,
-                            childAspectRatio: 1.0,
-                          ),
-                          itemCount: avatars.length,
-                          itemBuilder: (context, index) {
-                            final item = avatars[index];
-                            return _AvatarGridItem(
-                              avatar: item,
-                              selectedListenable: _selected,
-                              colors: colors,
-                              loader: loader,
-                              cancelGroup: _cancelGroup,
-                              pixelSize: pixelSize,
-                              onTap: () => _selected.value = item.url,
-                            );
-                          },
-                        );
-                      },
+                          return GridView.builder(
+                            key: PageStorageKey<String>('avatar-grid-$_activeTab-${_tabRevision[_activeTab] ?? 0}'),
+                            padding: EdgeInsets.fromLTRB(gridPad, 16, gridPad, 20),
+                            scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+                            addAutomaticKeepAlives: false,
+                            addRepaintBoundaries: true,
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              mainAxisSpacing: gap,
+                              crossAxisSpacing: gap,
+                              childAspectRatio: 1.0,
+                            ),
+                            itemCount: avatars.length,
+                            itemBuilder: (context, index) {
+                              final item = avatars[index];
+                              return _AvatarGridItem(
+                                avatar: item,
+                                selectedListenable: _selected,
+                                colors: colors,
+                                loader: loader,
+                                cancelGroup: _cancelGroup,
+                                pixelSize: pixelSize,
+                                onTap: () => _selected.value = item.url,
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -439,7 +442,10 @@ class _TabChip extends StatelessWidget {
 
 const List<Shadow> _glassLabelShadow = [Shadow(offset: Offset(0, 1), color: Color(0x1A000000))];
 
-class _AvatarGridItem extends StatelessWidget {
+/// Rebuilds ONLY when this cell's own selection boolean flips (at most 2 cells
+/// per tap instead of all 20), keeps image padding constant (no per-frame
+/// ClipOval/Image relayout), and mounts the checkmark badge only when selected.
+class _AvatarGridItem extends StatefulWidget {
   const _AvatarGridItem({
     required this.avatar,
     required this.selectedListenable,
@@ -459,7 +465,46 @@ class _AvatarGridItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_AvatarGridItem> createState() => _AvatarGridItemState();
+}
+
+class _AvatarGridItemState extends State<_AvatarGridItem> {
+  late bool _selected = widget.selectedListenable.value == widget.avatar.url;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.selectedListenable.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(_AvatarGridItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.selectedListenable, widget.selectedListenable)) {
+      oldWidget.selectedListenable.removeListener(_sync);
+      widget.selectedListenable.addListener(_sync);
+    }
+    _selected = widget.selectedListenable.value == widget.avatar.url;
+  }
+
+  void _sync() {
+    final next = widget.selectedListenable.value == widget.avatar.url;
+    if (next != _selected && mounted) {
+      setState(() => _selected = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.selectedListenable.removeListener(_sync);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final avatar = widget.avatar;
+    final colors = widget.colors;
+    final selected = _selected;
     final normalizedUrl = MediaRefs.normalizeDicebear(avatar.url);
     final uri = Uri.tryParse(normalizedUrl);
     final pastel = _parseHexBg(avatar.backgroundColor, colors.bgSoft);
@@ -473,9 +518,9 @@ class _AvatarGridItem extends StatelessWidget {
             Image(
               image: TransientMediaImage(
                 url: uri,
-                pixelSize: pixelSize,
-                loader: loader,
-                cancelGroup: cancelGroup,
+                pixelSize: widget.pixelSize,
+                loader: widget.loader,
+                cancelGroup: widget.cancelGroup,
               ),
               fit: BoxFit.cover,
               gaplessPlayback: true,
@@ -498,83 +543,72 @@ class _AvatarGridItem extends StatelessWidget {
       ),
     );
 
-    return ValueListenableBuilder<String>(
-      valueListenable: selectedListenable,
-      child: imageChild,
-      builder: (context, selectedUrl, avatarCircle) {
-        final selected = selectedUrl == avatar.url;
-        return Semantics(
-          selected: selected,
-          child: Pressable(
-            semanticLabel: 'Select ${avatar.styleLabel} avatar',
-            onTap: onTap,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOutCubic,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.bgSoft,
-                      border: Border.all(
-                        color: selected ? AuthPalette.brand : colors.border,
-                        width: selected ? 2.5 : 1.5,
-                      ),
-                      boxShadow: selected
-                          ? [
-                              BoxShadow(
-                                color: AuthPalette.brand.withValues(alpha: 0.24),
-                                spreadRadius: 2.5,
-                              ),
-                            ]
-                          : const [],
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.all(selected ? 2.0 : 3.0),
-                      child: avatarCircle,
-                    ),
+    return Semantics(
+      selected: selected,
+      child: Pressable(
+        semanticLabel: 'Select ${avatar.styleLabel} avatar',
+        onTap: widget.onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.bgSoft,
+                  border: Border.all(
+                    color: selected ? AuthPalette.brand : colors.border,
+                    width: selected ? 2.5 : 1.5,
                   ),
-                ),
-                Positioned(
-                  top: -1,
-                  right: -1,
-                  child: IgnorePointer(
-                    child: AnimatedScale(
-                      scale: selected ? 1.0 : 0.6,
-                      duration: const Duration(milliseconds: 160),
-                      curve: Curves.easeOutBack,
-                      child: AnimatedOpacity(
-                        opacity: selected ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 140),
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: AuthPalette.brand,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: colors.bgWhite, width: 2),
-                            boxShadow: [
-                              cssShadow(0, 2, 6, const Color(0xFF000000).withValues(alpha: 0.3)),
-                            ],
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(
+                            color: AuthPalette.brand.withValues(alpha: 0.24),
+                            spreadRadius: 2.5,
                           ),
-                          alignment: Alignment.center,
-                          child: const MeetifyyIcon(
-                            MeetifyyIcons.check,
-                            size: 12,
-                            color: Color(0xFFFFFFFF),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                        ]
+                      : const [],
                 ),
-              ],
+                child: Padding(
+                  padding: const EdgeInsets.all(2.5),
+                  child: imageChild,
+                ),
+              ),
             ),
-          ),
-        );
-      },
+            if (selected)
+              Positioned(
+                top: -1,
+                right: -1,
+                child: IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.6, end: 1.0),
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOutBack,
+                    builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: AuthPalette.brand,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.bgWhite, width: 2),
+                        boxShadow: [
+                          cssShadow(0, 2, 6, const Color(0xFF000000).withValues(alpha: 0.3)),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const MeetifyyIcon(
+                        MeetifyyIcons.check,
+                        size: 12,
+                        color: Color(0xFFFFFFFF),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -507,4 +507,46 @@ void main() {
       });
     }
   });
+
+  testWidgets('BackdropCaptureScope freezes background during sheet open, drag, and close', (tester) async {
+    _phone(tester);
+    late BuildContext scopedHome;
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF000000),
+        pageRouteBuilder: <T>(settings, builder) =>
+            PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
+        builder: (context, child) => MeetifyyTheme(
+          data: MeetifyyThemeData.light,
+          child: BackdropCaptureScope(child: child!),
+        ),
+        home: Builder(
+          builder: (context) {
+            scopedHome = context;
+            return const ColoredBox(color: Color(0xFFEEF2FF), child: SizedBox.expand());
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final result = _Result<String>();
+    showDragSheet<String>(
+      context: scopedHome,
+      builder: (context) => const SizedBox(key: _content, height: 120),
+    ).then((v) {
+      result
+        ..done = true
+        ..value = v;
+    }).ignore();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_content), findsOneWidget);
+
+    final rest = _contentRect(tester).top;
+    await _drag(tester, Offset(_width / 2, rest + 10), [8, ...List.filled(10, 10.0)], holdMs: 120);
+    await tester.pumpAndSettle();
+    expect(result.done, isTrue);
+    expect(find.byKey(_content), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

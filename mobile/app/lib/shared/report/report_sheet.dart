@@ -149,7 +149,7 @@ class _ReportSheetBody extends ConsumerStatefulWidget {
 }
 
 class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
-  String? _selectedReason;
+  final ValueNotifier<String?> _selectedReason = ValueNotifier<String?>(null);
   final TextEditingController _details = TextEditingController();
   final FocusNode _detailsFocus = FocusNode();
   final GlobalKey<EditableTextState> _detailsKey = GlobalKey<EditableTextState>();
@@ -158,21 +158,22 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
 
   @override
   void dispose() {
+    _selectedReason.dispose();
     _details.dispose();
     _detailsFocus.dispose();
     super.dispose();
   }
 
-  bool get _needsDetails => _selectedReason == 'OTHER';
+  bool get _needsDetails => _selectedReason.value == 'OTHER';
 
   bool get _canSubmit {
-    if (_submitting || _selectedReason == null) return false;
+    if (_submitting || _selectedReason.value == null) return false;
     if (_needsDetails && _details.text.trim().isEmpty) return false;
     return true;
   }
 
   Future<void> _submit() async {
-    final reason = _selectedReason;
+    final reason = _selectedReason.value;
     if (!_canSubmit || reason == null) return;
     setState(() {
       _submitting = true;
@@ -200,6 +201,11 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
             : 'Could not submit report. Please try again.';
       });
     }
+  }
+
+  void _selectReason(String value) {
+    _selectedReason.value = value;
+    if (_error != null) setState(() => _error = null);
   }
 
   @override
@@ -314,93 +320,53 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
         ],
         const SizedBox(height: 14),
         Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final option in reportReasons) ...[
-                  _ReasonOptionTile(
-                    option: option,
-                    selected: _selectedReason == option.value,
-                    onTap: () => setState(() {
-                      _selectedReason = option.value;
-                      _error = null;
-                    }),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (_selectedReason != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _needsDetails
-                        ? 'Additional details (required)'
-                        : 'Additional details (optional)',
-                    style: MeetifyyFonts.interStyle(
-                      size: 13,
-                      weight: FontWeight.w600,
-                      color: colors.textMain,
+          child: RepaintBoundary(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final option in reportReasons) ...[
+                    _ReasonOptionTile(
+                      option: option,
+                      selectedListenable: _selectedReason,
+                      onTap: () => _selectReason(option.value),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerUp: (_) {
-                      if (!_detailsFocus.hasFocus) _detailsFocus.requestFocus();
-                      _detailsKey.currentState?.requestKeyboard();
-                    },
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.bgSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: _detailsFocus.hasFocus
-                              ? colors.primary
-                              : colors.border,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Stack(
-                          alignment: Alignment.topLeft,
-                          children: [
-                            if (_details.text.isEmpty)
-                              IgnorePointer(
-                                child: Text(
-                                  'Provide context to help our moderation team review this report…',
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 13.5,
-                                    height: 1.45,
-                                    color: colors.textLight,
-                                  ),
-                                ),
-                              ),
-                            EditableText(
-                              key: _detailsKey,
-                              controller: _details,
-                              focusNode: _detailsFocus,
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.5,
-                                height: 1.45,
-                                color: colors.textMain,
-                              ),
-                              cursorColor: colors.primary,
-                              backgroundCursorColor: colors.border,
-                              minLines: 3,
-                              maxLines: 5,
-                              inputFormatters: [
-                                LengthLimitingTextInputFormatter(500),
-                              ],
-                              onChanged: (_) => setState(() {}),
+                    const SizedBox(height: 8),
+                  ],
+                  ValueListenableBuilder<String?>(
+                    valueListenable: _selectedReason,
+                    builder: (context, selected, _) {
+                      if (selected == null) return const SizedBox.shrink();
+                      final needsDetails = selected == 'OTHER';
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 6),
+                          Text(
+                            needsDetails
+                                ? 'Additional details (required)'
+                                : 'Additional details (optional)',
+                            style: MeetifyyFonts.interStyle(
+                              size: 13,
+                              weight: FontWeight.w600,
+                              color: colors.textMain,
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
+                          ),
+                          const SizedBox(height: 6),
+                          _ReportDetailsBox(
+                            controller: _details,
+                            focusNode: _detailsFocus,
+                            editableKey: _detailsKey,
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      );
+                    },
                   ),
-                  const SizedBox(height: 8),
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -427,10 +393,13 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: ActionButton(
-                label: _submitting ? 'Submitting…' : 'Submit Report',
-                tone: ActionButtonTone.danger,
-                onPressed: _canSubmit ? _submit : null,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_selectedReason, _details]),
+                builder: (context, _) => ActionButton(
+                  label: _submitting ? 'Submitting…' : 'Submit Report',
+                  tone: ActionButtonTone.danger,
+                  onPressed: _canSubmit ? _submit : null,
+                ),
               ),
             ),
           ],
@@ -440,22 +409,133 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
   }
 }
 
-class _ReasonOptionTile extends StatelessWidget {
-  const _ReasonOptionTile({
-    required this.option,
-    required this.selected,
-    required this.onTap,
+class _ReportDetailsBox extends StatelessWidget {
+  const _ReportDetailsBox({
+    required this.controller,
+    required this.focusNode,
+    required this.editableKey,
   });
 
-  final ReportReasonOption option;
-  final bool selected;
-  final VoidCallback onTap;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final GlobalKey<EditableTextState> editableKey;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerUp: (_) {
+        if (!focusNode.hasFocus) focusNode.requestFocus();
+        editableKey.currentState?.requestKeyboard();
+      },
+      child: ListenableBuilder(
+        listenable: Listenable.merge([controller, focusNode]),
+        builder: (context, _) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bgSoft,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: focusNode.hasFocus ? colors.primary : colors.border,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Stack(
+              alignment: Alignment.topLeft,
+              children: [
+                if (controller.text.isEmpty)
+                  IgnorePointer(
+                    child: Text(
+                      'Provide context to help our moderation team review this report…',
+                      style: MeetifyyFonts.interStyle(
+                        size: 13.5,
+                        height: 1.45,
+                        color: colors.textLight,
+                      ),
+                    ),
+                  ),
+                EditableText(
+                  key: editableKey,
+                  controller: controller,
+                  focusNode: focusNode,
+                  style: MeetifyyFonts.interStyle(
+                    size: 13.5,
+                    height: 1.45,
+                    color: colors.textMain,
+                  ),
+                  cursorColor: colors.primary,
+                  backgroundCursorColor: colors.border,
+                  minLines: 3,
+                  maxLines: 5,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(500),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Only rebuilds when this specific tile's `selected` boolean flips (at most 2
+/// tiles per tap instead of all 12 + header + details field).
+class _ReasonOptionTile extends StatefulWidget {
+  const _ReasonOptionTile({
+    required this.option,
+    required this.selectedListenable,
+    required this.onTap,
+  });
+
+  final ReportReasonOption option;
+  final ValueNotifier<String?> selectedListenable;
+  final VoidCallback onTap;
+
+  @override
+  State<_ReasonOptionTile> createState() => _ReasonOptionTileState();
+}
+
+class _ReasonOptionTileState extends State<_ReasonOptionTile> {
+  late bool _selected = widget.selectedListenable.value == widget.option.value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.selectedListenable.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(_ReasonOptionTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.selectedListenable, widget.selectedListenable)) {
+      oldWidget.selectedListenable.removeListener(_sync);
+      widget.selectedListenable.addListener(_sync);
+    }
+    _selected = widget.selectedListenable.value == widget.option.value;
+  }
+
+  void _sync() {
+    final next = widget.selectedListenable.value == widget.option.value;
+    if (next != _selected && mounted) {
+      setState(() => _selected = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.selectedListenable.removeListener(_sync);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final selected = _selected;
     return Pressable(
-      onTap: onTap,
+      onTap: widget.onTap,
       pressedScale: 0.99,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -489,7 +569,7 @@ class _ReasonOptionTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      option.label,
+                      widget.option.label,
                       style: MeetifyyFonts.interStyle(
                         size: 13.8,
                         weight: FontWeight.w600,
@@ -498,7 +578,7 @@ class _ReasonOptionTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      option.description,
+                      widget.option.description,
                       style: MeetifyyFonts.interStyle(
                         size: 12,
                         height: 1.35,

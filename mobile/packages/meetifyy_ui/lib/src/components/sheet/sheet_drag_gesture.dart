@@ -129,9 +129,13 @@ class SheetDragRecognizer extends OneSequenceGestureRecognizer {
       onStart?.call();
     }
     final dt = (event.timeStamp - _lastT).inMicroseconds / 1000;
-    if (dt > 0) _velocity = _velocity * _smoothing + ((y - _lastY) / dt) * (1 - _smoothing);
-    _lastY = y;
-    _lastT = event.timeStamp;
+    // Ignore sub-0.5 ms coalesced touch spikes on high-rate digitizers so a
+    // micro-interval never produces a spurious flick velocity.
+    if (dt >= 0.5) {
+      _velocity = _velocity * _smoothing + ((y - _lastY) / dt) * (1 - _smoothing);
+      _lastY = y;
+      _lastT = event.timeStamp;
+    }
     onUpdate?.call(y - _startY);
   }
 

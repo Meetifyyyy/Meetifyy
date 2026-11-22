@@ -144,23 +144,25 @@ class _VerifiedWelcomeBody extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: reduce ? 1.0 : 0.7, end: 1.0),
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 340),
-          curve: const Cubic(0.16, 1, 0.3, 1),
-          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-          child: Container(
-            width: badgeSize,
-            height: badgeSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colors.toastTintSuccess,
-            ),
-            alignment: Alignment.center,
-            child: MeetifyyIcon(
-              MeetifyyIcons.checkCircle2,
-              size: 30,
-              color: colors.success,
+        RepaintBoundary(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: reduce ? 1.0 : 0.7, end: 1.0),
+            duration: reduce ? Duration.zero : const Duration(milliseconds: 340),
+            curve: const Cubic(0.16, 1, 0.3, 1),
+            builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+            child: Container(
+              width: badgeSize,
+              height: badgeSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.toastTintSuccess,
+              ),
+              alignment: Alignment.center,
+              child: MeetifyyIcon(
+                MeetifyyIcons.checkCircle2,
+                size: 30,
+                color: colors.success,
+              ),
             ),
           ),
         ),

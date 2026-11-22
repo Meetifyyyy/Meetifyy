@@ -75,13 +75,17 @@ class _CoverEditorBody extends ConsumerStatefulWidget {
 }
 
 class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
-  late String? _draft = widget.initialCover;
+  late final ValueNotifier<String?> _draft = ValueNotifier<String?>(widget.initialCover);
   bool _picking = false;
 
-  bool get _dirty =>
-      _draft != null &&
-      _draft!.isNotEmpty &&
-      _draft != widget.initialCover;
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  bool _isDirty(String? draft) =>
+      draft != null && draft.isNotEmpty && draft != widget.initialCover;
 
   Future<void> _pickAndCropPhoto() async {
     if (_picking) return;
@@ -111,32 +115,32 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
   }
 
   void _save() {
-    if (!_dirty) return;
-    DragSheet.of(context).close(CoverCssResult(_draft!));
+    final value = _draft.value;
+    if (!_isDirty(value)) return;
+    DragSheet.of(context).close(CoverCssResult(value!));
   }
 
-  Widget _buildGrid(List<CoverDesign> designs) {
-    return GridView.builder(
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 16 / 7,
+  Widget _buildSliverGrid(List<CoverDesign> designs) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 16 / 7,
+        ),
+        itemCount: designs.length,
+        itemBuilder: (context, index) {
+          final design = designs[index];
+          return _CoverTile(
+            key: ValueKey(design.id),
+            design: design,
+            draftListenable: _draft,
+            onTap: () => _draft.value = design.css,
+          );
+        },
       ),
-      itemCount: designs.length,
-      itemBuilder: (context, index) {
-        final design = designs[index];
-        final selected = isSameCover(_draft, design);
-        return _CoverTile(
-          key: ValueKey(design.id),
-          design: design,
-          selected: selected,
-          onTap: () => setState(() => _draft = design.css),
-        );
-      },
     );
   }
 
@@ -191,73 +195,87 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
             ),
           ),
 
-          // Scrollable preview + Patterns & Gradients grids
+          // Lazy CustomScrollView replacing shrinkWrap grids (zero Frame-0
+          // eager build of offscreen cover tiles).
           Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Miniature profile preview
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 30),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: AspectRatio(
-                            aspectRatio: 3 / 1,
-                            child: CoverImage(cover: _draft),
-                          ),
-                        ),
-                        Positioned(
-                          left: 16,
-                          bottom: -26,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.bgWhite,
-                              shape: BoxShape.circle,
+            child: RepaintBoundary(
+              child: CustomScrollView(
+                scrollCacheExtent: const ScrollCacheExtent.pixels(300),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Miniature profile preview (only this rebuilds on tile tap)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 30),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: AspectRatio(
+                                    aspectRatio: 3 / 1,
+                                    child: ValueListenableBuilder<String?>(
+                                      valueListenable: _draft,
+                                      builder: (context, draft, _) => CoverImage(cover: draft),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 16,
+                                  bottom: -26,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.bgWhite,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(3),
+                                      child: UserAvatar(
+                                        avatar: widget.avatar,
+                                        size: 52,
+                                        name: widget.name,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(3),
-                              child: UserAvatar(
-                                avatar: widget.avatar,
-                                size: 52,
-                                name: widget.name,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, bottom: 8),
+                            child: Text(
+                              'Patterns',
+                              style: MeetifyyFonts.interStyle(
+                                size: 13.5,
+                                weight: FontWeight.w600,
+                                color: colors.textMuted,
                               ),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _buildSliverGrid(coverPatterns),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        'Gradients',
+                        style: MeetifyyFonts.interStyle(
+                          size: 13.5,
+                          weight: FontWeight.w600,
+                          color: colors.textMuted,
                         ),
-                      ],
-                    ),
-                  ),
-
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 8),
-                    child: Text(
-                      'Patterns',
-                      style: MeetifyyFonts.interStyle(
-                        size: 13.5,
-                        weight: FontWeight.w600,
-                        color: colors.textMuted,
                       ),
                     ),
                   ),
-                  _buildGrid(coverPatterns),
-
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16, bottom: 8),
-                    child: Text(
-                      'Gradients',
-                      style: MeetifyyFonts.interStyle(
-                        size: 13.5,
-                        weight: FontWeight.w600,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ),
-                  _buildGrid(coverGradients),
+                  _buildSliverGrid(coverGradients),
+                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
                 ],
               ),
             ),
@@ -314,30 +332,37 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Pressable(
-                      enabled: _dirty,
-                      onTap: _save,
-                      semanticLabel: 'Save cover',
-                      child: Opacity(
-                        opacity: _dirty ? 1.0 : 0.45,
-                        child: GlassSurface(
-                          shape: GlassShape.pill,
-                          tone: GlassTone.primary,
-                          child: SizedBox(
-                            height: 46,
-                            child: Center(
-                              child: Text(
-                                'Save',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 15,
-                                  weight: FontWeight.w700,
-                                  color: const Color(0xFFFFFFFF),
+                    child: ValueListenableBuilder<String?>(
+                      valueListenable: _draft,
+                      builder: (context, draft, _) {
+                        final dirty = _isDirty(draft);
+                        return Pressable(
+                          enabled: dirty,
+                          onTap: _save,
+                          semanticLabel: 'Save cover',
+                          child: Opacity(
+                            opacity: dirty ? 1.0 : 0.45,
+                            child: GlassSurface(
+                              shape: GlassShape.pill,
+                              tone: GlassTone.primary,
+                              drop: dirty ? null : const <BoxShadow>[],
+                              child: SizedBox(
+                                height: 46,
+                                child: Center(
+                                  child: Text(
+                                    'Save',
+                                    style: MeetifyyFonts.interStyle(
+                                      size: 15,
+                                      weight: FontWeight.w700,
+                                      color: const Color(0xFFFFFFFF),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -350,31 +375,70 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
   }
 }
 
-class _CoverTile extends StatelessWidget {
+/// Rebuilds ONLY when this tile's own selection state flips (at most 2 tiles
+/// per tap) and keeps constant inner geometry so selecting never triggers a
+/// relayout or re-bake of [CoverImage].
+class _CoverTile extends StatefulWidget {
   const _CoverTile({
     super.key,
     required this.design,
-    required this.selected,
+    required this.draftListenable,
     required this.onTap,
   });
 
   final CoverDesign design;
-  final bool selected;
+  final ValueNotifier<String?> draftListenable;
   final VoidCallback onTap;
+
+  @override
+  State<_CoverTile> createState() => _CoverTileState();
+}
+
+class _CoverTileState extends State<_CoverTile> {
+  late bool _selected = isSameCover(widget.draftListenable.value, widget.design);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.draftListenable.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(_CoverTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.draftListenable, widget.draftListenable)) {
+      oldWidget.draftListenable.removeListener(_sync);
+      widget.draftListenable.addListener(_sync);
+    }
+    _selected = isSameCover(widget.draftListenable.value, widget.design);
+  }
+
+  void _sync() {
+    final next = isSameCover(widget.draftListenable.value, widget.design);
+    if (next != _selected && mounted) {
+      setState(() => _selected = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.draftListenable.removeListener(_sync);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final selected = _selected;
     return Pressable(
-      onTap: onTap,
-      semanticLabel: design.label,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: EdgeInsets.all(selected ? 2.5 : 0),
+      onTap: widget.onTap,
+      semanticLabel: widget.design.label,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(selected ? 14 : 12),
+          borderRadius: BorderRadius.circular(12),
           border: selected
-              ? Border.all(color: colors.primary, width: 2.2)
+              ? Border.all(color: colors.primary, width: 2.5)
               : Border.all(
                   color: colors.isDark
                       ? const Color.fromRGBO(255, 255, 255, 0.08)
@@ -382,8 +446,8 @@ class _CoverTile extends StatelessWidget {
                 ),
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(selected ? 10 : 11),
-          child: CoverImage(cover: design.css),
+          borderRadius: BorderRadius.circular(12),
+          child: CoverImage(cover: widget.design.css),
         ),
       ),
     );

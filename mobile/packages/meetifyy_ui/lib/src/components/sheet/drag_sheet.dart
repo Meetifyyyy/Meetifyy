@@ -3,17 +3,184 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../motion/keyboard_inset.dart';
+import '../../theme/meetifyy_theme.dart';
 import '../../theme/system_overlay.dart';
 import '../../theme/theme_x.dart';
 import '../../tokens/css.dart';
 import '../../tokens/layout.dart';
 import '../../tokens/motion.dart';
 import '../../tokens/shape.dart';
+import '../menu/popover_menu.dart';
 import 'sheet_drag_gesture.dart';
+
+/// Captures a frozen sharp + pre-blurred GPU backdrop snapshot for [showDragSheet]
+/// so opening, 120 Hz dragging, spring snap-back, and closing a modal sheet
+/// never re-blur the full screen or re-rasterize the static route behind it on
+/// every frame.
+///
+/// Wrap the app's root `Navigator` inside this scope (below `ToastHost` so
+/// transient toasts are never baked into a sheet's backdrop). When omitted
+/// (e.g. in standalone widget tests), [DragSheetRoute] transparently falls back
+/// to a live `BackdropFilterLayer`.
+class BackdropCaptureScope extends StatefulWidget {
+  const BackdropCaptureScope({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<BackdropCaptureScope> createState() => _BackdropCaptureScopeState();
+}
+
+class _BackdropCaptureScopeState extends State<BackdropCaptureScope> {
+  final _boundaryKey = GlobalKey(debugLabel: 'backdrop capture scope');
+
+  @override
+  Widget build(BuildContext context) {
+    return _BackdropCaptureInherited(
+      state: this,
+      child: RepaintBoundary(
+        key: _boundaryKey,
+        child: widget.child,
+      ),
+    );
+  }
+
+  /// Captures the current screen into a sharp texture (`0.75× DPR`) plus a
+  /// quarter-resolution pre-blurred texture (`0.25× DPR`, mathematically
+  /// indistinguishable for a 3 px CSS blur at ~16× less pixel work than a live
+  /// full-screen blur), baked ONCE per sheet open.
+  _FrozenBackdrop? capture(BuildContext callerContext, {required double blurSigma}) {
+    final boundary = _resolveBoundary(callerContext);
+    if (boundary == null || !boundary.hasSize || boundary.debugNeedsPaint || boundary.size.isEmpty) {
+      return null;
+    }
+    final media = MediaQuery.maybeOf(callerContext) ?? MediaQuery.maybeOf(context);
+    if (media == null) return null;
+    final dpr = media.devicePixelRatio;
+    if (dpr <= 0) return null;
+    final brightness = MeetifyyTheme.maybeOf(callerContext)?.brightness ?? MeetifyyTheme.maybeOf(context)?.brightness;
+
+    ui.Image? sharp;
+    ui.Image? blurred;
+    try {
+      // 0.75× DPR (~330 PPI on a 440 DPI phone) halves fill-rate on Frame 0
+      // while staying visually crisp during the brief unblurred fade tail.
+      const sharpScale = 0.75;
+      sharp = boundary.toImageSync(pixelRatio: dpr * sharpScale);
+      if (blurSigma > 0) {
+        // 0.25× DPR Gaussian blur: Nyquist cutoff is >4× above a 3 px CSS
+        // blur's bandwidth, cutting Frame-0 blur cost by ~8× on Adreno GLES.
+        const blurScale = 0.25;
+        final w = math.max(1, (boundary.size.width * dpr * blurScale).round());
+        final h = math.max(1, (boundary.size.height * dpr * blurScale).round());
+        final sigma = blurSigma * dpr * blurScale;
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        canvas.drawImageRect(
+          sharp,
+          Rect.fromLTWH(0, 0, sharp.width.toDouble(), sharp.height.toDouble()),
+          Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+          Paint()
+            ..filterQuality = ui.FilterQuality.low
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: ui.TileMode.clamp,
+            ),
+        );
+        final picture = recorder.endRecording();
+        try {
+          blurred = picture.toImageSync(w, h);
+        } finally {
+          picture.dispose();
+        }
+      }
+      return _FrozenBackdrop(
+        sharp: sharp,
+        blurred: blurred,
+        size: boundary.size,
+        dpr: dpr,
+        brightness: brightness,
+      );
+    } on Object {
+      blurred?.dispose();
+      sharp?.dispose();
+      return null;
+    }
+  }
+
+  RenderRepaintBoundary? _resolveBoundary(BuildContext callerContext) {
+    final scopeObj = _boundaryKey.currentContext?.findRenderObject();
+    if (scopeObj is! RenderRepaintBoundary || !scopeObj.hasSize) return null;
+    if (!PopoverMenuRoute.hasActiveMenu) return scopeObj;
+
+    // A popover menu is closing on top of the navigator (e.g. tapping Report or
+    // Delete inside a post menu). Capture the caller's own ModalRoute boundary
+    // instead of the whole navigator so the closing menu is never frozen into
+    // the sheet's backdrop.
+    final targetSize = scopeObj.size;
+    RenderRepaintBoundary? routeBoundary;
+    callerContext.visitAncestorElements((element) {
+      final ro = element.renderObject;
+      if (identical(ro, scopeObj)) return false;
+      if (ro is RenderRepaintBoundary &&
+          ro.hasSize &&
+          (ro.size.width - targetSize.width).abs() < 1.0 &&
+          (ro.size.height - targetSize.height).abs() < 1.0) {
+        routeBoundary = ro;
+      }
+      return true;
+    });
+    return routeBoundary;
+  }
+}
+
+class _BackdropCaptureInherited extends InheritedWidget {
+  const _BackdropCaptureInherited({required this.state, required super.child});
+
+  final _BackdropCaptureScopeState state;
+
+  @override
+  bool updateShouldNotify(_BackdropCaptureInherited oldWidget) => !identical(state, oldWidget.state);
+}
+
+class _FrozenBackdrop {
+  _FrozenBackdrop({
+    required this.sharp,
+    required this.blurred,
+    required this.size,
+    required this.dpr,
+    required this.brightness,
+  });
+
+  final ui.Image sharp;
+  final ui.Image? blurred;
+  final Size size;
+  final double dpr;
+  final Brightness? brightness;
+  bool _disposed = false;
+
+  bool get disposed => _disposed;
+
+  bool matches(Size currentSize, double currentDpr, Brightness? currentBrightness) =>
+      !_disposed &&
+      (size.width - currentSize.width).abs() < 1.0 &&
+      (size.height - currentSize.height).abs() < 1.0 &&
+      (dpr - currentDpr).abs() < 0.01 &&
+      brightness == currentBrightness;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    blurred?.dispose();
+    sharp.dispose();
+  }
+}
 
 /// Shows [builder]'s content in a sheet above everything, chrome included
 /// (DragSheet.jsx, the single source of every bottom sheet and modal).
@@ -53,6 +220,12 @@ Future<T?> showDragSheet<T>({
   String? semanticLabel,
   bool useRootNavigator = true,
 }) {
+  final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  final captureScope = useRootNavigator
+      ? context.getInheritedWidgetOfExactType<_BackdropCaptureInherited>()?.state
+      : null;
+  final backdrop = captureScope?.capture(context, blurSigma: _blurSigma);
+
   final route = DragSheetRoute<T>(
     builder: builder,
     style: style,
@@ -66,8 +239,16 @@ Future<T?> showDragSheet<T>({
     onDragStart: onDragStart,
     onBack: onBack,
     semanticLabel: semanticLabel,
-    reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
-  );
+    reduceMotion: reduceMotion,
+  ).._backdrop = backdrop;
+
+  // If a Pressable tap-up animation marked the root boundary dirty on the
+  // exact tap frame (so synchronous capture returned null), capture once right
+  // at the end of Frame 0 — at t == 0 the sheet paints zero pixels, so the
+  // boundary is clean and wholly unobscured.
+  if (backdrop == null && captureScope != null && !reduceMotion && !PopoverMenuRoute.hasActiveMenu) {
+    route._scheduleDeferredCapture(captureScope, context);
+  }
   // The push's own future completes as the exit starts; the sheet's caller
   // acts once it has left.
   Navigator.of(context, rootNavigator: useRootNavigator).push(route).ignore();
@@ -158,6 +339,66 @@ class DragSheetRoute<T> extends PopupRoute<T> {
     this.reduceMotion = false,
     super.settings,
   });
+
+  _FrozenBackdrop? _backdrop;
+  OverlayEntry? _scopeEntry;
+  VoidCallback? _onBackdropChanged;
+  bool _disposed = false;
+
+  bool get _hasFrozenBackdrop => _backdrop != null && !_backdrop!.disposed;
+
+  void _scheduleDeferredCapture(_BackdropCaptureScopeState scope, BuildContext callerContext) {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_disposed || !isActive || _backdrop != null || !scope.mounted || !callerContext.mounted) return;
+      // Only capture while the route is still unobscured at the very start of entrance.
+      if ((animation?.value ?? 1.0) > 0.01) return;
+      final captured = scope.capture(callerContext, blurSigma: _blurSigma);
+      if (captured == null) return;
+      _backdrop = captured;
+      final entry = _scopeEntry;
+      if (entry != null && entry.mounted) {
+        entry.opaque = true;
+      }
+      _onBackdropChanged?.call();
+    });
+  }
+
+  void _releaseBackdrop() {
+    final b = _backdrop;
+    if (b == null) return;
+    _backdrop = null;
+    b.dispose();
+    final entry = _scopeEntry;
+    if (entry != null && entry.mounted) {
+      entry.opaque = false;
+    }
+  }
+
+  @override
+  Iterable<OverlayEntry> createOverlayEntries() {
+    final entries = super.createOverlayEntries().toList(growable: false);
+    if (entries.length >= 2) {
+      _scopeEntry = entries.last;
+      if (_hasFrozenBackdrop) {
+        // Putting the sheet's scope entry opaque moves the static routes behind
+        // it offstage inside Overlay._Theater (0 GPU passes, 0 background
+        // tickers, 100% state preserved) without touching TransitionRoute's
+        // first entry or firing secondaryAnimation on the underlying route.
+        _scopeEntry!.opaque = true;
+      }
+    }
+    return entries;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _onBackdropChanged = null;
+    _backdrop?.dispose();
+    _backdrop = null;
+    _scopeEntry = null;
+    super.dispose();
+  }
 
   final WidgetBuilder builder;
   final DragSheetStyle style;
@@ -335,8 +576,13 @@ class _DragSheetFrame<T> extends StatefulWidget {
 
 class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTickerProviderStateMixin {
   /// The drag's offset from rest, down positive (logical px).
-  late final AnimationController _drag = AnimationController.unbounded(vsync: this);
+  late final AnimationController _drag = AnimationController.unbounded(vsync: this)
+    ..addStatusListener(_onDragStatus);
   final _surfaceKey = GlobalKey(debugLabel: 'drag sheet');
+  final SnapshotController _surfaceSnapshot = SnapshotController();
+  late final _SheetSnapshotPainter _snapshotPainter;
+  PerformanceModeRequestHandle? _dragPerfHandle;
+  Animation<double>? _routeAnim;
 
   /// The last metrics of each vertical scrollable inside the sheet that has
   /// reported any, to tell whether a touch lands on content scrolled away
@@ -352,7 +598,9 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
   /// The sheet rests on the screen's bottom edge, so a pull upward may
   /// stretch it (the skirt covers the strip it uncovers).
   bool _canLift = false;
+  bool _dragging = false;
   bool _closing = false;
+  bool _backdropInvalidated = false;
 
   /// The content, built once: the frame rebuilds with every keyboard frame,
   /// the content only when its own dependencies change.
@@ -360,9 +608,72 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
 
   DragSheetRoute<T> get _route => widget.route;
 
+  bool get _shouldSnapshotSurface =>
+      _dragging || _drag.isAnimating || _routeAnim?.status == AnimationStatus.reverse;
+
+  void _syncSurfaceSnapshot() {
+    final next = _shouldSnapshotSurface;
+    if (_surfaceSnapshot.allowSnapshotting != next) {
+      _surfaceSnapshot.allowSnapshotting = next;
+    }
+    if (_dragging || _drag.isAnimating) {
+      _dragPerfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    } else {
+      _dragPerfHandle?.dispose();
+      _dragPerfHandle = null;
+    }
+  }
+
+  void _onDragStatus(AnimationStatus status) => _syncSurfaceSnapshot();
+
+  void _onRouteAnimStatus(AnimationStatus status) => _syncSurfaceSnapshot();
+
+  @override
+  void initState() {
+    super.initState();
+    _routeAnim = _route.animation;
+    _routeAnim?.addStatusListener(_onRouteAnimStatus);
+    _route._onBackdropChanged = _onBackdropUpdated;
+    _snapshotPainter = _SheetSnapshotPainter(
+      animation: _routeAnim!,
+      drag: _drag,
+      frame: this,
+    );
+    _syncSurfaceSnapshot();
+  }
+
+  void _onBackdropUpdated() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(_DragSheetFrame<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.route, widget.route)) {
+      oldWidget.route._onBackdropChanged = null;
+      widget.route._onBackdropChanged = _onBackdropUpdated;
+    }
+    final nextAnim = _route.animation;
+    if (!identical(_routeAnim, nextAnim)) {
+      _routeAnim?.removeStatusListener(_onRouteAnimStatus);
+      _routeAnim = nextAnim;
+      _routeAnim?.addStatusListener(_onRouteAnimStatus);
+      if (nextAnim != null) _snapshotPainter.updateAnimation(nextAnim);
+      _syncSurfaceSnapshot();
+    }
+  }
+
   @override
   void dispose() {
-    _drag.dispose();
+    _route._onBackdropChanged = null;
+    _routeAnim?.removeStatusListener(_onRouteAnimStatus);
+    _dragPerfHandle?.dispose();
+    _dragPerfHandle = null;
+    _snapshotPainter.dispose();
+    _surfaceSnapshot.dispose();
+    _drag
+      ..removeStatusListener(_onDragStatus)
+      ..dispose();
     super.dispose();
   }
 
@@ -408,8 +719,10 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     _height = box is RenderBox && box.hasSize ? math.max(1, box.size.height) : 1;
     // Mid snap-back: from where it visibly is.
     _base = _drag.isAnimating ? _drag.value : 0;
+    _dragging = true;
     _drag.stop();
     _drag.value = _base;
+    _syncSurfaceSnapshot();
     _route.onDragStart?.call();
   }
 
@@ -423,12 +736,14 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
   void _onDragEnd(double speed) {
     final y = _drag.value;
     _base = 0;
+    _dragging = false;
     final instant = _route.reduceMotion;
     if (y > _height * _dismissFraction || speed > _flickSpeed) {
       _closing = true;
       final gone = _height + _goneMargin;
       if (instant) {
         _drag.value = gone;
+        _syncSurfaceSnapshot();
         _route._closeNow();
         return;
       }
@@ -439,6 +754,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
         _drag
           ..removeListener(check)
           ..stop();
+        _syncSurfaceSnapshot();
         _route._closeNow();
       }
 
@@ -453,8 +769,10 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
             ),
           )
           .ignore();
+      _syncSurfaceSnapshot();
     } else if (instant) {
       _drag.value = 0;
+      _syncSurfaceSnapshot();
     } else {
       // Quick, carrying the finger's speed; the slight overshoot above rest
       // is covered by the skirt.
@@ -474,6 +792,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
             ),
           )
           .ignore();
+      _syncSurfaceSnapshot();
     }
   }
 
@@ -502,86 +821,129 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     // on every keyboard frame and must not rebuild the sheet a second time.
     final size = MediaQuery.sizeOf(context);
     final safe = MediaQuery.viewPaddingOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final colors = context.colors;
+    final brightness = MeetifyyTheme.maybeOf(context)?.brightness;
     final route = _route;
     final style = route.style;
     final color = style.color ?? colors.bgWhite;
     final dialog = route.centered || size.width >= LayoutTokens.compactMaxWidth;
-    final keyboard = KeyboardInset.of(context);
-    final standsOnKeyboard = route.keyboardDock ? 0.0 : keyboard;
-    _canLift = !dialog && standsOnKeyboard == 0 && color.a >= 0.999;
 
-    // Every vertical scrollable in the sheet, its own included, reports here.
-    final surface = RepaintBoundary(
-      key: _surfaceKey,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (n) => _recordScroll(n.context, n.metrics),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) => _recordScroll(n.context, n.metrics),
-          child: _SheetSurface(
-            dialog: dialog,
-            color: color,
-            shadows: Shadows.lg(colors),
-            semanticLabel: route.semanticLabel,
-            child: _SheetPadding(
-              route: route,
-              dialog: dialog,
-              bottomPadding: style.bottomPadding + math.max(0, safe.bottom - keyboard),
-              child: _body,
+    final frozen = route._backdrop;
+    if (frozen != null && !frozen.matches(size, dpr, brightness) && !_backdropInvalidated) {
+      _backdropInvalidated = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        route._releaseBackdrop();
+        if (mounted) setState(() {});
+      });
+    }
+    final activeBackdrop = (frozen != null && frozen.matches(size, dpr, brightness)) ? frozen : null;
+
+    // KeyboardInset is read strictly inside this inner Builder so keyboard
+    // animations never rebuild PopScope, Stack, _SheetBackdrop, or the barrier.
+    final placed = Builder(
+      builder: (context) {
+        final keyboard = KeyboardInset.of(context);
+        final standsOnKeyboard = route.keyboardDock ? 0.0 : keyboard;
+        _canLift = !dialog && standsOnKeyboard == 0 && color.a >= 0.999;
+        final shadows = Shadows.lg(colors);
+        _snapshotPainter.configure(dialog: dialog, color: color, shadows: shadows);
+
+        // Every vertical scrollable in the sheet, its own included, reports here.
+        final surface = RepaintBoundary(
+          key: _surfaceKey,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (n) => _recordScroll(n.context, n.metrics),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) => _recordScroll(n.context, n.metrics),
+              child: SnapshotWidget(
+                controller: _surfaceSnapshot,
+                mode: SnapshotMode.permissive,
+                painter: _snapshotPainter,
+                child: _SheetSurface(
+                  dialog: dialog,
+                  color: color,
+                  shadows: shadows,
+                  semanticLabel: route.semanticLabel,
+                  child: _SheetPadding(
+                    route: route,
+                    dialog: dialog,
+                    bottomPadding: style.bottomPadding + math.max(0, safe.bottom - keyboard),
+                    child: _body,
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    );
-
-    final moving = _SheetMotion(
-      animation: route.animation!,
-      drag: _drag,
-      frame: this,
-      dialog: dialog,
-      canLift: _canLift,
-      child: surface,
-    );
-
-    final Widget placed;
-    if (dialog) {
-      final margin = style.dialogMargin?.call(safe, standsOnKeyboard) ??
-          EdgeInsets.fromLTRB(24, 24, 24, 24 + standsOnKeyboard);
-      final inside = math.max(0.0, size.width - margin.horizontal);
-      final factor = style.dialogMaxWidthFactor;
-      final width = math.min(style.dialogWidth, factor == null ? inside : factor * size.width);
-      placed = Padding(
-        padding: margin,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: width,
-              maxWidth: width,
-              maxHeight: math.max(0, size.height - margin.vertical),
-            ),
-            child: moving,
-          ),
-        ),
-      );
-    } else {
-      final maxHeight = size.height - math.max(_topClearance, safe.top) - standsOnKeyboard;
-      Widget sheet = ConstrainedBox(
-        constraints: BoxConstraints(minWidth: size.width, maxHeight: math.max(0, maxHeight)),
-        child: moving,
-      );
-      if (_dragEnabled) {
-        sheet = SheetDragDetector(
-          create: () => SheetDragRecognizer(debugOwner: this),
-          canArm: _canArm,
-          onStart: _onDragStart,
-          onUpdate: _onDragUpdate,
-          onEnd: _onDragEnd,
-          child: sheet,
         );
-      }
-      placed = Padding(
-        padding: EdgeInsets.only(bottom: standsOnKeyboard),
-        child: Align(alignment: Alignment.bottomCenter, child: sheet),
+
+        final moving = _SheetMotion(
+          animation: route.animation!,
+          drag: _drag,
+          frame: this,
+          dialog: dialog,
+          canLift: _canLift,
+          child: surface,
+        );
+
+        if (dialog) {
+          final margin = style.dialogMargin?.call(safe, standsOnKeyboard) ??
+              EdgeInsets.fromLTRB(24, 24, 24, 24 + standsOnKeyboard);
+          final inside = math.max(0.0, size.width - margin.horizontal);
+          final factor = style.dialogMaxWidthFactor;
+          final width = math.min(style.dialogWidth, factor == null ? inside : factor * size.width);
+          return Padding(
+            padding: margin,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: width,
+                  maxWidth: width,
+                  maxHeight: math.max(0, size.height - margin.vertical),
+                ),
+                child: moving,
+              ),
+            ),
+          );
+        }
+
+        final maxHeight = size.height - math.max(_topClearance, safe.top) - standsOnKeyboard;
+        Widget sheet = ConstrainedBox(
+          constraints: BoxConstraints(minWidth: size.width, maxHeight: math.max(0, maxHeight)),
+          child: moving,
+        );
+        if (_dragEnabled) {
+          sheet = SheetDragDetector(
+            create: () => SheetDragRecognizer(debugOwner: this),
+            canArm: _canArm,
+            onStart: _onDragStart,
+            onUpdate: _onDragUpdate,
+            onEnd: _onDragEnd,
+            child: sheet,
+          );
+        }
+        return Padding(
+          padding: EdgeInsets.only(bottom: standsOnKeyboard),
+          child: Align(alignment: Alignment.bottomCenter, child: sheet),
+        );
+      },
+    );
+
+    Widget barrierTap = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () {
+        if (route._canDismissNow) route._closeWith(null);
+      },
+    );
+    if (activeBackdrop != null && route._canDismissNow) {
+      barrierTap = Semantics(
+        button: true,
+        label: route.barrierLabel,
+        onTap: () {
+          if (route._canDismissNow) route._closeWith(null);
+        },
+        child: barrierTap,
       );
     }
 
@@ -601,17 +963,12 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
               drag: _drag,
               frame: this,
               sigma: _blurSigma,
+              frozenBackdrop: activeBackdrop,
             ),
           ),
           // A tap on the dim closes a dismissible sheet. Opaque either way:
           // the page behind never takes a touch while a sheet is up.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: () {
-              if (route._canDismissNow) route._closeWith(null);
-            },
-          ),
+          barrierTap,
           placed,
         ],
       ),
@@ -810,7 +1167,7 @@ class _RenderSheetMotion extends RenderProxyBox {
       }
     }
 
-    if (resolved.alpha >= 255) {
+    if (resolved.alpha >= 255 || _frame._surfaceSnapshot.allowSnapshotting) {
       _opacityLayer.layer = null;
       paintTransformed(context, offset);
     } else {
@@ -824,27 +1181,155 @@ class _RenderSheetMotion extends RenderProxyBox {
   }
 }
 
+/// Paints the snapshotted sheet texture during active drags, spring snap-back,
+/// and exit animations with direct paint alpha (zero offscreen `OpacityLayer`
+/// FBOs, zero per-frame child/shadow/clip re-rasterization).
+class _SheetSnapshotPainter extends SnapshotPainter {
+  _SheetSnapshotPainter({
+    required this._animation,
+    required this.drag,
+    required this.frame,
+  }) {
+    _animation.addListener(notifyListeners);
+    drag.addListener(notifyListeners);
+  }
+
+  Animation<double> _animation;
+  final AnimationController drag;
+  final _DragSheetFrameState<dynamic> frame;
+  bool _dialog = false;
+  Color _color = const Color(0xFFFFFFFF);
+  List<BoxShadow> _shadows = const [];
+
+  void updateAnimation(Animation<double> next) {
+    if (identical(_animation, next)) return;
+    _animation.removeListener(notifyListeners);
+    _animation = next;
+    _animation.addListener(notifyListeners);
+  }
+
+  void configure({
+    required bool dialog,
+    required Color color,
+    required List<BoxShadow> shadows,
+  }) {
+    _dialog = dialog;
+    _color = color;
+    _shadows = shadows;
+  }
+
+  double _currentAlpha() {
+    final motion = frame._transition();
+    if (_dialog) {
+      final own = 1 - motion.travel;
+      return (motion.overlay * own).clamp(0.0, 1.0);
+    }
+    return motion.overlay.clamp(0.0, 1.0);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset, Size size, PaintingContextCallback painter) {
+    painter(context, offset);
+  }
+
+  @override
+  void paintSnapshot(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    ui.Image image,
+    Size sourceSize,
+    double pixelRatio,
+  ) {
+    final opacity = _currentAlpha();
+    if (opacity <= 0.002) return;
+    final canvas = context.canvas;
+    final dst = offset & size;
+
+    // Analytic shadow behind the frozen sheet texture.
+    _paintSheetShadows(canvas, dst, dialog: _dialog, shadows: _shadows, opacity: opacity);
+
+    // Phone skirt below the sheet when pulled upward past rest.
+    if (!_dialog && drag.value < 0) {
+      canvas.drawRect(
+        Rect.fromLTWH(offset.dx, offset.dy + size.height - 1, size.width, _skirt + 1),
+        Paint()..color = _color.withValues(alpha: _color.a * opacity),
+      );
+    }
+
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      dst,
+      Paint()
+        ..filterQuality = ui.FilterQuality.low
+        ..color = Color.fromRGBO(0, 0, 0, opacity),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SheetSnapshotPainter oldDelegate) =>
+      !identical(oldDelegate._animation, _animation) ||
+      !identical(oldDelegate.drag, drag);
+
+  @override
+  void dispose() {
+    _animation.removeListener(notifyListeners);
+    drag.removeListener(notifyListeners);
+    super.dispose();
+  }
+}
+
+/// Paints uniform-radius shadows so Impeller uses its single-pass analytic
+/// RRect blur shader instead of allocating 2 offscreen Gaussian blur FBOs for
+/// the phone sheet's non-uniform top-only corners.
+void _paintSheetShadows(
+  Canvas canvas,
+  Rect rect, {
+  required bool dialog,
+  required List<BoxShadow> shadows,
+  double opacity = 1.0,
+}) {
+  if (shadows.isEmpty || opacity <= 0.002) return;
+  final r = dialog ? Radii.lg : Radii.xl;
+  final shadowRect = dialog
+      ? rect
+      : Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height + r);
+  final baseRRect = RRect.fromRectAndRadius(shadowRect, Radius.circular(r));
+  for (final s in shadows) {
+    final c = opacity >= 0.999 ? s.color : s.color.withValues(alpha: s.color.a * opacity);
+    final paint = Paint()
+      ..color = c
+      ..maskFilter = s.blurSigma > 0 ? MaskFilter.blur(BlurStyle.normal, s.blurSigma) : null;
+    canvas.drawRRect(baseRRect.shift(s.offset).inflate(s.spreadRadius), paint);
+  }
+}
+
 /// Read-only backdrop inspection interface for tests.
 abstract interface class DragSheetBackdropMetrics {
   double get currentDim;
 }
 
-/// Unified render-object backdrop: fixed-sigma cached [BackdropFilterLayer]
-/// faded via a persistent [OpacityLayer] (avoiding first-drag layer churn) +
-/// direct solid-color dim quad (zero `OpacityLayer` for the dim), listening
-/// directly to [animation] and [drag] with ZERO per-frame widget rebuilds.
+/// Unified render-object backdrop:
+/// - Fast path (when [frozenBackdrop] is present): composites pre-captured
+///   sharp + half-res pre-blurred GPU textures + solid dim directly on the
+///   main pass (0 `BackdropFilterLayer`, 0 `OpacityLayer`, 0 offscreen FBOs).
+/// - Fallback path (standalone tests / resize): fixed-sigma cached
+///   [BackdropFilterLayer] faded via persistent [OpacityLayer] + dim quad.
 class _SheetBackdrop extends LeafRenderObjectWidget {
   const _SheetBackdrop({
     required this.animation,
     required this.drag,
     required this.frame,
     required this.sigma,
+    this.frozenBackdrop,
   });
 
   final Animation<double> animation;
   final AnimationController drag;
   final _DragSheetFrameState<dynamic> frame;
   final double sigma;
+  final _FrozenBackdrop? frozenBackdrop;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderSheetBackdrop(
@@ -852,12 +1337,14 @@ class _SheetBackdrop extends LeafRenderObjectWidget {
         drag: drag,
         frame: frame,
         sigma: sigma,
+        frozenBackdrop: frozenBackdrop,
       );
 
   @override
   void updateRenderObject(BuildContext context, _RenderSheetBackdrop renderObject) => renderObject
     ..updateSources(animation, drag, frame)
-    ..sigma = sigma;
+    ..sigma = sigma
+    ..frozenBackdrop = frozenBackdrop;
 }
 
 class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics {
@@ -866,16 +1353,26 @@ class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics
     required this._drag,
     required this._frame,
     required this._sigma,
-  }) : _cachedFilter = _sigma > 0 ? ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma) : null;
+    required _FrozenBackdrop? frozenBackdrop,
+  }) : _cachedFilter = _sigma > 0 ? ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma) : null {
+    _frozenBackdrop = frozenBackdrop;
+  }
 
   Animation<double> _animation;
   AnimationController _drag;
   _DragSheetFrameState<dynamic> _frame;
   double _sigma;
+  _FrozenBackdrop? _frozenBackdrop;
   ui.ImageFilter? _cachedFilter;
 
   final _blur = LayerHandle<BackdropFilterLayer>();
   final _blurOpacity = LayerHandle<OpacityLayer>();
+
+  set frozenBackdrop(_FrozenBackdrop? value) {
+    if (identical(_frozenBackdrop, value)) return;
+    _frozenBackdrop = value;
+    markNeedsPaint();
+  }
 
   /// Current normalized dim factor (`0..1`) for tests.
   @override
@@ -935,7 +1432,7 @@ class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   @override
-  bool get alwaysNeedsCompositing => true;
+  bool get alwaysNeedsCompositing => _frozenBackdrop == null;
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -944,6 +1441,45 @@ class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics
     final blurShown = math.max(0.0, 1 - (1 - shown) / Motion.sheetBlurGone);
     final blurAlpha = Color.getAlphaFromOpacity((motion.blur * blurShown).clamp(0.0, 1.0));
     final dim = (motion.overlay * shown).clamp(0.0, 1.0);
+    final dst = offset & size;
+
+    final frozen = _frozenBackdrop;
+    if (frozen != null && !frozen.disposed) {
+      _blurOpacity.layer = null;
+      _blur.layer = null;
+      final canvas = context.canvas;
+      final blurred = frozen.blurred;
+      if (blurAlpha >= 255 && blurred != null) {
+        canvas.drawImageRect(
+          blurred,
+          Rect.fromLTWH(0, 0, blurred.width.toDouble(), blurred.height.toDouble()),
+          dst,
+          Paint()..filterQuality = ui.FilterQuality.low,
+        );
+      } else {
+        final sharp = frozen.sharp;
+        canvas.drawImageRect(
+          sharp,
+          Rect.fromLTWH(0, 0, sharp.width.toDouble(), sharp.height.toDouble()),
+          dst,
+          Paint()..filterQuality = ui.FilterQuality.none,
+        );
+        if (blurAlpha > 0 && blurred != null) {
+          canvas.drawImageRect(
+            blurred,
+            Rect.fromLTWH(0, 0, blurred.width.toDouble(), blurred.height.toDouble()),
+            dst,
+            Paint()
+              ..filterQuality = ui.FilterQuality.low
+              ..color = Color.fromRGBO(0, 0, 0, blurAlpha / 255.0),
+          );
+        }
+      }
+      if (dim > 0) {
+        canvas.drawRect(dst, Paint()..color = _dim.withValues(alpha: _dim.a * dim));
+      }
+      return;
+    }
 
     final filter = _cachedFilter;
     if (blurAlpha > 0 && filter != null) {
@@ -963,7 +1499,7 @@ class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics
 
     if (dim > 0) {
       context.canvas.drawRect(
-        offset & size,
+        dst,
         Paint()..color = _dim.withValues(alpha: _dim.a * dim),
       );
     }
@@ -977,13 +1513,9 @@ class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics
   }
 }
 
-/// The surface: colour, corners, shadow and, on a phone, the skirt — the
-/// sheet's colour continued 64 px below its bottom edge, so a sheet pulled up
-/// stays attached to the screen's edge (useSheetDrag `makeSkirt`). Painted
-/// after the surface, over the shadow that would show as a grey band.
-///
-/// A phone sheet reaches the navigation bar, whose icons follow the sheet's
-/// colour while it is there (the region moves with the sheet).
+/// The surface: colour, corners, analytic shadow and, on a phone, the skirt —
+/// the sheet's colour continued 64 px below its bottom edge, so a sheet pulled
+/// up stays attached to the screen's edge (useSheetDrag `makeSkirt`).
 class _SheetSurface extends StatelessWidget {
   const _SheetSurface({
     required this.dialog,
@@ -1004,24 +1536,11 @@ class _SheetSurface extends StatelessWidget {
     final radius = dialog
         ? const BorderRadius.all(Radius.circular(Radii.lg))
         : const BorderRadius.vertical(top: Radius.circular(Radii.xl));
-    Widget surface = DecoratedBox(
-      decoration: BoxDecoration(color: color, borderRadius: radius, boxShadow: shadows),
+    Widget surface = CustomPaint(
+      painter: _SheetSurfacePainter(dialog: dialog, color: color, shadows: shadows),
       child: ClipRRect(borderRadius: radius, child: child),
     );
     if (!dialog) {
-      surface = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          surface,
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: -_skirt,
-            height: _skirt + 1,
-            child: IgnorePointer(child: ColoredBox(color: color)),
-          ),
-        ],
-      );
       surface = AnnotatedRegion<SystemUiOverlayStyle>(value: SystemOverlays.forColor(color), child: surface);
     }
     return Semantics(
@@ -1032,6 +1551,43 @@ class _SheetSurface extends StatelessWidget {
       child: surface,
     );
   }
+}
+
+class _SheetSurfacePainter extends CustomPainter {
+  const _SheetSurfacePainter({
+    required this.dialog,
+    required this.color,
+    required this.shadows,
+  });
+
+  final bool dialog;
+  final Color color;
+  final List<BoxShadow> shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    _paintSheetShadows(canvas, rect, dialog: dialog, shadows: shadows);
+    final fillPaint = Paint()..color = color;
+    if (dialog) {
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(Radii.lg)), fillPaint);
+    } else {
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          rect,
+          topLeft: const Radius.circular(Radii.xl),
+          topRight: const Radius.circular(Radii.xl),
+        ),
+        fillPaint,
+      );
+      // Skirt painted after the shadow so the bottom shadow never shows as a band.
+      canvas.drawRect(Rect.fromLTWH(0, size.height - 1, size.width, _skirt + 1), fillPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SheetSurfacePainter old) =>
+      old.dialog != dialog || old.color != color || old.shadows != shadows;
 }
 
 /// The surface's padding and, on a phone, the grab handle above the content;

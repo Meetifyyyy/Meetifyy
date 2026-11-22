@@ -149,7 +149,6 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
   }
 
   void _onSearchChanged(String raw) {
-    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), () {
       final trimmed = raw.trim();
@@ -164,7 +163,6 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
     _debounce?.cancel();
     final changed = _appliedQuery.isNotEmpty;
     _appliedQuery = '';
-    setState(() {});
     if (changed) {
       unawaited(_fetchPage(_tab, reset: true, keepExisting: _active.loaded));
     }
@@ -215,13 +213,19 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
       if (!mounted || token != s.requestToken) return;
       ref.read(followGraphProvider.notifier).seedFromList(page, generatedAtMs: requestedAt);
 
-      final merged = reset
-          ? page
-          : <UserListItem>[
-              ...s.users,
-              for (final u in page)
-                if (!s.users.any((e) => e.id == u.id && e.username == u.username)) u,
-            ];
+      final List<UserListItem> merged;
+      if (reset) {
+        merged = page;
+      } else {
+        final seen = <(String, String)>{
+          for (final e in s.users) (e.id, e.username),
+        };
+        merged = <UserListItem>[
+          ...s.users,
+          for (final u in page)
+            if (seen.add((u.id, u.username))) u,
+        ];
+      }
       setState(() {
         s
           ..users = merged
@@ -256,9 +260,6 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final screenH = MediaQuery.sizeOf(context).height;
-    final viewPadding = MediaQuery.viewPaddingOf(context);
-    final kb = KeyboardInset.of(context);
-    final maxH = (screenH - kb - viewPadding.top - 16).clamp(260.0, screenH * 0.85);
     final currentUsername =
         ref.watch(sessionControllerProvider.select((s) => s.user?.username))?.toLowerCase();
     final isOwnProfile = currentUsername != null &&
@@ -266,185 +267,123 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
     final hiddenFromViewer =
         widget.profileUser?.isHiddenFromViewer(isOwnProfile: isOwnProfile) ?? false;
 
-    return SizedBox(
-      height: maxH,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 14, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.profileUsername.isNotEmpty
-                        ? '@${widget.profileUsername}'
-                        : 'Connections',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MeetifyyFonts.interStyle(
-                      size: 17.5,
-                      weight: FontWeight.w700,
-                      color: colors.textMain,
-                    ),
-                  ),
-                ),
-                Pressable(
-                  onTap: () => DragSheet.of(context).close(),
-                  semanticLabel: 'Close',
-                  child: SizedBox(
-                    width: 34,
-                    height: 34,
-                    child: Center(
-                      child: MeetifyyIcon(
-                        MeetifyyIcons.x,
-                        size: 19,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Tabs
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors.borderLight)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _TabButton(
-                    label: 'Followers',
-                    active: _tab == UserListTab.followers,
-                    onTap: () => _switchTab(UserListTab.followers),
-                  ),
-                  _TabButton(
-                    label: 'Following',
-                    active: _tab == UserListTab.following,
-                    onTap: () => _switchTab(UserListTab.following),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Search bar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.bgSoft,
-                borderRadius: BorderRadius.circular(Radii.full),
-                border: Border.all(
-                  color: _searchFocus.hasFocus
-                      ? colors.primary.withValues(alpha: 0.5)
-                      : colors.borderLight,
-                ),
-              ),
-              child: SizedBox(
-                height: 40,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 14),
-                    MeetifyyIcon(
-                      MeetifyyIcons.search,
-                      size: 16,
-                      color: colors.textLight,
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          if (_searchCtrl.text.isEmpty)
-                            IgnorePointer(
-                              child: Text(
-                                'Search',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 14.5,
-                                  color: colors.textLight,
-                                ),
-                              ),
-                            ),
-                          EditableText(
-                            controller: _searchCtrl,
-                            focusNode: _searchFocus,
-                            style: MeetifyyFonts.interStyle(
-                              size: 14.5,
-                              color: colors.textMain,
-                            ),
-                            cursorColor: colors.primary,
-                            backgroundCursorColor: colors.bgSoft,
-                            onChanged: _onSearchChanged,
+    // DragSheet already constrains maxHeight against status bar + keyboard and
+    // supplies the bottom safe inset, so deriving height from constraints
+    // avoids double-rebuilding on every keyboard frame.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final targetH = (screenH * 0.85).clamp(260.0, constraints.maxHeight);
+        return SizedBox(
+          height: targetH,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header (acts as a drag handle even when list is scrolled down)
+              DragSheetHandle(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 14, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.profileUsername.isNotEmpty
+                              ? '@${widget.profileUsername}'
+                              : 'Connections',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(
+                            size: 17.5,
+                            weight: FontWeight.w700,
+                            color: colors.textMain,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                    if (_searchCtrl.text.isNotEmpty)
                       Pressable(
-                        onTap: _clearSearch,
-                        semanticLabel: 'Clear search',
+                        onTap: () => DragSheet.of(context).close(),
+                        semanticLabel: 'Close',
                         child: SizedBox(
-                          width: 32,
-                          height: 32,
+                          width: 34,
+                          height: 34,
                           child: Center(
                             child: MeetifyyIcon(
                               MeetifyyIcons.x,
-                              size: 14,
+                              size: 19,
                               color: colors.textMuted,
                             ),
                           ),
                         ),
-                      )
-                    else
-                      const SizedBox(width: 12),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ),
 
-          // Body — keep both tabs mounted in an IndexedStack so switching
-          // between Followers and Following is instant without re-fetching or
-          // losing scroll position.
-          Expanded(
-            child: IndexedStack(
-              index: _tab == UserListTab.followers ? 0 : 1,
-              children: [
-                _buildTabBody(
-                  tab: UserListTab.followers,
-                  colors: colors,
-                  kb: kb,
-                  viewPadding: viewPadding,
-                  currentUsername: currentUsername,
-                  hiddenFromViewer: hiddenFromViewer,
+              // Tabs
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: colors.borderLight)),
                 ),
-                _buildTabBody(
-                  tab: UserListTab.following,
-                  colors: colors,
-                  kb: kb,
-                  viewPadding: viewPadding,
-                  currentUsername: currentUsername,
-                  hiddenFromViewer: hiddenFromViewer,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      _TabButton(
+                        label: 'Followers',
+                        active: _tab == UserListTab.followers,
+                        onTap: () => _switchTab(UserListTab.followers),
+                      ),
+                      _TabButton(
+                        label: 'Following',
+                        active: _tab == UserListTab.following,
+                        onTap: () => _switchTab(UserListTab.following),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+
+              // Search bar isolated on its own controller/focus listeners so typing
+              // never rebuilds either tab's ListView.
+              _UserListSearchBar(
+                controller: _searchCtrl,
+                focusNode: _searchFocus,
+                onChanged: _onSearchChanged,
+                onClear: _clearSearch,
+              ),
+
+              // Body — keep both tabs mounted in an IndexedStack isolated in a
+              // RepaintBoundary so tab indicator motion never repaints list rows.
+              Expanded(
+                child: RepaintBoundary(
+                  child: IndexedStack(
+                    index: _tab == UserListTab.followers ? 0 : 1,
+                    children: [
+                      _buildTabBody(
+                        tab: UserListTab.followers,
+                        colors: colors,
+                        currentUsername: currentUsername,
+                        hiddenFromViewer: hiddenFromViewer,
+                      ),
+                      _buildTabBody(
+                        tab: UserListTab.following,
+                        colors: colors,
+                        currentUsername: currentUsername,
+                        hiddenFromViewer: hiddenFromViewer,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _buildTabBody({
     required UserListTab tab,
     required MeetifyyColors colors,
-    required double kb,
-    required EdgeInsets viewPadding,
     required String? currentUsername,
     required bool hiddenFromViewer,
   }) {
@@ -452,13 +391,15 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
     final listLabel = tab == UserListTab.followers ? 'followers' : 'following';
 
     if (s.loading) {
-      return const SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: RowSkeleton(
-          count: 6,
-          avatarSize: 42,
-          rowPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          label: 'Loading users',
+      return const RepaintBoundary(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: RowSkeleton(
+            count: 6,
+            avatarSize: 42,
+            rowPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            label: 'Loading users',
+          ),
         ),
       );
     }
@@ -542,12 +483,8 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
     }
     return ListView.builder(
       controller: s.scrollCtrl,
-      padding: EdgeInsets.fromLTRB(
-        12,
-        8,
-        12,
-        (kb > 0 ? 12 : viewPadding.bottom + 14),
-      ),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
       itemCount: s.users.length + (s.loadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= s.users.length) {
@@ -566,6 +503,105 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
           onTap: () => _openProfile(user.username),
         );
       },
+    );
+  }
+}
+
+class _UserListSearchBar extends StatelessWidget {
+  const _UserListSearchBar({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([controller, focusNode]),
+        builder: (context, _) {
+          final hasText = controller.text.isNotEmpty;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.bgSoft,
+              borderRadius: BorderRadius.circular(Radii.full),
+              border: Border.all(
+                color: focusNode.hasFocus
+                    ? colors.primary.withValues(alpha: 0.5)
+                    : colors.borderLight,
+              ),
+            ),
+            child: SizedBox(
+              height: 40,
+              child: Row(
+                children: [
+                  const SizedBox(width: 14),
+                  MeetifyyIcon(
+                    MeetifyyIcons.search,
+                    size: 16,
+                    color: colors.textLight,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        if (!hasText)
+                          IgnorePointer(
+                            child: Text(
+                              'Search',
+                              style: MeetifyyFonts.interStyle(
+                                size: 14.5,
+                                color: colors.textLight,
+                              ),
+                            ),
+                          ),
+                        EditableText(
+                          controller: controller,
+                          focusNode: focusNode,
+                          style: MeetifyyFonts.interStyle(
+                            size: 14.5,
+                            color: colors.textMain,
+                          ),
+                          cursorColor: colors.primary,
+                          backgroundCursorColor: colors.bgSoft,
+                          onChanged: onChanged,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (hasText)
+                    Pressable(
+                      onTap: onClear,
+                      semanticLabel: 'Clear search',
+                      child: SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: Center(
+                          child: MeetifyyIcon(
+                            MeetifyyIcons.x,
+                            size: 14,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 12),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -602,14 +638,22 @@ class _TabButton extends StatelessWidget {
                 ),
               ),
             ),
-            AnimatedContainer(
+            // Compositor-only X scale (zero layout passes during tab switches).
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: active ? 1.0 : 0.0),
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
-              height: 3,
-              width: active ? 64 : 0,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+              builder: (context, scaleX, child) => Transform.scale(
+                scaleX: scaleX,
+                scaleY: 1.0,
+                child: child,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                ),
+                child: const SizedBox(height: 3, width: 64),
               ),
             ),
           ],

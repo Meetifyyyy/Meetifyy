@@ -114,6 +114,13 @@ class PopoverMenuRoute extends TransitionRoute<void> {
     required this.children,
   });
 
+  static int _activeMenus = 0;
+
+  /// True while any popover menu is installed (open or closing), so modal
+  /// sheets opened from a menu item avoid freezing the closing menu into their
+  /// backdrop snapshot.
+  static bool get hasActiveMenu => _activeMenus > 0;
+
   final Offset point;
   final double? flipY;
   final Rect? exclude;
@@ -121,6 +128,26 @@ class PopoverMenuRoute extends TransitionRoute<void> {
   final String semanticLabel;
   final bool reduceMotion;
   final List<Widget> children;
+
+  bool _counted = false;
+
+  @override
+  void install() {
+    super.install();
+    if (!_counted) {
+      _counted = true;
+      _activeMenus++;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_counted) {
+      _counted = false;
+      _activeMenus = math.max(0, _activeMenus - 1);
+    }
+    super.dispose();
+  }
 
   @override
   bool get opaque => false;

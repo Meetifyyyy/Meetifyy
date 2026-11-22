@@ -170,7 +170,11 @@ class _ProfileCompletionHostState extends ConsumerState<ProfileCompletionHost> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(sessionControllerProvider);
+    ref.watch(
+      sessionControllerProvider.select(
+        (s) => (s.status, s.fromCache, s.user?.id, s.user?.profileCompletion),
+      ),
+    );
     ref.watch(onlineProvider);
     ref.watch(signupInProgressProvider);
     _evaluate();
@@ -271,8 +275,7 @@ class _ProfileCompletionBodyState extends ConsumerState<_ProfileCompletionBody> 
       needsEmail = _previewEmail;
       snoozed = false;
     } else {
-      final user = ref.watch(sessionControllerProvider).user;
-      final flags = user?.profileCompletion;
+      final flags = ref.watch(sessionControllerProvider.select((s) => s.user?.profileCompletion));
       needsGender = flags?.needsGender ?? false;
       needsEmail = flags?.needsPersonalEmail ?? false;
       snoozed = flags?.promptSnoozed ?? false;

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -172,23 +173,30 @@ final List<CoverDesign> allCoverDesigns = [
   ...coverGradients,
 ];
 
+final RegExp _whitespaceRe = RegExp(r'\s+');
+
 String _normalizeCss(String? css) =>
-    css == null ? '' : css.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+    css == null ? '' : css.replaceAll(_whitespaceRe, ' ').trim().toLowerCase();
+
+final Map<String, CoverDesign> _designByNormalizedCss = {
+  for (final d in allCoverDesigns) _normalizeCss(d.css): d,
+};
+
+final Map<String, String> _normalizedCssById = {
+  for (final d in allCoverDesigns) d.id: _normalizeCss(d.css),
+};
 
 /// Whether a stored [cover] matches [design] ignoring whitespace and case.
 bool isSameCover(String? stored, CoverDesign design) {
   final norm = _normalizeCss(stored);
-  return norm.isNotEmpty && norm == _normalizeCss(design.css);
+  return norm.isNotEmpty && norm == _normalizedCssById[design.id];
 }
 
 /// Finds a known [CoverDesign] for [cover], or null if photo / custom / empty.
 CoverDesign? matchCoverDesign(String? cover) {
   final norm = _normalizeCss(cover);
   if (norm.isEmpty) return null;
-  for (final d in allCoverDesigns) {
-    if (_normalizeCss(d.css) == norm) return d;
-  }
-  return null;
+  return _designByNormalizedCss[norm];
 }
 
 /// True when [cover] is a CSS gradient string rather than an image URL / key.
@@ -269,10 +277,11 @@ class CoverImage extends ConsumerWidget {
     } else {
       final design = matchCoverDesign(cover);
       if (design != null) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
         background = ClipRect(
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _CoverDesignPainter(design),
+              painter: _CoverDesignPainter(design, devicePixelRatio: dpr),
               child: const SizedBox.expand(),
             ),
           ),
@@ -352,13 +361,82 @@ LinearGradient _parseFallbackGradient(String css) {
   );
 }
 
+/// Bounded LRU GPU texture cache for vector-heavy cover patterns (`confetti`,
+/// `blueprint`, `ripples`, `aurora`, etc.) so Impeller (which has no raster
+/// cache) draws a single textured quad per tile inside `CoverEditorSheet` and
+/// `ProfileScreen` instead of re-executing 100+ circle/line/gradient draws
+/// every frame.
+class _CoverPatternCache {
+  _CoverPatternCache._();
+
+  static final instance = _CoverPatternCache._();
+  static const int _maxBytes = 8 << 20; // 8 MB cap
+
+  final _entries = <(String, int, int), ui.Image>{};
+  int _bytes = 0;
+
+  ui.Image? lookup(CoverDesign design, Size size, double dpr, void Function(Canvas, Size) paintRaw) {
+    if (size.isEmpty || dpr <= 0) return null;
+    final w = math.max(1, (size.width * dpr).round());
+    final h = math.max(1, (size.height * dpr).round());
+    // Skip baking oversized surfaces (only cache tiles and standard banners).
+    if (w * h * 4 > 3 << 20) return null;
+    final key = (design.id, w, h);
+    final hit = _entries.remove(key);
+    if (hit != null) {
+      _entries[key] = hit;
+      return hit;
+    }
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(w / size.width, h / size.height);
+    paintRaw(canvas, size);
+    final picture = recorder.endRecording();
+    final ui.Image image;
+    try {
+      image = picture.toImageSync(w, h);
+    } finally {
+      picture.dispose();
+    }
+    _entries[key] = image;
+    _bytes += w * h * 4;
+    while (_bytes > _maxBytes && _entries.length > 1) {
+      final oldestKey = _entries.keys.first;
+      final dropped = _entries.remove(oldestKey)!;
+      _bytes -= dropped.width * dropped.height * 4;
+      dropped.dispose();
+    }
+    return image;
+  }
+}
+
 class _CoverDesignPainter extends CustomPainter {
-  const _CoverDesignPainter(this.design);
+  const _CoverDesignPainter(this.design, {this.devicePixelRatio});
 
   final CoverDesign design;
+  final double? devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    // Simple 2-stop linear gradients are already 1 single GPU draw call; cache
+    // only multi-layer vector/dot/grid/ring patterns.
+    final dpr = devicePixelRatio;
+    if (design.kind != CoverDesignKind.gradient && dpr != null && dpr > 0) {
+      final cached = _CoverPatternCache.instance.lookup(design, size, dpr, _paintRaw);
+      if (cached != null) {
+        canvas.drawImageRect(
+          cached,
+          Rect.fromLTWH(0, 0, cached.width.toDouble(), cached.height.toDouble()),
+          Offset.zero & size,
+          Paint()..filterQuality = ui.FilterQuality.low,
+        );
+        return;
+      }
+    }
+    _paintRaw(canvas, size);
+  }
+
+  void _paintRaw(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     canvas
       ..save()
@@ -568,5 +646,6 @@ class _CoverDesignPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CoverDesignPainter oldDelegate) => oldDelegate.design.id != design.id;
+  bool shouldRepaint(_CoverDesignPainter oldDelegate) =>
+      oldDelegate.design.id != design.id || oldDelegate.devicePixelRatio != devicePixelRatio;
 }

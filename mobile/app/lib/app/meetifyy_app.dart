@@ -99,7 +99,7 @@ class _ThemedApp extends ConsumerWidget {
                     child: GateHost(
                       navigatorKey: rootNavigatorKey,
                       router: ref.read(appRouterProvider),
-                      child: child,
+                      child: BackdropCaptureScope(child: child),
                     ),
                   ),
                 ),

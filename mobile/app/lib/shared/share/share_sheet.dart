@@ -68,7 +68,7 @@ Uri buildRedditShareUri({required String url, String title = ''}) {
 
 Uri? _resolveSiteUrl(WidgetRef ref) {
   try {
-    return ref.watch(appConfigProvider).siteUrl;
+    return ref.read(appConfigProvider).siteUrl;
   } on StateError {
     return null;
   }

@@ -163,12 +163,6 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
   @override
   void initState() {
     super.initState();
-    _password.addListener(() {
-      if (mounted) setState(() {});
-    });
-    _passwordFocus.addListener(() {
-      if (mounted) setState(() {});
-    });
     final uid = ref.read(sessionControllerProvider).user?.id;
     if (_reauthMethodsUserId != uid) {
       _reauthMethodsUserId = uid;
@@ -338,7 +332,6 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
         child: Center(child: MeetifyySpinner(size: 20, color: colors.textMuted)),
       );
     } else if (method == 'password') {
-      final focused = _passwordFocus.hasFocus;
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -370,39 +363,48 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
               onPointerUp: (_) {
                 if (!_busy) _passwordEditableKey.currentState?.requestKeyboard();
               },
-              child: Container(
-              height: 46,
-              padding: const EdgeInsets.symmetric(horizontal: 13.6),
-              decoration: BoxDecoration(
-                color: colors.bgSoft,
-                borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(
-                  color: focused ? colors.primary : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border),
+              child: ListenableBuilder(
+                listenable: _passwordFocus,
+                builder: (context, child) {
+                  final focused = _passwordFocus.hasFocus;
+                  return Container(
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 13.6),
+                    decoration: BoxDecoration(
+                      color: colors.bgSoft,
+                      borderRadius: BorderRadius.circular(Radii.md),
+                      border: Border.all(
+                        color: focused
+                            ? colors.primary
+                            : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border),
+                      ),
+                    ),
+                    alignment: Alignment.centerLeft,
+                    child: child,
+                  );
+                },
+                child: EditableText(
+                  key: _passwordEditableKey,
+                  controller: _password,
+                  focusNode: _passwordFocus,
+                  obscureText: true,
+                  obscuringCharacter: '•',
+                  autofocus: true,
+                  readOnly: _busy,
+                  autofillHints: const [AutofillHints.password],
+                  style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
+                  cursorColor: colors.primary,
+                  backgroundCursorColor: colors.textLight,
+                  selectionColor: colors.primary.withValues(alpha: 0.25),
+                  selectionControls: materialTextSelectionHandleControls,
+                  contextMenuBuilder: (ctx, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
+                  onChanged: (_) {
+                    if (_error != null) setState(() => _error = null);
+                  },
+                  onSubmitted: (_) => _submitPassword(),
                 ),
               ),
-              alignment: Alignment.centerLeft,
-              child: EditableText(
-                key: _passwordEditableKey,
-                controller: _password,
-                focusNode: _passwordFocus,
-                obscureText: true,
-                obscuringCharacter: '•',
-                autofocus: true,
-                readOnly: _busy,
-                autofillHints: const [AutofillHints.password],
-                style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
-                cursorColor: colors.primary,
-                backgroundCursorColor: colors.textLight,
-                selectionColor: colors.primary.withValues(alpha: 0.25),
-                selectionControls: materialTextSelectionHandleControls,
-                contextMenuBuilder: (ctx, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-                onSubmitted: (_) => _submitPassword(),
-              ),
             ),
-          ),
           ),
           const SizedBox(height: 8),
           errorRow,
@@ -416,10 +418,13 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
                 onPressed: _busy ? null : () => DragSheet.of(context).close(null),
               ),
               const SizedBox(width: 10),
-              ActionButton(
-                label: _busy ? 'Checking…' : 'Continue',
-                tone: ActionButtonTone.primary,
-                onPressed: (_busy || _password.text.isEmpty) ? null : _submitPassword,
+              ListenableBuilder(
+                listenable: _password,
+                builder: (context, _) => ActionButton(
+                  label: _busy ? 'Checking…' : 'Continue',
+                  tone: ActionButtonTone.primary,
+                  onPressed: (_busy || _password.text.isEmpty) ? null : _submitPassword,
+                ),
               ),
             ],
           ),

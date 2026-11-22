@@ -689,6 +689,12 @@ void main() {
     // Navigating to another profile with ?tab=following resets _openedInitialList and opens sheet again
     env.router.go('/profile/meera?tab=following');
     await tester.pumpAndSettle();
+    expect(find.text('@meera'), findsOneWidget);
+    expect(find.text('Meera Nair', skipOffstage: false), findsWidgets);
+
+    // Popping the second sheet restores Meera's ProfileScreen onstage cleanly
+    env.router.pop();
+    await tester.pumpAndSettle();
     expect(find.text('Meera Nair'), findsWidgets);
   });
 

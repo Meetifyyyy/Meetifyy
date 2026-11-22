@@ -59,12 +59,6 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
   @override
   void initState() {
     super.initState();
-    _email.addListener(() {
-      if (mounted) setState(() {});
-    });
-    _emailFocus.addListener(() {
-      if (mounted) setState(() {});
-    });
     if (widget.reauthFirst) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -227,7 +221,6 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
     );
 
     if (challenge == null) {
-      final focused = _emailFocus.hasFocus;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -259,51 +252,59 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
               onPointerUp: (_) {
                 if (!_busy) _emailEditableKey.currentState?.requestKeyboard();
               },
-              child: Container(
-              height: 46,
-              padding: const EdgeInsets.symmetric(horizontal: 13.6),
-              decoration: BoxDecoration(
-                color: colors.bgSoft,
-                borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(
-                  color: focused ? colors.primary : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border),
-                ),
-              ),
-              alignment: Alignment.centerLeft,
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  if (_email.text.isEmpty)
-                    IgnorePointer(
-                      child: Text(
-                        'you@gmail.com',
-                        style: MeetifyyFonts.interStyle(size: 16, color: colors.textLight),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_email, _emailFocus]),
+                builder: (context, _) {
+                  final focused = _emailFocus.hasFocus;
+                  return Container(
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 13.6),
+                    decoration: BoxDecoration(
+                      color: colors.bgSoft,
+                      borderRadius: BorderRadius.circular(Radii.md),
+                      border: Border.all(
+                        color: focused
+                            ? colors.primary
+                            : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border),
                       ),
                     ),
-                  EditableText(
-                    key: _emailEditableKey,
-                    controller: _email,
-                    focusNode: _emailFocus,
-                    readOnly: _busy,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
-                    cursorColor: colors.primary,
-                    backgroundCursorColor: colors.textLight,
-                    selectionColor: colors.primary.withValues(alpha: 0.25),
-                    selectionControls: materialTextSelectionHandleControls,
-                    contextMenuBuilder: (ctx, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
-                    onChanged: (_) {
-                      if (_error != null) setState(() => _error = null);
-                    },
-                    onSubmitted: (_) => _send(),
-                  ),
-                ],
+                    alignment: Alignment.centerLeft,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        if (_email.text.isEmpty)
+                          IgnorePointer(
+                            child: Text(
+                              'you@gmail.com',
+                              style: MeetifyyFonts.interStyle(size: 16, color: colors.textLight),
+                            ),
+                          ),
+                        EditableText(
+                          key: _emailEditableKey,
+                          controller: _email,
+                          focusNode: _emailFocus,
+                          readOnly: _busy,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
+                          cursorColor: colors.primary,
+                          backgroundCursorColor: colors.textLight,
+                          selectionColor: colors.primary.withValues(alpha: 0.25),
+                          selectionControls: materialTextSelectionHandleControls,
+                          contextMenuBuilder: (ctx, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
+                          onChanged: (_) {
+                            if (_error != null) setState(() => _error = null);
+                          },
+                          onSubmitted: (_) => _send(),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
-          ),
           ),
           const SizedBox(height: 12),
           Container(
@@ -331,10 +332,13 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
                 ),
                 const SizedBox(width: 10),
               ],
-              ActionButton(
-                label: _sending ? 'Sending…' : 'Send code',
-                tone: ActionButtonTone.primary,
-                onPressed: (_busy || _email.text.trim().isEmpty) ? null : _send,
+              ListenableBuilder(
+                listenable: _email,
+                builder: (context, _) => ActionButton(
+                  label: _sending ? 'Sending…' : 'Send code',
+                  tone: ActionButtonTone.primary,
+                  onPressed: (_busy || _email.text.trim().isEmpty) ? null : _send,
+                ),
               ),
             ],
           ),

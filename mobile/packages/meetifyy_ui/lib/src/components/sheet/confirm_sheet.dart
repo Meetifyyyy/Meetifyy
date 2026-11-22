@@ -126,24 +126,33 @@ class ConfirmSheetBody extends StatelessWidget {
           ),
           const SizedBox(height: 24),
         ],
-        // `display: flex`: both buttons as tall as the taller (large text).
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ActionButton(label: cancelText, tone: ActionButtonTone.secondary, onPressed: onCancel),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ActionButton(
-                  label: confirmText,
-                  tone: destructive ? ActionButtonTone.danger : ActionButtonTone.primary,
-                  onPressed: onConfirm,
+        // `display: flex`: both buttons as tall as the taller when text scales
+        // up or labels wrap; at standard scale with short labels both buttons
+        // share `ActionButton.minHeight` (46 px), avoiding IntrinsicHeight's
+        // double speculative layout pass.
+        Builder(
+          builder: (context) {
+            final row = Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ActionButton(label: cancelText, tone: ActionButtonTone.secondary, onPressed: onCancel),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ActionButton(
+                    label: confirmText,
+                    tone: destructive ? ActionButtonTone.danger : ActionButtonTone.primary,
+                    onPressed: onConfirm,
+                  ),
+                ),
+              ],
+            );
+            final scaled = MediaQuery.textScalerOf(context).scale(14.72);
+            final mayWrap = scaled > 15.5 || cancelText.length > 14 || confirmText.length > 14;
+            if (mayWrap) return IntrinsicHeight(child: row);
+            return SizedBox(height: ActionButton.minHeight, child: row);
+          },
         ),
       ],
     );
