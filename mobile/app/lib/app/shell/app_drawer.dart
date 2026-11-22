@@ -537,28 +537,32 @@ class _ThemeToggle extends ConsumerWidget {
       );
     }
 
-    return Pressable(
-      // The reveal grows from the toggle's centre.
-      onTap: () {
-        final box = context.findRenderObject();
-        final origin = box is RenderBox ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
-        ref.read(themeRevealProvider).toggle(origin: origin, platformBrightness: MediaQuery.platformBrightnessOf(context));
-      },
-      semanticLabel: dark ? 'Switch to light mode' : 'Switch to dark mode',
-      pressedScale: 0.9,
-      pressedOpacity: 1,
-      duration: const Duration(milliseconds: 180),
-      curve: const Cubic(0.22, 0.9, 0.3, 1),
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: colors.border)),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            glyph(MeetifyyIcons.moon, shown: !dark, turns: -1 / 3),
-            glyph(MeetifyyIcons.sun, shown: dark, turns: 1 / 3),
-          ],
+    // RepaintBoundary isolates the 600 ms rotating moon/sun icon so it never
+    // dirties the drawer or root RepaintBoundary during the 800 ms theme reveal.
+    return RepaintBoundary(
+      child: Pressable(
+        // The reveal grows from the toggle's centre.
+        onTap: () {
+          final box = context.findRenderObject();
+          final origin = box is RenderBox ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
+          ref.read(themeRevealProvider).toggle(origin: origin, platformBrightness: MediaQuery.platformBrightnessOf(context));
+        },
+        semanticLabel: dark ? 'Switch to light mode' : 'Switch to dark mode',
+        pressedScale: 0.9,
+        pressedOpacity: 1,
+        duration: const Duration(milliseconds: 180),
+        curve: const Cubic(0.22, 0.9, 0.3, 1),
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: colors.border)),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              glyph(MeetifyyIcons.moon, shown: !dark, turns: -1 / 3),
+              glyph(MeetifyyIcons.sun, shown: dark, turns: 1 / 3),
+            ],
+          ),
         ),
       ),
     );

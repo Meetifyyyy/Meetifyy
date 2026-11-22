@@ -63,7 +63,7 @@ class GlassSurface extends StatelessWidget {
 /// The resolved layers of one tone in one theme.
 @immutable
 class GlassSpec {
-  const GlassSpec({
+  GlassSpec({
     required this.fill,
     required this.highlight,
     required this.highlightEnd,
@@ -73,7 +73,26 @@ class GlassSpec {
     this.borderGradient,
     this.highlightStops,
     this.highlightColors,
-  });
+  }) : _sheenGradient = highlightColors != null
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: highlightColors,
+                stops: highlightStops,
+              )
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [highlight, highlight.withValues(alpha: 0)],
+                stops: [0, highlightEnd],
+                tileMode: TileMode.repeated,
+              ),
+       _blurredInsets = List.unmodifiable([for (final s in insets) if (s.blur > 0) s]),
+       _sharpInsets = List.unmodifiable([for (final s in insets) if (s.blur <= 0) s]);
+
+  final LinearGradient _sheenGradient;
+  final List<InsetShadow> _blurredInsets;
+  final List<InsetShadow> _sharpInsets;
 
   /// The spec for [tone] in [c]'s theme; the default-drop specs are shared, so
   /// an unchanged button never repaints.
@@ -260,16 +279,23 @@ class GlassSpec {
 /// background layers over the border box, inset shadows inside the border,
 /// then the 1 px border.
 ///
-/// The blurred inner shades are drawn once per recipe, shape, size and pixel
-/// density into an image, and that image is drawn after (R-17): Impeller
-/// keeps no raster cache, and each blurred shade is an offscreen blur pass,
-/// so painting them live cost 50-100 ms a frame with a dozen surfaces on
-/// screen (Component Lab, 2026-11-19), against 3 ms without. Everything crisp
-/// (the outline, sheen, 1 px rims, border) and the drop shadow (an analytic
-/// rounded-rect blur) stay live, so nothing sharp is ever resampled. Without
-/// [devicePixelRatio] it all paints live.
+/// The blurred inner shades (each an offscreen blur pass on Impeller) are baked
+/// once per recipe, shape, pixel size, and density into [_GlassImages], while
+/// crisp geometry (fill, cached sheen gradient, sharp 1 px rims via `drawDRRect`
+/// fast path, 1 px border, and analytic outer shadow) stays live so edges stay
+/// razor-sharp at every DPR and fractional scroll position.
+///
+/// For dynamically resizing rounded-rectangle boxes (e.g. an expanding
+/// accordion), pass [resizable]: true to bake ONE compact 9-slice blur tile
+/// stretched via `canvas.drawImageNine` with zero per-frame cache misses.
 class GlassPainter extends CustomPainter {
-  const GlassPainter({required this.spec, required this.shape, this.radius, this.devicePixelRatio});
+  const GlassPainter({
+    required this.spec,
+    required this.shape,
+    this.radius,
+    this.devicePixelRatio,
+    this.resizable = false,
+  });
 
   final GlassSpec spec;
   final GlassShape shape;
@@ -279,6 +305,10 @@ class GlassPainter extends CustomPainter {
 
   /// The screen's density, for the cached image; null paints live.
   final double? devicePixelRatio;
+
+  /// True for boxes whose height/width animates (renders blurred inner shades
+  /// via one cached 9-slice tile instead of re-baking on every animation frame).
+  final bool resizable;
 
   /// Off only to compare the cached drawing with the live one in tests.
   @visibleForTesting
@@ -292,6 +322,25 @@ class GlassPainter extends CustomPainter {
       return;
     }
     _paint(canvas, size, blurred: (canvas, padding) {
+      if (spec._blurredInsets.isEmpty) return;
+      if (resizable && radius != null) {
+        final corner = radius!;
+        final minSpan = corner * 2 + 24;
+        if (size.width >= minSpan && size.height >= minSpan) {
+          final nine = _GlassImages.instance.lookupNineSlice(this, corner, dpr);
+          canvas
+            ..save()
+            ..clipRRect(padding)
+            ..drawImageNine(
+              nine.image,
+              nine.center,
+              Offset.zero & size,
+              Paint()..filterQuality = FilterQuality.low,
+            )
+            ..restore();
+          return;
+        }
+      }
       final image = _GlassImages.instance.lookup(this, size, dpr);
       if (image == null) return;
       // Clipped here, live, so the edge stays sharp wherever the box lands.
@@ -320,9 +369,7 @@ class GlassPainter extends CustomPainter {
   /// The blurred inner shades, the costly part (each is an offscreen blur on
   /// Impeller), drawn into [canvas] for the cached image.
   void _paintBlurred(Canvas canvas, Size size) =>
-      paintInsetShadows(canvas, _box(size).deflate(1), [for (final s in spec.insets) if (s.blur > 0) s], clip: false);
-
-  bool get _hasBlurred => spec.insets.any((s) => s.blur > 0);
+      paintInsetShadows(canvas, _box(size).deflate(1), spec._blurredInsets, clip: false);
 
   /// Paints in CSS order. With [blurred] the blurred inner shades are drawn by
   /// it (the cached image) under the sharp ones; with the same colours, as
@@ -345,33 +392,18 @@ class GlassPainter extends CustomPainter {
     }
     canvas.drawRRect(box, base);
 
-    final colors = spec.highlightColors;
-    final sheen = colors != null
-        ? LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: colors,
-            stops: spec.highlightStops,
-          )
-        : LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [spec.highlight, spec.highlight.withValues(alpha: 0)],
-            stops: [0, spec.highlightEnd],
-            // A CSS gradient layer is sized to the padding box and repeats:
-            // under the top border it shows the previous tile's transparent
-            // end, under the bottom border the next tile's start.
-            tileMode: TileMode.repeated,
-          );
     // The primary sheen is clipped to the padding box (`padding-box`); the
     // others paint the border box (the default background-clip).
-    canvas.drawRRect(colors != null ? padding : box, Paint()..shader = sheen.createShader(padding.outerRect));
+    canvas.drawRRect(
+      spec.highlightColors != null ? padding : box,
+      Paint()..shader = spec._sheenGradient.createShader(padding.outerRect),
+    );
 
     if (blurred == null) {
       paintInsetShadows(canvas, padding, spec.insets);
     } else {
       blurred(canvas, padding);
-      paintInsetShadows(canvas, padding, [for (final s in spec.insets) if (s.blur <= 0) s]);
+      paintInsetShadows(canvas, padding, spec._sharpInsets);
     }
 
     if (spec.border.a > 0) {
@@ -387,7 +419,11 @@ class GlassPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(GlassPainter old) =>
-      old.spec != spec || old.shape != shape || old.radius != radius || old.devicePixelRatio != devicePixelRatio;
+      old.spec != spec ||
+      old.shape != shape ||
+      old.radius != radius ||
+      old.devicePixelRatio != devicePixelRatio ||
+      old.resizable != resizable;
 }
 
 /// The blurred-shade images [GlassPainter] draws, least recently used dropped
@@ -406,23 +442,49 @@ class _GlassImages {
 
   /// Null when the recipe has no blurred shade.
   ui.Image? lookup(GlassPainter painter, Size size, double dpr) {
-    if (!painter._hasBlurred) return null;
-    final key = _GlassKey(painter.spec, painter.shape, painter.radius, size, dpr);
+    if (painter.spec._blurredInsets.isEmpty) return null;
+    final width = math.max(1, (size.width * dpr).ceil());
+    final height = math.max(1, (size.height * dpr).ceil());
+    final key = _GlassKey(painter.spec, painter.shape, painter.radius, width, height, dpr, nineSlice: false);
     final hit = _images.remove(key);
     if (hit != null) {
       _images[key] = hit;
       return hit;
     }
-    final width = math.max(1, (size.width * dpr).ceil());
-    final height = math.max(1, (size.height * dpr).ceil());
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(dpr);
     painter._paintBlurred(canvas, size);
     final picture = recorder.endRecording();
     final image = picture.toImageSync(width, height);
     picture.dispose();
+    return _store(key, image);
+  }
+
+  ({ui.Image image, Rect center}) lookupNineSlice(GlassPainter painter, double corner, double dpr) {
+    final edge = math.max(corner + 14.0, 30.0);
+    final tileLogical = edge * 2 + 16.0;
+    final sidePx = math.max(1, (tileLogical * dpr).ceil());
+    final key = _GlassKey(painter.spec, painter.shape, corner, sidePx, sidePx, dpr, nineSlice: true);
+    final insetPx = (edge * dpr).roundToDouble();
+    final center = Rect.fromLTRB(insetPx, insetPx, sidePx - insetPx, sidePx - insetPx);
+
+    final hit = _images.remove(key);
+    if (hit != null) {
+      _images[key] = hit;
+      return (image: hit, center: center);
+    }
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(dpr);
+    painter._paintBlurred(canvas, Size.square(tileLogical));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(sidePx, sidePx);
+    picture.dispose();
+    return (image: _store(key, image), center: center);
+  }
+
+  ui.Image _store(_GlassKey key, ui.Image image) {
     _images[key] = image;
-    _bytes += width * height * 4;
+    _bytes += image.width * image.height * 4;
     while (_bytes > _maxBytes && _images.length > 1) {
       final dropped = _images.remove(_images.keys.first)!;
       _bytes -= dropped.width * dropped.height * 4;
@@ -434,13 +496,23 @@ class _GlassImages {
 
 @immutable
 class _GlassKey {
-  const _GlassKey(this.spec, this.shape, this.radius, this.size, this.dpr);
+  const _GlassKey(
+    this.spec,
+    this.shape,
+    this.radius,
+    this.widthPx,
+    this.heightPx,
+    this.dpr, {
+    required this.nineSlice,
+  });
 
   final GlassSpec spec;
   final GlassShape shape;
   final double? radius;
-  final Size size;
+  final int widthPx;
+  final int heightPx;
   final double dpr;
+  final bool nineSlice;
 
   @override
   bool operator ==(Object other) =>
@@ -448,9 +520,11 @@ class _GlassKey {
       other.spec == spec &&
       other.shape == shape &&
       other.radius == radius &&
-      other.size == size &&
-      other.dpr == dpr;
+      other.widthPx == widthPx &&
+      other.heightPx == heightPx &&
+      other.dpr == dpr &&
+      other.nineSlice == nineSlice;
 
   @override
-  int get hashCode => Object.hash(spec, shape, radius, size, dpr);
+  int get hashCode => Object.hash(spec, shape, radius, widthPx, heightPx, dpr, nineSlice);
 }

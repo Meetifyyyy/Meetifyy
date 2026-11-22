@@ -127,6 +127,7 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> {
         shape: GlassShape.pill,
         radius: Radii.lg,
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        resizable: true,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Radii.lg),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/painting.dart';
 
@@ -39,15 +41,25 @@ void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows, {boo
   if (shadows.isEmpty) return;
   canvas.save();
   if (clip) canvas.clipRRect(box);
-  final outer = box.outerRect.inflate(box.outerRect.longestSide + 64);
   for (final s in shadows.reversed) {
     final hole = box.shift(Offset(s.dx, s.dy)).deflate(s.spread);
+    final paint = Paint()..color = s.color;
+    // Fast path for unblurred concentric inner rings (e.g. `inset 0 0 0 1px`):
+    // `drawDRRect` skips Path allocation and CPU even-odd tessellation.
+    if (s.blur <= 0 && s.dx == 0 && s.dy == 0 && s.spread > 0) {
+      canvas.drawDRRect(box, hole, paint);
+      continue;
+    }
+    // Tightly bound the inverted shadow mask to only the blur + offset margin
+    // so Impeller never allocates a giant viewport-exceeding blur surface.
+    final sigma = s.blur > 0 ? cssShadowSigma(s.blur) : 0.0;
+    final pad = math.max(s.dx.abs(), s.dy.abs()) + (sigma > 0 ? sigma * 3.0 : 0.0) + 4.0;
+    final outer = box.outerRect.inflate(pad);
     final path = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(outer)
       ..addRRect(hole);
-    final paint = Paint()..color = s.color;
-    if (s.blur > 0) paint.maskFilter = MaskFilter.blur(BlurStyle.normal, cssShadowSigma(s.blur));
+    if (sigma > 0) paint.maskFilter = MaskFilter.blur(BlurStyle.normal, sigma);
     canvas.drawPath(path, paint);
   }
   canvas.restore();
@@ -59,11 +71,19 @@ void paintInsetShadows(Canvas canvas, RRect box, List<InsetShadow> shadows, {boo
 /// [cutOut] false skips the cut (a clip pass) for a box that is opaque.
 void paintOuterShadows(Canvas canvas, RRect box, List<BoxShadow> shadows, {bool cutOut = true}) {
   if (shadows.isEmpty) return;
-  canvas.save();
   if (cutOut) {
+    var maxExtent = 0.0;
+    for (final s in shadows) {
+      final reach = math.max(s.offset.dx.abs(), s.offset.dy.abs()) +
+          math.max(0.0, s.spreadRadius) +
+          s.blurSigma * 3.0 +
+          8.0;
+      if (reach > maxExtent) maxExtent = reach;
+    }
+    canvas.save();
     final cut = Path()
       ..fillType = PathFillType.evenOdd
-      ..addRect(box.outerRect.inflate(box.outerRect.longestSide + 96))
+      ..addRect(box.outerRect.inflate(maxExtent))
       ..addRRect(box);
     canvas.clipPath(cut);
   }
@@ -73,5 +93,5 @@ void paintOuterShadows(Canvas canvas, RRect box, List<BoxShadow> shadows, {bool 
       ..maskFilter = s.blurSigma > 0 ? MaskFilter.blur(BlurStyle.normal, s.blurSigma) : null;
     canvas.drawRRect(box.shift(s.offset).inflate(s.spreadRadius), paint);
   }
-  canvas.restore();
+  if (cutOut) canvas.restore();
 }
