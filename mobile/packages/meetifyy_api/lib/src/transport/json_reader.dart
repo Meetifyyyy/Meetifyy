@@ -31,6 +31,8 @@ abstract final class JsonReader {
     return null;
   }
 
+  static int? intOrNull(Map<String, Object?> json, String key) => numOrNull(json, key)?.toInt();
+
   static int intOr(Map<String, Object?> json, String key, int fallback) => numOrNull(json, key)?.toInt() ?? fallback;
 
   static bool boolOr(Map<String, Object?> json, String key, bool fallback) {

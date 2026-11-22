@@ -20,6 +20,7 @@ import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/session/signup_in_progress.dart';
 import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy/features/feed/feed.dart';
+import 'package:meetifyy/features/profile/profile.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -66,7 +67,7 @@ void main() {
     // Someone else's profile lights Profile, as on the web.
     router.go('/profile/someone');
     await tester.pumpAndSettle();
-    expect(find.text('Profile'), findsWidgets);
+    expect(find.byType(ProfileScreen), findsOneWidget);
     expect(tester.widget<BottomNav>(find.byType(BottomNav).last).activeIndex, 4);
 
     // A conversation hides the nav.

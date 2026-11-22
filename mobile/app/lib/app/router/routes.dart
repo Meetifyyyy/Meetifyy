@@ -146,7 +146,8 @@ abstract final class Routes {
   static bool isChatOpen(String path) => path.startsWith('$messages/') && path.length > '$messages/'.length;
 
   /// Routes that omit the phone bottom navigation bar completely
-  /// (`DashboardLayoutWrapper.jsx` `removeBottomNav`: conversations and
-  /// `/post/:id` where `ReplyDock` owns the bottom edge).
-  static bool hidesBottomNav(String path) => isChatOpen(path) || isPublicView(path);
+  /// (`DashboardLayoutWrapper.jsx` `removeBottomNav`: conversations,
+  /// `/post/:id` where `ReplyDock` owns the bottom edge, and follow requests).
+  static bool hidesBottomNav(String path) =>
+      isChatOpen(path) || isPublicView(path) || normalise(path) == followRequests;
 }

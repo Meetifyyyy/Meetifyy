@@ -1,0 +1,631 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../app/router/routes.dart';
+import '../../app/router/transitions/meetifyy_page.dart';
+import '../../core/network/api_provider.dart';
+import '../../core/session/session_controller.dart';
+import '../badges/college_rep_badge.dart';
+import '../widgets/user_avatar.dart';
+import 'follow_button.dart';
+import 'follow_state.dart';
+
+enum UserListTab { followers, following }
+
+/// Opens the Followers / Following modal sheet (`UserListModal.jsx`):
+/// - Two tabs (`Followers`, `Following`) with animated primary indicator.
+/// - Debounced (`250 ms`) server-side search input.
+/// - `RowSkeleton` on initial open (never renders a stale cached list).
+/// - Paginated infinite scroll (`PAGE_SIZE = 20`).
+/// - Tapping a row closes the sheet and navigates to `/profile/:username`.
+Future<void> showUserListSheet({
+  required BuildContext context,
+  required String profileUsername,
+  required UserListTab initialTab,
+  UserProfile? profileUser,
+  ValueChanged<UserListTab>? onTabChanged,
+}) {
+  return showDragSheet<void>(
+    context: context,
+    scrollable: false,
+    handle: false,
+    semanticLabel: '@$profileUsername connections',
+    style: const DragSheetStyle(
+      padding: EdgeInsets.zero,
+      bottomPadding: 0,
+      dialogWidth: 480,
+      dialogPadding: EdgeInsets.zero,
+    ),
+    builder: (sheetContext) => _UserListSheetBody(
+      profileUsername: profileUsername,
+      initialTab: initialTab,
+      profileUser: profileUser,
+      onTabChanged: onTabChanged,
+    ),
+  );
+}
+
+class _UserListSheetBody extends ConsumerStatefulWidget {
+  const _UserListSheetBody({
+    required this.profileUsername,
+    required this.initialTab,
+    this.profileUser,
+    this.onTabChanged,
+  });
+
+  final String profileUsername;
+  final UserListTab initialTab;
+  final UserProfile? profileUser;
+  final ValueChanged<UserListTab>? onTabChanged;
+
+  @override
+  ConsumerState<_UserListSheetBody> createState() => _UserListSheetBodyState();
+}
+
+class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
+  static const int _pageSize = 20;
+
+  late UserListTab _tab = widget.initialTab;
+  final TextEditingController _searchCtrl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  final ScrollController _scrollCtrl = ScrollController();
+
+  Timer? _debounce;
+  String _appliedQuery = '';
+  int _requestToken = 0;
+
+  List<UserListItem> _users = const <UserListItem>[];
+  bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  bool _error = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+    unawaited(_fetchPage(reset: true));
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    _scrollCtrl
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients || _loading || _loadingMore || !_hasMore) return;
+    final pos = _scrollCtrl.position;
+    if (pos.pixels >= pos.maxScrollExtent - 220) {
+      unawaited(_fetchPage(reset: false));
+    }
+  }
+
+  void _switchTab(UserListTab next) {
+    if (_tab == next) return;
+    setState(() {
+      _tab = next;
+      _users = const <UserListItem>[];
+      _loading = true;
+      _loadingMore = false;
+      _hasMore = false;
+      _error = false;
+    });
+    widget.onTabChanged?.call(next);
+    unawaited(_fetchPage(reset: true));
+  }
+
+  void _onSearchChanged(String raw) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      final trimmed = raw.trim();
+      if (trimmed == _appliedQuery) return;
+      _appliedQuery = trimmed;
+      unawaited(_fetchPage(reset: true, keepExisting: true));
+    });
+  }
+
+  void _clearSearch() {
+    _searchCtrl.clear();
+    _debounce?.cancel();
+    final changed = _appliedQuery.isNotEmpty;
+    _appliedQuery = '';
+    setState(() {});
+    if (changed) {
+      unawaited(_fetchPage(reset: true, keepExisting: true));
+    }
+  }
+
+  Future<void> _fetchPage({required bool reset, bool keepExisting = false}) async {
+    final token = ++_requestToken;
+    if (reset) {
+      if (!keepExisting) {
+        setState(() {
+          _loading = true;
+          _error = false;
+          _hasMore = false;
+        });
+      } else {
+        setState(() => _error = false);
+      }
+    } else {
+      if (_loadingMore || !_hasMore) return;
+      setState(() => _loadingMore = true);
+    }
+
+    final offset = reset ? 0 : _users.length;
+    final requestedAt = DateTime.now().millisecondsSinceEpoch;
+    try {
+      final usersApi = ref.read(apiProvider).users;
+      final page = _tab == UserListTab.followers
+          ? await usersApi.getFollowers(
+              widget.profileUsername,
+              limit: _pageSize,
+              offset: offset,
+              search: _appliedQuery,
+            )
+          : await usersApi.getFollowing(
+              widget.profileUsername,
+              limit: _pageSize,
+              offset: offset,
+              search: _appliedQuery,
+            );
+      if (!mounted || token != _requestToken) return;
+      ref.read(followGraphProvider.notifier).seedFromList(page, generatedAtMs: requestedAt);
+
+      final merged = reset
+          ? page
+          : <UserListItem>[
+              ..._users,
+              for (final u in page)
+                if (!_users.any((e) => e.id == u.id && e.username == u.username)) u,
+            ];
+      setState(() {
+        _users = merged;
+        _loading = false;
+        _loadingMore = false;
+        _hasMore = page.length >= _pageSize;
+        _error = false;
+      });
+    } on Object {
+      if (!mounted || token != _requestToken) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _error = reset && _users.isEmpty;
+      });
+    }
+  }
+
+  void _openProfile(String username) {
+    DragSheet.of(context).close();
+    unawaited(
+      context.openPage<void>(
+        Routes.userProfile(username),
+        effect: PageEffect.centre,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final kb = KeyboardInset.of(context);
+    final maxH = (screenH - kb - viewPadding.top - 16).clamp(260.0, screenH * 0.85);
+    final currentUsername =
+        ref.watch(sessionControllerProvider.select((s) => s.user?.username))?.toLowerCase();
+    final isOwnProfile = currentUsername != null &&
+        currentUsername == widget.profileUsername.toLowerCase();
+    final hiddenFromViewer =
+        widget.profileUser?.isHiddenFromViewer(isOwnProfile: isOwnProfile) ?? false;
+    final listLabel = _tab == UserListTab.followers ? 'followers' : 'following';
+
+    return SizedBox(
+      height: maxH,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 14, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.profileUsername.isNotEmpty
+                        ? '@${widget.profileUsername}'
+                        : 'Connections',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MeetifyyFonts.interStyle(
+                      size: 17.5,
+                      weight: FontWeight.w700,
+                      color: colors.textMain,
+                    ),
+                  ),
+                ),
+                Pressable(
+                  onTap: () => DragSheet.of(context).close(),
+                  semanticLabel: 'Close',
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: Center(
+                      child: MeetifyyIcon(
+                        MeetifyyIcons.x,
+                        size: 19,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Tabs
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: colors.borderLight)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  _TabButton(
+                    label: 'Followers',
+                    active: _tab == UserListTab.followers,
+                    onTap: () => _switchTab(UserListTab.followers),
+                  ),
+                  _TabButton(
+                    label: 'Following',
+                    active: _tab == UserListTab.following,
+                    onTap: () => _switchTab(UserListTab.following),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.bgSoft,
+                borderRadius: BorderRadius.circular(Radii.full),
+                border: Border.all(
+                  color: _searchFocus.hasFocus
+                      ? colors.primary.withValues(alpha: 0.5)
+                      : colors.borderLight,
+                ),
+              ),
+              child: SizedBox(
+                height: 40,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    MeetifyyIcon(
+                      MeetifyyIcons.search,
+                      size: 16,
+                      color: colors.textLight,
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [
+                          if (_searchCtrl.text.isEmpty)
+                            IgnorePointer(
+                              child: Text(
+                                'Search',
+                                style: MeetifyyFonts.interStyle(
+                                  size: 14.5,
+                                  color: colors.textLight,
+                                ),
+                              ),
+                            ),
+                          EditableText(
+                            controller: _searchCtrl,
+                            focusNode: _searchFocus,
+                            style: MeetifyyFonts.interStyle(
+                              size: 14.5,
+                              color: colors.textMain,
+                            ),
+                            cursorColor: colors.primary,
+                            backgroundCursorColor: colors.bgSoft,
+                            onChanged: _onSearchChanged,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_searchCtrl.text.isNotEmpty)
+                      Pressable(
+                        onTap: _clearSearch,
+                        semanticLabel: 'Clear search',
+                        child: SizedBox(
+                          width: 32,
+                          height: 32,
+                          child: Center(
+                            child: MeetifyyIcon(
+                              MeetifyyIcons.x,
+                              size: 14,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 12),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Body
+          Expanded(
+            child: _loading
+                ? const SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: RowSkeleton(
+                      count: 6,
+                      avatarSize: 42,
+                      rowPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      label: 'Loading users',
+                    ),
+                  )
+                : _error
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Could not load list',
+                                style: MeetifyyFonts.interStyle(
+                                  size: 15.5,
+                                  weight: FontWeight.w700,
+                                  color: colors.textMain,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Please check your connection and try again.',
+                                textAlign: TextAlign.center,
+                                style: MeetifyyFonts.interStyle(
+                                  size: 13.5,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : _users.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  MeetifyyIcon(
+                                    MeetifyyIcons.users,
+                                    size: 40,
+                                    color: colors.textMuted.withValues(alpha: 0.7),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    hiddenFromViewer
+                                        ? 'This account is private'
+                                        : _appliedQuery.isNotEmpty
+                                            ? 'No matches'
+                                            : 'No $listLabel yet',
+                                    style: MeetifyyFonts.interStyle(
+                                      size: 15.5,
+                                      weight: FontWeight.w700,
+                                      color: colors.textMain,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    hiddenFromViewer
+                                        ? 'Follow this account to see who follows them and who they follow.'
+                                        : _appliedQuery.isNotEmpty
+                                            ? 'Nobody in $listLabel matches "$_appliedQuery".'
+                                            : _tab == UserListTab.followers
+                                                ? "When someone follows this account, they'll show up here."
+                                                : "When this account follows someone, they'll show up here.",
+                                    textAlign: TextAlign.center,
+                                    style: MeetifyyFonts.interStyle(
+                                      size: 13.5,
+                                      height: 1.4,
+                                      color: colors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: _scrollCtrl,
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              8,
+                              12,
+                              (kb > 0 ? 12 : viewPadding.bottom + 14),
+                            ),
+                            itemCount: _users.length + (_loadingMore ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              if (index >= _users.length) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 14),
+                                  child: Center(child: MeetifyySpinner(size: 18)),
+                                );
+                              }
+                              final user = _users[index];
+                              final isSelf = currentUsername != null &&
+                                  user.username.toLowerCase() == currentUsername;
+                              return _UserListRow(
+                                key: ValueKey('${user.id}:${user.username}'),
+                                user: user,
+                                isSelf: isSelf,
+                                onTap: () => _openProfile(user.username),
+                              );
+                            },
+                          ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Expanded(
+      child: Pressable(
+        onTap: onTap,
+        pressedScale: 1,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                label,
+                style: MeetifyyFonts.interStyle(
+                  size: 14.5,
+                  weight: FontWeight.w600,
+                  color: active ? colors.textMain : colors.textMuted,
+                ),
+              ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              height: 3,
+              width: active ? 64 : 0,
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UserListRow extends StatelessWidget {
+  const _UserListRow({
+    super.key,
+    required this.user,
+    required this.isSelf,
+    required this.onTap,
+  });
+
+  final UserListItem user;
+  final bool isSelf;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Pressable(
+      onTap: onTap,
+      pressedScale: 0.99,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            UserAvatar(
+              avatar: user.avatar,
+              size: 42,
+              name: user.shownName,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          user.shownName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(
+                            size: 14.6,
+                            weight: FontWeight.w600,
+                            height: 1.2,
+                            color: colors.textMain,
+                          ),
+                        ),
+                      ),
+                      if (user.isCampusRep) ...[
+                        const SizedBox(width: 4),
+                        CollegeRepresentativeBadge(
+                          collegeName: user.collegeName,
+                          size: 14,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '@${user.username}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MeetifyyFonts.interStyle(
+                      size: 12.8,
+                      height: 1.2,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!isSelf) ...[
+              const SizedBox(width: 10),
+              FollowButton(
+                targetUsername: user.username,
+                initialFollowing: user.isFollowing,
+                initialRequested: user.followRequested,
+                size: FollowButtonSize.sm,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

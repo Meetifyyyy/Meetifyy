@@ -12,6 +12,7 @@ import '../../features/auth/auth.dart';
 import '../../features/dev_lab/dev_lab.dart';
 import '../../features/feed/feed.dart';
 import '../../features/posts/posts.dart';
+import '../../features/profile/profile.dart';
 import '../shell/app_drawer.dart';
 import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';
@@ -111,7 +112,20 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
           _tab(Routes.campus, 'Campus', 'Hub with Directory, Communities, Events and Confessions.', 'P9'),
           _tab(Routes.messages, 'Messages', 'Direct and group conversations, pinned, muted and unread.', 'P6'),
           _tab(Routes.crew, 'Find your crew', 'Activity tabs and cards, Instant Match card.', 'P10'),
-          _tab(Routes.profile, 'Your profile', 'Cover, avatar, bio, counts, edit and share, posts.', 'P5'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.profile,
+                pageBuilder: (context, state) => MeetifyyPage.of(
+                  state,
+                  ProfileScreen(
+                    isTabRoot: true,
+                    initialListTab: state.uri.queryParameters['tab'],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
 
@@ -143,9 +157,30 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
           ),
         ),
       ),
-      _page('/profile/:username', 'Profile', 'Someone\'s profile: follow, message, posts, private state.', 'P5'),
+      GoRoute(
+        path: '/profile/:username',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: ProfileScreen(
+              username: state.pathParameters['username'],
+              initialListTab: state.uri.queryParameters['tab'],
+            ),
+          ),
+        ),
+      ),
       _page(Routes.notifications, 'Notifications', 'All and Invitations tabs, grouped by day, follow requests.', 'P7'),
-      _page(Routes.followRequests, 'Follow requests', 'Accept or decline.', 'P7'),
+      GoRoute(
+        path: Routes.followRequests,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const FollowRequestsScreen(),
+          ),
+        ),
+      ),
       _page(Routes.campusDirectory, 'Directory', 'Search and filters over your campus.', 'P9'),
       _page(Routes.campusCommunities, 'Campus communities', 'Communities at your college.', 'P9'),
       _page(Routes.campusEvents, 'Campus events', 'Upcoming and past events.', 'P9'),

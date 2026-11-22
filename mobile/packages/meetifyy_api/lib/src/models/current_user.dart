@@ -86,6 +86,43 @@ class CurrentUser {
   /// The avatar URL (`avatar`, or `avatarUrl` on older payloads).
   String? get avatar => _nonEmpty(JsonReader.stringOrNull(json, 'avatar')) ?? _nonEmpty(JsonReader.stringOrNull(json, 'avatarUrl'));
 
+  String? get cover => _nonEmpty(JsonReader.stringOrNull(json, 'cover'));
+
+  String? get bio => _nonEmpty(JsonReader.stringOrNull(json, 'bio'));
+
+  bool get isCampusRep =>
+      JsonReader.boolOr(json, 'isCampusRep', false) ||
+      JsonReader.boolOr(json, 'isCollegeRepresentative', false);
+
+  String? get course => _nonEmpty(JsonReader.stringOrNull(json, 'course'));
+
+  List<String> get interests {
+    final raw = json['interests'];
+    if (raw is! List) return const <String>[];
+    return [
+      for (final item in raw)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+  }
+
+  int get followersCount {
+    final stats = JsonReader.mapOrNull(json['stats']);
+    if (stats != null && stats['followers'] is num) return (stats['followers']! as num).toInt();
+    final direct = JsonReader.intOrNull(json, 'followersCount');
+    if (direct != null) return direct;
+    final list = json['followersList'];
+    return list is List ? list.length : 0;
+  }
+
+  int get followingCount {
+    final stats = JsonReader.mapOrNull(json['stats']);
+    if (stats != null && stats['following'] is num) return (stats['following']! as num).toInt();
+    final direct = JsonReader.intOrNull(json, 'followingCount');
+    if (direct != null) return direct;
+    final list = json['followingList'];
+    return list is List ? list.length : 0;
+  }
+
   String? get email => _nonEmpty(JsonReader.stringOrNull(json, 'email'));
 
   String? get verificationStatus => _nonEmpty(JsonReader.stringOrNull(json, 'verificationStatus'));

@@ -25,6 +25,7 @@ export 'src/models/app_version_policy.dart';
 export 'src/models/community_summary.dart';
 export 'src/models/current_user.dart';
 export 'src/models/post_models.dart';
+export 'src/models/profile_models.dart';
 export 'src/transport/api_failure.dart';
 export 'src/transport/idempotency_key.dart';
 export 'src/transport/json_reader.dart';
