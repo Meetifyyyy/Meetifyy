@@ -57,6 +57,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final ScrollController _scrollController = ScrollController();
+  final PullToRefreshController _pullController = PullToRefreshController();
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
   bool _openedInitialList = false;
 
@@ -309,7 +310,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final avatarSize = screenW <= 480 ? 80.0 : 96.0;
     final avatarOverlap = avatarSize / 2 + 4;
     final collapseRange = (coverHeight - (topInset + headerBarH)).clamp(48.0, 220.0);
-    final showBack = !widget.isTabRoot || GoRouter.of(context).canPop();
     final bottomClearance = (widget.isTabRoot ? 92.0 : 28.0) + viewPadding.bottom;
 
     final postsCount = effectiveProfile.stats?.posts ?? state.posts.length;
@@ -320,39 +320,87 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       color: colors.bgMain,
       child: Stack(
         children: [
-          AppPullToRefresh(
-            surface: PullSurface.sheet,
-            topOffset: topInset + 10,
-            onRefresh: () => notifier.refresh(initial: false),
-            child: ListView(
-              controller: _scrollController,
-              padding: EdgeInsets.only(bottom: bottomClearance),
-              children: [
-                // ── Profile Header Card (Cover + Info) ──
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.bgWhite,
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(24),
+          ClipRect(
+            child: AppPullToRefresh(
+              controller: _pullController,
+              surface: PullSurface.canvas,
+              topOffset: topInset + 10,
+              onRefresh: () => notifier.refresh(initial: false),
+              child: ListView(
+                controller: _scrollController,
+                clipBehavior: Clip.none,
+                padding: EdgeInsets.only(bottom: bottomClearance),
+                children: [
+                  // ── Profile Header Card (Cover + Info) ──
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.bgWhite,
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(24),
+                      ),
+                      boxShadow: Shadows.sm(colors),
                     ),
-                    boxShadow: Shadows.sm(colors),
-                  ),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Edge-to-edge 3:1 cover under the transparent status bar.
-                          SizedBox(
-                            height: coverHeight,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                CoverImage(
-                                  cover: shownCover,
-                                  previewBytes: state.pendingCoverBytes,
-                                ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Edge-to-edge 3:1 cover under the transparent status bar.
+                            // Pulling down zooms the cover about its bottom edge by
+                            // `(h + pull) / h` and fades in a blurred overlay
+                            // (`ProfilePage.module.css` `--ptr-offset`), keeping the
+                            // top edge locked to the screen top with no gap.
+                            SizedBox(
+                              height: coverHeight,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                clipBehavior: Clip.none,
+                                children: [
+                                  ValueListenableBuilder<double>(
+                                    valueListenable: _pullController.pullDistance,
+                                    builder: (context, pullDistance, child) {
+                                      final pull = pullDistance.clamp(0.0, PullMetrics.maxPull);
+                                      final scale = coverHeight > 0
+                                          ? (coverHeight + pull) / coverHeight
+                                          : 1.0;
+                                      final pullBlurOpacity =
+                                          (pull / PullMetrics.maxPull).clamp(0.0, 1.0);
+                                      return Transform.scale(
+                                        scale: scale,
+                                        alignment: Alignment.bottomCenter,
+                                        child: ClipRect(
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              child!,
+                                              if (pullBlurOpacity > 0.005)
+                                                IgnorePointer(
+                                                  child: Opacity(
+                                                    opacity: pullBlurOpacity,
+                                                    child: ImageFiltered(
+                                                      imageFilter: ui.ImageFilter.blur(
+                                                        sigmaX: 16,
+                                                        sigmaY: 16,
+                                                        tileMode: TileMode.clamp,
+                                                      ),
+                                                      child: CoverImage(
+                                                        cover: shownCover,
+                                                        previewBytes: state.pendingCoverBytes,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: CoverImage(
+                                      cover: shownCover,
+                                      previewBytes: state.pendingCoverBytes,
+                                    ),
+                                  ),
                                 if (state.coverUploadProgress != null)
                                   Positioned(
                                     left: 0,
@@ -414,96 +462,101 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                           // Profile Info body (top padding clears lower half of overlapping avatar)
                           Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              avatarOverlap + 8,
-                              16,
-                              20,
+                            padding: EdgeInsets.only(
+                              top: avatarOverlap + 8,
+                              bottom: 20,
                             ),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                // Display Name + Rep Badge
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        effectiveProfile.shownName,
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: [
+                                      // Display Name + Rep Badge
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              effectiveProfile.shownName,
+                                              textAlign: TextAlign.center,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: MeetifyyFonts.changaStyle(
+                                                size: screenW <= 480 ? 26 : 28,
+                                                weight: FontWeight.w800,
+                                                height: 1.15,
+                                                color: colors.textMain,
+                                              ),
+                                            ),
+                                          ),
+                                          if (effectiveProfile.isCampusRep) ...[
+                                            const SizedBox(width: 6),
+                                            CollegeRepresentativeBadge(
+                                              collegeName:
+                                                  effectiveProfile.collegeName,
+                                              size: 20,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '@${effectiveProfile.username}',
                                         textAlign: TextAlign.center,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: MeetifyyFonts.changaStyle(
-                                          size: screenW <= 480 ? 26 : 28,
-                                          weight: FontWeight.w800,
-                                          height: 1.15,
-                                          color: colors.textMain,
+                                        style: MeetifyyFonts.interStyle(
+                                          size: 14,
+                                          color: colors.textMuted,
                                         ),
                                       ),
-                                    ),
-                                    if (effectiveProfile.isCampusRep) ...[
-                                      const SizedBox(width: 6),
-                                      CollegeRepresentativeBadge(
-                                        collegeName:
-                                            effectiveProfile.collegeName,
-                                        size: 20,
-                                      ),
+
+                                      if (effectiveProfile.bio != null &&
+                                          effectiveProfile.bio!.isNotEmpty) ...[
+                                        const SizedBox(height: 10),
+                                        ConstrainedBox(
+                                          constraints:
+                                              const BoxConstraints(maxWidth: 440),
+                                          child: Text(
+                                            effectiveProfile.bio!,
+                                            textAlign: TextAlign.center,
+                                            style: MeetifyyFonts.interStyle(
+                                              size: 14.4,
+                                              height: 1.48,
+                                              color: colors.textLight,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ],
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '@${effectiveProfile.username}',
-                                  textAlign: TextAlign.center,
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 14,
-                                    color: colors.textMuted,
                                   ),
                                 ),
 
-                                if (effectiveProfile.bio != null &&
-                                    effectiveProfile.bio!.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 440),
-                                    child: Text(
-                                      effectiveProfile.bio!,
-                                      textAlign: TextAlign.center,
-                                      style: MeetifyyFonts.interStyle(
-                                        size: 14.4,
-                                        height: 1.48,
-                                        color: colors.textLight,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-
-                                // Balanced 1-or-2-row scrollable chips
+                                // Balanced 1-or-2-row scrollable chips (full card width
+                                // so horizontal scrolling glides edge-to-edge without
+                                // awkward inner clipping or staggered row indentation)
                                 if (row1Tags.isNotEmpty) ...[
                                   const SizedBox(height: 14),
-                                  SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        _ProfileTagRow(tags: row1Tags),
-                                        if (row2Tags.isNotEmpty) ...[
-                                          const SizedBox(height: 7),
-                                          _ProfileTagRow(tags: row2Tags),
-                                        ],
-                                      ],
-                                    ),
+                                  _ProfileTagsStrip(
+                                    row1Tags: row1Tags,
+                                    row2Tags: row2Tags,
                                   ),
                                 ],
 
-                                // Stats: Posts / Followers / Following
-                                const SizedBox(height: 18),
+                                // Stats + Action Buttons
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: [
+                                      // Stats: Posts / Followers / Following
+                                      const SizedBox(height: 18),
                                 ConstrainedBox(
                                   constraints:
                                       const BoxConstraints(maxWidth: 340),
@@ -662,6 +715,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                     ],
                                   ),
+                                    ],
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -802,6 +858,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ],
             ),
           ),
+          ),
 
           // ── Collapsing Pinned Header Overlay ──
           Positioned(
@@ -874,28 +931,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       child: Row(
                         children: [
-                          if (showBack)
-                            Pressable(
-                              onTap: _goBack,
-                              semanticLabel: 'Go back',
-                              child: GlassSurface(
-                                shape: GlassShape.circle,
-                                tone: GlassTone.translucent,
-                                child: SizedBox(
-                                  width: 36,
-                                  height: 36,
-                                  child: Center(
-                                    child: MeetifyyIcon(
-                                      MeetifyyIcons.chevronLeft,
-                                      size: 20,
-                                      color: onCoverColor,
-                                    ),
+                          Pressable(
+                            onTap: _goBack,
+                            semanticLabel: 'Go back',
+                            child: GlassSurface(
+                              shape: GlassShape.circle,
+                              tone: GlassTone.translucent,
+                              child: SizedBox(
+                                width: 36,
+                                height: 36,
+                                child: Center(
+                                  child: MeetifyyIcon(
+                                    MeetifyyIcons.chevronLeft,
+                                    size: 20,
+                                    color: onCoverColor,
                                   ),
                                 ),
                               ),
-                            )
-                          else
-                            const SizedBox(width: 36),
+                            ),
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: IgnorePointer(
@@ -1036,6 +1090,85 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       out.add(ProfileTag(icon: emojiForInterest(interest), label: interest));
     }
     return out;
+  }
+}
+
+class _ProfileTagsStrip extends StatelessWidget {
+  const _ProfileTagsStrip({
+    required this.row1Tags,
+    required this.row2Tags,
+  });
+
+  final List<ProfileTag> row1Tags;
+  final List<ProfileTag> row2Tags;
+
+  static double _measureRowWidth(
+    List<ProfileTag> tags,
+    TextScaler textScaler,
+    TextDirection textDirection,
+  ) {
+    if (tags.isEmpty) return 0;
+    final labelStyle = MeetifyyFonts.interStyle(
+      size: 13,
+      height: 1.1,
+      weight: FontWeight.w500,
+    );
+    final iconStyle = MeetifyyFonts.interStyle(size: 13.5, height: 1.1);
+    var total = 0.0;
+    for (var i = 0; i < tags.length; i++) {
+      if (i > 0) total += 7;
+      final iconPainter = TextPainter(
+        text: TextSpan(text: tags[i].icon, style: iconStyle),
+        maxLines: 1,
+        textDirection: textDirection,
+        textScaler: textScaler,
+      )..layout();
+      final labelPainter = TextPainter(
+        text: TextSpan(text: tags[i].label, style: labelStyle),
+        maxLines: 1,
+        textDirection: textDirection,
+        textScaler: textScaler,
+      )..layout(maxWidth: 260);
+      // Horizontal padding (12 * 2) + border (1 * 2) + icon-label gap (6)
+      total += 26 + iconPainter.width + labelPainter.width;
+    }
+    return total;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportWidth = constraints.maxWidth;
+        final available = (viewportWidth - 32).clamp(0.0, double.infinity);
+        final w1 = _measureRowWidth(row1Tags, textScaler, textDirection);
+        final w2 = _measureRowWidth(row2Tags, textScaler, textDirection);
+        final widest = w1 > w2 ? w1 : w2;
+        final overflows = widest > available;
+
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: available),
+            child: Column(
+              crossAxisAlignment: overflows
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                _ProfileTagRow(tags: row1Tags),
+                if (row2Tags.isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  _ProfileTagRow(tags: row2Tags),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 

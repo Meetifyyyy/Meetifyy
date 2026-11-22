@@ -239,10 +239,12 @@ class CoverImage extends ConsumerWidget {
     } else {
       final design = matchCoverDesign(cover);
       if (design != null) {
-        background = RepaintBoundary(
-          child: CustomPaint(
-            painter: _CoverDesignPainter(design),
-            child: const SizedBox.expand(),
+        background = ClipRect(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _CoverDesignPainter(design),
+              child: const SizedBox.expand(),
+            ),
           ),
         );
       } else if (isCssCover(cover)) {
@@ -322,7 +324,11 @@ class _CoverDesignPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    switch (design.kind) {
+    canvas
+      ..save()
+      ..clipRect(rect);
+    try {
+      switch (design.kind) {
       case CoverDesignKind.gradient:
         final paint = Paint()
           ..shader = LinearGradient(
@@ -477,6 +483,9 @@ class _CoverDesignPainter extends CustomPainter {
           sunUnit * 0.17,
           Paint()..color = const Color(0xFFFDE047),
         );
+      }
+    } finally {
+      canvas.restore();
     }
   }
 

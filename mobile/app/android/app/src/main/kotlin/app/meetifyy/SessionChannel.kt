@@ -33,6 +33,8 @@ object SessionChannel {
                                 "session" to values[SessionVault.SESSION],
                                 "profile" to values[SessionVault.PROFILE],
                                 "version" to versionName(app),
+                                "cacheDir" to app.cacheDir.absolutePath,
+                                "filesDir" to app.filesDir.absolutePath,
                             ),
                         )
                     }

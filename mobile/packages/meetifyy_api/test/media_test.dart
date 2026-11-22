@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:test/test.dart';
 
@@ -142,6 +144,39 @@ void main() {
       gate.complete();
       expect(await pending, isNull);
       expect(signer.cached('posts/a.jpg'), isNull);
+    });
+  });
+
+  group('MediaFetcher', () {
+    test('follows 302 from /api/media/ to external R2 without leaking auth headers', () async {
+      final apiAdapter = FakeAdapter((o) {
+        return ResponseBody.fromBytes(
+          Uint8List(0),
+          302,
+          headers: {
+            'location': ['https://cdn.example.test/avatars/a.webp?X-Amz-Signature=sig'],
+          },
+        );
+      });
+      final externalAdapter = FakeAdapter((o) => ResponseBody.fromBytes(Uint8List.fromList([7, 8, 9]), 200));
+      final client = ApiClient(
+        config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/2.0.0 (Android)'),
+        credentials: MemoryCredentials(tokens('a1')),
+        adapter: apiAdapter,
+        clock: () => epoch,
+      );
+      final external = Dio()..httpClientAdapter = externalAdapter;
+      final fetcher = MediaFetcher(client, external: external);
+
+      final bytes = await fetcher.fetch(Uri.parse('https://api.example.test/api/media/avatars/a.webp'));
+      expect(bytes, [7, 8, 9]);
+      expect(apiAdapter.requests, hasLength(1));
+      expect(apiAdapter.requests.single.followRedirects, isFalse);
+      expect(apiAdapter.requests.single.headers['Authorization'], 'Bearer a1');
+      expect(externalAdapter.requests, hasLength(1));
+      expect(externalAdapter.requests.single.uri.toString(), 'https://cdn.example.test/avatars/a.webp?X-Amz-Signature=sig');
+      expect(externalAdapter.requests.single.headers['Authorization'], isNull);
+      expect(externalAdapter.requests.single.headers['x-session-id'], isNull);
     });
   });
 }

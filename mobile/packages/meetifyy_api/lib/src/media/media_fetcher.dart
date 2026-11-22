@@ -26,6 +26,11 @@ class MediaFetcher {
   bool isOurs(Uri url) => url.host == _client.config.baseUrl.host && url.path.startsWith('/api/media/');
 
   /// The bytes at [url]; throws [ApiFailure].
+  ///
+  /// Requests to our own `/api/media/` route disable automatic redirects so a
+  /// `302` onto Cloudflare R2 or a presigned storage URL is followed on the
+  /// bare external client without leaking `Authorization` or `x-session-id`
+  /// headers (S3/R2 rejects presigned URLs that also carry `Authorization`).
   Future<Uint8List> fetch(Uri url, {CancelToken? cancel}) async {
     if (url.scheme == 'data') {
       final data = url.data;
@@ -33,15 +38,33 @@ class MediaFetcher {
       return data.contentAsBytes();
     }
     try {
-      final dio = isOurs(url) ? _client.dio : _external;
-      final response = await dio.getUri<List<int>>(
-        url,
-        cancelToken: cancel,
-        options: Options(responseType: ResponseType.bytes),
-      );
-      final bytes = response.data;
-      if (bytes == null || bytes.isEmpty) throw DecodeFailure('empty media at ${url.path}');
-      return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+      var current = url;
+      for (var hop = 0; hop < 4; hop++) {
+        final ours = isOurs(current);
+        final dio = ours ? _client.dio : _external;
+        final response = await dio.getUri<List<int>>(
+          current,
+          cancelToken: cancel,
+          options: Options(
+            responseType: ResponseType.bytes,
+            followRedirects: !ours,
+            validateStatus: ours ? (s) => s != null && s >= 200 && s < 400 : null,
+          ),
+        );
+        final status = response.statusCode ?? 200;
+        if (ours && status >= 300 && status < 400) {
+          final location = response.headers.value('location');
+          if (location == null || location.trim().isEmpty) {
+            throw DecodeFailure('redirect without location at ${current.path}');
+          }
+          current = current.resolve(location.trim());
+          continue;
+        }
+        final bytes = response.data;
+        if (bytes == null || bytes.isEmpty) throw DecodeFailure('empty media at ${current.path}');
+        return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+      }
+      throw DecodeFailure('too many redirects at ${url.path}');
     } on DioException catch (error) {
       throw ApiFailure.fromDio(error);
     }

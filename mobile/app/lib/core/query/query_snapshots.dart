@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../storage/app_directories.dart';
+
 /// User-scoped on-device snapshot persistence for the Home feed's first page
 /// and viewed posts (`mobile/feedSnapshot.js`) as well as tab query snapshots
 /// (`mobile/querySnapshots.js`).
@@ -273,5 +275,6 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
       });
 }
 
-final feedSnapshotStoreProvider =
-    Provider<FeedSnapshotStore>((ref) => FileFeedSnapshotStore());
+final feedSnapshotStoreProvider = Provider<FeedSnapshotStore>(
+  (ref) => FileFeedSnapshotStore(directory: ref.watch(appSupportDirectoryProvider)),
+);

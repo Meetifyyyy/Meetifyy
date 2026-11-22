@@ -5,7 +5,14 @@ import 'package:flutter/services.dart';
 /// (SessionVault.kt preloads it from `MainActivity.onCreate`).
 @immutable
 class LaunchSnapshot {
-  const LaunchSnapshot({this.theme, this.session, this.profile, this.version});
+  const LaunchSnapshot({
+    this.theme,
+    this.session,
+    this.profile,
+    this.version,
+    this.cacheDir,
+    this.filesDir,
+  });
 
   /// The saved theme choice (`light`, `dark`, `system`).
   final String? theme;
@@ -18,6 +25,12 @@ class LaunchSnapshot {
 
   /// The installed version name.
   final String? version;
+
+  /// App-private cache directory path from `Context.cacheDir`.
+  final String? cacheDir;
+
+  /// App-private support/files directory path from `Context.filesDir`.
+  final String? filesDir;
 
   static const empty = LaunchSnapshot();
 }
@@ -40,7 +53,14 @@ class SessionVault {
       final map = await _channel.invokeMapMethod<String, Object?>('launch');
       if (map == null) return LaunchSnapshot.empty;
       String? text(String key) => map[key] is String ? map[key]! as String : null;
-      return LaunchSnapshot(theme: text('theme'), session: text('session'), profile: text('profile'), version: text('version'));
+      return LaunchSnapshot(
+        theme: text('theme'),
+        session: text('session'),
+        profile: text('profile'),
+        version: text('version'),
+        cacheDir: text('cacheDir'),
+        filesDir: text('filesDir'),
+      );
     } on PlatformException {
       return LaunchSnapshot.empty;
     } on MissingPluginException {

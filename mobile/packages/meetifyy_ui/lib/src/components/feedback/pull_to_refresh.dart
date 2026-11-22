@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../theme/theme_x.dart';
+import '../glass/glass_surface.dart';
 import '../sheet/sheet_drag_gesture.dart';
 
 /// What a pull reveals above the screen (PullToRefresh.jsx `surface`).
@@ -56,10 +57,25 @@ abstract final class PullMetrics {
 
 /// Starts a screen's refresh from code, indicator and all (the Home logo):
 /// `controller.refresh()`.
+///
+/// Also exposes [pullDistance] (logical px, `0..PullMetrics.maxPull`) so
+/// screens with edge-to-edge covers (Profile, Community) can stretch and blur
+/// their cover seamlessly in step with the pull gesture.
 class PullToRefreshController {
   _PullToRefreshState? _state;
+  final ValueNotifier<double> _pullDistance = ValueNotifier<double>(0);
+
+  /// Live pulled distance in logical pixels (`0` at rest).
+  ValueListenable<double> get pullDistance => _pullDistance;
 
   bool get isRefreshing => _state?._phase == PullPhase.refreshing;
+
+  void _setDistance(double value) {
+    final clamped = math.max(0.0, value);
+    if ((_pullDistance.value - clamped).abs() > 0.01 || (clamped == 0 && _pullDistance.value != 0)) {
+      _pullDistance.value = clamped;
+    }
+  }
 
   /// Runs a refresh as if pulled; [reload] replaces the screen's `onRefresh`
   /// for this one. With the gesture switched off it still reloads, without
@@ -161,7 +177,9 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   }
 
   void _syncProgressFromDistance() {
-    final next = (math.max(0.0, _distance.value) / PullMetrics.trigger).clamp(0.0, 1.0);
+    final d = math.max(0.0, _distance.value);
+    widget.controller?._setDistance(d);
+    final next = (d / PullMetrics.trigger).clamp(0.0, 1.0);
     if ((_progress.value - next).abs() > 0.0005) {
       _progress.value = next;
     }
@@ -177,14 +195,21 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   void didUpdateWidget(PullToRefresh oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      if (oldWidget.controller?._state == this) oldWidget.controller?._state = null;
+      if (oldWidget.controller?._state == this) {
+        oldWidget.controller?._setDistance(0);
+        oldWidget.controller?._state = null;
+      }
       widget.controller?._state = this;
+      widget.controller?._setDistance(_distance.value);
     }
   }
 
   @override
   void dispose() {
-    if (widget.controller?._state == this) widget.controller?._state = null;
+    if (widget.controller?._state == this) {
+      widget.controller?._setDistance(0);
+      widget.controller?._state = null;
+    }
     _hold?.cancel();
     _distance
       ..removeListener(_syncProgressFromDistance)
@@ -388,11 +413,16 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                       child: RepaintBoundary(
                         child: SizedBox.square(
                           dimension: 44,
-                          child: Center(
-                            child: RefreshRing(
-                              progress: _progress,
-                              armed: _phase == PullPhase.ready,
-                              refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
+                          child: GlassSurface(
+                            shape: GlassShape.circle,
+                            tone: GlassTone.neutral,
+                            child: Center(
+                              child: RefreshRing(
+                                progress: _progress,
+                                armed: _phase == PullPhase.ready,
+                                refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
+                                size: 26,
+                              ),
                             ),
                           ),
                         ),
@@ -432,14 +462,21 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
 /// arc lengthens and shortens every 1.5 s. Reduced motion: no pulse or spin,
 /// a still two-thirds arc while refreshing.
 class RefreshRing extends StatefulWidget {
-  const RefreshRing({super.key, required this.progress, this.armed = false, this.refreshing = false});
+  const RefreshRing({
+    super.key,
+    required this.progress,
+    this.armed = false,
+    this.refreshing = false,
+    this.size = defaultSize,
+  });
 
   /// 0 to 1: how much of the ring is drawn while pulling.
   final ValueListenable<double> progress;
   final bool armed;
   final bool refreshing;
+  final double size;
 
-  static const double size = 34;
+  static const double defaultSize = 34;
 
   @override
   State<RefreshRing> createState() => _RefreshRingState();
@@ -502,7 +539,7 @@ class _RefreshRingState extends State<RefreshRing> with TickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
-      dimension: RefreshRing.size,
+      dimension: widget.size,
       child: CustomPaint(
         painter: _RingPainter(
           progress: widget.progress,

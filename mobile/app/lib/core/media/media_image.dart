@@ -168,17 +168,26 @@ class MediaLoader {
     }
   }
 
+  Future<MediaDiskCache?> _tryCache() async {
+    try {
+      return await _cache;
+    } on Object {
+      // A missing or unreadable disk cache must never block network media loads.
+      return null;
+    }
+  }
+
   Future<Uint8List> _loadSequential(List<MediaSource> sources) async {
-    final cache = await _cache;
+    final cache = await _tryCache();
     Object? lastError;
     for (final source in sources) {
-      final stored = await cache.read(source.cacheKey);
+      final stored = cache == null ? null : await cache.read(source.cacheKey);
       if (stored != null) {
         if (!looksLikeSvg(stored)) return stored;
         // Kept before SVG was drawn on arrival: convert it now, once.
         try {
           final png = await rasterizeSvg(stored);
-          unawaited(cache.write(source.cacheKey, png));
+          unawaited(cache?.write(source.cacheKey, png));
           return png;
         } on Object catch (error) {
           lastError = error;
@@ -189,7 +198,7 @@ class MediaLoader {
         if (url == null) continue;
         var bytes = await fetcher.fetch(url);
         if (looksLikeSvg(bytes)) bytes = await rasterizeSvg(bytes);
-        unawaited(cache.write(source.cacheKey, bytes));
+        if (cache != null) unawaited(cache.write(source.cacheKey, bytes));
         return bytes;
       } on Object catch (error) {
         lastError = error;
@@ -274,12 +283,9 @@ class MediaImage extends ImageProvider<MediaImage> {
 
   Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
     final bytes = await loader.load(sources);
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    try {
-      return await decode(buffer);
-    } finally {
-      buffer.dispose();
-    }
+    // `decode` (`instantiateImageCodecWithSize`) takes ownership of the
+    // `ImmutableBuffer` and disposes it internally; disposing it again throws.
+    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
   }
 
   @override
@@ -328,24 +334,19 @@ class TransientMediaImage extends ImageProvider<TransientMediaImage> {
         return ImageInfo(image: image, scale: 1);
       }
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      final ui.Codec codec;
-      try {
-        codec = await decode(
-          buffer,
-          getTargetSize: (w, h) {
-            if (w <= 0 || h <= 0) return const ui.TargetImageSize();
-            final longer = math.max(w, h);
-            if (longer <= pixelSize) return const ui.TargetImageSize();
-            final scale = pixelSize / longer;
-            return ui.TargetImageSize(
-              width: math.max(1, (w * scale).round()),
-              height: math.max(1, (h * scale).round()),
-            );
-          },
-        );
-      } finally {
-        buffer.dispose();
-      }
+      final codec = await decode(
+        buffer,
+        getTargetSize: (w, h) {
+          if (w <= 0 || h <= 0) return const ui.TargetImageSize();
+          final longer = math.max(w, h);
+          if (longer <= pixelSize) return const ui.TargetImageSize();
+          final scale = pixelSize / longer;
+          return ui.TargetImageSize(
+            width: math.max(1, (w * scale).round()),
+            height: math.max(1, (h * scale).round()),
+          );
+        },
+      );
       try {
         final frame = await codec.getNextFrame();
         return ImageInfo(image: frame.image, scale: 1);

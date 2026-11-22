@@ -7,6 +7,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../utils/text_limit.dart';
+import 'app_directories.dart';
 
 /// A persisted text + mentions draft for a composer (`shared/lib/drafts.js`,
 /// `shared/hooks/useComposerDraft.js`).
@@ -286,4 +287,6 @@ class _DraftEntry {
       };
 }
 
-final draftsStoreProvider = Provider<DraftsStore>((ref) => FileDraftsStore());
+final draftsStoreProvider = Provider<DraftsStore>(
+  (ref) => FileDraftsStore(directory: ref.watch(appSupportDirectoryProvider)),
+);

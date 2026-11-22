@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/media/media_disk_cache.dart';
 import 'package:meetifyy/core/media/media_image.dart';
@@ -169,6 +171,27 @@ void main() {
       await expectLater(l.fetchTransient(target, cancelGroup: group), throwsA(isA<MediaUnavailable>()));
       expect(net.requests.length, countBefore);
     });
+
+    test('still fetches from the network when the disk cache fails to open', () async {
+      final net = _Net({'https://cdn.example.test/avatars/nocache.webp': 200});
+      final client = ApiClient(
+        config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'),
+        credentials: _Credentials(),
+        adapter: net,
+      );
+      final external = Dio()..httpClientAdapter = net;
+      final failingCache = Future<MediaDiskCache>.error(StateError('cache dir unavailable'))..ignore();
+      final l = MediaLoader(
+        signer: MediaSigner(client, apiBase: api),
+        fetcher: MediaFetcher(client, external: external),
+        apiBase: api,
+        publicBase: cdn,
+        cache: failingCache,
+      );
+      final bytes = await l.load(l.avatarSources('avatars/nocache.webp', thumbnail: false));
+      expect(bytes, [1, 2, 3]);
+      expect(net.requests, hasLength(1));
+    });
   });
 
   group('SVG pictures (Dicebear avatars)', () {
@@ -223,6 +246,47 @@ void main() {
       expect(at(400, 128), 0x0000FFFF, reason: 'blue');
       image.dispose();
       codec.dispose();
+    });
+
+    test('MediaImage decodes rasterized bytes through Flutter PaintingBinding without double-disposing ImmutableBuffer', () async {
+      final l = MediaLoader(
+        signer: MediaSigner(
+          ApiClient(config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'), credentials: _Credentials()),
+          apiBase: api,
+        ),
+        fetcher: MediaFetcher(
+          ApiClient(config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'), credentials: _Credentials()),
+        ),
+        apiBase: api,
+        publicBase: cdn,
+        cache: Future.value(MediaDiskCache(dir)),
+      );
+      final ref = 'data:image/svg+xml,${Uri.encodeComponent(svg)}';
+      final provider = MediaImage(
+        ref: ref,
+        variant: 'avatar',
+        sources: l.avatarSources(ref, thumbnail: false),
+        loader: l,
+      );
+      final completer = provider.loadImage(
+        provider,
+        PaintingBinding.instance.instantiateImageCodecWithSize,
+      );
+      final done = Completer<ImageInfo>();
+      late final ImageStreamListener listener;
+      listener = ImageStreamListener(
+        (info, _) {
+          if (!done.isCompleted) done.complete(info);
+        },
+        onError: (err, st) {
+          if (!done.isCompleted) done.completeError(err, st);
+        },
+      );
+      completer.addListener(listener);
+      final info = await done.future;
+      expect((info.image.width, info.image.height), (512, 256));
+      completer.removeListener(listener);
+      info.dispose();
     });
   });
 }

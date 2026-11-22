@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,7 @@ import '../core/realtime/realtime_service.dart';
 import '../core/session/session_controller.dart';
 import '../core/session/session_store.dart';
 import '../core/session/session_vault.dart';
+import '../core/storage/app_directories.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/version/version_gate.dart';
@@ -62,6 +64,10 @@ Future<void> bootstrap() async {
       initialSessionProvider.overrideWithValue(session),
       if (version != null) userAgentProvider.overrideWithValue('Meetifyy/$version (Linux; Android)'),
       appVersionProvider.overrideWithValue(version),
+      if (launch.cacheDir != null && launch.cacheDir!.isNotEmpty)
+        appCacheDirectoryProvider.overrideWithValue(() async => Directory(launch.cacheDir!)),
+      if (launch.filesDir != null && launch.filesDir!.isNotEmpty)
+        appSupportDirectoryProvider.overrideWithValue(() async => Directory(launch.filesDir!)),
     ],
   );
   runApp(UncontrolledProviderScope(container: container, child: const MeetifyyApp()));

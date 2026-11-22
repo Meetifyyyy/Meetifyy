@@ -9,6 +9,7 @@ import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/session/session_status.dart';
 import '../../../core/session/signup_in_progress.dart';
+import '../../../core/storage/app_directories.dart';
 import '../../../shared/validation/email_format.dart';
 import '../domain/signup_draft.dart';
 import 'signup_resume.dart';
@@ -23,7 +24,9 @@ class SignupVerificationException implements Exception {
   String toString() => message;
 }
 
-final signupResumeStoreProvider = Provider<SignupResumeStore>((ref) => FileSignupResumeStore());
+final signupResumeStoreProvider = Provider<SignupResumeStore>(
+  (ref) => FileSignupResumeStore(directory: ref.watch(appSupportDirectoryProvider)),
+);
 
 class PendingSignupResumeNotifier extends Notifier<SignupResume?> {
   @override

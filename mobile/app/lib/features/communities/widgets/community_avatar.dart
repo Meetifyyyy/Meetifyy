@@ -22,8 +22,11 @@ class CommunityAvatar extends ConsumerWidget {
     final loader = ref.watch(mediaLoaderProvider);
     final sources = loader.communitySources(picture);
     final initial = community.name.trim().isEmpty ? '?' : community.name.trim().characters.first.toUpperCase();
-    final fallback = ColoredBox(
-      color: parseCssColor(community.color) ?? colors.primary,
+    final fallbackGradient = parseCssLinearGradient(community.color);
+    final fallback = DecoratedBox(
+      decoration: fallbackGradient != null
+          ? BoxDecoration(gradient: fallbackGradient)
+          : BoxDecoration(color: parseCssColor(community.color) ?? colors.primary),
       child: Center(
         child: Text(
           initial,
@@ -65,4 +68,20 @@ Color? parseCssColor(String? value) {
   final rgb = int.parse(full.substring(0, 6), radix: 16);
   final alpha = full.length == 8 ? int.parse(full.substring(6), radix: 16) : 0xFF;
   return Color((alpha << 24) | rgb);
+}
+
+/// Parses a CSS `linear-gradient(...)` with hex colour stops (such as
+/// `linear-gradient(135deg, #cc2b5e, #753a88)`).
+LinearGradient? parseCssLinearGradient(String? value) {
+  if (value == null || !value.trim().toLowerCase().startsWith('linear-gradient(')) return null;
+  final matches = RegExp(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b').allMatches(value);
+  final stops = [
+    for (final m in matches) ?parseCssColor(m.group(0)),
+  ];
+  if (stops.length < 2) return null;
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: stops,
+  );
 }

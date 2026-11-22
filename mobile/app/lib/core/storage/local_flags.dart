@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'app_directories.dart';
+
 /// Key-value persistence for non-sensitive client flags (for example, the last
 /// observed verification status per user for the verified celebration).
 abstract interface class LocalFlagsStore {
@@ -87,4 +89,6 @@ class FileLocalFlagsStore implements LocalFlagsStore {
 /// Key recording the last verification status seen for [userId].
 String verifiedCelebrationFlagKey(String userId) => 'verified_status:$userId';
 
-final localFlagsProvider = Provider<LocalFlagsStore>((ref) => FileLocalFlagsStore());
+final localFlagsProvider = Provider<LocalFlagsStore>(
+  (ref) => FileLocalFlagsStore(directory: ref.watch(appSupportDirectoryProvider)),
+);

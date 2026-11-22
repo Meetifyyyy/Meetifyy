@@ -381,6 +381,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.bySemanticsLabel('Go back'), findsOneWidget);
     expect(find.text('Aarav Sharma'), findsWidgets);
     expect(find.text('@aarav'), findsWidgets);
     expect(find.text('Building campus apps & drinking filter coffee.'), findsOneWidget);
@@ -532,5 +533,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(env.adapter.calls, contains('POST /api/follow-requests/u-req-2/decline'));
     expect(find.text('No follow requests'), findsOneWidget);
+  });
+
+  testWidgets('ProfileScreen aligns overflowing tag rows flush at the same left edge and stretches cover on pull-to-refresh', (tester) async {
+    final profiles = _fixtureProfiles();
+    profiles['aarav'] = {
+      ...profiles['aarav']!,
+      'interests': [
+        'Diljit Dosanjh',
+        'Photography',
+        'Content Creation',
+        'A.R. Rahman',
+        'Writing',
+        'Coffee Brewing',
+      ],
+    };
+    final env = await _pumpProfileApp(tester, profiles: profiles);
+    env.router.go('/profile');
+    await tester.pumpAndSettle();
+
+    // Both overflowing tag rows must align cleanly at the same left edge.
+    final row1FirstLeft = tester.getTopLeft(find.text('IIT Campus')).dx;
+    final row2FirstLeft = tester.getTopLeft(find.text('B.Tech')).dx;
+    expect((row1FirstLeft - row2FirstLeft).abs(), lessThan(2.0));
+
+    // Pulling down stretches the cover (scale > 1.0) and shows the RefreshRing.
+    final gesture = await tester.startGesture(const Offset(180, 260));
+    await gesture.moveBy(const Offset(0, 140));
+    await tester.pump();
+    final coverScale = tester
+        .widgetList<Transform>(
+          find.ancestor(
+            of: find.byType(CoverImage).first,
+            matching: find.byType(Transform),
+          ),
+        )
+        .map((t) => t.transform.storage[0])
+        .reduce((a, b) => a > b ? a : b);
+    expect(coverScale, greaterThan(1.05));
+    expect(find.byType(RefreshRing), findsOneWidget);
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 }

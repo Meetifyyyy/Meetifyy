@@ -25,6 +25,8 @@ class _NativeVault {
           'session': slots[SessionVault.session],
           'profile': slots[SessionVault.profile],
           'version': '2.0.0',
+          'cacheDir': '/data/user/0/app.meetifyy/cache',
+          'filesDir': '/data/user/0/app.meetifyy/files',
         };
       case 'read':
         return slots[args['slot']];
@@ -57,10 +59,12 @@ void main() {
     sessionId: 's1',
   );
 
-  test('the launch snapshot carries theme, session, profile and version in one call', () async {
+  test('the launch snapshot carries theme, session, profile, version and directories in one call', () async {
     native.slots[SessionVault.session] = '{"a":"a1","e":1900000000000,"r":"r1","s":"s1"}';
     final launch = await const SessionVault().launch();
     expect((launch.theme, launch.version), ('dark', '2.0.0'));
+    expect(launch.cacheDir, '/data/user/0/app.meetifyy/cache');
+    expect(launch.filesDir, '/data/user/0/app.meetifyy/files');
     expect(launch.session, isNotNull);
     expect(native.calls, ['launch']);
   });
