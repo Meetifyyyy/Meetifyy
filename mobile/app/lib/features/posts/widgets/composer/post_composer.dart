@@ -8,6 +8,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../../core/session/session_controller.dart';
 import '../../../../core/utils/text_limit.dart';
 import '../../../../shared/richtext/mention_input.dart';
+import '../../../../shared/widgets/floating_glass_card.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../application/composer_controller.dart';
 import 'poll_editor.dart';
@@ -317,7 +318,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
       behavior: HitTestBehavior.opaque,
       onTap: !state.isExpanded ? _expandAndFocus : _focusNode.requestFocus,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10.665, 14, 10.665),
+        padding: const EdgeInsets.all(14),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -351,6 +352,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
                     color: colors.textLight,
                   ),
                   onChanged: notifier.updateContent,
+                  onMentionSelected: notifier.recordMention,
                 ),
               ),
             ),
@@ -360,7 +362,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
     );
 
     final expandedBody = Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 11),
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -391,6 +393,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
                   padding: const EdgeInsets.only(bottom: 8),
                   child: PollEditor(
                     options: pollOptionsToRender,
+                    problem: state.pollProblem,
                     enabled: !state.submitting,
                     onOptionChanged: notifier.updatePollOption,
                     onAddOption: notifier.addPollOption,
@@ -419,10 +422,19 @@ class _PostComposerState extends ConsumerState<PostComposer>
               _ComposerToolButton(
                 icon: MeetifyyIcons.image,
                 semanticLabel: 'Attach image',
-                active: state.media.isNotEmpty,
+                active: state.media.any((m) => !m.isVideo),
                 enabled: !state.submitting &&
                     state.media.length < maxPostMediaItems,
                 onTap: () => unawaited(notifier.pickAndAttachImage()),
+              ),
+              const SizedBox(width: 4),
+              _ComposerToolButton(
+                icon: MeetifyyIcons.video,
+                semanticLabel: 'Attach video',
+                active: state.media.any((m) => m.isVideo),
+                enabled: !state.submitting &&
+                    state.media.length < maxPostMediaItems,
+                onTap: () => unawaited(notifier.pickAndAttachVideo()),
               ),
               const SizedBox(width: 4),
               _ComposerToolButton(
@@ -518,13 +530,9 @@ class _PostComposerState extends ConsumerState<PostComposer>
             notifier.collapseIfEmpty();
           }
         },
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.bgWhite,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: colors.borderLight),
-            boxShadow: Shadows.sm(colors),
-          ),
+        child: FloatingGlassCard(
+          fixedSheenHeight: 22.0,
+          clipChild: false,
           child: cardContent,
         ),
       ),
@@ -607,11 +615,38 @@ class _ComposerMediaStrip extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.memory(
-                    item.previewBytes,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
+                  if (item.isVideo)
+                    const ColoredBox(
+                      color: Color(0xFF111827),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            MeetifyyIcon(
+                              MeetifyyIcons.video,
+                              size: 24,
+                              color: Color(0xFFFFFFFF),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'VIDEO',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color: Color.fromRGBO(255, 255, 255, 0.85),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Image.memory(
+                      item.previewBytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    ),
                   if (item.uploading)
                     const ColoredBox(
                       color: Color.fromRGBO(0, 0, 0, 0.45),

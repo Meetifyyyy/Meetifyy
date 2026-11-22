@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/router/routes.dart';
 import '../../app/router/transitions/meetifyy_page.dart';
 import '../../core/utils/body_text.dart';
+import '../../core/utils/mentions.dart';
 import '../../core/utils/post_links.dart';
 
-/// Renders user-authored body text (`shared/components/RichText.jsx`) with:
+/// Renders user-authored body text (`shared/components/mentions/RichText.jsx`) with:
 /// - `@username` mentions opening `/profile/:username` (`PageEffect.centre`)
+///   — honoring structured [mentions] when provided, and supporting dots (`.`)
 /// - `#hashtag` tags opening `/search?q=%23tag&type=posts` (`PageEffect.slide`)
 /// - external and in-app post links (`shortenDisplayUrl`, `parseMeetifyyPostLink`)
 /// - optional inline `"See more"` / `"See less"` truncation (`body_text.dart`).
@@ -19,6 +22,7 @@ class RichTextView extends StatefulWidget {
   const RichTextView({
     super.key,
     required this.text,
+    this.mentions,
     this.style,
     this.linkStyle,
     this.truncate = true,
@@ -28,6 +32,10 @@ class RichTextView extends StatefulWidget {
   });
 
   final String text;
+
+  /// Optional server-verified mentions. When non-empty, only mentions present
+  /// in [mentions] render as tappable profile links (matching `RichText.jsx`).
+  final List<PostMention>? mentions;
   final TextStyle? style;
   final TextStyle? linkStyle;
   final bool truncate;
@@ -75,7 +83,7 @@ class _RichTextViewState extends State<RichTextView> {
 
   void _openMention(String username) {
     final clean = username.startsWith('@') ? username.substring(1) : username;
-    if (clean.isEmpty) return;
+    if (clean.isEmpty || clean.toLowerCase() == 'everyone') return;
     unawaited(context.openPage<void>(Routes.userProfile(clean), effect: PageEffect.centre));
   }
 
@@ -153,6 +161,7 @@ class _RichTextViewState extends State<RichTextView> {
       shownText,
       baseStyle: baseStyle,
       tokenStyle: tokenStyle,
+      mentions: widget.mentions,
     );
 
     if (widget.truncate && truncation.needsTruncation) {
@@ -196,7 +205,12 @@ class _RichTextViewState extends State<RichTextView> {
   }
 
   static final RegExp _tokenRegex = RegExp(
-    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)|(?<![A-Za-z0-9_])(@[A-Za-z0-9_]{1,30})|(?<![A-Za-z0-9_])(#[A-Za-z0-9_]{1,50})',
+    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)|(?<![A-Za-z0-9_])(@[A-Za-z0-9_.]{1,30})|(?<![A-Za-z0-9_])(#[A-Za-z0-9_]{1,50})',
+    caseSensitive: false,
+  );
+
+  static final RegExp _urlAndHashtagRegex = RegExp(
+    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)|(?<![A-Za-z0-9_])(#[A-Za-z0-9_]{1,50})',
     caseSensitive: false,
   );
 
@@ -204,9 +218,9 @@ class _RichTextViewState extends State<RichTextView> {
     String input, {
     required TextStyle baseStyle,
     required TextStyle tokenStyle,
+    List<PostMention>? mentions,
   }) {
     final spans = <InlineSpan>[];
-    var cursor = 0;
 
     void addPlain(String chunk) {
       if (chunk.isEmpty) return;
@@ -220,9 +234,118 @@ class _RichTextViewState extends State<RichTextView> {
       );
     }
 
+    void addUrlsAndHashtags(String chunk) {
+      if (chunk.isEmpty) return;
+      var c = 0;
+      for (final match in _urlAndHashtagRegex.allMatches(chunk)) {
+        if (match.start > c) addPlain(chunk.substring(c, match.start));
+        final urlMatch = match.group(1);
+        final hashtagMatch = match.group(2);
+        if (urlMatch != null) {
+          _appendUrl(spans, urlMatch, tokenStyle: tokenStyle, addPlain: addPlain);
+        } else if (hashtagMatch != null) {
+          spans.add(
+            TextSpan(
+              text: hashtagMatch,
+              style: tokenStyle,
+              recognizer: _makeRecognizer(() => _openHashtag(hashtagMatch)),
+            ),
+          );
+        } else {
+          addPlain(match.group(0)!);
+        }
+        c = match.end;
+      }
+      if (c < chunk.length) addPlain(chunk.substring(c));
+    }
+
+    // 1. Structured mentions supplied by server: slice by exact offsets when
+    //    they align with [input] (`RichText.jsx:212-271`).
+    if (mentions != null && mentions.isNotEmpty) {
+      final sorted = [...mentions]..sort((a, b) => a.start.compareTo(b.start));
+      final validIndexed = <PostMention>[];
+      var cursor = 0;
+      for (final m in sorted) {
+        if (m.username.isEmpty) continue;
+        if (m.start >= cursor && m.end <= input.length && m.start < m.end) {
+          final slice = input.substring(m.start, m.end);
+          if (slice.toLowerCase() == '@${m.username.toLowerCase()}') {
+            validIndexed.add(m);
+            cursor = m.end;
+          }
+        }
+      }
+
+      if (validIndexed.isNotEmpty) {
+        var pos = 0;
+        for (final m in validIndexed) {
+          if (m.start > pos) {
+            addUrlsAndHashtags(input.substring(pos, m.start));
+          }
+          final label = input.substring(m.start, m.end);
+          spans.add(
+            TextSpan(
+              text: label,
+              style: tokenStyle,
+              recognizer: _makeRecognizer(() => _openMention(m.username)),
+            ),
+          );
+          pos = m.end;
+        }
+        if (pos < input.length) {
+          addUrlsAndHashtags(input.substring(pos));
+        }
+        return spans;
+      }
+
+      // If text normalisation shifted offsets, match verified usernames by name.
+      final verifiedNames = {
+        for (final m in mentions)
+          if (m.username.isNotEmpty) m.username.toLowerCase(),
+      };
+      return _buildRegexSpans(
+        input,
+        baseStyle: baseStyle,
+        tokenStyle: tokenStyle,
+        addPlain: addPlain,
+        verifiedNames: verifiedNames,
+      );
+    }
+
+    // 2. Fallback regex matching when no structured mentions were provided.
+    return _buildRegexSpans(
+      input,
+      baseStyle: baseStyle,
+      tokenStyle: tokenStyle,
+      addPlain: addPlain,
+    );
+  }
+
+  List<InlineSpan> _buildRegexSpans(
+    String input, {
+    required TextStyle baseStyle,
+    required TextStyle tokenStyle,
+    required void Function(String chunk) addPlain,
+    Set<String>? verifiedNames,
+  }) {
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+
+    void addPlainLocal(String chunk) {
+      if (chunk.isEmpty) return;
+      final bgTap = widget.onTapBackground;
+      spans.add(
+        TextSpan(
+          text: chunk,
+          style: baseStyle,
+          recognizer: bgTap == null ? null : _makeRecognizer(bgTap),
+        ),
+      );
+    }
+
     for (final match in _tokenRegex.allMatches(input)) {
       if (match.start > cursor) {
-        addPlain(input.substring(cursor, match.start));
+        addPlainLocal(input.substring(cursor, match.start));
       }
       final full = match.group(0)!;
       final urlMatch = match.group(1);
@@ -230,32 +353,40 @@ class _RichTextViewState extends State<RichTextView> {
       final hashtagMatch = match.group(3);
 
       if (urlMatch != null) {
-        // Strip trailing sentence punctuation from URL token.
-        var cleanUrl = urlMatch;
-        var trailing = '';
-        while (cleanUrl.isNotEmpty && '.,;:!?)'.contains(cleanUrl[cleanUrl.length - 1])) {
-          trailing = cleanUrl[cleanUrl.length - 1] + trailing;
-          cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
-        }
-        final display = shortenDisplayUrl(cleanUrl);
-        spans.add(
-          TextSpan(
-            text: display,
-            style: tokenStyle,
-            recognizer: _makeRecognizer(() => unawaited(_openUrl(cleanUrl))),
-          ),
-        );
-        if (trailing.isNotEmpty) {
-          addPlain(trailing);
-        }
+        _appendUrl(spans, urlMatch, tokenStyle: tokenStyle, addPlain: addPlainLocal);
       } else if (mentionMatch != null) {
-        spans.add(
-          TextSpan(
-            text: mentionMatch,
-            style: tokenStyle,
-            recognizer: _makeRecognizer(() => _openMention(mentionMatch)),
-          ),
-        );
+        final rawHandle = mentionMatch.substring(1);
+        final split = splitTrailingMentionDots(rawHandle);
+        String? resolvedHandle;
+        var trailing = '';
+        if (verifiedNames != null) {
+          if (verifiedNames.contains(rawHandle.toLowerCase())) {
+            resolvedHandle = rawHandle;
+          } else if (split.handle.isNotEmpty &&
+              verifiedNames.contains(split.handle.toLowerCase())) {
+            resolvedHandle = split.handle;
+            trailing = split.trailing;
+          }
+        } else if (split.handle.isNotEmpty) {
+          resolvedHandle = split.handle;
+          trailing = split.trailing;
+        }
+
+        if (resolvedHandle != null) {
+          final target = resolvedHandle;
+          spans.add(
+            TextSpan(
+              text: '@$target',
+              style: tokenStyle,
+              recognizer: _makeRecognizer(() => _openMention(target)),
+            ),
+          );
+          if (trailing.isNotEmpty) {
+            addPlainLocal(trailing);
+          }
+        } else {
+          addPlainLocal(mentionMatch);
+        }
       } else if (hashtagMatch != null) {
         spans.add(
           TextSpan(
@@ -265,14 +396,39 @@ class _RichTextViewState extends State<RichTextView> {
           ),
         );
       } else {
-        addPlain(full);
+        addPlainLocal(full);
       }
       cursor = match.end;
     }
 
     if (cursor < input.length) {
-      addPlain(input.substring(cursor));
+      addPlainLocal(input.substring(cursor));
     }
     return spans;
+  }
+
+  void _appendUrl(
+    List<InlineSpan> spans,
+    String urlMatch, {
+    required TextStyle tokenStyle,
+    required void Function(String chunk) addPlain,
+  }) {
+    var cleanUrl = urlMatch;
+    var trailing = '';
+    while (cleanUrl.isNotEmpty && '.,;:!?)'.contains(cleanUrl[cleanUrl.length - 1])) {
+      trailing = cleanUrl[cleanUrl.length - 1] + trailing;
+      cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
+    }
+    final display = shortenDisplayUrl(cleanUrl);
+    spans.add(
+      TextSpan(
+        text: display,
+        style: tokenStyle,
+        recognizer: _makeRecognizer(() => unawaited(_openUrl(cleanUrl))),
+      ),
+    );
+    if (trailing.isNotEmpty) {
+      addPlain(trailing);
+    }
   }
 }

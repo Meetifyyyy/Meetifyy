@@ -84,6 +84,7 @@ class MediaLoader {
   final Map<(String, MediaCancelGroup?), Future<Uint8List>> _transientInFlight =
       <(String, MediaCancelGroup?), Future<Uint8List>>{};
   final _AsyncSemaphore _transientSemaphore = _AsyncSemaphore(6);
+  final Set<String> _missingThumbs = <String>{};
 
   /// The disk cache, once its folder is known.
   Future<MediaDiskCache> get cache => _cache;
@@ -143,6 +144,25 @@ class MediaLoader {
     return [MediaSource(cacheKey: key, url: () => signer.sign(key))];
   }
 
+  /// Feed-grid image sources (`MediaGrid.jsx`): tries the fast derived
+  /// `<folder>/<name>_thumb.webp` variant first (unless already known missing),
+  /// then seamlessly falls back to the full original key so feed cards paint
+  /// quickly without downloading multi-megabyte originals up front.
+  List<MediaSource> postThumbSources(String? ref) {
+    if (ref == null || ref.trim().isEmpty) return const [];
+    final key = MediaRefs.keyOf(ref);
+    if (key == null) {
+      final url = MediaRefs.mediaUrl(ref, apiBase);
+      return url == null ? const [] : [MediaSource(cacheKey: url.toString(), url: () async => url)];
+    }
+    final thumbKey = MediaRefs.thumbnailKey(key);
+    return [
+      if (thumbKey != null && !_missingThumbs.contains(thumbKey))
+        MediaSource(cacheKey: thumbKey, url: () => signer.sign(thumbKey)),
+      MediaSource(cacheKey: key, url: () => signer.sign(key)),
+    ];
+  }
+
   /// Bytes for the first source that answers, from disk or the network,
   /// deduplicating concurrent requests for the same primary cache key. An
   /// SVG answer is drawn into a PNG once and the PNG is kept ([rasterizeSvg]).
@@ -180,14 +200,19 @@ class MediaLoader {
   Future<Uint8List> _loadSequential(List<MediaSource> sources) async {
     final cache = await _tryCache();
     Object? lastError;
+    String? failedThumbKey;
     for (final source in sources) {
       final stored = cache == null ? null : await cache.read(source.cacheKey);
       if (stored != null) {
-        if (!looksLikeSvg(stored)) return stored;
+        if (!looksLikeSvg(stored)) {
+          if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
+          return stored;
+        }
         // Kept before SVG was drawn on arrival: convert it now, once.
         try {
           final png = await rasterizeSvg(stored);
           unawaited(cache?.write(source.cacheKey, png));
+          if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
           return png;
         } on Object catch (error) {
           lastError = error;
@@ -195,13 +220,22 @@ class MediaLoader {
       }
       try {
         final url = await source.url();
-        if (url == null) continue;
+        if (url == null) {
+          if (MediaRefs.isThumbnailKey(source.cacheKey)) {
+            failedThumbKey = source.cacheKey;
+          }
+          continue;
+        }
         var bytes = await fetcher.fetch(url);
         if (looksLikeSvg(bytes)) bytes = await rasterizeSvg(bytes);
         if (cache != null) unawaited(cache.write(source.cacheKey, bytes));
+        if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
         return bytes;
       } on Object catch (error) {
         lastError = error;
+        if (MediaRefs.isThumbnailKey(source.cacheKey)) {
+          failedThumbKey = source.cacheKey;
+        }
       }
     }
     throw MediaUnavailable(lastError);

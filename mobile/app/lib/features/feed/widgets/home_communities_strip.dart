@@ -8,6 +8,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 import '../../communities/communities.dart';
 
 /// Sorts joined communities for the Home strip (`communityMeta.js`
@@ -115,13 +116,7 @@ class _HomeCommunitiesStripState extends ConsumerState<HomeCommunitiesStrip> {
       return Pressable(
         onTap: _openAllCommunities,
         pressedScale: 0.99,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.bgWhite,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: colors.borderLight),
-            boxShadow: Shadows.sm(colors),
-          ),
+        child: FloatingGlassCard(
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 13.58,
@@ -242,13 +237,7 @@ class _CommunitiesCardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.borderLight),
-        boxShadow: Shadows.sm(colors),
-      ),
+    return FloatingGlassCard(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(13.58, 11.64, 13.58, 11.64),
         child: Column(
@@ -264,7 +253,7 @@ class _CommunitiesCardShell extends StatelessWidget {
                     size: 12.61,
                     weight: FontWeight.w600,
                     letterSpacingEm: -0.01,
-                    color: colors.textMuted,
+                    color: colors.textMain,
                   ),
                 ),
                 Pressable(

@@ -28,6 +28,7 @@ class ReplyDock extends ConsumerStatefulWidget {
     required this.focusNode,
     this.replyTo,
     this.submitting = false,
+    this.onMentionSelected,
     required this.onCancelReply,
     required this.onSubmit,
   });
@@ -36,6 +37,7 @@ class ReplyDock extends ConsumerStatefulWidget {
   final FocusNode focusNode;
   final Comment? replyTo;
   final bool submitting;
+  final ValueChanged<PostAuthor>? onMentionSelected;
   final VoidCallback onCancelReply;
   final VoidCallback onSubmit;
 
@@ -257,6 +259,7 @@ class _ReplyDockState extends ConsumerState<ReplyDock>
                                 height: 1.4,
                                 color: colors.textMuted,
                               ),
+                              onMentionSelected: widget.onMentionSelected,
                             ),
                           ),
                           // Send slot smoothly grows from 0 → 36 px when typing.

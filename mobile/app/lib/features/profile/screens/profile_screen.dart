@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -68,6 +69,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final usernameChanged = oldWidget.username != widget.username;
+    final tabChanged = oldWidget.initialListTab != widget.initialListTab;
+    if (usernameChanged || tabChanged) {
+      _openedInitialList = false;
+    }
+    if (usernameChanged) {
+      _scrollOffset.value = 0;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _scrollController
       ..removeListener(_onScroll)
@@ -111,15 +128,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final tab = rawTab == 'following' ? UserListTab.following : UserListTab.followers;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(
-        showUserListSheet(
-          context: context,
-          profileUsername: profile.username,
-          initialTab: tab,
-          profileUser: profile,
-        ),
-      );
+      unawaited(_openInitialListAndClearQuery(profile, tab));
     });
+  }
+
+  Future<void> _openInitialListAndClearQuery(
+    UserProfile profile,
+    UserListTab tab,
+  ) async {
+    await showUserListSheet(
+      context: context,
+      profileUsername: profile.username,
+      initialTab: tab,
+      profileUser: profile,
+    );
+    if (!mounted) return;
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    final currentUri = router.routeInformationProvider.value.uri;
+    if (!currentUri.queryParameters.containsKey('tab')) return;
+    final nextParams = Map<String, String>.of(currentUri.queryParameters)
+      ..remove('tab');
+    final cleanUri = nextParams.isEmpty
+        ? Uri(
+            path: currentUri.path,
+            fragment: currentUri.fragment.isEmpty ? null : currentUri.fragment,
+          )
+        : currentUri.replace(queryParameters: nextParams);
+    unawaited(router.replace<void>(cleanUri.toString()));
   }
 
   Future<void> _openCoverEditor(
@@ -304,166 +340,94 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final isHidden =
         effectiveProfile.isHiddenFromViewer(isOwnProfile: isOwnProfile);
 
+    final padding = MediaQuery.paddingOf(context);
     final topInset = viewPadding.top;
     const headerBarH = 56.0;
-    final coverHeight = (screenW / 3) + topInset;
+    final headerHeight = (topInset + headerBarH).roundToDouble();
+    final coverHeight = ((screenW / 3) + topInset).roundToDouble();
     final avatarSize = screenW <= 480 ? 80.0 : 96.0;
-    final avatarOverlap = avatarSize / 2 + 4;
-    final collapseRange = (coverHeight - (topInset + headerBarH)).clamp(48.0, 220.0);
-    final bottomClearance = (widget.isTabRoot ? 92.0 : 28.0) + viewPadding.bottom;
+    final avatarOuterSize = avatarSize + 8;
+    final avatarOverlap = avatarOuterSize / 2;
+    final boxPinAt = math.max(1.0, coverHeight - headerHeight);
+    // NavChrome injects `MediaQuery.padding.bottom = BottomNav.heightFor(inset)`
+    // on both `/profile` (tab root) and `/profile/:username` (`PageChrome`), so
+    // deriving clearance from `max(padding.bottom, viewPadding.bottom) + 24`
+    // ensures posts NEVER sit behind the bottom navbar on any profile route.
+    final bottomClearance = math.max(padding.bottom, viewPadding.bottom) + 24.0;
 
     final postsCount = effectiveProfile.stats?.posts ?? state.posts.length;
     final followersCount = effectiveProfile.stats?.followers ?? 0;
     final followingCount = effectiveProfile.stats?.following ?? 0;
 
+    final onCoverColor =
+        coverIsVisual ? const Color(0xFFFFFFFF) : colors.textMain;
+    final onCoverSub = coverIsVisual
+        ? const Color.fromRGBO(255, 255, 255, 0.80)
+        : colors.textMuted;
+
+    // Single cover artwork (and its hoisted blurred twin for visual covers)
+    // reused inside the collapsing cover layer so scrolling never rebuilds
+    // `CoverImage` or re-runs `ImageFilter.blur` per frame.
+    final sharpCover = CoverImage(
+      cover: shownCover,
+      previewBytes: state.pendingCoverBytes,
+    );
+    final blurredCover = coverIsVisual
+        ? RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: 16,
+                sigmaY: 16,
+                tileMode: TileMode.clamp,
+              ),
+              child: CoverImage(
+                cover: shownCover,
+                previewBytes: state.pendingCoverBytes,
+              ),
+            ),
+          )
+        : null;
+
     return ColoredBox(
       color: colors.bgMain,
-      child: Stack(
-        children: [
-          ClipRect(
-            child: AppPullToRefresh(
-              controller: _pullController,
-              surface: PullSurface.canvas,
-              topOffset: topInset + 10,
-              onRefresh: () => notifier.refresh(initial: false),
-              child: ListView(
+      child: ClipRect(
+        child: AppPullToRefresh(
+          controller: _pullController,
+          surface: PullSurface.canvas,
+          topOffset: topInset + 10,
+          onRefresh: () => notifier.refresh(initial: false),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // ── Scrollable Profile Card & Lazy Posts ──
+              CustomScrollView(
                 controller: _scrollController,
                 clipBehavior: Clip.none,
-                padding: EdgeInsets.only(bottom: bottomClearance),
-                children: [
-                  // ── Profile Header Card (Cover + Info) ──
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.bgWhite,
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(24),
-                      ),
-                      boxShadow: Shadows.sm(colors),
-                    ),
-                    child: Stack(
-                      clipBehavior: Clip.none,
+                physics: const AlwaysScrollableScrollPhysics(),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Edge-to-edge 3:1 cover under the transparent status bar.
-                            // Pulling down zooms the cover about its bottom edge by
-                            // `(h + pull) / h` and fades in a blurred overlay
-                            // (`ProfilePage.module.css` `--ptr-offset`), keeping the
-                            // top edge locked to the screen top with no gap.
-                            SizedBox(
-                              height: coverHeight,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                clipBehavior: Clip.none,
-                                children: [
-                                  ValueListenableBuilder<double>(
-                                    valueListenable: _pullController.pullDistance,
-                                    builder: (context, pullDistance, child) {
-                                      final pull = pullDistance.clamp(0.0, PullMetrics.maxPull);
-                                      final scale = coverHeight > 0
-                                          ? (coverHeight + pull) / coverHeight
-                                          : 1.0;
-                                      final pullBlurOpacity =
-                                          (pull / PullMetrics.maxPull).clamp(0.0, 1.0);
-                                      return Transform.scale(
-                                        scale: scale,
-                                        alignment: Alignment.bottomCenter,
-                                        child: ClipRect(
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              child!,
-                                              if (pullBlurOpacity > 0.005)
-                                                IgnorePointer(
-                                                  child: Opacity(
-                                                    opacity: pullBlurOpacity,
-                                                    child: ImageFiltered(
-                                                      imageFilter: ui.ImageFilter.blur(
-                                                        sigmaX: 16,
-                                                        sigmaY: 16,
-                                                        tileMode: TileMode.clamp,
-                                                      ),
-                                                      child: CoverImage(
-                                                        cover: shownCover,
-                                                        previewBytes: state.pendingCoverBytes,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child: CoverImage(
-                                      cover: shownCover,
-                                      previewBytes: state.pendingCoverBytes,
-                                    ),
-                                  ),
-                                if (state.coverUploadProgress != null)
-                                  Positioned(
-                                    left: 0,
-                                    right: 0,
-                                    bottom: 0,
-                                    height: 3,
-                                    child: DecoratedBox(
-                                      decoration: const BoxDecoration(
-                                        color: Color.fromRGBO(0, 0, 0, 0.22),
-                                      ),
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: FractionallySizedBox(
-                                          widthFactor: state.coverUploadProgress!
-                                              .clamp(0.05, 1.0),
-                                          child: const ColoredBox(
-                                            color: Color(0xFFFFFFFF),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                if (isOwnProfile)
-                                  Positioned(
-                                    right: 12,
-                                    bottom: 10,
-                                    child: Pressable(
-                                      onTap: () => unawaited(
-                                        _openCoverEditor(
-                                          notifier,
-                                          state,
-                                          effectiveProfile,
-                                        ),
-                                      ),
-                                      semanticLabel: 'Edit cover',
-                                      child: GlassSurface(
-                                        shape: GlassShape.circle,
-                                        tone: GlassTone.translucent,
-                                        child: SizedBox(
-                                          width: 34,
-                                          height: 34,
-                                          child: Center(
-                                            child: MeetifyyIcon(
-                                              MeetifyyIcons.pencil,
-                                              size: 15.5,
-                                              strokeWidth: 2.2,
-                                              color: coverIsVisual
-                                                  ? const Color(0xFFFFFFFF)
-                                                  : colors.textMain,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
+                        // 1 logical px shorter than `coverHeight` so the info
+                        // card's `bgWhite` top edge always sits underneath the
+                        // cover's bottom edge — eliminating any fractional-DPR
+                        // or pull-to-refresh black seam line.
+                        SizedBox(height: math.max(0.0, coverHeight - 1.0)),
 
-                          // Profile Info body (top padding clears lower half of overlapping avatar)
-                          Padding(
+                        // ── Profile Info Card ──
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.bgWhite,
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: Radius.circular(24),
+                            ),
+                            boxShadow: Shadows.sm(colors),
+                          ),
+                          child: Padding(
                             padding: EdgeInsets.only(
-                              top: avatarOverlap + 8,
+                              top: avatarOverlap + 9,
                               bottom: 20,
                             ),
                             child: Column(
@@ -472,11 +436,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 16,
-                                  ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                // Display Name + Rep Badge + @username fade out
+                                // 1:1 as the pinned cover header title fades in.
+                                ValueListenableBuilder<double>(
+                                  valueListenable: _scrollOffset,
+                                  builder: (context, offset, child) {
+                                    final scroll = math.max(0.0, offset);
+                                    final nameProgress = ((scroll - boxPinAt) /
+                                            math.max(1.0, avatarOverlap + 16))
+                                        .clamp(0.0, 1.0);
+                                    return Opacity(
+                                      key: const ValueKey('profile-card-identity'),
+                                      opacity: (1.0 - nameProgress).clamp(0.0, 1.0),
+                                      child: child,
+                                    );
+                                  },
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.center,
                                     children: [
-                                      // Display Name + Rep Badge
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         mainAxisSize: MainAxisSize.min,
@@ -514,49 +495,52 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                           color: colors.textMuted,
                                         ),
                                       ),
-
-                                      if (effectiveProfile.bio != null &&
-                                          effectiveProfile.bio!.isNotEmpty) ...[
-                                        const SizedBox(height: 10),
-                                        ConstrainedBox(
-                                          constraints:
-                                              const BoxConstraints(maxWidth: 440),
-                                          child: Text(
-                                            effectiveProfile.bio!,
-                                            textAlign: TextAlign.center,
-                                            style: MeetifyyFonts.interStyle(
-                                              size: 14.4,
-                                              height: 1.48,
-                                              color: colors.textLight,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
                                     ],
                                   ),
                                 ),
 
-                                // Balanced 1-or-2-row scrollable chips (full card width
-                                // so horizontal scrolling glides edge-to-edge without
-                                // awkward inner clipping or staggered row indentation)
-                                if (row1Tags.isNotEmpty) ...[
-                                  const SizedBox(height: 14),
-                                  _ProfileTagsStrip(
-                                    row1Tags: row1Tags,
-                                    row2Tags: row2Tags,
+                                if (effectiveProfile.bio != null &&
+                                    effectiveProfile.bio!.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 440),
+                                    child: Text(
+                                      effectiveProfile.bio!,
+                                      textAlign: TextAlign.center,
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 14.4,
+                                        height: 1.48,
+                                        color: colors.textLight,
+                                      ),
+                                    ),
                                   ),
                                 ],
+                              ],
+                            ),
+                          ),
 
-                                // Stats + Action Buttons
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      // Stats: Posts / Followers / Following
-                                      const SizedBox(height: 18),
+                          // Balanced 1-or-2-row scrollable chips (full card width
+                          // so horizontal scrolling glides edge-to-edge without
+                          // awkward inner clipping or staggered row indentation)
+                          if (row1Tags.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _ProfileTagsStrip(
+                              row1Tags: row1Tags,
+                              row2Tags: row2Tags,
+                            ),
+                          ],
+
+                          // Stats + Action Buttons
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                // Stats: Posts / Followers / Following
+                                const SizedBox(height: 18),
                                 ConstrainedBox(
                                   constraints:
                                       const BoxConstraints(maxWidth: 340),
@@ -715,356 +699,618 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                     ],
                                   ),
-                                    ],
-                                  ),
-                                ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-
-                      // Centered Avatar overlapping the cover's bottom seam
-                      Positioned(
-                        top: coverHeight - avatarOverlap,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: SizedBox(
-                            width: avatarSize + 8,
-                            height: avatarSize + 8,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              alignment: Alignment.center,
-                              children: [
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: colors.bgWhite,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(4),
-                                    child: UserAvatar(
-                                      avatar: effectiveProfile.avatar,
-                                      size: avatarSize,
-                                      name: effectiveProfile.shownName,
-                                    ),
-                                  ),
-                                ),
-                                if (isOwnProfile)
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Pressable(
-                                      enabled: !state.savingAvatar,
-                                      onTap: () => unawaited(
-                                        _openAvatarEditor(
-                                          notifier,
-                                          effectiveProfile,
-                                        ),
-                                      ),
-                                      semanticLabel: 'Edit avatar',
-                                      child: GlassSurface(
-                                        shape: GlassShape.circle,
-                                        tone: GlassTone.neutral,
-                                        child: SizedBox(
-                                          width: 30,
-                                          height: 30,
-                                          child: Center(
-                                            child: state.savingAvatar
-                                                ? const MeetifyySpinner(size: 13)
-                                                : MeetifyyIcon(
-                                                    MeetifyyIcons.pencil,
-                                                    size: 13.5,
-                                                    strokeWidth: 2.3,
-                                                    color: colors.textMain,
-                                                  ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
                               ],
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
-                ),
 
-                const SizedBox(height: 8),
-
-                // ── Posts Section ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: isHidden
-                      ? _ProfileNoticeCard(
+                  // ── Posts Section (lazily built via SliverList.builder) ──
+                  if (isHidden)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        8 + viewPadding.left,
+                        0,
+                        8 + viewPadding.right,
+                        bottomClearance,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: _ProfileNoticeCard(
                           icon: MeetifyyIcons.lock,
                           title: 'This Account is Private',
                           subtitle: effectiveProfile.followRequested
                               ? 'Your follow request is pending.'
                               : 'Follow this account to see their posts and updates.',
-                        )
-                      : state.loadingPosts && online
-                          ? const Column(
-                              children: [
-                                _ProfilePostSkeletonCard(),
-                                SizedBox(height: 8),
-                                _ProfilePostSkeletonCard(),
-                              ],
-                            )
-                          : state.posts.isEmpty && !online
-                              ? const OfflineState(
-                                  title: "You're offline",
-                                  message:
-                                      'Posts will load when you are back online.',
-                                )
-                              : state.posts.isEmpty
-                                  ? _ProfileNoticeCard(
-                                      icon: MeetifyyIcons.pencil,
-                                      title: 'No posts yet',
-                                      subtitle: isOwnProfile
-                                          ? "You haven't posted anything yet."
-                                          : "This user hasn't shared anything yet.",
-                                    )
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        for (var i = 0;
-                                            i < state.posts.length;
-                                            i++) ...[
-                                          if (i > 0) const SizedBox(height: 8),
-                                          PostCard(
-                                            key: ValueKey(state.posts[i].id),
-                                            post: state.posts[i],
-                                            onDeleted: () => notifier
-                                                .removePost(state.posts[i].id),
-                                          ),
-                                        ],
-                                        if (state.loadingMorePosts)
-                                          const Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              vertical: 16,
-                                            ),
-                                            child: Center(
-                                              child: MeetifyySpinner(size: 18),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                ),
-              ],
-            ),
-          ),
-          ),
-
-          // ── Collapsing Pinned Header Overlay ──
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: topInset + headerBarH,
-            child: ValueListenableBuilder<double>(
-              valueListenable: _scrollOffset,
-              builder: (context, offset, child) {
-                final progress = (offset / collapseRange).clamp(0.0, 1.0);
-                final titleOpacity =
-                    ((offset - collapseRange * 0.72) / (collapseRange * 0.55))
-                        .clamp(0.0, 1.0);
-                final onCoverColor =
-                    coverIsVisual ? const Color(0xFFFFFFFF) : colors.textMain;
-                final onCoverSub = coverIsVisual
-                    ? const Color.fromRGBO(255, 255, 255, 0.80)
-                    : colors.textMuted;
-
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Blurred cover background fading in smoothly on scroll
-                    if (progress > 0.01)
-                      IgnorePointer(
-                        child: Opacity(
-                          opacity: progress,
-                          child: coverIsVisual
-                              ? ClipRect(
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      ImageFiltered(
-                                        imageFilter: ui.ImageFilter.blur(
-                                          sigmaX: 16,
-                                          sigmaY: 16,
-                                          tileMode: TileMode.clamp,
-                                        ),
-                                        child: CoverImage(
-                                          cover: shownCover,
-                                          previewBytes: state.pendingCoverBytes,
-                                        ),
-                                      ),
-                                      const ColoredBox(
-                                        color: Color.fromRGBO(0, 0, 0, 0.28),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: colors.surfaceScreen(screenW),
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: colors.borderLight,
-                                      ),
-                                    ),
-                                  ),
-                                ),
                         ),
                       ),
-
-                    // Bar controls + collapsing title
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: topInset,
-                        left: 12,
-                        right: 12,
+                    )
+                  else if (state.loadingPosts && online)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        8 + viewPadding.left,
+                        0,
+                        8 + viewPadding.right,
+                        bottomClearance,
                       ),
-                      child: Row(
+                      sliver: const SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            _ProfilePostSkeletonCard(),
+                            SizedBox(height: 8),
+                            _ProfilePostSkeletonCard(),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (state.posts.isEmpty && !online)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        8 + viewPadding.left,
+                        0,
+                        8 + viewPadding.right,
+                        bottomClearance,
+                      ),
+                      sliver: const SliverToBoxAdapter(
+                        child: OfflineState(
+                          title: "You're offline",
+                          message:
+                              'Posts will load when you are back online.',
+                        ),
+                      ),
+                    )
+                  else if (state.posts.isEmpty)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        8 + viewPadding.left,
+                        0,
+                        8 + viewPadding.right,
+                        bottomClearance,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: _ProfileNoticeCard(
+                          icon: MeetifyyIcons.pencil,
+                          title: 'No posts yet',
+                          subtitle: isOwnProfile
+                              ? "You haven't posted anything yet."
+                              : "This user hasn't shared anything yet.",
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        8 + viewPadding.left,
+                        0,
+                        8 + viewPadding.right,
+                        bottomClearance,
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: state.posts.length +
+                            (state.loadingMorePosts ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (index >= state.posts.length) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Center(child: MeetifyySpinner(size: 18)),
+                            );
+                          }
+                          final post = state.posts[index];
+                          final card = PostCard(
+                            key: ValueKey(post.id),
+                            post: post,
+                            onDeleted: () => notifier.removePost(post.id),
+                          );
+                          if (index == 0) return card;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: card,
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+
+              // ── Single Collapsing Cover (becomes the pinned header on scroll) ──
+              // There is intentionally NO separate header background layer:
+              // - At rest (`scroll == 0`), this cover fills [0, coverHeight].
+              // - Pulling down zooms it upward about its bottom edge so the top
+              //   edge stays locked to y = 0 while RefreshRing floats above it.
+              // - Scrolling down shrinks it 1:1 to [headerHeight] while
+              //   smoothly blurring visual covers (or keeping the clean default
+              //   cover surface with a subtle bottom hairline on pin).
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _scrollOffset,
+                    _pullController.pullDistance,
+                  ]),
+                  child: sharpCover,
+                  builder: (context, coverChild) {
+                    final scroll = math.max(0.0, _scrollOffset.value);
+                    final pull = _pullController.pullDistance.value
+                        .clamp(0.0, PullMetrics.maxPull);
+                    final visibleCoverHeight =
+                        math.max(headerHeight, coverHeight - scroll);
+                    // +2 px headroom prevents any sub-pixel gap above y = 0 at
+                    // fractional DPRs while stretching during pull-to-refresh.
+                    final scale = pull > 0 && visibleCoverHeight > 0
+                        ? (visibleCoverHeight + pull + 2.0) / visibleCoverHeight
+                        : 1.0;
+
+                    // Smoothstep blur over [0, boxPinAt]: crisp at rest,
+                    // progressively blurred during scroll, fully blurred once
+                    // pinned as the header (or blurred proportionally on pull).
+                    final blurT = (scroll / boxPinAt).clamp(0.0, 1.0);
+                    final scrollBlur = blurT * blurT * (3.0 - 2.0 * blurT);
+                    final pullBlur =
+                        (pull / PullMetrics.maxPull).clamp(0.0, 1.0);
+                    final blurOpacity = math.max(scrollBlur, pullBlur);
+
+                    // Cover artwork pans up 1:1 while unpinned, then stays pinned.
+                    final artworkShiftY = -math.min(scroll, boxPinAt);
+
+                    // Edit-cover pencil fades out well before reaching the header.
+                    final editCoverExit =
+                        (scroll / math.max(1.0, boxPinAt * 0.65))
+                            .clamp(0.0, 1.0);
+
+                    return SizedBox(
+                      key: const ValueKey('profile-cover-container'),
+                      height: visibleCoverHeight,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        clipBehavior: Clip.none,
                         children: [
-                          Pressable(
-                            onTap: _goBack,
-                            semanticLabel: 'Go back',
-                            child: GlassSurface(
-                              shape: GlassShape.circle,
-                              tone: GlassTone.translucent,
-                              child: SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: Center(
-                                  child: MeetifyyIcon(
-                                    MeetifyyIcons.chevronLeft,
-                                    size: 20,
-                                    color: onCoverColor,
-                                  ),
+                          IgnorePointer(
+                            child: Transform.scale(
+                              scale: scale,
+                              alignment: Alignment.bottomCenter,
+                              child: ClipRect(
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Positioned(
+                                      top: artworkShiftY,
+                                      left: 0,
+                                      right: 0,
+                                      height: coverHeight,
+                                      child: coverChild!,
+                                    ),
+                                    if (coverIsVisual &&
+                                        blurredCover != null &&
+                                        blurOpacity > 0.005)
+                                      Opacity(
+                                        key: const ValueKey(
+                                          'profile-cover-blur',
+                                        ),
+                                        opacity: blurOpacity,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Positioned(
+                                              top: artworkShiftY,
+                                              left: 0,
+                                              right: 0,
+                                              height: coverHeight,
+                                              child: blurredCover,
+                                            ),
+                                            if (scrollBlur > 0.005)
+                                              ColoredBox(
+                                                color: Color.fromRGBO(
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  0.24 * scrollBlur,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: IgnorePointer(
-                              child: Opacity(
-                                opacity: titleOpacity,
-                                child: Transform.translate(
-                                  offset: Offset(0, (1 - titleOpacity) * 6),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        effectiveProfile.shownName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: MeetifyyFonts.interStyle(
-                                          size: 16,
-                                          weight: FontWeight.w700,
-                                          height: 1.15,
-                                          color: onCoverColor,
-                                        ),
+                          // For default/empty covers, keep the clean default
+                          // surface continuously during pull and scroll, adding
+                          // only a 1 px bottom hairline outside Transform.scale
+                          // once scrolled toward the pinned header.
+                          if (!coverIsVisual && scrollBlur > 0.01 && pull <= 0.5)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              height: 1,
+                              child: IgnorePointer(
+                                child: ColoredBox(
+                                  key: const ValueKey('profile-default-header-hairline'),
+                                  color: colors.borderLight
+                                      .withValues(alpha: scrollBlur),
+                                ),
+                              ),
+                            ),
+                          if (state.coverUploadProgress != null)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              height: 3,
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    color: Color.fromRGBO(0, 0, 0, 0.22),
+                                  ),
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: state.coverUploadProgress!
+                                          .clamp(0.05, 1.0),
+                                      child: const ColoredBox(
+                                        color: Color(0xFFFFFFFF),
                                       ),
-                                      Text(
-                                        '@${effectiveProfile.username}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: MeetifyyFonts.interStyle(
-                                          size: 12.2,
-                                          height: 1.15,
-                                          color: onCoverSub,
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
+                          if (isOwnProfile)
+                            Positioned(
+                              right: 12 + viewPadding.right,
+                              bottom: 10,
+                              child: IgnorePointer(
+                                ignoring: editCoverExit >= 0.4,
+                                child: Opacity(
+                                  opacity:
+                                      (1.0 - editCoverExit).clamp(0.0, 1.0),
+                                  child: MeetifyyTheme(
+                                    data: MeetifyyThemeData.dark,
+                                    child: Pressable(
+                                      onTap: () => unawaited(
+                                        _openCoverEditor(
+                                          notifier,
+                                          state,
+                                          effectiveProfile,
+                                        ),
+                                      ),
+                                      semanticLabel: 'Edit cover',
+                                      child: const GlassSurface(
+                                        shape: GlassShape.circle,
+                                        tone: GlassTone.translucent,
+                                        child: SizedBox(
+                                          width: 34,
+                                          height: 34,
+                                          child: Center(
+                                            child: MeetifyyIcon(
+                                              MeetifyyIcons.pencil,
+                                              size: 15.5,
+                                              strokeWidth: 2.2,
+                                              color: Color(0xFFFFFFFF),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // ── Overlapping Profile Avatar (shrinks & smoothly hides right before cover pins) ──
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _scrollOffset,
+                  builder: (context, offset, child) {
+                    final scroll = math.max(0.0, offset);
+                    final avatarStart = boxPinAt * 0.12;
+                    final avatarEnd =
+                        math.max(avatarStart + 1.0, boxPinAt * 0.96);
+                    final t =
+                        ((scroll - avatarStart) / (avatarEnd - avatarStart))
+                            .clamp(0.0, 1.0);
+                    // Scale shrinks toward bottomCenter so the avatar's top edge
+                    // never crosses into the pinned header bar before vanishing.
+                    final avatarScale =
+                        1.0 - 0.45 * Curves.easeInOut.transform(t);
+                    final avatarOpacity =
+                        (1.0 - Curves.easeIn.transform(t)).clamp(0.0, 1.0);
+                    final currentTop = (coverHeight - avatarOverlap) - scroll;
+
+                    return Transform.translate(
+                      offset: Offset(0, currentTop),
+                      child: IgnorePointer(
+                        ignoring: avatarOpacity < 0.15,
+                        child: Opacity(
+                          key: const ValueKey('profile-avatar-collapse'),
+                          opacity: avatarOpacity,
+                          child: Transform.scale(
+                            scale: avatarScale,
+                            alignment: Alignment.bottomCenter,
+                            child: child,
                           ),
-                          const SizedBox(width: 10),
-                          PopoverMenuAnchor(
-                            semanticLabel: 'Profile options',
-                            menuChildren: [
-                              PopoverMenuItem(
-                                label: 'Settings',
-                                icon: MeetifyyIcons.settings,
-                                onSelected: () => unawaited(
-                                  context.openPage<void>(Routes.settings),
-                                ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: Center(
+                  child: SizedBox(
+                    width: avatarOuterSize,
+                    height: avatarOuterSize,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.bgWhite,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: UserAvatar(
+                                avatar: effectiveProfile.avatar,
+                                size: avatarSize,
+                                name: effectiveProfile.shownName,
                               ),
-                              PopoverMenuItem(
-                                label: 'Share profile',
-                                icon: MeetifyyIcons.share,
-                                onSelected: () => unawaited(
-                                  showShareProfileSheet(
-                                    context: context,
-                                    profile: effectiveProfile,
+                            ),
+                          ),
+                        ),
+                        if (isOwnProfile)
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: MeetifyyTheme(
+                              data: MeetifyyThemeData.dark,
+                              child: Pressable(
+                                enabled: !state.savingAvatar,
+                                onTap: () => unawaited(
+                                  _openAvatarEditor(
+                                    notifier,
+                                    effectiveProfile,
                                   ),
                                 ),
-                              ),
-                              PopoverMenuItem(
-                                label: 'Saved',
-                                icon: MeetifyyIcons.bookmark,
-                                onSelected: () => unawaited(
-                                  context.openPage<void>(Routes.saved),
-                                ),
-                              ),
-                              if (!isOwnProfile) ...[
-                                const PopoverMenuSeparator(),
-                                PopoverMenuItem(
-                                  label: 'Report',
-                                  icon: MeetifyyIcons.flag,
-                                  danger: true,
-                                  onSelected: () =>
-                                      _openReport(effectiveProfile),
-                                ),
-                                PopoverMenuItem(
-                                  label: 'Block',
-                                  icon: MeetifyyIcons.ban,
-                                  danger: true,
-                                  onSelected: () => unawaited(
-                                    _confirmBlock(notifier, effectiveProfile),
-                                  ),
-                                ),
-                              ],
-                            ],
-                            builder: (context, menu) => Pressable(
-                              onTap: menu.toggle,
-                              semanticLabel: 'More options',
-                              child: GlassSurface(
-                                shape: GlassShape.circle,
-                                tone: GlassTone.translucent,
-                                child: SizedBox(
-                                  width: 36,
-                                  height: 36,
-                                  child: Center(
-                                    child: MeetifyyIcon(
-                                      MeetifyyIcons.moreVertical,
-                                      size: 19,
-                                      color: onCoverColor,
+                                semanticLabel: 'Edit avatar',
+                                child: GlassSurface(
+                                  shape: GlassShape.circle,
+                                  tone: GlassTone.neutral,
+                                  child: SizedBox(
+                                    width: 30,
+                                    height: 30,
+                                    child: Center(
+                                      child: state.savingAvatar
+                                          ? const MeetifyySpinner(size: 13)
+                                          : const MeetifyyIcon(
+                                              MeetifyyIcons.pencil,
+                                              size: 13.5,
+                                              strokeWidth: 2.3,
+                                              color: Color(0xFFFFFFFF),
+                                            ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                ),
+              ),
+              ),
+
+              // ── Header Controls & Handover Title (sits directly over the single cover) ──
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: headerHeight,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _scrollOffset,
+                    _pullController.pullDistance,
+                  ]),
+                  builder: (context, _) {
+                    final scroll = math.max(0.0, _scrollOffset.value);
+                    final pull = _pullController.pullDistance.value
+                        .clamp(0.0, PullMetrics.maxPull);
+                    final titleOpacity = ((scroll - boxPinAt) /
+                            math.max(1.0, avatarOverlap + 16))
+                        .clamp(0.0, 1.0);
+                    final isPinned = scroll >= boxPinAt - 1.0;
+
+                    return Transform.translate(
+                      offset: Offset(0, -pull),
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: topInset,
+                          left: 12 + viewPadding.left,
+                          right: 12 + viewPadding.right,
+                        ),
+                        child: Row(
+                          children: [
+                            MeetifyyTheme(
+                              data: MeetifyyThemeData.dark,
+                              child: Pressable(
+                                onTap: _goBack,
+                                semanticLabel: 'Go back',
+                                child: const GlassSurface(
+                                  shape: GlassShape.circle,
+                                  tone: GlassTone.translucent,
+                                  child: SizedBox(
+                                    width: 36,
+                                    height: 36,
+                                    child: Center(
+                                      child: MeetifyyIcon(
+                                        MeetifyyIcons.chevronLeft,
+                                        size: 20,
+                                        color: Color(0xFFFFFFFF),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: isPinned
+                                    ? HitTestBehavior.opaque
+                                    : HitTestBehavior.translucent,
+                                onTap: isPinned
+                                    ? () {
+                                        if (_scrollController.hasClients) {
+                                          unawaited(
+                                            _scrollController.animateTo(
+                                              0,
+                                              duration: const Duration(
+                                                milliseconds: 300,
+                                              ),
+                                              curve: Curves.easeOutCubic,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    : null,
+                                child: IgnorePointer(
+                                  ignoring: !isPinned,
+                                  child: Opacity(
+                                    key: const ValueKey('profile-header-title'),
+                                    opacity: titleOpacity,
+                                    child: Transform.translate(
+                                      offset: Offset(0, (1 - titleOpacity) * 6),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            effectiveProfile.shownName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: MeetifyyFonts.interStyle(
+                                              size: 16,
+                                              weight: FontWeight.w700,
+                                              height: 1.15,
+                                              color: onCoverColor,
+                                            ),
+                                          ),
+                                          Text(
+                                            '@${effectiveProfile.username}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: MeetifyyFonts.interStyle(
+                                              size: 12.2,
+                                              height: 1.15,
+                                              color: onCoverSub,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            PopoverMenuAnchor(
+                              semanticLabel: 'Profile options',
+                              menuChildren: [
+                                PopoverMenuItem(
+                                  label: 'Settings',
+                                  icon: MeetifyyIcons.settings,
+                                  onSelected: () => unawaited(
+                                    context.openPage<void>(Routes.settings),
+                                  ),
+                                ),
+                                PopoverMenuItem(
+                                  label: 'Share profile',
+                                  icon: MeetifyyIcons.share,
+                                  onSelected: () => unawaited(
+                                    showShareProfileSheet(
+                                      context: context,
+                                      profile: effectiveProfile,
+                                    ),
+                                  ),
+                                ),
+                                PopoverMenuItem(
+                                  label: 'Saved',
+                                  icon: MeetifyyIcons.bookmark,
+                                  onSelected: () => unawaited(
+                                    context.openPage<void>(Routes.saved),
+                                  ),
+                                ),
+                                if (!isOwnProfile) ...[
+                                  const PopoverMenuSeparator(),
+                                  PopoverMenuItem(
+                                    label: 'Report',
+                                    icon: MeetifyyIcons.flag,
+                                    danger: true,
+                                    onSelected: () =>
+                                        _openReport(effectiveProfile),
+                                  ),
+                                  PopoverMenuItem(
+                                    label: 'Block',
+                                    icon: MeetifyyIcons.ban,
+                                    danger: true,
+                                    onSelected: () => unawaited(
+                                      _confirmBlock(notifier, effectiveProfile),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                              builder: (context, menu) => MeetifyyTheme(
+                                data: MeetifyyThemeData.dark,
+                                child: Pressable(
+                                  onTap: menu.toggle,
+                                  semanticLabel: 'More options',
+                                  child: const GlassSurface(
+                                    shape: GlassShape.circle,
+                                    tone: GlassTone.translucent,
+                                    child: SizedBox(
+                                      width: 36,
+                                      height: 36,
+                                      child: Center(
+                                        child: MeetifyyIcon(
+                                          MeetifyyIcons.moreVertical,
+                                          size: 19,
+                                          color: Color(0xFFFFFFFF),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

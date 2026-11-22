@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
+import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
@@ -162,7 +163,8 @@ class PostDetailController extends Notifier<PostDetailState> {
 
   final String postId;
   RealtimeService? _realtime;
-  StreamSubscription<Object?>? _socketSub;
+  StreamSubscription<SocketEvent>? _socketSub;
+  StreamSubscription<SocketLifecycle>? _lifecycleSub;
 
   MeetifyyApi get _api => ref.read(apiProvider);
   PostCacheController get _cache => ref.read(postCacheControllerProvider);
@@ -193,46 +195,153 @@ class PostDetailController extends Notifier<PostDetailState> {
     final realtime = ref.read(realtimeProvider);
     _realtime = realtime;
     if (realtime == null) return;
-    realtime.emit('post:join', [postId]);
-    unawaited(_socketSub?.cancel());
-    _socketSub = realtime.events.listen((event) {
-      final data = event.data;
-      if (data is! Map) return;
-      final map = Map<String, Object?>.from(data);
-      final eventPostId = map['postId']?.toString() ?? map['id']?.toString();
-      if (eventPostId != null && eventPostId != postId) return;
-
-      if (event.name == 'comment:created') {
-        final commentRaw = map['comment'] is Map
-            ? Map<String, Object?>.from(map['comment']! as Map)
-            : map;
-        final incoming = Comment.fromJson(commentRaw, fallbackPostId: postId);
-        if (incoming.id.isNotEmpty) {
-          _upsertComment(incoming);
-        }
-      } else if (event.name == 'comment:deleted') {
-        final commentId = map['commentId']?.toString();
-        if (commentId != null && commentId.isNotEmpty) {
-          final pruned = applyOptimisticCommentDelete(state.comments, commentId);
-          state = state.copyWith(comments: pruned);
-        }
+    realtime.emit('post:join', [{'postId': postId}]);
+    unawaited(_lifecycleSub?.cancel());
+    _lifecycleSub = realtime.lifecycle.listen((event) {
+      if (event is SocketConnected && ref.mounted) {
+        realtime.emit('post:join', [{'postId': postId}]);
       }
     });
+    unawaited(_socketSub?.cancel());
+    _socketSub = realtime.events.listen(_handleSocketEvent);
+  }
+
+  void _handleSocketEvent(SocketEvent event) {
+    if (!ref.mounted || event.name != 'domainEvent') return;
+    final raw = event.data;
+    if (raw is! Map) return;
+    final envelope = Map<String, Object?>.from(raw);
+    final type = envelope['type']?.toString();
+    if (type == null || type.isEmpty) return;
+    final data = envelope['data'] is Map
+        ? Map<String, Object?>.from(envelope['data']! as Map)
+        : envelope;
+    final eventPostId = data['postId']?.toString() ??
+        envelope['postId']?.toString() ??
+        data['id']?.toString();
+    if (eventPostId != postId) return;
+
+    final currentUserId = ref.read(sessionControllerProvider).user?.id;
+
+    switch (type) {
+      case 'comment.created':
+        final commentRaw = data['comment'] is Map
+            ? Map<String, Object?>.from(data['comment']! as Map)
+            : data;
+        final incoming = Comment.fromJson(commentRaw, fallbackPostId: postId);
+        if (incoming.id.isEmpty) return;
+        if (currentUserId != null && incoming.authorId == currentUserId) return;
+        if (state.comments.any((c) => c.id == incoming.id)) return;
+        final pid = incoming.parentId;
+        if (pid != null &&
+            pid.isNotEmpty &&
+            !state.comments.any((c) => c.id == pid)) {
+          return;
+        }
+        state = state.copyWith(comments: [...state.comments, incoming]);
+        _cache.patch(
+          postId,
+          (p) => p.copyWith(commentCount: p.commentCount + 1),
+        );
+      case 'comment.deleted':
+        final commentId = data['commentId']?.toString();
+        if (commentId == null || commentId.isEmpty) return;
+        final beforeActive = state.comments.where((c) => !c.isDeleted).length;
+        final pruned = applyOptimisticCommentDelete(state.comments, commentId);
+        final afterActive = pruned.where((c) => !c.isDeleted).length;
+        if (afterActive < beforeActive || pruned.length != state.comments.length) {
+          state = state.copyWith(comments: pruned);
+          final delta = beforeActive - afterActive;
+          if (delta > 0) {
+            _cache.patch(
+              postId,
+              (p) => p.copyWith(commentCount: math.max(0, p.commentCount - delta)),
+            );
+          }
+        }
+      case 'comment.liked':
+      case 'comment.unliked':
+        final commentId = data['commentId']?.toString();
+        final likeCount = (data['likeCount'] as num?)?.toInt();
+        if (commentId == null || commentId.isEmpty || likeCount == null) return;
+        final version = (data['version'] as num?)?.toInt();
+        final liked = data['liked'] is bool
+            ? data['liked']! as bool
+            : type == 'comment.liked';
+        final byMe =
+            currentUserId != null && data['userId']?.toString() == currentUserId;
+        final shown = ref.read(likeSyncProvider).applyRemoteLike(
+              'comment:$commentId',
+              count: likeCount,
+              version: version,
+              liked: liked,
+              byMe: byMe,
+            );
+        if (shown != null) {
+          _patchCommentInState(
+            commentId,
+            (c) => c.copyWith(
+              likeCount: shown.count,
+              isLiked: shown.liked ?? c.isLiked,
+            ),
+          );
+        }
+      case 'post.liked':
+      case 'post.unliked':
+        final likeCount = (data['likeCount'] as num?)?.toInt();
+        if (likeCount == null) return;
+        final version = (data['version'] as num?)?.toInt();
+        final liked =
+            data['liked'] is bool ? data['liked']! as bool : type == 'post.liked';
+        final byMe =
+            currentUserId != null && data['userId']?.toString() == currentUserId;
+        final shown = ref.read(likeSyncProvider).applyRemoteLike(
+              'post:$postId',
+              count: likeCount,
+              version: version,
+              liked: liked,
+              byMe: byMe,
+            );
+        if (shown != null) {
+          _cache.patch(
+            postId,
+            (p) => p.copyWith(
+              likeCount: shown.count,
+              isLiked: shown.liked ?? p.isLiked,
+            ),
+          );
+        }
+      case 'post.pollVoted':
+        final rawPoll = data['poll'] ?? envelope['poll'];
+        if (rawPoll is! Map) return;
+        final updatedPoll = PostPoll.fromJson(Map<String, Object?>.from(rawPoll));
+        _cache.patch(
+          postId,
+          (p) => p.poll == null
+              ? p
+              : p.copyWith(
+                  poll: p.poll!.mergeCounts(
+                    updatedPoll,
+                    viewerId: currentUserId,
+                  ),
+                ),
+        );
+      case 'post.deleted':
+        unawaited(_cache.markDeleted(postId));
+        state = state.copyWith(notFound: true);
+    }
   }
 
   void _leaveRoom() {
     unawaited(_socketSub?.cancel());
     _socketSub = null;
+    unawaited(_lifecycleSub?.cancel());
+    _lifecycleSub = null;
     final realtime = _realtime;
     _realtime = null;
     if (realtime != null && realtime.connected) {
-      realtime.emit('post:leave', [postId]);
+      realtime.emit('post:leave', [{'postId': postId}]);
     }
-  }
-
-  void _upsertComment(Comment incoming) {
-    if (state.comments.any((c) => c.id == incoming.id)) return;
-    state = state.copyWith(comments: [incoming, ...state.comments]);
   }
 
   Future<void> refresh() async {
@@ -316,7 +425,10 @@ class PostDetailController extends Notifier<PostDetailState> {
   }
 
   /// Adds a comment or reply (`useAddComment.js`).
-  Future<bool> addComment(String rawContent) async {
+  Future<bool> addComment(
+    String rawContent, {
+    List<PostMention> mentions = const <PostMention>[],
+  }) async {
     final content = rawContent.trim();
     if (content.isEmpty || state.submittingComment) return false;
     if (!ref.read(onlineProvider)) {
@@ -334,6 +446,7 @@ class PostDetailController extends Notifier<PostDetailState> {
       postId: postId,
       authorId: user.id,
       text: content,
+      mentions: mentions,
       createdAt: DateTime.now().toUtc().toIso8601String(),
       author: PostAuthor(
         id: user.id,
@@ -361,6 +474,7 @@ class PostDetailController extends Notifier<PostDetailState> {
         postId,
         text: content,
         parentId: parent?.id,
+        mentions: mentions.isEmpty ? null : mentions,
       );
       if (!ref.mounted) return true;
       final enriched = created.copyWith(

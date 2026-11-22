@@ -149,13 +149,22 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       _page('/g/:code', 'Group invite', 'Group preview with join or request to join.', 'P6'),
       GoRoute(
         path: '/post/:id',
-        pageBuilder: (context, state) => MeetifyyPage.of(
-          state,
-          _PostRoute(
-            location: state.uri.path,
-            postId: state.pathParameters['id'] ?? '',
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final rawFragment = state.uri.fragment;
+          final highlightFromFragment = rawFragment.startsWith('comment-')
+              ? rawFragment.substring('comment-'.length)
+              : null;
+          final highlightCommentId = state.uri.queryParameters['commentId'] ??
+              highlightFromFragment;
+          return MeetifyyPage.of(
+            state,
+            _PostRoute(
+              location: state.uri.path,
+              postId: state.pathParameters['id'] ?? '',
+              highlightCommentId: highlightCommentId,
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/profile/:username',
@@ -239,10 +248,15 @@ String _documentTitle(String path) => switch (path) {
 /// /post/:id: the full post for a signed-in user; the public view of a shared
 /// post otherwise (App.jsx PUBLIC_VIEW_ROUTES).
 class _PostRoute extends ConsumerWidget {
-  const _PostRoute({required this.location, required this.postId});
+  const _PostRoute({
+    required this.location,
+    required this.postId,
+    this.highlightCommentId,
+  });
 
   final String location;
   final String postId;
+  final String? highlightCommentId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -251,7 +265,10 @@ class _PostRoute extends ConsumerWidget {
     }
     return PageChrome(
       location: location,
-      child: PostDetailScreen(postId: postId),
+      child: PostDetailScreen(
+        postId: postId,
+        highlightCommentId: highlightCommentId,
+      ),
     );
   }
 }

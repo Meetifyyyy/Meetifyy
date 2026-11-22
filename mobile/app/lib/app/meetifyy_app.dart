@@ -5,6 +5,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../core/dev/dev_tools.dart';
 import '../core/feedback/toasts.dart';
+import '../core/network/connectivity.dart';
 import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
@@ -93,11 +94,13 @@ class _ThemedApp extends ConsumerWidget {
               dark: theme.isDark,
               child: ToastHost(
                 controller: toasts,
-                child: UpdateGate(
-                  child: GateHost(
-                    navigatorKey: rootNavigatorKey,
-                    router: ref.read(appRouterProvider),
-                    child: child,
+                child: OfflineNotice(
+                  child: UpdateGate(
+                    child: GateHost(
+                      navigatorKey: rootNavigatorKey,
+                      router: ref.read(appRouterProvider),
+                      child: child,
+                    ),
                   ),
                 ),
               ),
@@ -106,5 +109,34 @@ class _ThemedApp extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+/// Announces connectivity transitions via [toastsProvider] (`OfflineNotice.jsx`):
+/// silent on initial launch when online, `"You're offline"` on drop, and
+/// `"Back online"` on reconnect.
+class OfflineNotice extends ConsumerWidget {
+  const OfflineNotice({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<bool>(onlineProvider, (previous, online) {
+      if (previous == null || previous == online) return;
+      final toasts = ref.read(toastsProvider);
+      if (!online) {
+        toasts.notice(
+          offlineMessage,
+          duration: const Duration(milliseconds: 4500),
+        );
+      } else {
+        toasts.success(
+          'Back online',
+          duration: const Duration(milliseconds: 2000),
+        );
+      }
+    });
+    return child;
   }
 }

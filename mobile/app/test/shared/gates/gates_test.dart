@@ -402,5 +402,203 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Your account has been verified'), findsNothing);
     });
+
+    testWidgets('LegalUpdateGate opens on 403 LEGAL_ACKNOWLEDGEMENT_REQUIRED, previews document, and clears on Got it',
+        (tester) async {
+      await pumpHost(
+        tester,
+        initialSession: SessionState.signedIn(_user(verificationStatus: 'VERIFIED')),
+      );
+
+      adapter.handler = (o) {
+        if (o.path == '/api/legal/consent' && o.method == 'GET') {
+          return _json(200, {
+            'satisfied': false,
+            'pending': [
+              {
+                'documentType': 'TERMS_OF_SERVICE',
+                'label': 'Terms of Service',
+                'path': '/terms-and-conditions',
+                'versionId': 'v-tos-2',
+                'versionNumber': 2,
+                'title': 'Terms of Service',
+                'content': '<p>Welcome to updated Meetifyy Terms.</p>',
+                'requiresAcknowledgement': true,
+              },
+              {
+                'documentType': 'PRIVACY_POLICY',
+                'label': 'Privacy Policy',
+                'path': '/privacy-policy',
+                'versionId': 'v-pp-2',
+                'versionNumber': 2,
+                'title': 'Privacy Policy',
+                'content': '<p>Updated privacy policy text.</p>',
+                'requiresAcknowledgement': true,
+              },
+            ],
+          });
+        }
+        if (o.path == '/api/legal/consent' && o.method == 'POST') {
+          return _json(200, {
+            'satisfied': true,
+            'acknowledged': ['v-tos-2', 'v-pp-2'],
+          });
+        }
+        if (o.path == '/api/users/me') {
+          return _json(403, {'message': 'Consent required', 'code': 'LEGAL_ACKNOWLEDGEMENT_REQUIRED'});
+        }
+        return _json(200, []);
+      };
+
+      await tester.runAsync(() async {
+        try {
+          await container.read(apiProvider).users.updateMe({'bio': 'hi'});
+        } on HttpFailure {
+          // expected 403
+        }
+      });
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Updates to our Terms of Service and Privacy Policy'), findsOneWidget);
+      expect(find.text('Got it'), findsOneWidget);
+
+      await tester.tap(find.text('Got it'));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+      expect(adapter.paths, contains('/api/legal/consent'));
+      expect(find.text('Updates to our Terms of Service and Privacy Policy'), findsNothing);
+    });
+
+    testWidgets('SuspensionGate opens on 403 ACCOUNT_SUSPENDED and submits an appeal', (tester) async {
+      await pumpHost(
+        tester,
+        initialSession: SessionState.signedIn(_user(verificationStatus: 'VERIFIED')),
+      );
+
+      var appealFiled = false;
+      adapter.handler = (o) {
+        if (o.path == '/api/suspension/status') {
+          return _json(200, {
+            'suspended': true,
+            'accountStatus': 'SUSPENDED',
+            'email': 'sam@example.edu',
+            'latestAppeal': appealFiled
+                ? {'ticketNumber': 'TKT-9001', 'status': 'OPEN', 'submittedAt': '2026-11-22T12:00:00.000Z'}
+                : null,
+            'canAppealAt': appealFiled ? '2026-11-23T12:00:00.000Z' : null,
+          });
+        }
+        if (o.path == '/api/suspension/appeal') {
+          appealFiled = true;
+          return _json(201, {
+            'ticketNumber': 'TKT-9001',
+            'status': 'OPEN',
+            'submittedAt': '2026-11-22T12:00:00.000Z',
+          });
+        }
+        if (o.path == '/api/users/me') {
+          return _json(403, {'message': 'Suspended', 'code': 'ACCOUNT_SUSPENDED'});
+        }
+        return _json(200, []);
+      };
+
+      await tester.runAsync(() async {
+        try {
+          await container.read(apiProvider).users.updateMe({'bio': 'hi'});
+        } on HttpFailure {
+          // expected 403
+        }
+      });
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your account is suspended'), findsOneWidget);
+      await tester.tap(find.text('Request support'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Request a review'), findsOneWidget);
+      await tester.enterText(
+        find.byType(EditableText).first,
+        'I believe my account was suspended in error. Please review.',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Submit appeal'));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+
+      expect(adapter.paths, contains('/api/suspension/appeal'));
+      expect(find.text('Appeal TKT-9001'), findsOneWidget);
+      expect(find.text('With the review team'), findsOneWidget);
+    });
+
+    testWidgets('AccountDeletionGate opens on 403 ACCOUNT_PENDING_DELETION and completes OTP recovery',
+        (tester) async {
+      await pumpHost(
+        tester,
+        initialSession: SessionState.signedIn(_user(verificationStatus: 'VERIFIED')),
+      );
+
+      var recovered = false;
+      adapter.handler = (o) {
+        if (o.path == '/api/account/deletion-status') {
+          return _json(200, {
+            'pendingDeletion': !recovered,
+            'scheduledPurgeAt': '2026-12-22T00:00:00.000Z',
+            'daysRemaining': 30,
+            'recoverable': true,
+            'recoveryWindowDays': 30,
+            'email': 'sam@example.edu',
+          });
+        }
+        if (o.path == '/api/account/recover/request-otp') {
+          return _json(200, {
+            'otpRequired': true,
+            'maskedEmail': 's••••@example.edu',
+            'expiresAt': '2026-11-22T12:15:00.000Z',
+          });
+        }
+        if (o.path == '/api/account/recover/confirm') {
+          recovered = true;
+          return _json(200, {'recovered': true});
+        }
+        if (o.path == '/api/users/me') {
+          return _json(403, {'message': 'Pending deletion', 'code': 'ACCOUNT_PENDING_DELETION'});
+        }
+        return _json(200, []);
+      };
+
+      await tester.runAsync(() async {
+        try {
+          await container.read(apiProvider).users.updateMe({'bio': 'hi'});
+        } on HttpFailure {
+          // expected 403
+        }
+      });
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your account is scheduled for deletion'), findsOneWidget);
+      await tester.tap(find.text('Recover my account'));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Recover your account'), findsOneWidget);
+      await tester.enterText(find.byType(EditableText).first, '123456');
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pumpAndSettle();
+
+      expect(adapter.paths, contains('/api/account/recover/confirm'));
+      expect(container.read(sessionControllerProvider).user?.accountStatus, 'ACTIVE');
+      expect(find.text('Your account is scheduled for deletion'), findsNothing);
+    });
   });
 }

@@ -25,6 +25,54 @@ class MediaFetcher {
   /// True for a URL the API serves (same host, `/api/media/`).
   bool isOurs(Uri url) => url.host == _client.config.baseUrl.host && url.path.startsWith('/api/media/');
 
+  /// Resolves redirects on our own `/api/media/` URLs (which `302` onto a
+  /// presigned R2 URL) so native media players like Media3/ExoPlayer can stream
+  /// directly from storage with full HTTP Range support and without leaking
+  /// `Authorization` or `x-session-id` headers to R2.
+  Future<Uri> resolveFinalUrl(Uri url, {CancelToken? cancel}) async {
+    var current = url;
+    for (var hop = 0; hop < 4; hop++) {
+      if (!isOurs(current)) return current;
+      try {
+        Response<Object?> response;
+        try {
+          response = await _client.dio.headUri<Object?>(
+            current,
+            cancelToken: cancel,
+            options: Options(
+              followRedirects: false,
+              validateStatus: (s) => s != null && s >= 200 && s < 400,
+            ),
+          );
+        } on DioException catch (headErr) {
+          final code = headErr.response?.statusCode;
+          if (code != 405 && code != 501) rethrow;
+          response = await _client.dio.getUri<Object?>(
+            current,
+            cancelToken: cancel,
+            options: Options(
+              headers: const {'Range': 'bytes=0-0'},
+              responseType: ResponseType.bytes,
+              followRedirects: false,
+              validateStatus: (s) => s != null && s >= 200 && s < 400,
+            ),
+          );
+        }
+        final status = response.statusCode ?? 200;
+        if (status >= 300 && status < 400) {
+          final location = response.headers.value('location');
+          if (location == null || location.trim().isEmpty) return current;
+          current = current.resolve(location.trim());
+          continue;
+        }
+        return current;
+      } on DioException catch (error) {
+        throw ApiFailure.fromDio(error);
+      }
+    }
+    return current;
+  }
+
   /// The bytes at [url]; throws [ApiFailure].
   ///
   /// Requests to our own `/api/media/` route disable automatic redirects so a

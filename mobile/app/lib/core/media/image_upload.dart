@@ -7,11 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
-/// Upload size limit enforced on the API (`shared/constants/mediaLimits.js`).
+/// Upload size limits enforced on the API (`shared/constants/mediaLimits.js`).
 const int maxCoveredImageBytes = 10 * 1024 * 1024;
+const int maxPostImageBytes = 5 * 1024 * 1024;
+const int maxPostVideoBytes = 25 * 1024 * 1024;
 const String fileTooLargeMessage = 'File size limit is 10 MB';
+const String postImageTooLargeMessage = 'Image size limit is 5 MB';
+const String videoTooLargeMessage = 'Video size limit is 25 MB';
 const String unreadableImageMessage =
     'Could not prepare this image. Please try another JPG, PNG, WebP, or GIF.';
+const String unsupportedVideoMessage =
+    'Please choose an MP4, MOV, or WebM video.';
 
 class ImageUploadException implements Exception {
   const ImageUploadException(this.message);
@@ -37,6 +43,18 @@ class PickedImage {
   final String contentType;
 }
 
+class PickedVideo {
+  const PickedVideo({
+    required this.bytes,
+    this.filename = 'video.mp4',
+    this.contentType = 'video/mp4',
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String contentType;
+}
+
 class UploadedImageResult {
   const UploadedImageResult({required this.media, this.thumbMedia});
 
@@ -45,9 +63,65 @@ class UploadedImageResult {
 }
 
 typedef ImagePickFn = Future<PickedImage?> Function(ImageSource source);
+typedef VideoPickFn = Future<PickedVideo?> Function(ImageSource source);
 
-/// Overridable picker provider so widget tests can supply images without a platform channel.
+/// Overridable picker providers so widget tests can supply images/videos
+/// without touching platform channels.
 final imagePickerProvider = Provider<ImagePickFn>((ref) => _pickWithPlugin);
+final videoPickerProvider = Provider<VideoPickFn>((ref) => _pickVideoWithPlugin);
+
+/// Returns true when [bytes] carry a GIF87a/GIF89a header or are explicitly
+/// tagged as `image/gif` / `.gif`. Animated GIFs must be uploaded untouched
+/// so animation frames are not flattened to a single static PNG frame.
+bool isGifImage(
+  Uint8List bytes, {
+  String? contentType,
+  String? filename,
+}) {
+  if (bytes.length >= 6 &&
+      bytes[0] == 0x47 && // 'G'
+      bytes[1] == 0x49 && // 'I'
+      bytes[2] == 0x46 && // 'F'
+      bytes[3] == 0x38 && // '8'
+      (bytes[4] == 0x37 || bytes[4] == 0x39) && // '7' or '9'
+      bytes[5] == 0x61) {
+    return true;
+  }
+  if (contentType != null && contentType.toLowerCase() == 'image/gif') {
+    return true;
+  }
+  if (filename != null && filename.toLowerCase().endsWith('.gif')) {
+    return true;
+  }
+  return false;
+}
+
+Future<PickedVideo?> _pickVideoWithPlugin(ImageSource source) async {
+  final picker = ImagePicker();
+  final file = await picker.pickVideo(source: source);
+  if (file == null) return null;
+  final bytes = await file.readAsBytes();
+  if (bytes.isEmpty) {
+    throw const ImageUploadException(unsupportedVideoMessage);
+  }
+  if (bytes.lengthInBytes > maxPostVideoBytes) {
+    throw const ImageUploadException(videoTooLargeMessage);
+  }
+  final name = file.name.isEmpty ? 'video.mp4' : file.name;
+  return PickedVideo(
+    bytes: bytes,
+    filename: name,
+    contentType: _inferVideoMime(name),
+  );
+}
+
+String _inferVideoMime(String name) {
+  final lower = name.toLowerCase();
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.ogv')) return 'video/ogg';
+  return 'video/mp4';
+}
 
 Future<PickedImage?> _pickWithPlugin(ImageSource source) async {
   final picker = ImagePicker();
@@ -58,12 +132,14 @@ Future<PickedImage?> _pickWithPlugin(ImageSource source) async {
     throw const ImageUploadException(fileTooLargeMessage);
   }
   final decoded = await decodeImageDimensions(bytes);
+  final name = file.name.isEmpty ? 'upload.png' : file.name;
+  final contentType = isGifImage(bytes, filename: name) ? 'image/gif' : _inferMime(name);
   return PickedImage(
     bytes: bytes,
     width: decoded.width,
     height: decoded.height,
-    filename: file.name.isEmpty ? 'upload.png' : file.name,
-    contentType: _inferMime(file.name),
+    filename: name,
+    contentType: contentType,
   );
 }
 
@@ -99,6 +175,7 @@ Future<({int width, int height})> decodeImageDimensions(Uint8List bytes) async {
 Future<PickedImage> resizeAndEncodePng(
   Uint8List bytes, {
   int maxEdge = 512,
+  int maxBytes = maxCoveredImageBytes,
   String filename = 'avatar.png',
 }) async {
   ui.Codec? codec;
@@ -131,8 +208,10 @@ Future<PickedImage> resizeAndEncodePng(
       throw const ImageUploadException(unreadableImageMessage);
     }
     final pngBytes = encoded.buffer.asUint8List();
-    if (pngBytes.lengthInBytes > maxCoveredImageBytes) {
-      throw const ImageUploadException(fileTooLargeMessage);
+    if (pngBytes.lengthInBytes > maxBytes) {
+      throw ImageUploadException(
+        maxBytes <= maxPostImageBytes ? postImageTooLargeMessage : fileTooLargeMessage,
+      );
     }
     return PickedImage(
       bytes: pngBytes,
@@ -158,21 +237,64 @@ String _pngFilename(String original) {
   return '${clean.isEmpty ? 'avatar' : clean}.png';
 }
 
-/// Resizes [bytes] (`<= 512` px PNG) and uploads via `MediaApi.uploadWithFallback`.
-/// Optionally uploads a derived `160` px PNG thumbnail alongside it.
+String _gifFilename(String original) {
+  final dot = original.lastIndexOf('.');
+  final base = dot > 0 ? original.substring(0, dot) : original;
+  final clean = base.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+  return '${clean.isEmpty ? 'upload' : clean}.gif';
+}
+
+/// Resizes [bytes] (or preserves animated GIFs untouched) and uploads via
+/// `MediaApi.uploadWithFallback`. Enforces [maxPostImageBytes] (5 MB) for
+/// `folder == 'posts'` and [maxCoveredImageBytes] (10 MB) for avatars/covers
+/// unless [maxBytes] is overridden.
 Future<UploadedImageResult> uploadProcessedImage({
   required MediaApi mediaApi,
   required Uint8List bytes,
   String filename = 'avatar.png',
+  String? contentType,
   String folder = 'avatars',
   int maxEdge = 512,
   int? thumbEdge = 160,
+  int? maxBytes,
   CancelToken? cancel,
 }) async {
-  if (bytes.lengthInBytes > maxCoveredImageBytes) {
-    throw const ImageUploadException(fileTooLargeMessage);
+  final limit = maxBytes ?? (folder == 'posts' ? maxPostImageBytes : maxCoveredImageBytes);
+  if (bytes.lengthInBytes > limit) {
+    throw ImageUploadException(
+      limit <= maxPostImageBytes ? postImageTooLargeMessage : fileTooLargeMessage,
+    );
   }
-  final primary = await resizeAndEncodePng(bytes, maxEdge: maxEdge, filename: filename);
+
+  // Preserve animated GIFs without flattening to PNG.
+  if (isGifImage(bytes, contentType: contentType, filename: filename)) {
+    int? width;
+    int? height;
+    try {
+      final dims = await decodeImageDimensions(bytes);
+      width = dims.width;
+      height = dims.height;
+    } on Object {
+      // Allow GIF upload even if codec cannot read dimensions in headless tests.
+    }
+    final mainMedia = await mediaApi.uploadWithFallback(
+      bytes,
+      filename: _gifFilename(filename),
+      contentType: 'image/gif',
+      folder: folder,
+      width: width,
+      height: height,
+      cancel: cancel,
+    );
+    return UploadedImageResult(media: mainMedia);
+  }
+
+  final primary = await resizeAndEncodePng(
+    bytes,
+    maxEdge: maxEdge,
+    maxBytes: limit,
+    filename: filename,
+  );
   final mainMedia = await mediaApi.uploadWithFallback(
     primary.bytes,
     filename: primary.filename,
@@ -190,6 +312,7 @@ Future<UploadedImageResult> uploadProcessedImage({
       final thumb = await resizeAndEncodePng(
         primary.bytes,
         maxEdge: thumbEdge,
+        maxBytes: limit,
         filename: 'thumb_${primary.filename}',
       );
       thumbMedia = await mediaApi.uploadWithFallback(

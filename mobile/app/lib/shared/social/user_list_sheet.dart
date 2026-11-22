@@ -66,29 +66,42 @@ class _UserListSheetBody extends ConsumerStatefulWidget {
   ConsumerState<_UserListSheetBody> createState() => _UserListSheetBodyState();
 }
 
+class _TabListState {
+  List<UserListItem> users = const <UserListItem>[];
+  bool loaded = false;
+  bool loading = false;
+  bool loadingMore = false;
+  bool hasMore = false;
+  bool error = false;
+  String? loadedQuery;
+  int requestToken = 0;
+  final ScrollController scrollCtrl = ScrollController();
+}
+
 class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
   static const int _pageSize = 20;
 
   late UserListTab _tab = widget.initialTab;
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  final ScrollController _scrollCtrl = ScrollController();
+
+  late final Map<UserListTab, _TabListState> _tabs = {
+    UserListTab.followers: _TabListState(),
+    UserListTab.following: _TabListState(),
+  };
 
   Timer? _debounce;
   String _appliedQuery = '';
-  int _requestToken = 0;
 
-  List<UserListItem> _users = const <UserListItem>[];
-  bool _loading = true;
-  bool _loadingMore = false;
-  bool _hasMore = false;
-  bool _error = false;
+  _TabListState get _active => _tabs[_tab]!;
 
   @override
   void initState() {
     super.initState();
-    _scrollCtrl.addListener(_onScroll);
-    unawaited(_fetchPage(reset: true));
+    for (final entry in _tabs.entries) {
+      entry.value.scrollCtrl.addListener(() => _onScroll(entry.key));
+    }
+    unawaited(_fetchPage(_tab, reset: true));
   }
 
   @override
@@ -96,32 +109,43 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
     _debounce?.cancel();
     _searchCtrl.dispose();
     _searchFocus.dispose();
-    _scrollCtrl
-      ..removeListener(_onScroll)
-      ..dispose();
+    for (final tab in _tabs.values) {
+      tab.scrollCtrl.dispose();
+    }
     super.dispose();
   }
 
-  void _onScroll() {
-    if (!_scrollCtrl.hasClients || _loading || _loadingMore || !_hasMore) return;
-    final pos = _scrollCtrl.position;
+  void _onScroll(UserListTab tab) {
+    final s = _tabs[tab]!;
+    if (!s.scrollCtrl.hasClients || s.loading || s.loadingMore || !s.hasMore) {
+      return;
+    }
+    final pos = s.scrollCtrl.position;
     if (pos.pixels >= pos.maxScrollExtent - 220) {
-      unawaited(_fetchPage(reset: false));
+      unawaited(_fetchPage(tab, reset: false));
     }
   }
 
   void _switchTab(UserListTab next) {
     if (_tab == next) return;
-    setState(() {
-      _tab = next;
-      _users = const <UserListItem>[];
-      _loading = true;
-      _loadingMore = false;
-      _hasMore = false;
-      _error = false;
-    });
+    setState(() => _tab = next);
     widget.onTabChanged?.call(next);
-    unawaited(_fetchPage(reset: true));
+
+    final target = _tabs[next]!;
+    final alreadyFresh = target.loaded &&
+        !target.error &&
+        target.loadedQuery == _appliedQuery;
+    final alreadyLoadingSame =
+        target.loading && target.loadedQuery == _appliedQuery;
+    if (!alreadyFresh && !alreadyLoadingSame) {
+      unawaited(
+        _fetchPage(
+          next,
+          reset: true,
+          keepExisting: target.loaded && !target.error,
+        ),
+      );
+    }
   }
 
   void _onSearchChanged(String raw) {
@@ -131,7 +155,7 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
       final trimmed = raw.trim();
       if (trimmed == _appliedQuery) return;
       _appliedQuery = trimmed;
-      unawaited(_fetchPage(reset: true, keepExisting: true));
+      unawaited(_fetchPage(_tab, reset: true, keepExisting: _active.loaded));
     });
   }
 
@@ -142,67 +166,78 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
     _appliedQuery = '';
     setState(() {});
     if (changed) {
-      unawaited(_fetchPage(reset: true, keepExisting: true));
+      unawaited(_fetchPage(_tab, reset: true, keepExisting: _active.loaded));
     }
   }
 
-  Future<void> _fetchPage({required bool reset, bool keepExisting = false}) async {
-    final token = ++_requestToken;
+  Future<void> _fetchPage(
+    UserListTab tab, {
+    required bool reset,
+    bool keepExisting = false,
+  }) async {
+    final s = _tabs[tab]!;
+    final query = _appliedQuery;
+    final token = ++s.requestToken;
     if (reset) {
+      s.loadedQuery = query;
       if (!keepExisting) {
         setState(() {
-          _loading = true;
-          _error = false;
-          _hasMore = false;
+          s
+            ..loading = true
+            ..error = false
+            ..hasMore = false;
         });
       } else {
-        setState(() => _error = false);
+        setState(() => s.error = false);
       }
     } else {
-      if (_loadingMore || !_hasMore) return;
-      setState(() => _loadingMore = true);
+      if (s.loadingMore || !s.hasMore) return;
+      setState(() => s.loadingMore = true);
     }
 
-    final offset = reset ? 0 : _users.length;
+    final offset = reset ? 0 : s.users.length;
     final requestedAt = DateTime.now().millisecondsSinceEpoch;
     try {
       final usersApi = ref.read(apiProvider).users;
-      final page = _tab == UserListTab.followers
+      final page = tab == UserListTab.followers
           ? await usersApi.getFollowers(
               widget.profileUsername,
               limit: _pageSize,
               offset: offset,
-              search: _appliedQuery,
+              search: query,
             )
           : await usersApi.getFollowing(
               widget.profileUsername,
               limit: _pageSize,
               offset: offset,
-              search: _appliedQuery,
+              search: query,
             );
-      if (!mounted || token != _requestToken) return;
+      if (!mounted || token != s.requestToken) return;
       ref.read(followGraphProvider.notifier).seedFromList(page, generatedAtMs: requestedAt);
 
       final merged = reset
           ? page
           : <UserListItem>[
-              ..._users,
+              ...s.users,
               for (final u in page)
-                if (!_users.any((e) => e.id == u.id && e.username == u.username)) u,
+                if (!s.users.any((e) => e.id == u.id && e.username == u.username)) u,
             ];
       setState(() {
-        _users = merged;
-        _loading = false;
-        _loadingMore = false;
-        _hasMore = page.length >= _pageSize;
-        _error = false;
+        s
+          ..users = merged
+          ..loaded = true
+          ..loading = false
+          ..loadingMore = false
+          ..hasMore = page.length >= _pageSize
+          ..error = false;
       });
     } on Object {
-      if (!mounted || token != _requestToken) return;
+      if (!mounted || token != s.requestToken) return;
       setState(() {
-        _loading = false;
-        _loadingMore = false;
-        _error = reset && _users.isEmpty;
+        s
+          ..loading = false
+          ..loadingMore = false
+          ..error = reset && s.users.isEmpty;
       });
     }
   }
@@ -230,7 +265,6 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
         currentUsername == widget.profileUsername.toLowerCase();
     final hiddenFromViewer =
         widget.profileUser?.isHiddenFromViewer(isOwnProfile: isOwnProfile) ?? false;
-    final listLabel = _tab == UserListTab.followers ? 'followers' : 'following';
 
     return SizedBox(
       height: maxH,
@@ -375,121 +409,163 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
             ),
           ),
 
-          // Body
+          // Body — keep both tabs mounted in an IndexedStack so switching
+          // between Followers and Following is instant without re-fetching or
+          // losing scroll position.
           Expanded(
-            child: _loading
-                ? const SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: RowSkeleton(
-                      count: 6,
-                      avatarSize: 42,
-                      rowPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                      label: 'Loading users',
-                    ),
-                  )
-                : _error
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Could not load list',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 15.5,
-                                  weight: FontWeight.w700,
-                                  color: colors.textMain,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Please check your connection and try again.',
-                                textAlign: TextAlign.center,
-                                style: MeetifyyFonts.interStyle(
-                                  size: 13.5,
-                                  color: colors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : _users.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(28),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  MeetifyyIcon(
-                                    MeetifyyIcons.users,
-                                    size: 40,
-                                    color: colors.textMuted.withValues(alpha: 0.7),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    hiddenFromViewer
-                                        ? 'This account is private'
-                                        : _appliedQuery.isNotEmpty
-                                            ? 'No matches'
-                                            : 'No $listLabel yet',
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 15.5,
-                                      weight: FontWeight.w700,
-                                      color: colors.textMain,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    hiddenFromViewer
-                                        ? 'Follow this account to see who follows them and who they follow.'
-                                        : _appliedQuery.isNotEmpty
-                                            ? 'Nobody in $listLabel matches "$_appliedQuery".'
-                                            : _tab == UserListTab.followers
-                                                ? "When someone follows this account, they'll show up here."
-                                                : "When this account follows someone, they'll show up here.",
-                                    textAlign: TextAlign.center,
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 13.5,
-                                      height: 1.4,
-                                      color: colors.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : ListView.builder(
-                            controller: _scrollCtrl,
-                            padding: EdgeInsets.fromLTRB(
-                              12,
-                              8,
-                              12,
-                              (kb > 0 ? 12 : viewPadding.bottom + 14),
-                            ),
-                            itemCount: _users.length + (_loadingMore ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (index >= _users.length) {
-                                return const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 14),
-                                  child: Center(child: MeetifyySpinner(size: 18)),
-                                );
-                              }
-                              final user = _users[index];
-                              final isSelf = currentUsername != null &&
-                                  user.username.toLowerCase() == currentUsername;
-                              return _UserListRow(
-                                key: ValueKey('${user.id}:${user.username}'),
-                                user: user,
-                                isSelf: isSelf,
-                                onTap: () => _openProfile(user.username),
-                              );
-                            },
-                          ),
+            child: IndexedStack(
+              index: _tab == UserListTab.followers ? 0 : 1,
+              children: [
+                _buildTabBody(
+                  tab: UserListTab.followers,
+                  colors: colors,
+                  kb: kb,
+                  viewPadding: viewPadding,
+                  currentUsername: currentUsername,
+                  hiddenFromViewer: hiddenFromViewer,
+                ),
+                _buildTabBody(
+                  tab: UserListTab.following,
+                  colors: colors,
+                  kb: kb,
+                  viewPadding: viewPadding,
+                  currentUsername: currentUsername,
+                  hiddenFromViewer: hiddenFromViewer,
+                ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTabBody({
+    required UserListTab tab,
+    required MeetifyyColors colors,
+    required double kb,
+    required EdgeInsets viewPadding,
+    required String? currentUsername,
+    required bool hiddenFromViewer,
+  }) {
+    final s = _tabs[tab]!;
+    final listLabel = tab == UserListTab.followers ? 'followers' : 'following';
+
+    if (s.loading) {
+      return const SingleChildScrollView(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: RowSkeleton(
+          count: 6,
+          avatarSize: 42,
+          rowPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          label: 'Loading users',
+        ),
+      );
+    }
+    if (!s.loaded && !s.error) {
+      return const SizedBox.shrink();
+    }
+    if (s.error) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Could not load list',
+                style: MeetifyyFonts.interStyle(
+                  size: 15.5,
+                  weight: FontWeight.w700,
+                  color: colors.textMain,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Please check your connection and try again.',
+                textAlign: TextAlign.center,
+                style: MeetifyyFonts.interStyle(
+                  size: 13.5,
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (s.users.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MeetifyyIcon(
+                MeetifyyIcons.users,
+                size: 40,
+                color: colors.textMuted.withValues(alpha: 0.7),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                hiddenFromViewer
+                    ? 'This account is private'
+                    : _appliedQuery.isNotEmpty
+                        ? 'No matches'
+                        : 'No $listLabel yet',
+                style: MeetifyyFonts.interStyle(
+                  size: 15.5,
+                  weight: FontWeight.w700,
+                  color: colors.textMain,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                hiddenFromViewer
+                    ? 'Follow this account to see who follows them and who they follow.'
+                    : _appliedQuery.isNotEmpty
+                        ? 'Nobody in $listLabel matches "$_appliedQuery".'
+                        : tab == UserListTab.followers
+                            ? "When someone follows this account, they'll show up here."
+                            : "When this account follows someone, they'll show up here.",
+                textAlign: TextAlign.center,
+                style: MeetifyyFonts.interStyle(
+                  size: 13.5,
+                  height: 1.4,
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: s.scrollCtrl,
+      padding: EdgeInsets.fromLTRB(
+        12,
+        8,
+        12,
+        (kb > 0 ? 12 : viewPadding.bottom + 14),
+      ),
+      itemCount: s.users.length + (s.loadingMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index >= s.users.length) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Center(child: MeetifyySpinner(size: 18)),
+          );
+        }
+        final user = s.users[index];
+        final isSelf = currentUsername != null &&
+            user.username.toLowerCase() == currentUsername;
+        return _UserListRow(
+          key: ValueKey('${tab.name}:${user.id}:${user.username}'),
+          user: user,
+          isSelf: isSelf,
+          onTap: () => _openProfile(user.username),
+        );
+      },
     );
   }
 }

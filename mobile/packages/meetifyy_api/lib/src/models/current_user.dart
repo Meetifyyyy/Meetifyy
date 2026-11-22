@@ -125,6 +125,8 @@ class CurrentUser {
 
   String? get email => _nonEmpty(JsonReader.stringOrNull(json, 'email'));
 
+  String? get accountStatus => _nonEmpty(JsonReader.stringOrNull(json, 'accountStatus'));
+
   String? get verificationStatus => _nonEmpty(JsonReader.stringOrNull(json, 'verificationStatus'));
 
   bool get isVerified => verificationStatus == 'VERIFIED';

@@ -195,12 +195,15 @@ class ChromeSlide extends StatelessWidget {
 
   Widget _place(double t, bool hidden, Widget? child) {
     // One tree at rest and in motion, so nothing below is ever remounted.
+    final moved = Transform.translate(
+      offset: Offset(0, distance * t),
+      child: child,
+    );
     return IgnorePointer(
       ignoring: hidden,
-      child: Opacity(
-        opacity: fade ? (1 - t).clamp(0.0, 1.0) : 1,
-        child: Transform.translate(offset: Offset(0, distance * t), child: child),
-      ),
+      child: fade
+          ? Opacity(opacity: (1 - t).clamp(0.0, 1.0), child: moved)
+          : moved,
     );
   }
 

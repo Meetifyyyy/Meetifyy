@@ -1,7 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'account_deletion_gate.dart';
+import 'legal_update_gate.dart';
 import 'profile_completion_sheet.dart';
+import 'suspension_gate.dart';
 import 'verification_sheet.dart';
 import 'verified_welcome.dart';
 
@@ -67,6 +70,9 @@ class _GateHostState extends State<GateHost> {
         ProfileCompletionHost(navigatorKey: widget.navigatorKey, currentPath: _currentPath),
         VerificationSheetHost(navigatorKey: widget.navigatorKey),
         VerifiedWelcomeHost(navigatorKey: widget.navigatorKey),
+        const Positioned.fill(child: LegalUpdateGate()),
+        const Positioned.fill(child: AccountDeletionGate()),
+        const Positioned.fill(child: SuspensionGate()),
       ],
     );
   }

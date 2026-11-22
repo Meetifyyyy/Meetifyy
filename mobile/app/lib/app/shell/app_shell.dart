@@ -124,7 +124,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                 activeIndex: index,
                 // A tab always opens at its root, as the web navigates to the
                 // tab's path (pages above the tabs are popped by the change).
-                onTab: (tab) => shell.goBranch(tab, initialLocation: true),
+                // Re-tapping the already-active Home tab scrolls Home to top.
+                onTab: (tab) {
+                  if (tab == 0 && index == 0) {
+                    ref.read(feedTopProvider.notifier).request();
+                    return;
+                  }
+                  shell.goBranch(tab, initialLocation: true);
+                },
                 child: shell,
               ),
             ),

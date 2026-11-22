@@ -431,7 +431,7 @@ void main() {
     expect(find.text('Share Profile'), findsWidgets);
     await tester.tap(find.text('Copy link'));
     await tester.pumpAndSettle();
-    expect(copiedText, 'https://meetifyy.app/profile/aarav');
+    expect(copiedText, 'https://meetifyy.example.test/profile/aarav');
   });
 
   testWidgets('Other public & private profiles support Follow, Unfollow confirm, Requested withdraw, and private lock notice', (tester) async {
@@ -502,10 +502,34 @@ void main() {
     expect(find.text('Meera Nair'), findsOneWidget);
     expect(find.text('Kabir Singh'), findsNothing);
 
-    // Switch to Following tab
+    // Switch to Following tab (loads Following once)
+    final followingCallsBefore = env.adapter.calls
+        .where((c) => c == 'GET /api/users/aarav/following')
+        .length;
     await tester.tap(find.text('Following').last);
     await tester.pumpAndSettle();
-    expect(env.adapter.calls, contains('GET /api/users/aarav/following'));
+    expect(
+      env.adapter.calls.where((c) => c == 'GET /api/users/aarav/following').length,
+      followingCallsBefore + 1,
+    );
+
+    // Switching back to Followers and then back to Following must NOT refetch
+    // already-loaded tabs for the same search query.
+    final followerCallsBefore = env.adapter.calls
+        .where((c) => c == 'GET /api/users/aarav/followers')
+        .length;
+    await tester.tap(find.text('Followers').last);
+    await tester.pumpAndSettle();
+    expect(
+      env.adapter.calls.where((c) => c == 'GET /api/users/aarav/followers').length,
+      followerCallsBefore,
+    );
+    await tester.tap(find.text('Following').last);
+    await tester.pumpAndSettle();
+    expect(
+      env.adapter.calls.where((c) => c == 'GET /api/users/aarav/following').length,
+      followingCallsBefore + 1,
+    );
 
     // Unknown user shows NotFoundState
     env.router.go('/profile/nobody');
@@ -574,5 +598,191 @@ void main() {
     expect(find.byType(RefreshRing), findsOneWidget);
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('ProfileScreen collapses single cover into blurred header and shrinks/hides avatar before pinning', (tester) async {
+    final manyPosts = [
+      for (var i = 0; i < 8; i++)
+        {
+          'id': 'p-scroll-$i',
+          'authorId': 'u-me',
+          'author': {'id': 'u-me', 'username': 'aarav', 'displayName': 'Aarav Sharma'},
+          'text': 'Scrollable campus update #$i with enough content to fill the screen.',
+          'likeCount': i,
+          'commentCount': 0,
+          'isLiked': false,
+          'isBookmarked': false,
+          'createdAt': '2026-11-22T01:0$i:00.000Z',
+        },
+    ];
+    final env = await _pumpProfileApp(tester, userPosts: {'aarav': manyPosts});
+    env.router.go('/profile');
+    await tester.pumpAndSettle();
+
+    final coverFinder = find.byKey(const ValueKey('profile-cover-container'));
+    final blurFinder = find.byKey(const ValueKey('profile-cover-blur'));
+    final avatarOpacityFinder = find.byKey(const ValueKey('profile-avatar-collapse'));
+    final headerTitleFinder = find.byKey(const ValueKey('profile-header-title'));
+    final cardIdentityFinder = find.byKey(const ValueKey('profile-card-identity'));
+
+    // At rest: full cover height, no blur mounted, full-size visible avatar,
+    // header title hidden, card name visible.
+    final restCoverH = tester.getSize(coverFinder).height;
+    expect(restCoverH, greaterThan(120));
+    expect(blurFinder, findsNothing);
+    expect(tester.widget<Opacity>(avatarOpacityFinder).opacity, 1.0);
+    expect(tester.widget<Opacity>(headerTitleFinder).opacity, 0.0);
+    expect(tester.widget<Opacity>(cardIdentityFinder).opacity, 1.0);
+
+    // Mid-scroll (before cover pins at headerHeight = 30 + 56 = 86):
+    // single cover shrinks & progressively blurs, avatar shrinks & fades.
+    final scrollable = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    scrollable.jumpTo(45);
+    await tester.pump();
+
+    final midCoverH = tester.getSize(coverFinder).height;
+    expect(midCoverH, lessThan(restCoverH));
+    expect(midCoverH, greaterThan(86));
+    final midBlur = tester.widget<Opacity>(blurFinder).opacity;
+    expect(midBlur, greaterThan(0.1));
+    expect(midBlur, lessThan(1.0));
+
+    final midAvatarOpacity = tester.widget<Opacity>(avatarOpacityFinder).opacity;
+    expect(midAvatarOpacity, greaterThan(0.0));
+    expect(midAvatarOpacity, lessThan(1.0));
+    final midAvatarScale = tester
+        .widget<Transform>(
+          find.descendant(
+            of: avatarOpacityFinder,
+            matching: find.byType(Transform),
+          ).first,
+        )
+        .transform
+        .storage[0];
+    expect(midAvatarScale, lessThan(0.95));
+
+    // Past pin + handover: single cover pinned at exact headerHeight (86),
+    // fully blurred, avatar hidden, title handed over cleanly to header.
+    scrollable.jumpTo(220);
+    await tester.pump();
+
+    expect(tester.getSize(coverFinder).height, 86.0);
+    expect(tester.widget<Opacity>(blurFinder).opacity, 1.0);
+    expect(tester.widget<Opacity>(avatarOpacityFinder).opacity, 0.0);
+    expect(tester.widget<Opacity>(headerTitleFinder).opacity, 1.0);
+    expect(tester.widget<Opacity>(cardIdentityFinder).opacity, 0.0);
+  });
+
+  testWidgets('ProfileScreen resets initialListTab and clears ?tab= query param when sheet closes', (tester) async {
+    final env = await _pumpProfileApp(tester);
+    env.router.go('/profile/aarav?tab=followers');
+    await tester.pumpAndSettle();
+
+    // UserListSheet opened automatically from ?tab=followers
+    expect(find.text('Meera Nair'), findsOneWidget);
+
+    // Dismiss the sheet via navigator pop and verify ?tab= is cleared from route URI
+    env.router.pop();
+    await tester.pumpAndSettle();
+    expect(env.router.routeInformationProvider.value.uri.queryParameters.containsKey('tab'), isFalse);
+
+    // Navigating to another profile with ?tab=following resets _openedInitialList and opens sheet again
+    env.router.go('/profile/meera?tab=following');
+    await tester.pumpAndSettle();
+    expect(find.text('Meera Nair'), findsWidgets);
+  });
+
+  testWidgets(
+      'ProfileScreen default cover never overlays black on scroll, pins hairline cleanly, forces dark theme on ONLY the 4 overlay buttons, and clears bottom navbar',
+      (tester) async {
+    final posts = [
+      for (var i = 0; i < 6; i++)
+        {
+          'id': 'p-def-$i',
+          'authorId': 'u-me',
+          'author': {'id': 'u-me', 'username': 'aarav', 'displayName': 'Aarav Sharma'},
+          'text': 'Default cover post #$i',
+          'likeCount': 0,
+          'commentCount': 0,
+          'isLiked': false,
+          'isBookmarked': false,
+          'createdAt': '2026-11-22T01:0$i:00.000Z',
+        },
+    ];
+    final customProfiles = _fixtureProfiles();
+    customProfiles['aarav'] = {
+      ...customProfiles['aarav']!,
+      'cover': '/api/media/defaults/cover.webp',
+    };
+    final env = await _pumpProfileApp(
+      tester,
+      profiles: customProfiles,
+      userPosts: {'aarav': posts},
+    );
+    env.router.go('/profile/aarav');
+    await tester.pumpAndSettle();
+
+    // Legacy /api/media/defaults/ cover is treated as non-visual default cover.
+    expect(hasVisibleCover('/api/media/defaults/cover.webp'), isFalse);
+    expect(hasVisibleCover(null), isFalse);
+
+    // At rest: no blur overlay and no pinned hairline.
+    expect(find.byKey(const ValueKey('profile-cover-blur')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-default-header-hairline')), findsNothing);
+
+    // Scrolled past pin: still no dark blur overlay, crisp 1 px hairline shown.
+    final scrollView = tester.widget<CustomScrollView>(find.byType(CustomScrollView));
+    scrollView.controller!.jumpTo(200);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('profile-cover-blur')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-default-header-hairline')), findsOneWidget);
+
+    // Reset to top and check the 4 circular overlay buttons force dark theme
+    // even in light mode while card action buttons remain in light theme.
+    scrollView.controller!.jumpTo(0);
+    await tester.pump();
+
+    for (final label in ['Go back', 'Edit cover', 'Edit avatar']) {
+      final surface = find.descendant(
+        of: find.bySemanticsLabel(label),
+        matching: find.byType(GlassSurface),
+      );
+      expect(surface, findsOneWidget, reason: 'Expected GlassSurface for $label');
+      final theme = MeetifyyTheme.of(tester.element(surface));
+      expect(theme.isDark, isTrue, reason: '$label GlassSurface must always use dark theme');
+    }
+    final profileMenuSurface = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is PopoverMenuAnchor && w.semanticLabel == 'Profile options',
+      ),
+      matching: find.byType(GlassSurface),
+    );
+    expect(profileMenuSurface, findsOneWidget);
+    expect(MeetifyyTheme.of(tester.element(profileMenuSurface)).isDark, isTrue);
+
+    // PostCard's own menu button & action buttons stay in light theme.
+    final postMenuButton = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is PopoverMenuAnchor && w.semanticLabel == 'Post options',
+      ),
+      matching: find.bySemanticsLabel('More options'),
+    );
+    expect(postMenuButton, findsWidgets);
+    expect(MeetifyyTheme.of(tester.element(postMenuButton.first)).isDark, isFalse);
+
+    // Action button below stats stays in light theme (only the 4 overlay buttons are dark).
+    final shareSurface = find.ancestor(
+      of: find.text('Share Profile'),
+      matching: find.byType(GlassSurface),
+    );
+    expect(shareSurface, findsOneWidget);
+    expect(MeetifyyTheme.of(tester.element(shareSurface)).isDark, isFalse);
+
+    // Bottom clearance includes NavChrome's BottomNav height + system inset + 24
+    // even on /profile/:username (isTabRoot == false) so posts never sit behind nav.
+    final sliverPaddings = tester.widgetList<SliverPadding>(find.byType(SliverPadding)).toList();
+    expect(sliverPaddings, isNotEmpty);
+    final bottomPad = (sliverPaddings.last.padding as EdgeInsets).bottom;
+    expect(bottomPad, greaterThanOrEqualTo(LayoutTokens.bottomNavHeight + 24.0));
   });
 }

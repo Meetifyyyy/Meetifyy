@@ -40,7 +40,7 @@ Future<CoverEditorResult?> showCoverEditorSheet({
   return showDragSheet<CoverEditorResult>(
     context: context,
     scrollable: false,
-    handle: true,
+    handle: false,
     semanticLabel: 'Edit cover',
     style: const DragSheetStyle(
       padding: EdgeInsets.zero,
@@ -118,6 +118,7 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
   Widget _buildGrid(List<CoverDesign> designs) {
     return GridView.builder(
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
@@ -142,9 +143,11 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final screenH = MediaQuery.sizeOf(context).height;
+    final size = MediaQuery.sizeOf(context);
+    final screenH = size.height;
+    final isWide = size.width >= LayoutTokens.compactMaxWidth;
     final viewPadding = MediaQuery.viewPaddingOf(context);
-    final maxH = (screenH - viewPadding.top - 24).clamp(320.0, screenH * 0.86);
+    final maxH = (screenH - viewPadding.top - 16).clamp(320.0, screenH * 0.88);
     final uploading = widget.uploadProgress != null || _picking;
 
     return ConstrainedBox(
@@ -153,30 +156,51 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Centered title header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Text(
-              'Edit cover',
-              textAlign: TextAlign.center,
-              style: MeetifyyFonts.interStyle(
-                size: 16.5,
-                weight: FontWeight.w700,
-                color: colors.textMain,
-              ),
+          // Draggable handle pill + centered title header
+          DragSheetHandle(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!isWide)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 8),
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.sheetHandle,
+                          borderRadius: const BorderRadius.all(Radius.circular(2)),
+                        ),
+                        child: const SizedBox(width: 40, height: 4),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, isWide ? 16 : 2, 16, 12),
+                  child: Text(
+                    'Edit cover',
+                    textAlign: TextAlign.center,
+                    style: MeetifyyFonts.interStyle(
+                      size: 16.5,
+                      weight: FontWeight.w700,
+                      color: colors.textMain,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
           // Scrollable preview + Patterns & Gradients grids
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Miniature profile preview
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 28),
+                    padding: const EdgeInsets.only(bottom: 30),
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -189,7 +213,7 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
                         ),
                         Positioned(
                           left: 16,
-                          bottom: -24,
+                          bottom: -26,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: colors.bgWhite,
@@ -199,7 +223,7 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
                               padding: const EdgeInsets.all(3),
                               child: UserAvatar(
                                 avatar: widget.avatar,
-                                size: 48,
+                                size: 52,
                                 name: widget.name,
                               ),
                             ),
@@ -210,7 +234,7 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
                   ),
 
                   Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 8),
+                    padding: const EdgeInsets.only(top: 6, bottom: 8),
                     child: Text(
                       'Patterns',
                       style: MeetifyyFonts.interStyle(
@@ -239,19 +263,15 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
             ),
           ),
 
-          // Pinned 50/50 footer: Upload & Save
+          // Pinned 50/50 glass pill footer: Upload & Save
+          // (`DragSheet` already supplies the bottom navigation-bar safe inset.)
           DecoratedBox(
             decoration: BoxDecoration(
               color: colors.bgWhite,
               border: Border(top: BorderSide(color: colors.borderLight)),
             ),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                10,
-                16,
-                12 + viewPadding.bottom,
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Row(
                 children: [
                   Expanded(
@@ -261,33 +281,32 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
                       semanticLabel: 'Upload cover photo',
                       child: Opacity(
                         opacity: uploading ? 0.65 : 1.0,
-                        child: Container(
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: colors.bgSoft,
-                            borderRadius: BorderRadius.circular(Radii.full),
-                            border: Border.all(color: colors.border),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              MeetifyyIcon(
-                                MeetifyyIcons.upload,
-                                size: 17,
-                                color: colors.textMain,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                widget.uploadProgress != null
-                                    ? 'Uploading… ${(widget.uploadProgress! * 100).round()}%'
-                                    : 'Upload',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 15,
-                                  weight: FontWeight.w700,
+                        child: GlassSurface(
+                          shape: GlassShape.pill,
+                          tone: GlassTone.neutral,
+                          child: SizedBox(
+                            height: 46,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                MeetifyyIcon(
+                                  MeetifyyIcons.upload,
+                                  size: 17,
                                   color: colors.textMain,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  widget.uploadProgress != null
+                                      ? 'Uploading… ${(widget.uploadProgress! * 100).round()}%'
+                                      : 'Upload',
+                                  style: MeetifyyFonts.interStyle(
+                                    size: 15,
+                                    weight: FontWeight.w700,
+                                    color: colors.textMain,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -301,19 +320,20 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
                       semanticLabel: 'Save cover',
                       child: Opacity(
                         opacity: _dirty ? 1.0 : 0.45,
-                        child: Container(
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: colors.primary,
-                            borderRadius: BorderRadius.circular(Radii.full),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Save',
-                            style: MeetifyyFonts.interStyle(
-                              size: 15,
-                              weight: FontWeight.w700,
-                              color: const Color(0xFFFFFFFF),
+                        child: GlassSurface(
+                          shape: GlassShape.pill,
+                          tone: GlassTone.primary,
+                          child: SizedBox(
+                            height: 46,
+                            child: Center(
+                              child: Text(
+                                'Save',
+                                style: MeetifyyFonts.interStyle(
+                                  size: 15,
+                                  weight: FontWeight.w700,
+                                  color: const Color(0xFFFFFFFF),
+                                ),
+                              ),
                             ),
                           ),
                         ),

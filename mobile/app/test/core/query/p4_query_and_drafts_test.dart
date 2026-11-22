@@ -1,16 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy/core/media/image_upload.dart';
 import 'package:meetifyy/core/media/video_pool.dart';
 import 'package:meetifyy/core/query/guarded_mutation.dart';
 import 'package:meetifyy/core/query/query_snapshots.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/utils/body_text.dart';
 import 'package:meetifyy/core/utils/hashtags.dart';
+import 'package:meetifyy/core/utils/mentions.dart';
 import 'package:meetifyy/core/utils/post_links.dart';
 import 'package:meetifyy/core/utils/text_limit.dart';
 import 'package:meetifyy/core/utils/time_format.dart';
+import 'package:meetifyy/shared/share/share_sheet.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 Post _samplePost(String id, {String text = 'Hello campus', int likeCount = 0}) {
@@ -337,5 +343,136 @@ void main() {
       expect(parts.where((p) => p.tag != null).map((p) => p.tag).toList(), ['campusfest2026']);
       expect(hashtagSearchPath('CampusFest'), '/search?q=%23CampusFest&type=posts');
     });
+
+    test('mentions regex and extraction support dotted usernames and strip trailing sentence dots', () {
+      expect(activeMentionQueryRegex.firstMatch('Hi @john.doe')?.group(1), 'john.doe');
+      const john = PostAuthor(id: 'u-john', username: 'john.doe', displayName: 'John Doe');
+      final mentions = extractStructuredMentions(
+        'Shoutout to @john.doe. Also email bob@john.doe.com',
+        {'john.doe': john},
+      );
+      expect(mentions, hasLength(1));
+      expect(mentions.single.userId, 'u-john');
+      expect(mentions.single.username, 'john.doe');
+      expect(mentions.single.start, 12);
+      expect(mentions.single.end, 21);
+    });
+
+    test('share URL builders honor siteUrl and generate platform share links', () {
+      final customSite = Uri.parse('https://dev.meetifyy.app/');
+      expect(buildPostShareUrl('p-1', siteUrl: customSite), 'https://dev.meetifyy.app/post/p-1');
+      expect(buildProfileShareUrl('john.doe', siteUrl: customSite), 'https://dev.meetifyy.app/profile/john.doe');
+      expect(
+        buildWhatsAppShareUri(url: 'https://dev.meetifyy.app/post/p-1', text: 'Check this').toString(),
+        contains('https://api.whatsapp.com/send?text='),
+      );
+      expect(
+        buildXShareUri(url: 'https://dev.meetifyy.app/post/p-1', text: 'Hello').toString(),
+        contains('https://x.com/intent/post?'),
+      );
+      expect(
+        buildLinkedInShareUri(url: 'https://dev.meetifyy.app/post/p-1').toString(),
+        contains('https://www.linkedin.com/sharing/share-offsite/?url='),
+      );
+      expect(
+        buildRedditShareUri(url: 'https://dev.meetifyy.app/post/p-1', title: 'Campus update').toString(),
+        contains('https://www.reddit.com/submit?'),
+      );
+    });
+
+    test('uploadProcessedImage preserves animated GIF bytes and enforces 5 MB post image cap', () async {
+      // Minimal valid GIF89a 1x1 bytes
+      final gifBytes = Uint8List.fromList(const [
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x21, 0xF9, 0x04, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02,
+        0x44, 0x01, 0x00, 0x3B,
+      ]);
+      expect(isGifImage(gifBytes), isTrue);
+
+      String? uploadedContentType;
+      String? uploadedFilename;
+      final adapter = _UploadCaptureAdapter(
+        onRequest: (options) {
+          if (options.path == '/api/media/presigned-url') {
+            final map = options.data as Map;
+            uploadedContentType = map['contentType']?.toString();
+            uploadedFilename = map['filename']?.toString();
+            return ResponseBody.fromString(
+              jsonEncode({
+                'uploadUrl': 'https://upload.example.test/put',
+                'publicUrl': 'https://cdn.example.test/posts/anim.gif',
+                'key': 'posts/anim.gif',
+              }),
+              200,
+              headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+            );
+          }
+          return ResponseBody.fromString('', 200);
+        },
+      );
+      final client = ApiClient(
+        config: ApiConfig(baseUrl: Uri.parse('https://api.example.test'), userAgent: 'Meetifyy/test (Android)'),
+        credentials: _StaticCredentials(),
+        adapter: adapter,
+      );
+      final mediaApi = MediaApi(client, external: Dio()..httpClientAdapter = adapter);
+
+      final result = await uploadProcessedImage(
+        mediaApi: mediaApi,
+        bytes: gifBytes,
+        filename: 'party.gif',
+        contentType: 'image/gif',
+        folder: 'posts',
+      );
+      expect(uploadedContentType, 'image/gif');
+      expect(uploadedFilename, 'party.gif');
+      expect(result.media.key, 'posts/anim.gif');
+      expect(result.thumbMedia, isNull);
+
+      // > 5 MB post image rejected while <= 10 MB avatar limit still exists
+      final oversizedPost = Uint8List(maxPostImageBytes + 1);
+      await expectLater(
+        uploadProcessedImage(
+          mediaApi: mediaApi,
+          bytes: oversizedPost,
+          filename: 'big.png',
+          folder: 'posts',
+        ),
+        throwsA(isA<ImageUploadException>().having((e) => e.message, 'message', postImageTooLargeMessage)),
+      );
+      expect(maxCoveredImageBytes, 10 * 1024 * 1024);
+      expect(maxPostImageBytes, 5 * 1024 * 1024);
+    });
   });
+}
+
+class _StaticCredentials implements SessionCredentials {
+  @override
+  Future<SessionTokens?> read() async => SessionTokens(
+        accessToken: 'a1',
+        refreshToken: 'r1',
+        sessionId: 's1',
+        accessExpiresAt: DateTime.now().add(const Duration(hours: 1)),
+      );
+  @override
+  Future<void> save(SessionTokens value) async {}
+  @override
+  Future<void> clear() async {}
+}
+
+class _UploadCaptureAdapter implements HttpClientAdapter {
+  _UploadCaptureAdapter({required this.onRequest});
+  final ResponseBody Function(RequestOptions options) onRequest;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      onRequest(options);
+
+  @override
+  void close({bool force = false}) {}
 }

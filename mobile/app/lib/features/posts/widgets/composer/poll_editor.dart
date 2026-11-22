@@ -4,7 +4,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../application/composer_controller.dart';
 
-/// Poll option builder inside the post composer (`features/posts/components/PollEditor.jsx`).
+/// Below this many characters left, the counter shows; below the second, it warns
+/// (`PollEditor.jsx`).
+const int pollOptionCountVisibleAt = 30;
+const int pollOptionCountWarningAt = 10;
+
+/// Poll option builder inside the post composer (`features/feed/components/composer/PollEditor.jsx`).
 class PollEditor extends StatefulWidget {
   const PollEditor({
     super.key,
@@ -13,6 +18,7 @@ class PollEditor extends StatefulWidget {
     required this.onAddOption,
     required this.onRemoveOption,
     required this.onClosePoll,
+    this.problem,
     this.enabled = true,
   });
 
@@ -21,6 +27,7 @@ class PollEditor extends StatefulWidget {
   final VoidCallback onAddOption;
   final ValueChanged<int> onRemoveOption;
   final VoidCallback onClosePoll;
+  final String? problem;
   final bool enabled;
 
   @override
@@ -135,88 +142,125 @@ class _PollEditorState extends State<PollEditor> {
             const SizedBox(height: 10),
             for (var i = 0; i < widget.options.length; i++) ...[
               if (i > 0) const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerUp: (_) {
-                        if (!widget.enabled) return;
-                        if (!_focusNodes[i].hasFocus) {
-                          _focusNodes[i].requestFocus();
-                        }
-                        _editableKeys[i].currentState?.requestKeyboard();
-                      },
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.bgWhite,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 9,
-                          ),
-                          child: Stack(
-                            alignment: Alignment.centerLeft,
-                            children: [
-                              if (_controllers[i].text.isEmpty)
-                                IgnorePointer(
-                                  child: Text(
-                                    'Option ${i + 1}',
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 13.5,
-                                      color: colors.textLight,
+              Builder(
+                builder: (context) {
+                  final textLen = _controllers[i].text.length;
+                  final left = maxPollOptionLength - textLen;
+                  final showCount = left <= pollOptionCountVisibleAt;
+                  final countColor = left <= 0
+                      ? colors.danger
+                      : (left <= pollOptionCountWarningAt
+                          ? const Color(0xFFD97706)
+                          : colors.textMuted);
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerUp: (_) {
+                            if (!widget.enabled) return;
+                            if (!_focusNodes[i].hasFocus) {
+                              _focusNodes[i].requestFocus();
+                            }
+                            _editableKeys[i].currentState?.requestKeyboard();
+                          },
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.bgWhite,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: colors.border),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 9,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Stack(
+                                      alignment: Alignment.centerLeft,
+                                      children: [
+                                        if (_controllers[i].text.isEmpty)
+                                          IgnorePointer(
+                                            child: Text(
+                                              'Option ${i + 1}',
+                                              style: MeetifyyFonts.interStyle(
+                                                size: 13.5,
+                                                color: colors.textLight,
+                                              ),
+                                            ),
+                                          ),
+                                        EditableText(
+                                          key: _editableKeys[i],
+                                          controller: _controllers[i],
+                                          focusNode: _focusNodes[i],
+                                          readOnly: !widget.enabled,
+                                          style: MeetifyyFonts.interStyle(
+                                            size: 13.5,
+                                            color: colors.textMain,
+                                          ),
+                                          cursorColor: colors.primary,
+                                          backgroundCursorColor: colors.border,
+                                          maxLines: 1,
+                                          inputFormatters: [
+                                            LengthLimitingTextInputFormatter(
+                                              maxPollOptionLength,
+                                            ),
+                                          ],
+                                          onChanged: (val) {
+                                            setState(() {});
+                                            widget.onOptionChanged(i, val);
+                                          },
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                              EditableText(
-                                key: _editableKeys[i],
-                                controller: _controllers[i],
-                                focusNode: _focusNodes[i],
-                                readOnly: !widget.enabled,
-                                style: MeetifyyFonts.interStyle(
-                                  size: 13.5,
-                                  color: colors.textMain,
-                                ),
-                                cursorColor: colors.primary,
-                                backgroundCursorColor: colors.border,
-                                maxLines: 1,
-                                inputFormatters: [
-                                  LengthLimitingTextInputFormatter(
-                                    maxPollOptionLength,
-                                  ),
+                                  if (showCount) ...[
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '$left',
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 11.5,
+                                        weight: left <= pollOptionCountWarningAt
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: countColor,
+                                      ).copyWith(
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                                onChanged: (val) =>
-                                    widget.onOptionChanged(i, val),
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  if (canRemove) ...[
-                    const SizedBox(width: 6),
-                    Pressable(
-                      enabled: widget.enabled,
-                      onTap: () => widget.onRemoveOption(i),
-                      semanticLabel: 'Remove option ${i + 1}',
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Center(
-                          child: MeetifyyIcon(
-                            MeetifyyIcons.x,
-                            size: 16,
-                            color: colors.textMuted,
+                      if (canRemove) ...[
+                        const SizedBox(width: 6),
+                        Pressable(
+                          enabled: widget.enabled,
+                          onTap: () => widget.onRemoveOption(i),
+                          semanticLabel: 'Remove option ${i + 1}',
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Center(
+                              child: MeetifyyIcon(
+                                MeetifyyIcons.x,
+                                size: 16,
+                                color: colors.textMuted,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ],
+                      ],
+                    ],
+                  );
+                },
               ),
             ],
             if (canAdd) ...[
@@ -249,6 +293,15 @@ class _PollEditorState extends State<PollEditor> {
                 ),
               ),
             ],
+            const SizedBox(height: 8),
+            Text(
+              widget.problem ?? 'Up to $maxPollOptions options · one vote each',
+              style: MeetifyyFonts.interStyle(
+                size: 12,
+                weight: widget.problem != null ? FontWeight.w600 : FontWeight.w400,
+                color: widget.problem != null ? colors.danger : colors.textMuted,
+              ),
+            ),
           ],
         ),
       ),

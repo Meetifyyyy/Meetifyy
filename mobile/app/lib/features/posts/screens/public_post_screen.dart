@@ -16,7 +16,7 @@ import '../widgets/media_grid.dart';
 /// Remembers `/post/:id` in [redirectIntentProvider] when the visitor taps
 /// `"Log in"`, `"Sign up"`, or `"Join Meetifyy"` so after signing in they
 /// land directly on the full post.
-class PublicPostScreen extends ConsumerWidget {
+class PublicPostScreen extends ConsumerStatefulWidget {
   const PublicPostScreen({
     super.key,
     required this.postId,
@@ -24,18 +24,44 @@ class PublicPostScreen extends ConsumerWidget {
 
   final String postId;
 
-  void _goToLogin(BuildContext context, WidgetRef ref) {
-    ref.read(redirectIntentProvider).remember(Routes.post(postId));
+  @override
+  ConsumerState<PublicPostScreen> createState() => _PublicPostScreenState();
+}
+
+class _PublicPostScreenState extends ConsumerState<PublicPostScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _rememberPostIntent();
+  }
+
+  @override
+  void didUpdateWidget(covariant PublicPostScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.postId != widget.postId) {
+      _rememberPostIntent();
+    }
+  }
+
+  void _rememberPostIntent() {
+    if (widget.postId.isNotEmpty) {
+      ref.read(redirectIntentProvider).remember(Routes.post(widget.postId));
+    }
+  }
+
+  void _goToLogin(BuildContext context) {
+    _rememberPostIntent();
     context.go(Routes.login);
   }
 
-  void _goToSignup(BuildContext context, WidgetRef ref) {
-    ref.read(redirectIntentProvider).remember(Routes.post(postId));
+  void _goToSignup(BuildContext context) {
+    _rememberPostIntent();
     context.go(Routes.signup);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final postId = widget.postId;
     final asyncPost = ref.watch(publicPostProvider(postId));
     final colors = context.colors;
     final media = MediaQuery.of(context);
@@ -73,7 +99,7 @@ class PublicPostScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   Pressable(
-                    onTap: () => _goToLogin(context, ref),
+                    onTap: () => _goToLogin(context),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -91,7 +117,7 @@ class PublicPostScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: 4),
                   Pressable(
-                    onTap: () => _goToSignup(context, ref),
+                    onTap: () => _goToSignup(context),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.primary,
@@ -153,7 +179,7 @@ class PublicPostScreen extends ConsumerWidget {
                       children: [
                         _PublicPostCard(
                           shared: shared,
-                          onInteract: () => _goToLogin(context, ref),
+                          onInteract: () => _goToLogin(context),
                         ),
                         const SizedBox(height: 16),
                         DecoratedBox(
@@ -192,7 +218,7 @@ class PublicPostScreen extends ConsumerWidget {
                                       child: ActionButton(
                                         label: 'Log in',
                                         tone: ActionButtonTone.secondary,
-                                        onPressed: () => _goToLogin(context, ref),
+                                        onPressed: () => _goToLogin(context),
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -200,7 +226,7 @@ class PublicPostScreen extends ConsumerWidget {
                                       child: ActionButton(
                                         label: 'Sign up',
                                         tone: ActionButtonTone.primary,
-                                        onPressed: () => _goToSignup(context, ref),
+                                        onPressed: () => _goToSignup(context),
                                       ),
                                     ),
                                   ],
@@ -306,6 +332,53 @@ class _PublicPostCard extends StatelessWidget {
                 postId: shared.id,
                 items: mediaItems,
               ),
+              if (shared.imageCount > shared.gallery.length) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '+${shared.imageCount - shared.gallery.length} more '
+                  '${shared.imageCount - shared.gallery.length == 1 ? 'photo' : 'photos'} in this post',
+                  style: MeetifyyFonts.interStyle(
+                    size: 12.6,
+                    weight: FontWeight.w500,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ],
+            if (shared.videoCount > 0) ...[
+              const SizedBox(height: 12),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.bgSoft,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.borderLight),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Row(
+                    children: [
+                      MeetifyyIcon(
+                        MeetifyyIcons.play,
+                        size: 16,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          shared.videoCount == 1
+                              ? 'This post contains a video.'
+                              : 'This post contains ${shared.videoCount} videos.',
+                          style: MeetifyyFonts.interStyle(
+                            size: 13.2,
+                            weight: FontWeight.w500,
+                            color: colors.textMain,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (shared.isPoll) ...[
               const SizedBox(height: 12),
@@ -343,6 +416,18 @@ class _PublicPostCard extends StatelessWidget {
                                   color: colors.textMain,
                                 ),
                               ),
+                            ),
+                          ),
+                        ],
+                        if (shared.pollOptionCount > shared.pollOptions.length) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '+${shared.pollOptionCount - shared.pollOptions.length} more '
+                            '${shared.pollOptionCount - shared.pollOptions.length == 1 ? 'option' : 'options'}',
+                            style: MeetifyyFonts.interStyle(
+                              size: 12.6,
+                              weight: FontWeight.w500,
+                              color: colors.textMuted,
                             ),
                           ),
                         ],

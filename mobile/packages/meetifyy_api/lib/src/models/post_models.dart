@@ -203,7 +203,10 @@ class PostMediaItem {
     final poster = JsonReader.stringOrNull(map, 'poster') ??
         JsonReader.stringOrNull(map, 'thumbnail') ??
         JsonReader.stringOrNull(map, 'thumbnailUrl');
-    final placeholder = isVid ? null : _safePlaceholder(JsonReader.stringOrNull(map, 'placeholder'));
+    final placeholder = _safePlaceholder(
+      JsonReader.stringOrNull(map, 'placeholder') ??
+          JsonReader.stringOrNull(map, 'blurDataUrl'),
+    );
     return PostMediaItem(
       rawSrc: rawSrc,
       type: isVid ? 'video' : 'image',
@@ -257,7 +260,7 @@ class PostMediaItem {
       n != null && n.isFinite && n > 0 ? n.toDouble() : null;
 
   static final RegExp _placeholderDataUrl =
-      RegExp(r'^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$');
+      RegExp(r'^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$');
 
   static String? _safePlaceholder(String? value) {
     if (value == null || value.length > 1500) return null;

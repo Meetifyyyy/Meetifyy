@@ -13,6 +13,7 @@ import '../../../shared/badges/college_rep_badge.dart';
 import '../../../shared/report/report_sheet.dart';
 import '../../../shared/richtext/rich_text_view.dart';
 import '../../../shared/share/share_sheet.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/post_actions_controller.dart';
 import '../application/post_cache.dart';
@@ -49,14 +50,14 @@ class PostCard extends ConsumerWidget {
   final VoidCallback? onCommentTap;
   final VoidCallback? onDeleted;
 
-  /// Two horizontal lines menu glyph from `Post.jsx`.
+  /// Staggered two-line menu glyph from `Post.jsx` (top full, bottom shorter).
   static const IconPathData twoLineMenuIcon = IconPathData(
     name: 'twoLineMenu',
-    viewBox: Rect.fromLTWH(0, 0, 24, 24),
+    viewBox: Rect.fromLTWH(0, 0, 20, 20),
     defaultStrokeWidth: 2,
     elements: [
       IconElement(
-        d: 'M4 8.5h16M4 15.5h16',
+        d: 'M3 7H17M3 13H11',
         stroke: IconPaint.current,
         strokeWidth: 2,
         inheritsStrokeWidth: true,
@@ -140,8 +141,12 @@ class PostCard extends ConsumerWidget {
     final colors = context.colors;
     final userId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final isOwnPost = userId != null && userId == current.author.id;
+    final canDeletePost = current.canDelete ?? isOwnPost;
     final actions = ref.read(postActionsProvider);
     final timeLabel = formatTimeAgo(current.createdAt);
+    final avatarRingColor = colors.isDark
+        ? const Color.fromRGBO(255, 255, 255, 0.10)
+        : const Color.fromRGBO(41, 37, 36, 0.08);
 
     final innerStack = Stack(
       children: [
@@ -153,20 +158,29 @@ class PostCard extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-                  // Header
+                  // Header (`Post.module.css` lines 1340-1389)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Pressable(
                         onTap: () => _openProfile(context, current),
                         semanticLabel: '${current.author.shownName} profile',
-                        child: UserAvatar(
-                          avatar: current.author.avatar,
-                          size: 38.8,
-                          name: current.author.shownName,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: avatarRingColor,
+                              width: 1,
+                            ),
+                          ),
+                          child: UserAvatar(
+                            avatar: current.author.avatar,
+                            size: 40.74,
+                            name: current.author.shownName,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 10.18),
+                      const SizedBox(width: 10.1),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,7 +196,7 @@ class PostCard extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: MeetifyyFonts.interStyle(
-                                        size: 14.55,
+                                        size: 15.05,
                                         weight: FontWeight.w600,
                                         letterSpacingEm: -0.01,
                                         height: 1.25,
@@ -199,7 +213,7 @@ class PostCard extends ConsumerWidget {
                                 ],
                               ],
                             ),
-                            const SizedBox(height: 1.5),
+                            const SizedBox(height: 2),
                             _PostSubtitle(
                               post: current,
                               timeLabel: timeLabel,
@@ -218,7 +232,7 @@ class PostCard extends ConsumerWidget {
                             icon: MeetifyyIcons.bookmark,
                             onSelected: () => actions.toggleSave(current),
                           ),
-                          if (isOwnPost) ...[
+                          if (canDeletePost) ...[
                             const PopoverMenuSeparator(),
                             PopoverMenuItem(
                               label: 'Delete post',
@@ -227,7 +241,8 @@ class PostCard extends ConsumerWidget {
                               onSelected: () =>
                                   unawaited(_confirmDelete(context, ref, current)),
                             ),
-                          ] else ...[
+                          ],
+                          if (!isOwnPost) ...[
                             const PopoverMenuSeparator(),
                             PopoverMenuItem(
                               label: 'Report',
@@ -239,18 +254,9 @@ class PostCard extends ConsumerWidget {
                         ],
                         builder: (context, menu) => Pressable(
                           onTap: menu.toggle,
+                          pressedScale: 0.92,
                           semanticLabel: 'More options',
-                          child: SizedBox(
-                            width: 31.04,
-                            height: 31.04,
-                            child: Center(
-                              child: MeetifyyIcon(
-                                twoLineMenuIcon,
-                                size: 17.45,
-                                color: colors.textMuted,
-                              ),
-                            ),
-                          ),
+                          child: _PostMenuChip(colors: colors),
                         ),
                       ),
                     ],
@@ -261,6 +267,7 @@ class PostCard extends ConsumerWidget {
                     SizedBox(height: isDetailed ? 12 : 11.64),
                     RichTextView(
                       text: current.content,
+                      mentions: current.mentions,
                       truncate: !isDetailed,
                       style: isDetailed
                           ? MeetifyyFonts.interStyle(
@@ -284,8 +291,8 @@ class PostCard extends ConsumerWidget {
                     ),
                   ],
 
-                  // Link preview (shown when no media is attached)
-                  if (current.media.isEmpty && current.linkPreview != null) ...[
+                  // Link preview (renders independently of media, matching `Post.jsx:408`)
+                  if (current.linkPreview != null) ...[
                     SizedBox(height: isDetailed ? 12 : 11.64),
                     LinkPreviewCard(preview: current.linkPreview!),
                   ],
@@ -386,18 +393,8 @@ class PostCard extends ConsumerWidget {
       );
     }
 
-    final cardContent = DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.borderLight),
-        boxShadow: Shadows.sm(colors),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: innerStack,
-      ),
-    );
+    // Floating glass card shell (`Post.module.css:1316-1338`).
+    final cardContent = FloatingGlassCard(child: innerStack);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -405,6 +402,97 @@ class PostCard extends ConsumerWidget {
       child: cardContent,
     );
   }
+}
+
+/// Round glass options chip matching `.post .menuBtn` (`Post.module.css:1366-1389`).
+class _PostMenuChip extends StatelessWidget {
+  const _PostMenuChip({required this.colors});
+
+  final MeetifyyColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _PostMenuChipPainter(
+        baseColor: colors.isDark ? colors.bgAlt : colors.bgWhite,
+        isDark: colors.isDark,
+      ),
+      child: SizedBox(
+        width: 33,
+        height: 33,
+        child: Center(
+          child: MeetifyyIcon(
+            PostCard.twoLineMenuIcon,
+            size: 16.5,
+            color: colors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PostMenuChipPainter extends CustomPainter {
+  const _PostMenuChipPainter({
+    required this.baseColor,
+    required this.isDark,
+  });
+
+  final Color baseColor;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final radius = size.shortestSide / 2;
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final strokeRect = RRect.fromRectAndRadius(
+      rect.deflate(0.5),
+      Radius.circular(radius - 0.5),
+    );
+
+    canvas.drawRRect(rrect, Paint()..color = baseColor);
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.45],
+          colors: isDark
+              ? const [
+                  Color.fromRGBO(255, 255, 255, 0.07),
+                  Color.fromRGBO(255, 255, 255, 0.0),
+                ]
+              : const [
+                  Color.fromRGBO(255, 255, 255, 0.85),
+                  Color.fromRGBO(255, 255, 255, 0.0),
+                ],
+        ).createShader(rect),
+    );
+    paintInsetShadows(
+      canvas,
+      rrect,
+      [
+        isDark
+            ? const InsetShadow(0, 0, 10, Color.fromRGBO(0, 0, 0, 0.40))
+            : const InsetShadow(0, 0, 8, Color.fromRGBO(41, 37, 36, 0.05)),
+      ],
+    );
+    canvas.drawRRect(
+      strokeRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = isDark
+            ? const Color.fromRGBO(255, 255, 255, 0.08)
+            : const Color.fromRGBO(41, 37, 36, 0.08),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PostMenuChipPainter old) =>
+      old.baseColor != baseColor || old.isDark != isDark;
 }
 
 class _PostSubtitle extends StatelessWidget {

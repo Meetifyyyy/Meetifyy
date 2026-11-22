@@ -6,6 +6,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
 import '../config/app_config.dart';
+import '../network/api_error_hooks.dart';
 import '../network/api_provider.dart';
 import '../network/connectivity.dart';
 import '../session/session_controller.dart';
@@ -59,7 +60,7 @@ class RealtimeService {
   AppLifecycleListener? _appLifecycle;
   ProviderSubscription<bool>? _online;
   StreamSubscription<SocketLifecycle>? _lifecycleSubscription;
-  StreamSubscription<SocketEvent>? _revokedSubscription;
+  StreamSubscription<SocketEvent>? _eventSubscription;
   Timer? _backgroundTimer;
   bool _released = false;
   bool _disposed = false;
@@ -91,7 +92,7 @@ class RealtimeService {
     _lifecycleSubscription = _client.lifecycle.listen((event) {
       if (event is SocketConnected) _connectedSessionId = _presentedSessionId;
     });
-    _revokedSubscription = _client.events.where((e) => e.name == 'session:revoked').listen((_) => _checkSession());
+    _eventSubscription = _client.events.listen(_handleServerEvent);
     _appLifecycle = AppLifecycleListener(onHide: _onHidden, onShow: _onShown);
     _online = _ref.listen<bool>(onlineProvider, (previous, online) {
       if (previous == false && online) unawaited(_revive());
@@ -152,6 +153,59 @@ class RealtimeService {
     }
   }
 
+  void _handleServerEvent(SocketEvent event) {
+    if (_disposed) return;
+    switch (event.name) {
+      case 'session:revoked':
+        unawaited(_checkSession());
+      case 'account:unavailable':
+        final data = event.data;
+        if (data is Map) {
+          final code = data['code']?.toString().trim();
+          if (code != null && code.isNotEmpty) {
+            handleForbiddenCode(_ref, code);
+          }
+        }
+      case 'user:verification_changed':
+        final data = event.data;
+        if (data is Map) {
+          final self = _ref.read(sessionControllerProvider).user;
+          if (self == null) return;
+          final subjectId = data['userId']?.toString();
+          if (subjectId != null && subjectId.isNotEmpty && subjectId != self.id) return;
+          final status = data['verificationStatus']?.toString().trim();
+          if (status != null && status.isNotEmpty && status != self.verificationStatus) {
+            unawaited(
+              _ref.read(sessionControllerProvider.notifier).patchProfile({'verificationStatus': status}),
+            );
+          }
+        }
+      case 'user:campus_changed':
+        final data = event.data;
+        if (data is Map && data.containsKey('campusAffiliation')) {
+          final self = _ref.read(sessionControllerProvider).user;
+          if (self == null) return;
+          unawaited(_handleCampusChanged(data['campusAffiliation']));
+        }
+    }
+  }
+
+  Future<void> _handleCampusChanged(Object? campusAffiliation) async {
+    if (_disposed) return;
+    await _ref
+        .read(sessionControllerProvider.notifier)
+        .patchProfile({'campusAffiliation': campusAffiliation});
+    if (_disposed) return;
+    try {
+      final profile = await _ref.read(apiProvider).auth.session();
+      if (!_disposed) {
+        await _ref.read(sessionControllerProvider.notifier).profileUpdated(profile.user);
+      }
+    } on ApiFailure {
+      // Best-effort refresh for server-derived fields (e.g. profileCompletion).
+    }
+  }
+
   Future<void> _checkSession() async {
     try {
       await _ref.read(apiProvider).auth.verify();
@@ -167,7 +221,7 @@ class RealtimeService {
     _appLifecycle?.dispose();
     _online?.close();
     unawaited(_lifecycleSubscription?.cancel());
-    unawaited(_revokedSubscription?.cancel());
+    unawaited(_eventSubscription?.cancel());
     unawaited(_client.dispose());
   }
 }

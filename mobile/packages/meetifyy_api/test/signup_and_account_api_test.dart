@@ -171,6 +171,144 @@ void main() {
     expect(await api.account.verifyEmail(code: '654321', reauthToken: 'g'), 'new@gmail.com');
   });
 
+  test('LegalApi, SuspensionApi, and AccountApi deletion/recovery endpoints match backend contracts', () async {
+    credentials.tokens = tokens('tok-1');
+    adapter.handler = (options) => switch (options.path) {
+          '/api/legal/documents' => jsonResponse(200, [
+              {
+                'documentType': 'TERMS_OF_SERVICE',
+                'label': 'Terms of Service',
+                'path': '/terms-and-conditions',
+                'versionId': 'v-terms-2',
+                'versionNumber': 2,
+                'title': 'Terms of Service',
+                'requiresAcknowledgement': true,
+              },
+            ]),
+          '/api/legal/documents/TERMS_OF_SERVICE' => jsonResponse(200, {
+              'documentType': 'TERMS_OF_SERVICE',
+              'label': 'Terms of Service',
+              'path': '/terms-and-conditions',
+              'versionId': 'v-terms-2',
+              'versionNumber': 2,
+              'title': 'Terms of Service',
+              'content': '<p>Updated terms</p>',
+              'requiresAcknowledgement': true,
+            }),
+          '/api/legal/consent' when options.method == 'GET' => jsonResponse(200, {
+              'satisfied': false,
+              'pending': [
+                {
+                  'documentType': 'TERMS_OF_SERVICE',
+                  'label': 'Terms of Service',
+                  'path': '/terms-and-conditions',
+                  'versionId': 'v-terms-2',
+                  'versionNumber': 2,
+                  'title': 'Terms of Service',
+                  'content': '<p>Updated terms</p>',
+                  'requiresAcknowledgement': true,
+                },
+              ],
+            }),
+          '/api/legal/consent' when options.method == 'POST' => jsonResponse(200, {
+              'satisfied': true,
+              'acknowledged': ['v-terms-2'],
+            }),
+          '/api/legal/consent/history' => jsonResponse(200, [
+              {'versionId': 'v-terms-2', 'acceptedAt': '2026-11-22T12:00:00.000Z'},
+            ]),
+          '/api/suspension/status' => jsonResponse(200, {
+              'suspended': true,
+              'accountStatus': 'SUSPENDED',
+              'email': 'sam@example.edu',
+              'latestAppeal': {
+                'ticketNumber': 'TKT-1042',
+                'status': 'OPEN',
+                'submittedAt': '2026-11-22T10:00:00.000Z',
+              },
+              'canAppealAt': null,
+            }),
+          '/api/suspension/appeal' => jsonResponse(201, {
+              'ticketNumber': 'TKT-1043',
+              'status': 'OPEN',
+              'submittedAt': '2026-11-22T11:00:00.000Z',
+            }),
+          '/api/account/deletion-status' => jsonResponse(200, {
+              'pendingDeletion': true,
+              'deletionRequestedAt': '2026-11-01T00:00:00.000Z',
+              'scheduledPurgeAt': '2026-12-01T00:00:00.000Z',
+              'daysRemaining': 9,
+              'recoverable': true,
+              'recoveryWindowDays': 30,
+              'email': 'sam@example.edu',
+            }),
+          '/api/account/delete/request-otp' => jsonResponse(200, {
+              'otpRequired': true,
+              'maskedEmail': 's••••@example.edu',
+              'expiresAt': '2026-11-22T12:15:00.000Z',
+            }),
+          '/api/account/delete/confirm' => jsonResponse(200, {'pendingDeletion': true}),
+          '/api/account/recover/request-otp' => jsonResponse(200, {
+              'otpRequired': true,
+              'maskedEmail': 's••••@example.edu',
+              'expiresAt': '2026-11-22T12:15:00.000Z',
+            }),
+          '/api/account/recover/confirm' => jsonResponse(200, {'recovered': true}),
+          _ => jsonResponse(404, {}),
+        };
+
+    final docs = await api.legal.listDocuments();
+    expect(docs, hasLength(1));
+    expect(docs.single.requiresAcknowledgement, isTrue);
+
+    final doc = await api.legal.getDocument('TERMS_OF_SERVICE');
+    expect(doc.content, '<p>Updated terms</p>');
+
+    final consent = await api.legal.getConsentState();
+    expect(consent.satisfied, isFalse);
+    expect(consent.pending.single.versionId, 'v-terms-2');
+
+    final ack = await api.legal.acknowledge(['v-terms-2']);
+    expect(ack.satisfied, isTrue);
+    expect(ack.acknowledged, ['v-terms-2']);
+    expect(adapter.requests.where((r) => r.method == 'POST' && r.path == '/api/legal/consent').single.data, {
+      'versionIds': ['v-terms-2'],
+    });
+
+    final history = await api.legal.getHistory();
+    expect(history, hasLength(1));
+
+    final susp = await api.suspension.getStatus();
+    expect(susp.suspended, isTrue);
+    expect(susp.email, 'sam@example.edu');
+    expect(susp.latestAppeal?.ticketNumber, 'TKT-1042');
+    expect(susp.latestAppeal?.isReviewed, isFalse);
+
+    final appeal = await api.suspension.submitAppeal('This suspension was a mistake, please review my account.');
+    expect(appeal.ticketNumber, 'TKT-1043');
+    expect(adapter.to('/api/suspension/appeal').single.data, {
+      'message': 'This suspension was a mistake, please review my account.',
+    });
+
+    final delStatus = await api.account.getDeletionStatus();
+    expect(delStatus.pendingDeletion, isTrue);
+    expect(delStatus.recoverable, isTrue);
+    expect(delStatus.daysRemaining, 9);
+
+    final delChallenge = await api.account.requestDeletionOtp();
+    expect(delChallenge.emailMasked, 's••••@example.edu');
+    expect(await api.account.confirmDeletion(otp: '123456'), {'pendingDeletion': true});
+    expect(adapter.to('/api/account/delete/confirm').single.data, {'otp': '123456'});
+
+    final recChallenge = await api.account.requestRecoveryOtp();
+    expect(recChallenge.emailMasked, 's••••@example.edu');
+    expect(await api.account.confirmRecovery(otp: '654321'), {'recovered': true});
+    expect(adapter.to('/api/account/recover/confirm').single.data, {'otp': '654321'});
+
+    final user = CurrentUser.fromJson({...userJson, 'accountStatus': 'SUSPENDED'});
+    expect(user.accountStatus, 'SUSPENDED');
+  });
+
   // Unused Uint8List / RequestOptions check removed; keep file clean.
   test('ResponseBody binary smoke check', () {
     expect(Uint8List.fromList(utf8.encode('ok')).length, 2);

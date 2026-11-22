@@ -107,85 +107,92 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isVerified =
         ref.watch(sessionControllerProvider.select((s) => s.user?.isVerified ?? false));
 
-    final children = <Widget>[
-      if (isVerified)
-        const PostComposer()
-      else
-        const VerificationGate(
-          child: SizedBox.shrink(),
-        ),
-      const SizedBox(height: 11.64),
-      const RepaintBoundary(child: HomeCommunitiesStrip()),
-      const SizedBox(height: 11.64),
-    ];
+    final hasPosts = feed.postIds.isNotEmpty;
+    final showLoading = feed.loading && !hasPosts;
+    final showError = !showLoading && feed.error != null && !hasPosts;
+    final showEmpty = !showLoading && !showError && !hasPosts;
+    final showFooter = hasPosts && (feed.loadingMore || feed.loadMoreError != null);
 
-    if (feed.loading && feed.postIds.isEmpty) {
-      children.addAll(const [
-        HomePostSkeleton(showMedia: true),
-        SizedBox(height: 11.64),
-        HomePostSkeleton(),
-        SizedBox(height: 11.64),
-        HomePostSkeleton(),
-      ]);
-    } else if (feed.error != null && feed.postIds.isEmpty) {
-      children.add(
-        !online
+    // Header slot 0: PostComposer / VerificationGate
+    // Header slot 1: HomeCommunitiesStrip
+    // Body slots: lazy post rows (or 1 status/skeleton block), plus optional footer.
+    const headerSlots = 2;
+    final bodyCount = hasPosts
+        ? feed.postIds.length + (showFooter ? 1 : 0)
+        : 1;
+    final totalCount = headerSlots + bodyCount;
+
+    Widget buildItem(BuildContext context, int index) {
+      if (index == 0) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: isVerified
+              ? const PostComposer()
+              : const VerificationGate(child: SizedBox.shrink()),
+        );
+      }
+      if (index == 1) {
+        return const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: RepaintBoundary(child: HomeCommunitiesStrip()),
+        );
+      }
+
+      final bodyIndex = index - headerSlots;
+      if (showLoading) {
+        return const Column(
+          children: [
+            HomePostSkeleton(showMedia: true),
+            SizedBox(height: 8),
+            HomePostSkeleton(),
+            SizedBox(height: 8),
+            HomePostSkeleton(),
+          ],
+        );
+      }
+      if (showError) {
+        return !online
             ? const OfflineState()
             : ErrorState(
                 title: 'Could not load feed',
                 message: 'There was a problem loading your campus feed.',
                 onRetry: () => unawaited(feedNotifier.refresh()),
-              ),
-      );
-    } else if (feed.postIds.isEmpty) {
-      children.add(
-        EmptyState(
+              );
+      }
+      if (showEmpty) {
+        return EmptyState(
           icon: StateGlyphs.compose,
           title: 'No posts yet',
           message: 'Be the first to share something with your campus!',
-        ),
-      );
-    } else {
-      for (var i = 0; i < feed.postIds.length; i++) {
-        final postId = feed.postIds[i];
-        final post = ref.watch(postEntityProvider(postId));
-        if (post == null) continue;
-        if (i > 0) {
-          children.add(const SizedBox(height: 11.64));
-        }
-        children.add(
-          RepaintBoundary(
-            key: ValueKey('feed-post-$postId'),
-            child: ViewedPostDetector(
-              postId: postId,
-              onViewed: feedNotifier.notePostViewed,
-              child: PostCard(post: post),
-            ),
-          ),
+        );
+      }
+
+      if (bodyIndex < feed.postIds.length) {
+        final postId = feed.postIds[bodyIndex];
+        return _HomePostRow(
+          key: ValueKey('feed-post-$postId'),
+          postId: postId,
+          topGap: bodyIndex > 0 ? 8.0 : 0.0,
+          onViewed: feedNotifier.notePostViewed,
         );
       }
 
       if (feed.loadingMore) {
-        children.add(
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: MeetifyySpinner(size: 22)),
-          ),
-        );
-      } else if (feed.loadMoreError != null) {
-        children.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Center(
-              child: StateButton(
-                label: 'Retry loading more',
-                fontSize: 13.3,
-                onPressed: () => unawaited(feedNotifier.loadMore()),
-              ),
-            ),
-          ),
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Center(child: MeetifyySpinner(size: 22)),
         );
       }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: StateButton(
+            label: 'Retry loading more',
+            fontSize: 13.3,
+            onPressed: () => unawaited(feedNotifier.loadMore()),
+          ),
+        ),
+      );
     }
 
     return CustomPaint(
@@ -198,18 +205,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: AppPullToRefresh(
                 controller: _pullController,
                 topOffset: headerBottom,
-                quietOffline: feed.postIds.isNotEmpty,
+                quietOffline: hasPosts,
                 onRefresh: feedNotifier.refresh,
-                child: ListView(
+                child: ListView.builder(
                   controller: _scroll,
                   physics: const AlwaysScrollableScrollPhysics(),
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                   padding: EdgeInsets.fromLTRB(
                     8,
-                    headerBottom + 10,
+                    headerBottom + 8,
                     8,
                     bottomPadding,
                   ),
-                  children: children,
+                  itemCount: totalCount,
+                  itemBuilder: buildItem,
                 ),
               ),
             ),
@@ -236,6 +245,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Isolated per-post feed row so mutating one post (like, bookmark, vote)
+/// rebuilds only that single card instead of the entire HomeScreen list.
+class _HomePostRow extends ConsumerWidget {
+  const _HomePostRow({
+    super.key,
+    required this.postId,
+    required this.topGap,
+    required this.onViewed,
+  });
+
+  final String postId;
+  final double topGap;
+  final ValueChanged<String> onViewed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final post = ref.watch(postEntityProvider(postId));
+    if (post == null) return const SizedBox.shrink();
+    final card = ViewedPostDetector(
+      postId: postId,
+      onViewed: onViewed,
+      child: PostCard(post: post),
+    );
+    if (topGap <= 0) return card;
+    return Padding(
+      padding: EdgeInsets.only(top: topGap),
+      child: card,
     );
   }
 }

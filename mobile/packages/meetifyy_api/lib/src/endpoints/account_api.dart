@@ -32,7 +32,9 @@ class OtpChallenge {
   factory OtpChallenge.fromJson(Object? data) {
     final map = JsonReader.mapOrNull(data) ?? const <String, Object?>{};
     return OtpChallenge(
-      emailMasked: JsonReader.stringOrNull(map, 'emailMasked') ?? '',
+      emailMasked: JsonReader.stringOrNull(map, 'emailMasked') ??
+          JsonReader.stringOrNull(map, 'maskedEmail') ??
+          '',
       expiresAt: DateTime.tryParse(JsonReader.stringOrNull(map, 'expiresAt') ?? ''),
       resendAvailableAt: DateTime.tryParse(JsonReader.stringOrNull(map, 'resendAvailableAt') ?? ''),
     );
@@ -41,6 +43,41 @@ class OtpChallenge {
   final String emailMasked;
   final DateTime? expiresAt;
   final DateTime? resendAvailableAt;
+}
+
+/// Scheduled account-deletion status (`GET /api/account/deletion-status`).
+@immutable
+class AccountDeletionStatus {
+  const AccountDeletionStatus({
+    required this.pendingDeletion,
+    this.deletionRequestedAt,
+    this.scheduledPurgeAt,
+    this.daysRemaining,
+    this.recoverable = false,
+    this.recoveryWindowDays = 30,
+    this.email,
+  });
+
+  factory AccountDeletionStatus.fromJson(Object? data) {
+    final map = JsonReader.mapOrNull(data) ?? const <String, Object?>{};
+    return AccountDeletionStatus(
+      pendingDeletion: JsonReader.boolOr(map, 'pendingDeletion', false),
+      deletionRequestedAt: DateTime.tryParse(JsonReader.stringOrNull(map, 'deletionRequestedAt') ?? ''),
+      scheduledPurgeAt: DateTime.tryParse(JsonReader.stringOrNull(map, 'scheduledPurgeAt') ?? ''),
+      daysRemaining: JsonReader.intOrNull(map, 'daysRemaining'),
+      recoverable: JsonReader.boolOr(map, 'recoverable', false),
+      recoveryWindowDays: JsonReader.intOr(map, 'recoveryWindowDays', 30),
+      email: JsonReader.stringOrNull(map, 'email'),
+    );
+  }
+
+  final bool pendingDeletion;
+  final DateTime? deletionRequestedAt;
+  final DateTime? scheduledPurgeAt;
+  final int? daysRemaining;
+  final bool recoverable;
+  final int recoveryWindowDays;
+  final String? email;
 }
 
 /// `/api/account/*` (core/api/endpoints.js `accountEmailApi`, `reauthApi`).
@@ -93,5 +130,37 @@ class AccountApi {
         '/api/account/email/verify',
         (data) => JsonReader.stringOrNull(JsonReader.mapOrNull(data) ?? const <String, Object?>{}, 'email'),
         body: {'code': code, 'reauthToken': reauthToken},
+      );
+
+  /// `GET /api/account/deletion-status`.
+  Future<AccountDeletionStatus> getDeletionStatus() => _client.get(
+        '/api/account/deletion-status',
+        AccountDeletionStatus.fromJson,
+      );
+
+  /// `POST /api/account/delete/request-otp`.
+  Future<OtpChallenge> requestDeletionOtp() => _client.post(
+        '/api/account/delete/request-otp',
+        OtpChallenge.fromJson,
+      );
+
+  /// `POST /api/account/delete/confirm`.
+  Future<Map<String, Object?>> confirmDeletion({required String otp}) => _client.post(
+        '/api/account/delete/confirm',
+        ApiClient.objectBody,
+        body: {'otp': otp},
+      );
+
+  /// `POST /api/account/recover/request-otp`.
+  Future<OtpChallenge> requestRecoveryOtp() => _client.post(
+        '/api/account/recover/request-otp',
+        OtpChallenge.fromJson,
+      );
+
+  /// `POST /api/account/recover/confirm`.
+  Future<Map<String, Object?>> confirmRecovery({required String otp}) => _client.post(
+        '/api/account/recover/confirm',
+        ApiClient.objectBody,
+        body: {'otp': otp},
       );
 }

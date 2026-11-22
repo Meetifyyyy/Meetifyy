@@ -31,6 +31,8 @@ class CommentTreeView extends StatelessWidget {
     required this.threads,
     required this.postAuthorId,
     this.replyTargetId,
+    this.highlightCommentId,
+    this.commentKeys,
     required this.onReply,
     required this.onLike,
     required this.onDelete,
@@ -39,6 +41,8 @@ class CommentTreeView extends StatelessWidget {
   final List<CommentThread> threads;
   final String postAuthorId;
   final String? replyTargetId;
+  final String? highlightCommentId;
+  final Map<String, GlobalKey>? commentKeys;
   final ValueChanged<Comment> onReply;
   final ValueChanged<Comment> onLike;
   final ValueChanged<Comment> onDelete;
@@ -73,6 +77,8 @@ class CommentTreeView extends StatelessWidget {
               thread: threads[i],
               postAuthorId: postAuthorId,
               replyTargetId: replyTargetId,
+              highlightCommentId: highlightCommentId,
+              commentKeys: commentKeys,
               onReply: onReply,
               onLike: onLike,
               onDelete: onDelete,
@@ -90,6 +96,8 @@ class _CommentThreadBlock extends StatefulWidget {
     required this.thread,
     required this.postAuthorId,
     this.replyTargetId,
+    this.highlightCommentId,
+    this.commentKeys,
     required this.onReply,
     required this.onLike,
     required this.onDelete,
@@ -98,6 +106,8 @@ class _CommentThreadBlock extends StatefulWidget {
   final CommentThread thread;
   final String postAuthorId;
   final String? replyTargetId;
+  final String? highlightCommentId;
+  final Map<String, GlobalKey>? commentKeys;
   final ValueChanged<Comment> onReply;
   final ValueChanged<Comment> onLike;
   final ValueChanged<Comment> onDelete;
@@ -112,10 +122,19 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
   bool _forceExpanded = false;
 
   @override
+  void initState() {
+    super.initState();
+    final highlight = widget.highlightCommentId;
+    if (highlight != null && widget.thread.replies.any((r) => r.id == highlight)) {
+      _forceExpanded = true;
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant _CommentThreadBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Auto-expand when a new reply is added to this thread or user taps Reply
-    // on anything inside this thread.
+    // Auto-expand when a new reply is added to this thread, user taps Reply
+    // on anything inside this thread, or a reply inside is highlighted.
     final oldCount = oldWidget.thread.replies.length;
     final newCount = widget.thread.replies.length;
     if (newCount > oldCount) {
@@ -125,6 +144,10 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
     if (targetId != null &&
         (targetId == widget.thread.root.id ||
             widget.thread.replies.any((r) => r.id == targetId))) {
+      _forceExpanded = true;
+    }
+    final highlight = widget.highlightCommentId;
+    if (highlight != null && widget.thread.replies.any((r) => r.id == highlight)) {
       _forceExpanded = true;
     }
   }
@@ -151,10 +174,12 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         CommentNodeView(
+          key: widget.commentKeys?[widget.thread.root.id],
           comment: widget.thread.root,
           postAuthorId: widget.postAuthorId,
           isReply: false,
           isReplying: widget.replyTargetId == widget.thread.root.id,
+          isHighlighted: widget.highlightCommentId == widget.thread.root.id,
           onReply: () => _handleReply(widget.thread.root),
           onLike: () => widget.onLike(widget.thread.root),
           onDelete: () => widget.onDelete(widget.thread.root),
@@ -170,10 +195,13 @@ class _CommentThreadBlockState extends State<_CommentThreadBlock> {
                 for (var i = 0; i < visibleReplies.length; i++) ...[
                   const SizedBox(height: 10),
                   CommentNodeView(
+                    key: widget.commentKeys?[visibleReplies[i].id],
                     comment: visibleReplies[i],
                     postAuthorId: widget.postAuthorId,
                     isReply: true,
                     isReplying: widget.replyTargetId == visibleReplies[i].id,
+                    isHighlighted:
+                        widget.highlightCommentId == visibleReplies[i].id,
                     rootCommentId: widget.thread.root.id,
                     parentAuthorUsername: widget
                         .thread.parentUsernamesByCommentId[visibleReplies[i].id],
@@ -229,6 +257,7 @@ class CommentNodeView extends ConsumerWidget {
     required this.postAuthorId,
     required this.isReply,
     this.isReplying = false,
+    this.isHighlighted = false,
     this.rootCommentId,
     this.parentAuthorUsername,
     required this.onReply,
@@ -240,6 +269,7 @@ class CommentNodeView extends ConsumerWidget {
   final String postAuthorId;
   final bool isReply;
   final bool isReplying;
+  final bool isHighlighted;
   final String? rootCommentId;
   final String? parentAuthorUsername;
   final VoidCallback onReply;
@@ -288,8 +318,8 @@ class CommentNodeView extends ConsumerWidget {
     final currentUserId =
         ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final isOwn = currentUserId != null && currentUserId == comment.author.id;
-    final canDelete = currentUserId != null &&
-        (isOwn || currentUserId == postAuthorId);
+    final canDelete = comment.canDelete ??
+        (currentUserId != null && (isOwn || currentUserId == postAuthorId));
 
     if (comment.isDeleted) {
       return Row(
@@ -328,13 +358,28 @@ class CommentNodeView extends ConsumerWidget {
         comment.parentId != null &&
         comment.parentId != rootCommentId &&
         (parentAuthorUsername?.trim().isNotEmpty ?? false);
-    final displayBody = showReplyTarget &&
-            !comment.content
-                .trimLeft()
-                .toLowerCase()
-                .startsWith('@${parentAuthorUsername!.toLowerCase()}')
-        ? '@$parentAuthorUsername ${comment.content}'
+    final prependParent = showReplyTarget &&
+        !comment.content
+            .trimLeft()
+            .toLowerCase()
+            .startsWith('@${parentAuthorUsername!.toLowerCase()}');
+    final replyPrefix = prependParent ? '@$parentAuthorUsername ' : '';
+    final displayBody = prependParent
+        ? '$replyPrefix${comment.content}'
         : comment.content;
+    final displayMentions = comment.mentions.isEmpty
+        ? null
+        : prependParent
+            ? [
+                PostMention(
+                  userId: '',
+                  username: parentAuthorUsername!,
+                  start: 0,
+                  end: 1 + parentAuthorUsername!.length,
+                ),
+                for (final m in comment.mentions) m.shift(replyPrefix.length),
+              ]
+            : comment.mentions;
 
     final activeLikeColor =
         colors.isDark ? const Color(0xFF60A5FA) : colors.primary;
@@ -476,6 +521,7 @@ class CommentNodeView extends ConsumerWidget {
               const SizedBox(height: 1.5),
               RichTextView(
                 text: displayBody,
+                mentions: displayMentions,
                 truncate: true,
                 maxChars: 220,
                 maxLines: 5,
@@ -561,10 +607,10 @@ class CommentNodeView extends ConsumerWidget {
       ],
     );
 
-    if (!isReplying) return row;
+    if (!isReplying && !isHighlighted) return row;
 
-    // Bleed the active-reply tint outside the row bounds so activating Reply
-    // never shifts the comment's position (`CommentNode.module.css` ::before).
+    // Bleed the active-reply / highlight tint outside the row bounds so
+    // activating Reply or highlighting a deep-linked comment never shifts layout.
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -576,7 +622,7 @@ class CommentNodeView extends ConsumerWidget {
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.07),
+                color: colors.primary.withValues(alpha: isHighlighted ? 0.12 : 0.07),
                 borderRadius: BorderRadius.circular(12),
               ),
             ),

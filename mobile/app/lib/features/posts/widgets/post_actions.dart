@@ -140,12 +140,6 @@ class _PostActionsState extends State<PostActions>
         isDark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
     final activeLikeText =
         isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
-    final activeLikeBg = isDark
-        ? const Color.fromRGBO(37, 99, 235, 0.24)
-        : const Color.fromRGBO(37, 99, 235, 0.12);
-    final activeLikeBorder = isDark
-        ? const Color.fromRGBO(59, 130, 246, 0.34)
-        : const Color.fromRGBO(37, 99, 235, 0.18);
     final idleColor = colors.textMuted;
 
     return FadeEarly(
@@ -170,59 +164,45 @@ class _PostActionsState extends State<PostActions>
                       pressedScale: 0.94,
                       semanticLabel:
                           widget.isLiked ? 'Unlike post' : 'Like post',
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: widget.isLiked
-                              ? activeLikeBg
-                              : const Color(0x00000000),
-                          border: widget.isLiked
-                              ? Border.all(
-                                  color: activeLikeBorder,
-                                  width: 0.75,
-                                )
-                              : null,
-                          borderRadius: BorderRadius.circular(Radii.full),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 11.5),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              AnimatedBuilder(
-                                animation: _pop,
-                                builder: (context, child) => Transform.scale(
-                                  scale: _thumbScale,
-                                  child: child,
-                                ),
-                                child: MeetifyyIcon(
-                                  widget.isLiked
-                                      ? PostActions.thumbUpSolid
-                                      : PostActions.thumbUpOutline,
-                                  size: 17.5,
-                                  color: widget.isLiked
-                                      ? activeLikeIcon
-                                      : idleColor,
-                                ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 11.5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            AnimatedBuilder(
+                              animation: _pop,
+                              builder: (context, child) => Transform.scale(
+                                scale: _thumbScale,
+                                child: child,
                               ),
-                              const SizedBox(width: 5.5),
-                              Text(
-                                '${widget.likesCount}',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 13.4,
-                                  height: 1.0,
-                                  weight: FontWeight.w600,
-                                  color: widget.isLiked
-                                      ? activeLikeText
-                                      : idleColor,
-                                ).copyWith(
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                              child: MeetifyyIcon(
+                                widget.isLiked
+                                    ? PostActions.thumbUpSolid
+                                    : PostActions.thumbUpOutline,
+                                size: 17.5,
+                                color: widget.isLiked
+                                    ? activeLikeIcon
+                                    : idleColor,
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 5.5),
+                            Text(
+                              '${widget.likesCount}',
+                              style: MeetifyyFonts.interStyle(
+                                size: 13.4,
+                                height: 1.0,
+                                weight: FontWeight.w600,
+                                color: widget.isLiked
+                                    ? activeLikeText
+                                    : idleColor,
+                              ).copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

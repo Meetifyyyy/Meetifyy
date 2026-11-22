@@ -27,9 +27,11 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-class _AlwaysOnline extends OnlineStatus {
+class _ToggleableOnline extends OnlineStatus {
   @override
   bool build() => true;
+
+  void setOnline(bool value) => state = value;
 }
 
 class _MemorySessionStore implements SessionStore {
@@ -129,6 +131,8 @@ class _MockApiAdapter implements HttpClientAdapter {
     required this.communities,
     this.bookmarks = const <Map<String, Object?>>[],
     this.commentsByPost = const <String, List<Map<String, Object?>>>{},
+    this.extraCommentsByPost = const <String, List<Map<String, Object?>>>{},
+    this.publicPostById = const <String, Map<String, Object?>>{},
     this.postDetailGate,
   });
 
@@ -136,8 +140,12 @@ class _MockApiAdapter implements HttpClientAdapter {
   final List<Map<String, Object?>> communities;
   final List<Map<String, Object?>> bookmarks;
   final Map<String, List<Map<String, Object?>>> commentsByPost;
+  final Map<String, List<Map<String, Object?>>> extraCommentsByPost;
+  final Map<String, Map<String, Object?>> publicPostById;
   final Completer<void>? postDetailGate;
   final List<String> calls = <String>[];
+  Map<String, Object?>? lastPostBody;
+  Map<String, Object?>? lastCommentBody;
 
   ResponseBody _json(int status, Object body) => ResponseBody.fromString(
         jsonEncode(body),
@@ -168,6 +176,7 @@ class _MockApiAdapter implements HttpClientAdapter {
     }
     if (method == 'POST' && path == '/api/posts') {
       final body = options.data is Map ? Map<String, Object?>.from(options.data! as Map) : <String, Object?>{};
+      lastPostBody = body;
       final pollRaw = body['poll'] is Map ? Map<String, Object?>.from(body['poll']! as Map) : null;
       final created = <String, Object?>{
         'id': 'p-new',
@@ -178,6 +187,7 @@ class _MockApiAdapter implements HttpClientAdapter {
           'displayName': 'Aarav Sharma',
         },
         'text': body['text'] ?? '',
+        if (body['mentions'] != null) 'mentions': body['mentions'],
         'likeCount': 0,
         'commentCount': 0,
         'isLiked': false,
@@ -231,8 +241,14 @@ class _MockApiAdapter implements HttpClientAdapter {
     if (method == 'DELETE' && path.startsWith('/api/posts/')) {
       return _json(200, {'deleted': true});
     }
+    if (method == 'GET' && path == '/api/users/mention-search') {
+      return _json(200, [
+        {'id': 'u-john', 'username': 'john.doe', 'displayName': 'John Doe'},
+      ]);
+    }
     if (method == 'POST' && path.endsWith('/comments')) {
       final body = options.data is Map ? Map<String, Object?>.from(options.data! as Map) : <String, Object?>{};
+      lastCommentBody = body;
       return _json(201, {
         'id': 'c-new',
         'postId': 'p-1',
@@ -240,14 +256,25 @@ class _MockApiAdapter implements HttpClientAdapter {
         'authorId': 'u-me',
         'author': {'id': 'u-me', 'username': 'aarav', 'displayName': 'Aarav Sharma'},
         'text': body['text'] ?? '',
+        if (body['mentions'] != null) 'mentions': body['mentions'],
         'likeCount': 0,
         'isLiked': false,
         'createdAt': '2026-11-22T03:05:00.000Z',
       });
     }
+    if (method == 'GET' && path.endsWith('/comments')) {
+      final parts = path.split('/');
+      final id = parts[parts.length - 2];
+      return _json(200, {
+        'comments': extraCommentsByPost[id] ?? const <Map<String, Object?>>[],
+        'nextCursor': null,
+      });
+    }
     if (method == 'GET' && path.startsWith('/api/share/post/')) {
       final id = path.split('/').last;
       if (id == 'missing') return _json(404, {'message': 'Not found'});
+      final custom = publicPostById[id];
+      if (custom != null) return _json(200, {'post': custom});
       return _json(200, {
         'post': {
           'id': id,
@@ -274,6 +301,7 @@ class _MockApiAdapter implements HttpClientAdapter {
       return _json(200, {
         ...found,
         'comments': commentsByPost[id] ?? const <Map<String, Object?>>[],
+        if (extraCommentsByPost.containsKey(id)) 'commentsNextCursor': 'cursor-2',
       });
     }
     if (method == 'GET' && path == '/api/notifications/unread-count') {
@@ -411,13 +439,23 @@ List<Map<String, Object?>> _fixtureComments() => [
       },
     ];
 
-Future<({ProviderContainer container, GoRouter router, _MockApiAdapter adapter})> _pumpApp(
+Future<
+    ({
+      ProviderContainer container,
+      GoRouter router,
+      _MockApiAdapter adapter,
+      _MemoryDraftsStore drafts,
+      _ToggleableOnline online,
+    })> _pumpApp(
   WidgetTester tester, {
   SessionState? session,
   List<Map<String, Object?>>? posts,
   List<Map<String, Object?>>? communities,
   List<Map<String, Object?>>? bookmarks,
   Map<String, List<Map<String, Object?>>>? commentsByPost,
+  Map<String, List<Map<String, Object?>>>? extraCommentsByPost,
+  Map<String, Map<String, Object?>>? publicPostById,
+  _MemoryDraftsStore? draftsStore,
   Completer<void>? postDetailGate,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
@@ -426,11 +464,15 @@ Future<({ProviderContainer container, GoRouter router, _MockApiAdapter adapter})
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
   final store = _MemorySessionStore();
+  final drafts = draftsStore ?? _MemoryDraftsStore();
+  final online = _ToggleableOnline();
   final adapter = _MockApiAdapter(
     posts: posts ?? _fixturePosts(),
     communities: communities ?? _fixtureCommunities(),
     bookmarks: bookmarks ?? [_fixturePosts()[1]],
     commentsByPost: commentsByPost ?? {'p-1': _fixtureComments()},
+    extraCommentsByPost: extraCommentsByPost ?? const {},
+    publicPostById: publicPostById ?? const {},
     postDetailGate: postDetailGate,
   );
   final resolvedSession =
@@ -441,9 +483,9 @@ Future<({ProviderContainer container, GoRouter router, _MockApiAdapter adapter})
       initialSessionProvider.overrideWithValue(resolvedSession),
       sessionStoreProvider.overrideWithValue(store),
       feedSnapshotStoreProvider.overrideWithValue(_MemoryFeedSnapshotStore()),
-      draftsStoreProvider.overrideWithValue(_MemoryDraftsStore()),
+      draftsStoreProvider.overrideWithValue(drafts),
       localFlagsProvider.overrideWithValue(_MemoryFlagsStore()),
-      onlineProvider.overrideWith(_AlwaysOnline.new),
+      onlineProvider.overrideWith(() => online),
       realtimeProvider.overrideWithValue(null),
       appConfigProvider.overrideWithValue(
         AppConfig.parse(const {
@@ -476,7 +518,13 @@ Future<({ProviderContainer container, GoRouter router, _MockApiAdapter adapter})
   );
   await tester.pumpAndSettle();
   final router = container.read(appRouterProvider);
-  return (container: container, router: router, adapter: adapter);
+  return (
+    container: container,
+    router: router,
+    adapter: adapter,
+    drafts: drafts,
+    online: online,
+  );
 }
 
 void main() {
@@ -568,9 +616,13 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Share post').first);
     await tester.pumpAndSettle();
     expect(find.text('Share Post'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('X'), findsOneWidget);
+    expect(find.text('LinkedIn'), findsOneWidget);
+    expect(find.text('Reddit'), findsOneWidget);
     await tester.tap(find.text('Copy link'));
     await tester.pumpAndSettle();
-    expect(copiedText, 'https://meetifyy.app/post/p-1');
+    expect(copiedText, 'https://meetifyy.example.test/post/p-1');
 
     // Open menu on Meera's post (2nd post) and file a report
     await tester.ensureVisible(find.bySemanticsLabel('More options').last);
@@ -705,6 +757,38 @@ void main() {
     expect(playIcons, isEmpty);
   });
 
+  testWidgets('MediaGrid carousel sizes mixed landscape, square, and portrait items proportionally at one row height', (tester) async {
+    final mixedPosts = <Map<String, Object?>>[
+      {
+        'id': 'p-mixed',
+        'authorId': 'u-other',
+        'author': {'id': 'u-other', 'username': 'ananya', 'displayName': 'Ananya Rao'},
+        'text': 'Mixed aspect ratio gallery',
+        'media': [
+          {'url': 'https://example.invalid/wide.jpg', 'type': 'image', 'width': 1600, 'height': 900},
+          {'url': 'https://example.invalid/square.jpg', 'type': 'image', 'width': 1000, 'height': 1000},
+          {'url': 'https://example.invalid/tall.jpg', 'type': 'image', 'width': 900, 'height': 1200},
+        ],
+        'likeCount': 3,
+        'commentCount': 0,
+        'isLiked': false,
+        'isBookmarked': false,
+        'createdAt': '2026-11-22T01:00:00.000Z',
+      },
+    ];
+
+    final env = await _pumpApp(tester, posts: mixedPosts);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final wideSize = tester.getSize(find.byKey(const ValueKey('carousel-tile-p-mixed-0')));
+    final squareSize = tester.getSize(find.byKey(const ValueKey('carousel-tile-p-mixed-1')));
+    // Same uniform row height; wide tile is wider than square tile (~1.78x)
+    expect(wideSize.height, closeTo(squareSize.height, 0.5));
+    expect(wideSize.width, greaterThan(squareSize.width * 1.5));
+    expect(squareSize.width, closeTo(squareSize.height, 0.5));
+  });
+
   testWidgets('PostActions pill matches share button height and vertical alignment', (tester) async {
     final env = await _pumpApp(tester);
     env.router.go('/home');
@@ -730,7 +814,7 @@ void main() {
 
     final collapsedHeight = tester.getSize(find.byType(PostComposer)).height;
     final communitiesStartTop = tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy;
-    expect(collapsedHeight, closeTo(60.13, 2.5));
+    expect(collapsedHeight, closeTo(68.8, 2.5));
 
     // Open composer
     await tester.tap(find.byType(PostComposer));
@@ -826,5 +910,192 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CommentsSkeleton), findsNothing);
     expect(find.text('Count me in!'), findsOneWidget);
+  });
+
+  testWidgets('PollEditor rejects duplicate options and displays remaining character counter near limit', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PostComposer));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Toggle poll'));
+    await tester.pumpAndSettle();
+
+    final editables = find.byType(EditableText);
+    await tester.enterText(editables.at(1), 'Pizza');
+    await tester.enterText(editables.at(2), 'pizza');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Each option needs to be different'), findsOneWidget);
+    expect(env.container.read(postComposerProvider).canSubmit, isFalse);
+
+    // Typing near the 100-char limit surfaces remaining character counter (100 - 80 = 20)
+    await tester.enterText(editables.at(2), 'A' * 80);
+    await tester.pumpAndSettle();
+    expect(find.text('20'), findsOneWidget);
+    expect(find.text('Each option needs to be different'), findsNothing);
+    expect(env.container.read(postComposerProvider).canSubmit, isTrue);
+  });
+
+  testWidgets('PostComposer submits structured @mentions including dots', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PostComposer));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).first, 'Hey @john.d');
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+
+    expect(find.text('@john.doe'), findsOneWidget);
+    await tester.tap(find.text('@john.doe'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Post'));
+    await tester.pumpAndSettle();
+
+    expect(env.adapter.lastPostBody?['text'], 'Hey @john.doe');
+    expect(env.adapter.lastPostBody?['mentions'], [
+      {'userId': 'u-john', 'username': 'john.doe', 'start': 4, 'end': 13},
+    ]);
+  });
+
+  testWidgets('CommentNode honors moderator canDelete, PostDetail persists drafts and auto-loads more comments', (tester) async {
+    final drafts = _MemoryDraftsStore();
+    await drafts.save('u-me', 'comment:p-1', 'Saved draft reply');
+
+    final modComments = [
+      for (var i = 0; i < 8; i++)
+        {
+          'id': 'cm-m-$i',
+          'postId': 'p-1',
+          'authorId': 'u-other-$i',
+          'author': {'id': 'u-other-$i', 'username': 'user$i', 'displayName': 'User $i'},
+          'text': 'Moderator-deletable comment #$i with enough content to scroll.',
+          'canDelete': i == 0,
+          'likeCount': 0,
+          'isLiked': false,
+          'createdAt': '2026-11-22T01:1$i:00.000Z',
+        },
+    ];
+    final extraPage = [
+      {
+        'id': 'cm-extra-1',
+        'postId': 'p-1',
+        'authorId': 'u-extra',
+        'author': {'id': 'u-extra', 'username': 'extra', 'displayName': 'Extra User'},
+        'text': 'Loaded automatically on scroll!',
+        'likeCount': 0,
+        'isLiked': false,
+        'createdAt': '2026-11-22T00:10:00.000Z',
+      },
+    ];
+
+    final env = await _pumpApp(
+      tester,
+      posts: [
+        {
+          ..._fixturePosts()[1], // authored by u-other (not u-me)
+          'id': 'p-1',
+        },
+      ],
+      commentsByPost: {'p-1': modComments},
+      extraCommentsByPost: {'p-1': extraPage},
+      draftsStore: drafts,
+    );
+    env.router.go('/post/p-1?commentId=cm-m-0');
+    await tester.pumpAndSettle();
+
+    // Restored per-post comment draft appears in ReplyDock
+    expect(find.text('Saved draft reply'), findsOneWidget);
+
+    // Moderator comment (cm-m-0, scrolled into view by highlightCommentId) shows Delete via canDelete: true
+    final modCommentFinder = find.ancestor(
+      of: find.textContaining('Moderator-deletable comment #0'),
+      matching: find.byType(CommentNodeView),
+    );
+    await tester.ensureVisible(modCommentFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: modCommentFinder,
+        matching: find.bySemanticsLabel('More options'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsOneWidget);
+    // Close popover menu by tapping outside
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // Scroll to bottom auto-loads next comments page
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    expect(env.adapter.calls, contains('GET /api/posts/p-1/comments'));
+    expect(find.text('Loaded automatically on scroll!'), findsOneWidget);
+  });
+
+  testWidgets('PublicPostScreen renders video note, photo/poll overflow captions, and saves redirectIntent on mount', (tester) async {
+    final env = await _pumpApp(
+      tester,
+      session: SessionState.signedOut,
+      publicPostById: {
+        'p-rich': {
+          'id': 'p-rich',
+          'author': {'username': 'meera', 'displayName': 'Meera Nair'},
+          'text': 'Campus fest highlights!',
+          'gallery': [
+            {'url': 'https://example.invalid/1.jpg', 'width': 800, 'height': 600},
+          ],
+          'imageCount': 3,
+          'videoCount': 2,
+          'isPoll': true,
+          'pollOptions': ['Stage A', 'Stage B'],
+          'pollOptionCount': 4,
+        },
+      },
+    );
+    env.router.go('/post/p-rich');
+    await tester.pumpAndSettle();
+
+    // Redirect intent saved on mount without needing a button tap
+    expect(env.container.read(redirectIntentProvider).pending, '/post/p-rich');
+    expect(find.text('+2 more photos in this post'), findsOneWidget);
+    expect(find.text('This post contains 2 videos.'), findsOneWidget);
+    expect(find.text('+2 more options'), findsOneWidget);
+  });
+
+  testWidgets('OfflineNotice announces offline/online transitions and re-tapping Home requests feedTop', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    // Silent on initial online launch
+    expect(find.text("You're offline"), findsNothing);
+    expect(find.text('Back online'), findsNothing);
+
+    // Going offline announces "You're offline"
+    env.online.setOnline(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text("You're offline"), findsOneWidget);
+
+    // Returning online announces "Back online"
+    env.online.setOnline(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Back online'), findsOneWidget);
+
+    // Wait for toast to auto-dismiss before tapping BottomNav
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    // Re-tapping active Home tab bumps feedTopProvider
+    final beforeTick = env.container.read(feedTopProvider);
+    await tester.tap(find.descendant(of: find.byType(BottomNav), matching: find.bySemanticsLabel('Home')));
+    await tester.pumpAndSettle();
+    expect(env.container.read(feedTopProvider), beforeTick + 1);
   });
 }

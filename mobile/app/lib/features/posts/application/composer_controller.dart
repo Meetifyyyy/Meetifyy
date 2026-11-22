@@ -11,6 +11,7 @@ import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/storage/drafts_store.dart';
+import '../../../core/utils/mentions.dart';
 import '../../../core/utils/text_limit.dart';
 import 'post_cache.dart';
 
@@ -30,6 +31,8 @@ class ComposerMediaAttachment {
     required this.width,
     required this.height,
     required this.filename,
+    this.isVideo = false,
+    this.contentType = 'image/png',
     this.uploaded,
     this.thumbUploaded,
     this.uploading = false,
@@ -41,6 +44,8 @@ class ComposerMediaAttachment {
   final int width;
   final int height;
   final String filename;
+  final bool isVideo;
+  final String contentType;
   final UploadedMedia? uploaded;
   final UploadedMedia? thumbUploaded;
   final bool uploading;
@@ -61,6 +66,8 @@ class ComposerMediaAttachment {
       width: width,
       height: height,
       filename: filename,
+      isVideo: isVideo,
+      contentType: contentType,
       uploaded: uploaded ?? this.uploaded,
       thumbUploaded: thumbUploaded ?? this.thumbUploaded,
       uploading: uploading ?? this.uploading,
@@ -99,17 +106,31 @@ class PostComposerState {
           if (opt.trim().isNotEmpty) opt.trim(),
       ];
 
-  bool get isPollValid =>
-      !showPoll ||
-      (filledPollOptions.length >= minPollOptions &&
-          pollOptions.every((o) => o.trim().length <= maxPollOptionLength));
+  /// Validation message blocking poll submission, or null when valid
+  /// (`PostComposer.jsx` `pollProblemOf`).
+  String? get pollProblem {
+    if (!showPoll) return null;
+    final filled = filledPollOptions;
+    if (filled.length < minPollOptions) return 'Add at least two options';
+    final seen = <String>{};
+    for (final text in filled) {
+      final key = text.toLowerCase();
+      if (!seen.add(key)) return 'Each option needs to be different';
+    }
+    if (pollOptions.any((o) => o.trim().length > maxPollOptionLength)) {
+      return 'Poll options can be up to $maxPollOptionLength characters';
+    }
+    return null;
+  }
+
+  bool get isPollValid => !showPoll || pollProblem == null;
 
   bool get canSubmit {
     if (submitting || hasAnyUploadInFlight || hasAnyUploadError) return false;
     if (content.length > postMaxLength) return false;
     final hasText = content.trim().isNotEmpty;
     final hasMedia = media.isNotEmpty && media.every((m) => m.isReady);
-    final hasValidPoll = showPoll && filledPollOptions.length >= minPollOptions;
+    final hasValidPoll = showPoll && pollProblem == null;
     if (showPoll && !hasValidPoll) return false;
     return hasText || hasMedia || hasValidPoll;
   }
@@ -147,6 +168,7 @@ class PostComposerController extends Notifier<PostComposerState> {
   static const String draftKey = 'post:home';
   Timer? _draftTimer;
   int _localCounter = 0;
+  final Map<String, PostAuthor> _mentionedUsers = <String, PostAuthor>{};
 
   MeetifyyApi get _api => ref.read(apiProvider);
   DraftsStore get _drafts => ref.read(draftsStoreProvider);
@@ -167,6 +189,15 @@ class PostComposerController extends Notifier<PostComposerState> {
     if (!ref.mounted) return;
     final saved = _drafts.readSync(userId, draftKey);
     if (saved != null && !saved.isEmpty && state.content.isEmpty) {
+      for (final m in saved.mentions) {
+        if (m.userId.isNotEmpty && m.username.isNotEmpty) {
+          _mentionedUsers[m.username.toLowerCase()] = PostAuthor(
+            id: m.userId,
+            username: m.username,
+            displayName: m.username,
+          );
+        }
+      }
       state = state.copyWith(
         content: saved.text,
         draftLoaded: true,
@@ -174,6 +205,12 @@ class PostComposerController extends Notifier<PostComposerState> {
     } else {
       state = state.copyWith(draftLoaded: true);
     }
+  }
+
+  void recordMention(PostAuthor user) {
+    if (user.id.isEmpty || user.username.isEmpty) return;
+    _mentionedUsers[user.username.toLowerCase()] = user;
+    _scheduleDraftSave(state.content);
   }
 
   void expand({bool withPoll = false}) {
@@ -207,8 +244,17 @@ class PostComposerController extends Notifier<PostComposerState> {
     _draftTimer?.cancel();
     final userId = _userId;
     if (userId == null) return;
+    final mentions = extractStructuredMentions(text, _mentionedUsers);
     _draftTimer = Timer(const Duration(milliseconds: 250), () {
-      unawaited(_drafts.save(userId, draftKey, text, maxLength: postMaxChars));
+      unawaited(
+        _drafts.save(
+          userId,
+          draftKey,
+          text,
+          mentions: mentions,
+          maxLength: postMaxChars,
+        ),
+      );
     });
   }
 
@@ -266,6 +312,10 @@ class PostComposerController extends Notifier<PostComposerState> {
     try {
       final picked = await ref.read(imagePickerProvider)(source);
       if (picked == null || !ref.mounted) return;
+      if (picked.bytes.lengthInBytes > maxPostImageBytes) {
+        state = state.copyWith(error: postImageTooLargeMessage);
+        return;
+      }
       if (state.media.length >= maxPostMediaItems) {
         state = state.copyWith(
           error: 'You can attach up to $maxPostMediaItems media items per post.',
@@ -280,6 +330,48 @@ class PostComposerController extends Notifier<PostComposerState> {
         width: picked.width,
         height: picked.height,
         filename: picked.filename,
+        contentType: picked.contentType,
+        uploading: true,
+      );
+      state = state.copyWith(
+        isExpanded: true,
+        media: [...state.media, item],
+        clearError: true,
+      );
+      await _uploadItem(localId);
+    } on ImageUploadException catch (e) {
+      if (!ref.mounted) return;
+      state = state.copyWith(error: e.message);
+    }
+  }
+
+  /// Picks a video and starts its background upload (`PostComposer.jsx`).
+  Future<void> pickAndAttachVideo({ImageSource source = ImageSource.gallery}) async {
+    if (state.media.length >= maxPostMediaItems) {
+      state = state.copyWith(
+        error: 'You can attach up to $maxPostMediaItems media items per post.',
+      );
+      return;
+    }
+    try {
+      final picked = await ref.read(videoPickerProvider)(source);
+      if (picked == null || !ref.mounted) return;
+      if (state.media.length >= maxPostMediaItems) {
+        state = state.copyWith(
+          error: 'You can attach up to $maxPostMediaItems media items per post.',
+        );
+        return;
+      }
+      _localCounter++;
+      final localId = 'composer-media-$_localCounter';
+      final item = ComposerMediaAttachment(
+        localId: localId,
+        previewBytes: picked.bytes,
+        width: 1280,
+        height: 720,
+        filename: picked.filename,
+        isVideo: true,
+        contentType: picked.contentType,
         uploading: true,
       );
       state = state.copyWith(
@@ -309,24 +401,39 @@ class PostComposerController extends Notifier<PostComposerState> {
     if (index < 0) return;
     final item = state.media[index];
     try {
-      final result = await uploadProcessedImage(
-        mediaApi: _api.media,
-        bytes: item.previewBytes,
-        filename: item.filename,
-        folder: 'posts',
-        maxEdge: 1440,
-        thumbEdge: 400,
-      );
+      final UploadedMedia mainMedia;
+      UploadedMedia? thumbMedia;
+      if (item.isVideo) {
+        mainMedia = await _api.media.uploadWithFallback(
+          item.previewBytes,
+          filename: item.filename,
+          contentType: item.contentType,
+          folder: 'posts',
+        );
+      } else {
+        final result = await uploadProcessedImage(
+          mediaApi: _api.media,
+          bytes: item.previewBytes,
+          filename: item.filename,
+          contentType: item.contentType,
+          folder: 'posts',
+          maxEdge: 1440,
+          thumbEdge: 400,
+          maxBytes: maxPostImageBytes,
+        );
+        mainMedia = result.media;
+        thumbMedia = result.thumbMedia;
+      }
       if (!ref.mounted) return;
       final currentIndex = state.media.indexWhere((m) => m.localId == localId);
       if (currentIndex < 0) {
-        unawaited(_api.media.discard(result.media.key).catchError((Object _) {}));
+        unawaited(_api.media.discard(mainMedia.key).catchError((Object _) {}));
         return;
       }
       final next = [...state.media];
       next[currentIndex] = next[currentIndex].copyWith(
-        uploaded: result.media,
-        thumbUploaded: result.thumbMedia,
+        uploaded: mainMedia,
+        thumbUploaded: thumbMedia,
         uploading: false,
         clearError: true,
       );
@@ -373,13 +480,16 @@ class PostComposerController extends Notifier<PostComposerState> {
           if (item.uploaded != null) item.uploaded!.key,
       ];
       final pollOpts = state.showPoll ? state.filledPollOptions : null;
+      final trimmed = state.content.trim();
+      final mentions = extractStructuredMentions(trimmed, _mentionedUsers);
 
       final created = await _api.posts.createPost(
-        text: state.content.trim(),
+        text: trimmed,
         mediaKeys: mediaKeys.isEmpty ? null : mediaKeys,
+        mentions: mentions.isEmpty ? null : mentions,
         communityId: communityId,
         poll: pollOpts != null && pollOpts.length >= minPollOptions
-            ? (question: state.content.trim(), options: pollOpts)
+            ? (question: trimmed, options: pollOpts)
             : null,
       );
 
@@ -387,6 +497,7 @@ class PostComposerController extends Notifier<PostComposerState> {
       ref.read(postCacheControllerProvider).put(created);
       ref.read(newlyCreatedPostsProvider.notifier).prepend(created.id);
       _draftTimer?.cancel();
+      _mentionedUsers.clear();
       await _drafts.clearDraft(_userId, draftKey);
 
       state = const PostComposerState(

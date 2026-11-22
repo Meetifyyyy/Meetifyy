@@ -9,6 +9,9 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/storage/drafts_store.dart';
+import '../../../core/utils/mentions.dart';
+import '../../../core/utils/text_limit.dart';
 import '../../../shared/gates/verification_gate.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../application/post_cache.dart';
@@ -34,9 +37,14 @@ class PostDetailScreen extends ConsumerStatefulWidget {
   const PostDetailScreen({
     super.key,
     required this.postId,
+    this.highlightCommentId,
   });
 
   final String postId;
+
+  /// Optional comment ID to scroll into view and briefly highlight
+  /// (e.g. opened from a notification or `#comment-<id>` deep link).
+  final String? highlightCommentId;
 
   @override
   ConsumerState<PostDetailScreen> createState() => _PostDetailScreenState();
@@ -45,13 +53,152 @@ class PostDetailScreen extends ConsumerStatefulWidget {
 class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   final TextEditingController _commentController = TextEditingController();
   final FocusNode _commentFocus = FocusNode();
+  final ScrollController _scrollController = ScrollController();
+  final Map<String, PostAuthor> _mentionedUsers = <String, PostAuthor>{};
+  final Map<String, GlobalKey> _commentKeys = <String, GlobalKey>{};
   String? _lastAutoMention;
+  Timer? _draftTimer;
+  bool _restoringDraft = false;
+  String? _scrolledToHighlightId;
+
+  String get _draftKey => 'comment:${widget.postId}';
+  String? get _userId => ref.read(sessionControllerProvider).user?.id;
+
+  @override
+  void initState() {
+    super.initState();
+    _commentController.addListener(_onCommentChanged);
+    _scrollController.addListener(_onScroll);
+    unawaited(_restoreDraft());
+  }
+
+  @override
+  void didUpdateWidget(covariant PostDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.postId != widget.postId) {
+      _draftTimer?.cancel();
+      _mentionedUsers.clear();
+      _commentKeys.clear();
+      _lastAutoMention = null;
+      _scrolledToHighlightId = null;
+      _commentController.clear();
+      unawaited(_restoreDraft());
+    } else if (oldWidget.highlightCommentId != widget.highlightCommentId) {
+      _scrolledToHighlightId = null;
+    }
+  }
 
   @override
   void dispose() {
-    _commentController.dispose();
+    _draftTimer?.cancel();
+    _commentController
+      ..removeListener(_onCommentChanged)
+      ..dispose();
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
     _commentFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _restoreDraft() async {
+    final userId = _userId;
+    if (userId == null) return;
+    final store = ref.read(draftsStoreProvider);
+    await store.warm();
+    if (!mounted) return;
+    final saved = store.readSync(userId, _draftKey);
+    if (saved == null || saved.isEmpty || _commentController.text.isNotEmpty) {
+      return;
+    }
+    _restoringDraft = true;
+    try {
+      for (final m in saved.mentions) {
+        if (m.userId.isNotEmpty && m.username.isNotEmpty) {
+          _mentionedUsers[m.username.toLowerCase()] = PostAuthor(
+            id: m.userId,
+            username: m.username,
+            displayName: m.username,
+          );
+        }
+      }
+      _commentController.value = TextEditingValue(
+        text: saved.text,
+        selection: TextSelection.collapsed(offset: saved.text.length),
+      );
+    } finally {
+      _restoringDraft = false;
+    }
+  }
+
+  void _onCommentChanged() {
+    if (_restoringDraft) return;
+    _scheduleDraftSave(_commentController.text);
+  }
+
+  void _scheduleDraftSave(String text) {
+    _draftTimer?.cancel();
+    final userId = _userId;
+    if (userId == null) return;
+    final mentions = extractStructuredMentions(text, _mentionedUsers);
+    final key = _draftKey;
+    final store = ref.read(draftsStoreProvider);
+    _draftTimer = Timer(const Duration(milliseconds: 250), () {
+      unawaited(
+        store.save(
+          userId,
+          key,
+          text,
+          mentions: mentions,
+          maxLength: commentMaxChars,
+        ),
+      );
+    });
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 320) {
+      final detail = ref.read(postDetailProvider(widget.postId));
+      if (detail.hasMoreComments && !detail.loadingMoreComments) {
+        unawaited(
+          ref.read(postDetailProvider(widget.postId).notifier).loadMoreComments(),
+        );
+      }
+    }
+  }
+
+  void _recordMention(PostAuthor user) {
+    if (user.id.isEmpty || user.username.isEmpty) return;
+    _mentionedUsers[user.username.toLowerCase()] = user;
+    _scheduleDraftSave(_commentController.text);
+  }
+
+  void _maybeScrollToHighlight(List<Comment> comments) {
+    final targetId = widget.highlightCommentId;
+    if (targetId == null ||
+        targetId.isEmpty ||
+        _scrolledToHighlightId == targetId) {
+      return;
+    }
+    if (!comments.any((c) => c.id == targetId)) return;
+    _commentKeys.putIfAbsent(targetId, GlobalKey.new);
+    _scrolledToHighlightId = targetId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _commentKeys[targetId]?.currentContext;
+      if (ctx == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          ctx,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+          alignment: 0.25,
+        ),
+      );
+    });
   }
 
   void _goBack() {
@@ -77,6 +224,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     _lastAutoMention = isOwn ? null : username;
 
     if (!isOwn) {
+      _mentionedUsers[username.toLowerCase()] = target.author;
       var text = _commentController.text;
       if (prev != null && text.trim() == '@$prev') {
         text = '';
@@ -95,14 +243,19 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   Future<void> _submitComment() async {
     final text = _commentController.text;
-    if (text.trim().isEmpty) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final mentions = extractStructuredMentions(trimmed, _mentionedUsers);
     final ok = await ref
         .read(postDetailProvider(widget.postId).notifier)
-        .addComment(text);
+        .addComment(trimmed, mentions: mentions);
     if (ok && mounted) {
+      _draftTimer?.cancel();
       _lastAutoMention = null;
+      _mentionedUsers.clear();
       _commentController.clear();
       _commentFocus.unfocus();
+      await ref.read(draftsStoreProvider).clearDraft(_userId, _draftKey);
     }
   }
 
@@ -154,10 +307,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             );
     } else if (post != null) {
       final threads = detail.threads;
+      _maybeScrollToHighlight(detail.comments);
       body = AppPullToRefresh(
         surface: PullSurface.sheet,
         onRefresh: notifier.refresh,
         child: ListView(
+          controller: _scrollController,
           padding: EdgeInsets.only(bottom: navInset + 84),
           children: [
             PostCard(
@@ -177,6 +332,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           threads: threads,
                           postAuthorId: post.author.id,
                           replyTargetId: detail.replyTo?.id,
+                          highlightCommentId: widget.highlightCommentId,
+                          commentKeys: _commentKeys,
                           onReply: _startReply,
                           onLike: notifier.toggleCommentLike,
                           onDelete: (c) =>
@@ -234,17 +391,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             child: body,
           ),
           // Sticky top bar matching PostView.module.css (.postViewTopbar):
-          // left-aligned transparent back chevron + "Post" heading + hairline.
+          // left-aligned transparent back chevron + "Post" heading, borderless.
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             height: topBarHeight,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(bottom: BorderSide(color: colors.borderLight)),
-              ),
+            child: ColoredBox(
+              color: surface,
               child: Padding(
                 padding: EdgeInsets.only(
                   top: viewPadding.top,
@@ -294,6 +448,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       focusNode: _commentFocus,
                       replyTo: detail.replyTo,
                       submitting: detail.submittingComment,
+                      onMentionSelected: _recordMention,
                       onCancelReply: () => notifier.setReplyTo(null),
                       onSubmit: () => unawaited(_submitComment()),
                     )

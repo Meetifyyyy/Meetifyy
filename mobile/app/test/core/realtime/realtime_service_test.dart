@@ -8,12 +8,15 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/lifecycle/app_idle.dart';
+import 'package:meetifyy/core/network/api_error_hooks.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/network/connectivity.dart';
 import 'package:meetifyy/core/realtime/realtime_service.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/features/notifications/notifications.dart';
+import 'package:meetifyy/features/posts/application/post_cache.dart';
+import 'package:meetifyy/features/posts/application/post_detail_controller.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
@@ -29,6 +32,7 @@ class _FakeSocket implements SocketClient {
   int connects = 0;
   int disconnects = 0;
   Map<String, Object?>? lastAuth;
+  final emitted = <({String event, List<Object?> args})>[];
 
   @override
   SocketStatus status = SocketStatus.disconnected;
@@ -87,7 +91,9 @@ class _FakeSocket implements SocketClient {
   }
 
   @override
-  void emit(String event, [List<Object?> args = const []]) {}
+  void emit(String event, [List<Object?> args = const []]) {
+    emitted.add((event: event, args: args));
+  }
 
   @override
   Future<List<Object?>> emitWithAck(String event, [List<Object?> args = const [], Duration? timeout]) async => const [];
@@ -308,5 +314,186 @@ void main() {
     socket.accept();
     await settle(tester);
     expect(reads, before + 1, reason: 'a reconnect reads the count again');
+  });
+
+  testWidgets('account:unavailable, user:verification_changed, and user:campus_changed dispatch cleanly', (tester) async {
+    await start(tester);
+    socket.accept();
+    adapter.handler = (o) => _json(200, {
+          'user': {
+            ..._user,
+            'verificationStatus': 'VERIFIED',
+            'campusAffiliation': {'collegeId': 'c-1', 'status': 'ACTIVE'},
+          },
+        });
+
+    socket.push('account:unavailable', {'code': 'LEGAL_ACKNOWLEDGEMENT_REQUIRED'});
+    await settle(tester);
+    expect(container.read(legalGateTriggerProvider).triggered, isTrue);
+
+    socket.push('account:unavailable', {'code': 'ACCOUNT_SUSPENDED'});
+    await settle(tester);
+    expect(container.read(suspensionGateTriggerProvider).triggered, isTrue);
+    expect(container.read(sessionControllerProvider).user?.accountStatus, 'SUSPENDED');
+
+    socket.push('account:unavailable', {'code': 'ACCOUNT_PENDING_DELETION'});
+    await settle(tester);
+    expect(container.read(accountDeletionGateTriggerProvider).triggered, isTrue);
+    expect(container.read(sessionControllerProvider).user?.accountStatus, 'PENDING_DELETION');
+
+    socket.push('user:verification_changed', {
+      'userId': 'u1',
+      'verificationStatus': 'VERIFIED',
+      'canMessage': true,
+    });
+    await settle(tester);
+    expect(container.read(sessionControllerProvider).user?.verificationStatus, 'VERIFIED');
+
+    socket.push('user:campus_changed', {
+      'campusAffiliation': {'collegeId': 'c-1', 'status': 'ACTIVE'},
+    });
+    await settle(tester);
+    expect(adapter.paths, contains('GET /api/auth/session'));
+  });
+
+  testWidgets('PostDetailController joins/leaves with object payload and handles all POST_ROOM_EVENTS on domainEvent', (tester) async {
+    await start(tester);
+    socket.accept();
+    adapter.handler = (o) {
+      if (o.path == '/api/posts/p-9') {
+        return _json(200, {
+          'id': 'p-9',
+          'authorId': 'u2',
+          'author': {'id': 'u2', 'username': 'meera', 'displayName': 'Meera'},
+          'text': 'Live post',
+          'likeCount': 2,
+          'commentCount': 1,
+          'isLiked': false,
+          'poll': {
+            'question': 'Lunch?',
+            'options': [
+              {'id': 'opt-1', 'text': 'Pizza', 'votes': 1},
+              {'id': 'opt-2', 'text': 'Tacos', 'votes': 2},
+            ],
+            'totalVotes': 3,
+          },
+          'comments': [
+            {
+              'id': 'c-1',
+              'postId': 'p-9',
+              'authorId': 'u2',
+              'author': {'id': 'u2', 'username': 'meera', 'displayName': 'Meera'},
+              'text': 'First!',
+              'likeCount': 0,
+              'isLiked': false,
+              'createdAt': '2026-11-22T01:00:00.000Z',
+            },
+          ],
+        });
+      }
+      return _json(200, {});
+    };
+
+    final sub = container.listen(postDetailProvider('p-9'), (_, _) {});
+    await settle(tester);
+
+    expect(
+      socket.emitted.where((e) => e.event == 'post:join').map((e) => e.args),
+      contains(equals([{'postId': 'p-9'}])),
+    );
+
+    // comment.created from another user
+    socket.push('domainEvent', {
+      'type': 'comment.created',
+      'data': {
+        'postId': 'p-9',
+        'comment': {
+          'id': 'c-2',
+          'postId': 'p-9',
+          'authorId': 'u3',
+          'author': {'id': 'u3', 'username': 'kabir', 'displayName': 'Kabir'},
+          'text': 'Live reply!',
+          'likeCount': 0,
+          'isLiked': false,
+          'createdAt': '2026-11-22T01:05:00.000Z',
+        },
+      },
+    });
+    await settle(tester);
+    expect(container.read(postDetailProvider('p-9')).comments.any((c) => c.id == 'c-2'), isTrue);
+    expect(container.read(postEntityProvider('p-9'))?.commentCount, 2);
+
+    // comment.liked / unliked
+    socket.push('domainEvent', {
+      'type': 'comment.liked',
+      'data': {'postId': 'p-9', 'commentId': 'c-2', 'userId': 'u3', 'liked': true, 'likeCount': 4, 'version': 1},
+    });
+    await settle(tester);
+    expect(
+      container.read(postDetailProvider('p-9')).comments.firstWhere((c) => c.id == 'c-2').likeCount,
+      4,
+    );
+
+    // comment.deleted
+    socket.push('domainEvent', {
+      'type': 'comment.deleted',
+      'data': {'postId': 'p-9', 'commentId': 'c-2', 'userId': 'u3'},
+    });
+    await settle(tester);
+    expect(container.read(postDetailProvider('p-9')).comments.any((c) => c.id == 'c-2'), isFalse);
+    expect(container.read(postEntityProvider('p-9'))?.commentCount, 1);
+
+    // post.liked & post.unliked
+    socket.push('domainEvent', {
+      'type': 'post.liked',
+      'data': {'postId': 'p-9', 'userId': 'u3', 'liked': true, 'likeCount': 7, 'version': 2},
+    });
+    await settle(tester);
+    expect(container.read(postEntityProvider('p-9'))?.likeCount, 7);
+
+    socket.push('domainEvent', {
+      'type': 'post.unliked',
+      'data': {'postId': 'p-9', 'userId': 'u3', 'liked': false, 'likeCount': 6, 'version': 3},
+    });
+    await settle(tester);
+    expect(container.read(postEntityProvider('p-9'))?.likeCount, 6);
+
+    // post.pollVoted updates counts without claiming viewer vote
+    socket.push('domainEvent', {
+      'type': 'post.pollVoted',
+      'data': {
+        'postId': 'p-9',
+        'poll': {
+          'question': 'Lunch?',
+          'options': [
+            {'id': 'opt-1', 'text': 'Pizza', 'votes': 5},
+            {'id': 'opt-2', 'text': 'Tacos', 'votes': 3},
+          ],
+          'totalVotes': 8,
+          'userVotedOptionId': 'opt-1',
+        },
+      },
+    });
+    await settle(tester);
+    final updatedPoll = container.read(postEntityProvider('p-9'))!.poll!;
+    expect(updatedPoll.totalVotes, 8);
+    expect(updatedPoll.options.first.votes, 5);
+    expect(updatedPoll.hasVoted('u1'), isFalse);
+
+    // post.deleted marks deleted and notFound
+    socket.push('domainEvent', {
+      'type': 'post.deleted',
+      'data': {'postId': 'p-9'},
+    });
+    await settle(tester);
+    expect(container.read(postDetailProvider('p-9')).notFound, isTrue);
+    expect(container.read(deletedPostIdsProvider), contains('p-9'));
+
+    sub.close();
+    await settle(tester);
+    expect(
+      socket.emitted.where((e) => e.event == 'post:leave').map((e) => e.args),
+      contains(equals([{'postId': 'p-9'}])),
+    );
   });
 }

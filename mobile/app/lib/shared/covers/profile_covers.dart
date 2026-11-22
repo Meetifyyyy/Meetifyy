@@ -202,10 +202,24 @@ bool isCssCover(String? cover) {
       trimmed.startsWith('conic-gradient(');
 }
 
-/// True when the profile has a non-empty cover (photo, pattern, or gradient).
+/// True when [cover] is a legacy platform-default path that should render as
+/// an empty/default cover surface (`CoverImage.jsx:23`).
+bool isLegacyDefaultCover(String? cover) {
+  if (cover == null) return false;
+  return cover.trim().contains('/api/media/defaults/');
+}
+
+/// True when the profile has a non-empty visual cover (photo, pattern, or gradient).
 bool hasVisibleCover(String? cover, {Uint8List? previewBytes}) =>
     (previewBytes != null && previewBytes.isNotEmpty) ||
-    (cover != null && cover.trim().isNotEmpty);
+    (cover != null &&
+        cover.trim().isNotEmpty &&
+        !isLegacyDefaultCover(cover));
+
+/// Theme-aware default/empty cover surface (`CoverImage.jsx`: `#F1F3F5` light,
+/// `#202225` dark).
+Color emptyCoverColor(MeetifyyColors colors) =>
+    colors.isDark ? const Color(0xFF202225) : const Color(0xFFF1F3F5);
 
 /// Renders a user profile cover (`shared/components/ui/CoverImage.jsx`):
 /// - Local [previewBytes] during optimistic upload
@@ -252,36 +266,43 @@ class CoverImage extends ConsumerWidget {
           decoration: BoxDecoration(gradient: _parseFallbackGradient(cover!)),
           child: const SizedBox.expand(),
         );
-      } else if (cover != null && cover!.trim().isNotEmpty) {
+      } else if (cover != null &&
+          cover!.trim().isNotEmpty &&
+          !isLegacyDefaultCover(cover)) {
         final coverRef = cover!.trim();
         final loader = ref.watch(mediaLoaderProvider);
         final sources = loader.signedSources(coverRef);
         final reconnects = ref.watch(reconnectEpochProvider);
         if (sources.isEmpty) {
-          background = ColoredBox(color: colors.bgSoft);
+          background = ColoredBox(color: emptyCoverColor(colors));
         } else {
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          final screenW = MediaQuery.sizeOf(context).width;
+          final cacheWidth = (screenW * dpr).round().clamp(480, 1440);
           background = Image(
             key: ValueKey('cover-$coverRef-$reconnects'),
-            image: MediaImage(
-              ref: coverRef,
-              variant: 'cover',
-              sources: sources,
-              loader: loader,
+            image: ResizeImage.resizeIfNeeded(
+              cacheWidth,
+              null,
+              MediaImage(
+                ref: coverRef,
+                variant: 'cover',
+                sources: sources,
+                loader: loader,
+              ),
             ),
             fit: BoxFit.cover,
             gaplessPlayback: true,
             frameBuilder: (context, imgChild, frame, wasSynchronouslyLoaded) {
               if (wasSynchronouslyLoaded || frame != null) return imgChild;
-              return ColoredBox(color: colors.bgSoft);
+              return ColoredBox(color: emptyCoverColor(colors));
             },
             errorBuilder: (context, error, stack) =>
-                ColoredBox(color: colors.bgSoft),
+                ColoredBox(color: emptyCoverColor(colors)),
           );
         }
       } else {
-        background = ColoredBox(
-          color: colors.isDark ? const Color(0xFF161B22) : colors.bgSoft,
-        );
+        background = ColoredBox(color: emptyCoverColor(colors));
       }
     }
 

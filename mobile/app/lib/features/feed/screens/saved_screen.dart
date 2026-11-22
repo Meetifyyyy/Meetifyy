@@ -78,138 +78,162 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
     final colors = context.colors;
     final media = MediaQuery.of(context);
 
-    final children = <Widget>[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-        child: Row(
-          children: [
-            Pressable(
-              onTap: _goBack,
-              semanticLabel: 'Back',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.bgSoft,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colors.borderLight),
-                ),
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: Center(
-                    child: MeetifyyIcon(
-                      MeetifyyIcons.chevronLeft,
-                      size: 20,
-                      color: colors.textMain,
-                    ),
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+      child: Row(
+        children: [
+          Pressable(
+            onTap: _goBack,
+            semanticLabel: 'Back',
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.bgSoft,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: colors.borderLight),
+              ),
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: MeetifyyIcon(
+                    MeetifyyIcons.chevronLeft,
+                    size: 20,
+                    color: colors.textMain,
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Saved',
-                style: MeetifyyFonts.changaOneStyle(
-                  size: 28,
-                  height: 1.2,
-                  letterSpacingEm: 0.01,
-                  color: colors.textMain,
-                ),
-              ),
-            ),
-            Pressable(
-              onTap: () => ref.read(savedViewModeProvider.notifier).toggle(),
-              semanticLabel: viewMode == SavedViewMode.expanded
-                  ? 'Compact view'
-                  : 'Expanded view',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.bgSoft,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colors.borderLight),
-                ),
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: Center(
-                    child: MeetifyyIcon(
-                      viewMode == SavedViewMode.expanded
-                          ? MeetifyyIcons.list
-                          : MeetifyyIcons.grid,
-                      size: 18,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ];
-
-    if (saved.loading && saved.postIds.isEmpty) {
-      children.addAll(const [
-        HomePostSkeleton(),
-        SizedBox(height: 11.64),
-        HomePostSkeleton(),
-      ]);
-    } else if (saved.error != null && saved.postIds.isEmpty) {
-      children.add(
-        !online
-            ? const OfflineState()
-            : ErrorState(
-                title: 'Could not load saved posts',
-                onRetry: () => unawaited(notifier.refresh()),
-              ),
-      );
-    } else if (saved.postIds.isEmpty) {
-      children.add(const _SavedEmptyCard());
-    } else {
-      for (var i = 0; i < saved.postIds.length; i++) {
-        final id = saved.postIds[i];
-        final post = ref.watch(postEntityProvider(id));
-        if (post == null) continue;
-        if (i > 0) {
-          children.add(
-            SizedBox(
-              height: viewMode == SavedViewMode.compact ? 8 : 11.64,
-            ),
-          );
-        }
-        if (viewMode == SavedViewMode.compact) {
-          children.add(_CompactSavedPostTile(post: post));
-        } else {
-          children.add(PostCard(post: post));
-        }
-      }
-
-      if (saved.loadingMore) {
-        children.add(
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
-            child: Center(child: MeetifyySpinner(size: 20)),
           ),
-        );
-      }
-    }
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Saved',
+              style: MeetifyyFonts.changaOneStyle(
+                size: 28,
+                height: 1.2,
+                letterSpacingEm: 0.01,
+                color: colors.textMain,
+              ),
+            ),
+          ),
+          Pressable(
+            onTap: () => ref.read(savedViewModeProvider.notifier).toggle(),
+            semanticLabel: viewMode == SavedViewMode.expanded
+                ? 'Compact view'
+                : 'Expanded view',
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.bgSoft,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: colors.borderLight),
+              ),
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: MeetifyyIcon(
+                    viewMode == SavedViewMode.expanded
+                        ? MeetifyyIcons.list
+                        : MeetifyyIcons.grid,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final hasPosts = saved.postIds.isNotEmpty;
+    final showLoading = saved.loading && !hasPosts;
+    final showError = !showLoading && saved.error != null && !hasPosts;
+    final showEmpty = !showLoading && !showError && !hasPosts;
+    final itemCount = 1 +
+        (hasPosts ? saved.postIds.length + (saved.loadingMore ? 1 : 0) : 1);
 
     return ColoredBox(
       color: colors.surfaceScreen(media.size.width),
       child: AppPullToRefresh(
         onRefresh: notifier.refresh,
-        child: ListView(
+        child: ListView.builder(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           padding: EdgeInsets.fromLTRB(
             8,
             media.padding.top,
             8,
             media.padding.bottom + 24,
           ),
-          children: children,
+          itemCount: itemCount,
+          itemBuilder: (context, index) {
+            if (index == 0) return header;
+            if (showLoading) {
+              return const Column(
+                children: [
+                  HomePostSkeleton(),
+                  SizedBox(height: 11.64),
+                  HomePostSkeleton(),
+                ],
+              );
+            }
+            if (showError) {
+              return !online
+                  ? const OfflineState()
+                  : ErrorState(
+                      title: 'Could not load saved posts',
+                      onRetry: () => unawaited(notifier.refresh()),
+                    );
+            }
+            if (showEmpty) {
+              return const _SavedEmptyCard();
+            }
+            final postIndex = index - 1;
+            if (postIndex < saved.postIds.length) {
+              final id = saved.postIds[postIndex];
+              return _SavedPostRow(
+                key: ValueKey('saved-post-$id'),
+                postId: id,
+                compact: viewMode == SavedViewMode.compact,
+                topGap: postIndex > 0
+                    ? (viewMode == SavedViewMode.compact ? 8.0 : 11.64)
+                    : 0.0,
+              );
+            }
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Center(child: MeetifyySpinner(size: 20)),
+            );
+          },
         ),
       ),
+    );
+  }
+}
+
+class _SavedPostRow extends ConsumerWidget {
+  const _SavedPostRow({
+    super.key,
+    required this.postId,
+    required this.compact,
+    required this.topGap,
+  });
+
+  final String postId;
+  final bool compact;
+  final double topGap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final post = ref.watch(postEntityProvider(postId));
+    if (post == null) return const SizedBox.shrink();
+    final tile = compact ? _CompactSavedPostTile(post: post) : PostCard(post: post);
+    if (topGap <= 0) return tile;
+    return Padding(
+      padding: EdgeInsets.only(top: topGap),
+      child: tile,
     );
   }
 }
@@ -293,7 +317,7 @@ class _CompactSavedPostTile extends ConsumerWidget {
     final mediaRef = firstMedia == null
         ? null
         : (firstMedia.isVideo
-            ? (firstMedia.thumbnailUrl ?? firstMedia.url)
+            ? (firstMedia.thumbnailUrl ?? MediaRefs.thumbnailKey(firstMedia.url))
             : firstMedia.url);
     final sources = mediaRef != null
         ? loader.signedSources(mediaRef)

@@ -38,14 +38,15 @@ abstract final class Motion {
   /// PageEffect.java DEFAULT_CORNER_RADIUS_CSS: the moving page's corners.
   static const double pageCornerRadius = 20;
 
-  /// centreTransition.js: 300 ms each way.
-  static const centreOpen = Duration(milliseconds: 300);
-  static const centreClose = Duration(milliseconds: 300);
-  static const centreOpenCurve = Cubic(0.3, 0, 0.4, 1);
-  static const centreCloseCurve = Cubic(0.4, 0, 0.6, 1);
+  /// Centre-zoom page transition: snappy decelerating open/close tuned for
+  /// 60–120 Hz Flutter/Impeller (instant Frame-1 response, silky tail).
+  static const centreOpen = Duration(milliseconds: 260);
+  static const centreClose = Duration(milliseconds: 220);
+  static const centreOpenCurve = Cubic(0.2, 0.85, 0.25, 1);
+  static const centreCloseCurve = Cubic(0.22, 0.85, 0.3, 1);
 
-  /// The covered page is fully faded by this point of the motion.
-  static const double centreFadeEnd = 0.85;
+  /// The closing page is fully faded by this point of the motion.
+  static const double centreFadeEnd = 0.80;
 
   // -- Chrome ------------------------------------------------------------------
 

@@ -27,12 +27,18 @@ void main() {
       expect(SlideGeometry.dimAlpha(1, dark: false), closeTo(0.14, 1e-9));
     });
 
-    test('centre: smoothstep dissolve to 0.85, 1.1× open, 0.9× close, corners by 0.25', () {
-      expect(centreDissolve(0, 0.85), 1);
-      expect(centreDissolve(0.85, 0.85), 0);
-      expect(centreDissolve(0.425, 0.85), closeTo(0.5, 1e-9));
-      expect(CentreGeometry.openingPictureScale(1), closeTo(1.1, 1e-9));
-      expect(CentreGeometry.closingScale(1), closeTo(0.9, 1e-9));
+    test('centre: smoothstep dissolve to 0.80, 0.94→1 open, 1→1.06 under, 1→0.92 close', () {
+      expect(centreDissolve(0, 0.80), 1);
+      expect(centreDissolve(0.80, 0.80), 0);
+      expect(centreDissolve(0.40, 0.80), closeTo(0.5, 1e-9));
+      expect(CentreGeometry.openingEnterScale(0), closeTo(0.94, 1e-9));
+      expect(CentreGeometry.openingEnterScale(1), closeTo(1.0, 1e-9));
+      expect(CentreGeometry.openingEnterAlpha(0), 0);
+      expect(CentreGeometry.openingEnterAlpha(0.65), 1);
+      expect(CentreGeometry.openingPictureScale(1), closeTo(1.06, 1e-9));
+      expect(CentreGeometry.closingScale(1), closeTo(0.92, 1e-9));
+      expect(CentreGeometry.closingUnderScale(0), closeTo(1.04, 1e-9));
+      expect(CentreGeometry.closingUnderScale(1), closeTo(1.0, 1e-9));
       expect(CentreGeometry.closingRadius(0.1), closeTo(8, 1e-9));
       expect(CentreGeometry.closingRadius(0.5), 20);
     });
@@ -101,26 +107,45 @@ void main() {
     expect(find.text('A'), findsOneWidget);
   });
 
-  testWidgets('centre: the old page grows while the new one shows through; closing shrinks', (tester) async {
+  testWidgets('centre: snapshots outgoing route on open & closing route on close, settles cleanly', (tester) async {
     await pumpApp(tester);
     push(PageEffect.centre);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    final p = Motion.centreOpenCurve.transform(0.5);
-    final opacity = tester.widget<Opacity>(find.descendant(of: find.byType(CentreTop), matching: find.byType(Opacity)).first);
-    expect(opacity.opacity, closeTo(1 - centreDissolve(p, 0.85), 1e-6));
-    final grow = tester.widget<Transform>(find.descendant(of: find.byType(CentreUnder), matching: find.byType(Transform)).first);
-    expect(grow.transform.entry(0, 0), closeTo(1 + 0.1 * p, 1e-6));
+    await tester.pump(const Duration(milliseconds: 130));
+    // During open: CentreUnder snapshots the outgoing page; CentreTop stays live.
+    final openUnder = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreUnder), matching: find.byType(SnapshotWidget)).first,
+    );
+    final openTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(openUnder.controller.allowSnapshotting, isTrue);
+    expect(openTop.controller.allowSnapshotting, isFalse);
+    expect(openUnder.mode, SnapshotMode.permissive);
+    expect(openTop.mode, SnapshotMode.permissive);
     await tester.pumpAndSettle();
+
+    // Settled: snapshots released immediately.
+    final settledTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(settledTop.controller.allowSnapshotting, isFalse);
 
     router.pop();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    final q = Motion.centreCloseCurve.transform(0.5);
-    final shrink = tester.widget<Transform>(find.descendant(of: find.byType(CentreTop), matching: find.byType(Transform)).first);
-    expect(shrink.transform.entry(0, 0), closeTo(1 - 0.1 * q, 1e-6));
+    await tester.pump(const Duration(milliseconds: 110));
+    // During close: CentreTop snapshots the closing page; CentreUnder stays live.
+    final closeTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    final closeUnder = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreUnder), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(closeTop.controller.allowSnapshotting, isTrue);
+    expect(closeUnder.controller.allowSnapshotting, isFalse);
     await tester.pumpAndSettle();
     expect(find.text('B'), findsNothing);
+    expect(find.text('A'), findsOneWidget);
   });
 
   testWidgets('a plain go (deep link) opens with no motion', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -19,7 +21,10 @@ class ProfilePageSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final screenW = MediaQuery.sizeOf(context).width;
-    final topInset = MediaQuery.viewPaddingOf(context).top;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final topInset = viewPadding.top;
+    final bottomClearance = math.max(padding.bottom, viewPadding.bottom) + 24.0;
     final coverH = (screenW / 3) + topInset;
     final avatarSize = screenW <= 480 ? 80.0 : 96.0;
     final overlap = avatarSize / 2 + 4;
@@ -29,7 +34,7 @@ class ProfilePageSkeleton extends StatelessWidget {
       label: 'Loading profile',
       liveRegion: true,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: 100),
+        padding: EdgeInsets.only(bottom: bottomClearance),
         children: [
           // Profile card
           DecoratedBox(

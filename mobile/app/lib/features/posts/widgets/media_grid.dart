@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,37 +11,67 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
-import '../../../core/media/video_pool.dart';
+import '../../../shared/media/video/feed_video_player.dart';
 import '../../../shared/media/viewer/media_viewer_sheet.dart';
 
-/// Clamps a single media item's aspect ratio (`width / height`) to `[0.6, 2.2]`
-/// (`features/posts/utils/mediaLayout.js`).
-double singleFrameAspect(PostMediaItem item) {
+/// Media layout constants matching Capacitor `shared/utils/mediaLayout.js`
+/// and `MediaGrid.module.css`:
+/// - Single item frame aspect is clamped to `[0.6, 2.2]` (3:5 .. 2.2:1).
+/// - Multi-item carousels share ONE row height derived from the widest item so
+///   it never exceeds `92%` of the row (`carouselPeekMax`), leaving room for
+///   the next item to peek at the edge, while EVERY tile takes its OWN natural
+///   width (`rowHeight * tileAspect`, capped at `92%` of row width) so mixed
+///   landscape, square, and portrait attachments render whole without cropping.
+const double frameAspectMin = 0.6;
+const double frameAspectMax = 2.2;
+const double carouselPeekMax = 0.92;
+const double carouselHeightMin = carouselPeekMax / frameAspectMax;
+const double carouselHeightMax = 1.2;
+const double fallbackMediaAspect = 1.0;
+
+/// Exact frame descriptor matching `mediaLayout.js` `frameFor(aspect)`.
+typedef MediaFrameSpec = ({double aspect, bool crop, bool known});
+
+/// Resolves a media item's declared width/height ratio, or null when absent.
+double? declaredMediaAspect(PostMediaItem item) {
+  final direct = item.aspectRatio;
+  if (direct != null && direct.isFinite && direct > 0) return direct;
   final w = item.width;
   final h = item.height;
-  if (w == null || h == null || w <= 0 || h <= 0) {
-    return item.isVideo ? 16 / 9 : 4 / 3;
-  }
-  return (w / h).clamp(0.6, 2.2);
+  if (w != null && h != null && w > 0 && h > 0) return w / h;
+  return null;
 }
 
-/// Computes the uniform height ratio (`height / cardWidth`) for a multi-item
-/// carousel (`mediaLayout.js` `carouselHeightRatio`), clamped to `[0.52, 0.9]`.
+/// Computes the clamped frame aspect and whether extreme ratios must crop.
+MediaFrameSpec frameForAspect(double? aspect, {double fallback = fallbackMediaAspect}) {
+  final known = aspect != null && aspect.isFinite && aspect > 0;
+  final raw = known ? aspect : fallback;
+  final clamped = raw.clamp(frameAspectMin, frameAspectMax);
+  return (aspect: clamped, crop: (clamped - raw).abs() > 0.001, known: known);
+}
+
+/// Clamps a single media item's aspect ratio (`width / height`) to `[0.6, 2.2]`
+/// (`features/posts/utils/mediaLayout.js` + `MediaGrid.jsx:935`).
+double singleFrameAspect(PostMediaItem item) {
+  final declared = declaredMediaAspect(item);
+  return frameForAspect(declared, fallback: item.isVideo ? 16 / 9 : 1.25).aspect;
+}
+
+/// Computes the uniform row height ratio (`rowHeight / cardWidth`) for a
+/// multi-item carousel (`mediaLayout.js` `carouselHeightRatio`), sized from the
+/// WIDEST item so it fits inside `carouselPeekMax` (`92%`) and narrower items
+/// render whole beside it with zero crop.
 double carouselHeightRatio(List<PostMediaItem> items) {
-  if (items.isEmpty) return 0.75;
-  var sumAspect = 0.0;
-  var count = 0;
+  if (items.isEmpty) return fallbackMediaAspect;
+  double? widest;
   for (final item in items) {
-    final w = item.width;
-    final h = item.height;
-    if (w != null && h != null && w > 0 && h > 0) {
-      sumAspect += (w / h).clamp(0.6, 2.0);
-      count++;
-    }
+    final declared = declaredMediaAspect(item);
+    if (declared == null) continue;
+    final clamped = frameForAspect(declared).aspect;
+    widest = widest == null ? clamped : math.max(widest, clamped);
   }
-  final avgAspect = count > 0 ? sumAspect / count : 4 / 3;
-  final itemHeightRatio = 0.88 / avgAspect;
-  return itemHeightRatio.clamp(0.52, 0.90);
+  final reference = widest ?? fallbackMediaAspect;
+  return (carouselPeekMax / reference).clamp(carouselHeightMin, carouselHeightMax);
 }
 
 /// Decodes an inline `data:image/...;base64,...` blur placeholder if valid.
@@ -54,10 +86,18 @@ Uint8List? decodeDataUrlPlaceholder(String? dataUrl) {
   }
 }
 
-/// Renders a post's attached media (`features/posts/components/MediaGrid.jsx`):
-/// - 1 item: full-width rounded frame (`15.52 px` radius) sized by [singleFrameAspect].
-/// - 2..6 items: clean horizontal carousel (`88%` item width, `11.64 px` gap)
-///   without overlaid item-count badges.
+/// Renders a post's attached media (`features/feed/components/post/MediaGrid.jsx`
+/// + `MediaGrid.module.css` + `shared/utils/mediaLayout.js`):
+/// - 1 item: centered rounded frame (`19.4 px` radius) sized by
+///   `min(cardWidth, maxH * aspect)` with `maxH = clamp(320, 0.70 * vh, 580)`
+///   so portrait media never dominates the screen and normal ratios show whole;
+///   videos play inline via [FeedVideoPlayer].
+/// - 2..6 items: horizontally scrolling row with ONE uniform row height
+///   (`min(heightRatio * cardWidth, clamp(260, 0.62 * vh, 520))`), `6 px` tile
+///   gap, `19.4 px` corners, and per-tile natural width
+///   (`min(rowHeight * tileAspect, 0.92 * cardWidth)`) so mixed landscape,
+///   square, and portrait items render whole with zero crop and the next item
+///   always peeks at the right edge.
 class MediaGrid extends StatelessWidget {
   const MediaGrid({
     super.key,
@@ -66,16 +106,24 @@ class MediaGrid extends StatelessWidget {
     this.onReport,
   });
 
+  static const double _tileRadius = 19.4;
+  static const double _carouselGap = 6.0;
+
   final String postId;
   final List<PostMediaItem> items;
   final VoidCallback? onReport;
 
-  void _openViewer(BuildContext context, int index) {
+  void _openViewer(
+    BuildContext context,
+    int index, {
+    Duration initialVideoPosition = Duration.zero,
+  }) {
     unawaited(
       showMediaViewer(
         context: context,
         items: items,
         initialIndex: index,
+        initialVideoPosition: initialVideoPosition,
         onReport: onReport,
       ),
     );
@@ -84,51 +132,100 @@ class MediaGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
+    final viewportHeight = MediaQuery.sizeOf(context).height;
 
     if (items.length == 1) {
       final item = items.first;
-      final aspect = singleFrameAspect(item);
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(15.52),
-        child: AspectRatio(
-          aspectRatio: aspect,
-          child: _MediaTile(
-            tileId: '$postId:0',
-            item: item,
-            onTap: () => _openViewer(context, 0),
-          ),
-        ),
+      final frame = frameForAspect(
+        declaredMediaAspect(item),
+        fallback: item.isVideo ? 16 / 9 : 1.25,
+      );
+      final maxH = (viewportHeight * 0.70).clamp(320.0, 580.0);
+      final minH = (viewportHeight * 0.15).clamp(100.0, 160.0);
+
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 345.0;
+          final desiredW = math.min(maxW, maxH * frame.aspect);
+          final desiredH = (desiredW / frame.aspect).clamp(minH, maxH);
+
+          return Center(
+            child: SizedBox(
+              width: desiredW,
+              height: desiredH,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(_tileRadius),
+                child: item.isVideo
+                    ? FeedVideoPlayer(
+                        tileId: '$postId:0',
+                        item: item,
+                        onOpenViewer: (pos) =>
+                            _openViewer(context, 0, initialVideoPosition: pos),
+                      )
+                    : _ImageTile(
+                        item: item,
+                        displayWidth: desiredW,
+                        fit: frame.crop ? BoxFit.cover : BoxFit.contain,
+                        onTap: () => _openViewer(context, 0),
+                      ),
+              ),
+            ),
+          );
+        },
       );
     }
 
     final heightRatio = carouselHeightRatio(items);
+    final maxRowH = (viewportHeight * 0.62).clamp(260.0, 520.0);
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 345.0;
-        final tileWidth = availableWidth * 0.88;
-        final tileHeight = (availableWidth * heightRatio).clamp(170.0, 340.0);
+        final availableWidth =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : 345.0;
+        final rowHeight = math.min(availableWidth * heightRatio, maxRowH);
+        final maxTileWidth = availableWidth * carouselPeekMax;
 
-        return SizedBox(
-          height: tileHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 11.64),
-            itemBuilder: (context, index) {
-              return SizedBox(
-                width: tileWidth,
-                height: tileHeight,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(15.52),
-                  child: _MediaTile(
-                    tileId: '$postId:$index',
-                    item: items[index],
-                    onTap: () => _openViewer(context, index),
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(_tileRadius),
+          child: SizedBox(
+            height: rowHeight,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: _carouselGap),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final frame = frameForAspect(declaredMediaAspect(item));
+                final tileWidth =
+                    math.min(rowHeight * frame.aspect, maxTileWidth);
+                return SizedBox(
+                  key: ValueKey('carousel-tile-$postId-$index'),
+                  width: tileWidth,
+                  height: rowHeight,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(_tileRadius),
+                    child: item.isVideo
+                        ? FeedVideoPlayer(
+                            tileId: '$postId:$index',
+                            item: item,
+                            previewOnly: true,
+                            onOpenViewer: (pos) => _openViewer(
+                              context,
+                              index,
+                              initialVideoPosition: pos,
+                            ),
+                          )
+                        : _ImageTile(
+                            item: item,
+                            displayWidth: tileWidth,
+                            fit: BoxFit.cover,
+                            onTap: () => _openViewer(context, index),
+                          ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         );
       },
@@ -136,114 +233,75 @@ class MediaGrid extends StatelessWidget {
   }
 }
 
-class _MediaTile extends ConsumerStatefulWidget {
-  const _MediaTile({
-    required this.tileId,
+class _ImageTile extends ConsumerStatefulWidget {
+  const _ImageTile({
     required this.item,
+    required this.displayWidth,
     required this.onTap,
+    this.fit = BoxFit.cover,
   });
 
-  final String tileId;
   final PostMediaItem item;
+  final double displayWidth;
   final VoidCallback onTap;
+  final BoxFit fit;
 
   @override
-  ConsumerState<_MediaTile> createState() => _MediaTileState();
+  ConsumerState<_ImageTile> createState() => _ImageTileState();
 }
 
-class _MediaTileState extends ConsumerState<_MediaTile> {
-  VoidCallback? _unregisterVideo;
-  bool _isPlaying = false;
-  bool _isMuted = true;
-
-  String get _registryId => 'feed-video:${widget.tileId}';
+class _ImageTileState extends ConsumerState<_ImageTile> {
+  bool _loaded = false;
+  bool _instant = false;
+  bool _placeholderGone = false;
+  Timer? _fadeCleanup;
+  MemoryImage? _placeholderImage;
 
   @override
   void initState() {
     super.initState();
-    if (widget.item.isVideo) {
-      _unregisterVideo = ref.read(feedVideoRegistryProvider).register(
-            _registryId,
-            PlaybackHandle(
-              isPlaying: () => _isPlaying,
-              priority: PlaybackPriority.feed,
-              pause: () {
-                if (mounted && _isPlaying) {
-                  setState(() => _isPlaying = false);
-                }
-              },
-            ),
-          );
+    _syncPlaceholder();
+  }
+
+  @override
+  void didUpdateWidget(_ImageTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.url != widget.item.url) {
+      _fadeCleanup?.cancel();
+      _loaded = false;
+      _instant = false;
+      _placeholderGone = false;
     }
+    if (oldWidget.item.blurDataUrl != widget.item.blurDataUrl) {
+      _syncPlaceholder();
+    }
+  }
+
+  void _syncPlaceholder() {
+    final bytes = decodeDataUrlPlaceholder(widget.item.blurDataUrl);
+    _placeholderImage = bytes == null ? null : MemoryImage(bytes);
   }
 
   @override
   void dispose() {
-    _unregisterVideo?.call();
+    _fadeCleanup?.cancel();
     super.dispose();
   }
 
-  void _toggleVideoPlay() {
-    final registry = ref.read(feedVideoRegistryProvider);
-    if (_isPlaying) {
-      registry.notifyPause(_registryId);
-      setState(() => _isPlaying = false);
+  void _markLoaded({required bool synchronous}) {
+    if (_loaded) return;
+    _loaded = true;
+    _instant = synchronous;
+    if (synchronous) {
+      _placeholderGone = true;
     } else {
-      if (registry.requestPlay(_registryId)) {
-        setState(() => _isPlaying = true);
-      }
+      _fadeCleanup?.cancel();
+      _fadeCleanup = Timer(const Duration(milliseconds: 340), () {
+        if (mounted && !_placeholderGone) {
+          setState(() => _placeholderGone = true);
+        }
+      });
     }
-  }
-
-  Widget _buildVideoOverlay() {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Center(
-          child: GestureDetector(
-            onTap: _toggleVideoPlay,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color.fromRGBO(15, 23, 42, 0.68),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color.fromRGBO(255, 255, 255, 0.22),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(
-                _isPlaying ? MeetifyyIcons.pause : MeetifyyIcons.play,
-                size: 22,
-                color: const Color(0xFFFFFFFF),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: 10,
-          right: 10,
-          child: GestureDetector(
-            onTap: () => setState(() => _isMuted = !_isMuted),
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(
-                color: Color.fromRGBO(15, 23, 42, 0.68),
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(
-                _isMuted ? MeetifyyIcons.volumeMute : MeetifyyIcons.volumeHigh,
-                size: 16,
-                color: const Color(0xFFFFFFFF),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
   }
 
   Widget _buildUnavailablePlaceholder(MeetifyyColors colors) {
@@ -259,53 +317,95 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
     );
   }
 
+  Widget _buildLoadingLayer() {
+    final placeholder = _placeholderImage;
+    if (placeholder != null) {
+      return ClipRect(
+        child: Transform.scale(
+          scale: 1.08,
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(
+              sigmaX: 8,
+              sigmaY: 8,
+              tileMode: TileMode.clamp,
+            ),
+            child: Image(
+              image: placeholder,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+      );
+    }
+    return const SizedBox.expand(child: Skeleton(radius: 0));
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final loader = ref.watch(mediaLoaderProvider);
     final item = widget.item;
-    // For video items, only decode an explicit image thumbnail — never pass
-    // a raw video stream URL to Flutter's still-image decoder.
-    final imageRef = item.isVideo ? item.thumbnailUrl : item.url;
-    final sources = loader.signedSources(imageRef);
-    final placeholderBytes = decodeDataUrlPlaceholder(item.blurDataUrl);
-
-    final Widget background = placeholderBytes != null
-        ? Image.memory(
-            placeholderBytes,
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-            gaplessPlayback: true,
-          )
-        : ColoredBox(color: colors.bgSoft);
+    // Load fast derived `_thumb.webp` first in feed grids, falling back to
+    // the full original seamlessly when no thumbnail exists.
+    final sources = loader.postThumbSources(item.url);
 
     Widget content;
     if (sources.isEmpty) {
-      // No loadable visual source: show a clean placeholder without a play
-      // button stacked on top of it.
-      content = placeholderBytes != null
-          ? background
+      content = _placeholderImage != null
+          ? _buildLoadingLayer()
           : _buildUnavailablePlaceholder(colors);
     } else {
-      content = Image(
-        image: MediaImage(
-          ref: imageRef!,
-          variant: 'signed',
+      final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      // Decode at display width × DPR (capped at 1440 px) so a fallback full
+      // original never uploads a 48 MB 12 MP RGBA texture for a 360 px tile.
+      final cacheWidth = (widget.displayWidth * dpr).round().clamp(240, 1440);
+      final provider = ResizeImage.resizeIfNeeded(
+        cacheWidth,
+        null,
+        MediaImage(
+          ref: item.url,
+          variant: 'post-thumb',
           sources: sources,
           loader: loader,
         ),
-        fit: BoxFit.cover,
+      );
+      content = Image(
+        image: provider,
+        fit: widget.fit,
+        width: double.infinity,
+        height: double.infinity,
         gaplessPlayback: true,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          final loaded = wasSynchronouslyLoaded || frame != null;
+          final isLoaded = wasSynchronouslyLoaded || frame != null;
+          if (isLoaded && !_loaded) {
+            if (wasSynchronouslyLoaded) {
+              _markLoaded(synchronous: true);
+            } else {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted || _loaded) return;
+                setState(() => _markLoaded(synchronous: false));
+              });
+            }
+          }
+          if (wasSynchronouslyLoaded || (_loaded && _placeholderGone)) {
+            return child;
+          }
           return Stack(
             fit: StackFit.expand,
             children: [
-              background,
-              if (loaded) child,
-              // Only show video playback controls once the visual frame loaded.
-              if (item.isVideo && loaded) _buildVideoOverlay(),
+              _buildLoadingLayer(),
+              AnimatedOpacity(
+                opacity: isLoaded ? 1.0 : 0.0,
+                duration: (_instant || reduceMotion)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
+                curve: Curves.easeOut,
+                child: child,
+              ),
             ],
           );
         },

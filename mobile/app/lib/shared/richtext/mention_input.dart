@@ -7,6 +7,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/network/api_provider.dart';
+import '../../core/utils/mentions.dart';
 import '../widgets/user_avatar.dart';
 
 /// Multiline/single-line text input with `@mention` detection and autocomplete
@@ -107,7 +108,7 @@ class _MentionInputState extends ConsumerState<MentionInput> {
       return;
     }
     final beforeCaret = text.substring(0, caret);
-    final match = RegExp(r'(?:^|[\s(])@([A-Za-z0-9_]{1,30})$').firstMatch(beforeCaret);
+    final match = activeMentionQueryRegex.firstMatch(beforeCaret);
     if (match == null) {
       _clearSuggestions();
       return;

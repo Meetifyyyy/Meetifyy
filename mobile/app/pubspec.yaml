@@ -30,6 +30,7 @@ dependencies:
   connectivity_plus: ^7.3.2
   flutter_svg: ^2.4.0
   image_picker: ^1.2.4
+  video_player: ^2.14.1
 
 dev_dependencies:
   meetifyy_test_support:

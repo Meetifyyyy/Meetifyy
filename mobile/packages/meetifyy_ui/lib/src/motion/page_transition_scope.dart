@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../tokens/motion.dart';
+
 /// How a page arrived and leaves (shared/lib/navigation/pageTransition.js):
 /// the same effect plays on open and on close.
 enum PageEffect {
@@ -69,8 +71,8 @@ class FadeEarly extends StatelessWidget {
   /// (centreTransition.js `earlyFadeEnd`).
   static const double earlyFadeEnd = 0.35;
 
-  /// The fraction by which the closing page is gone (`fadeEnd`).
-  static const double pageFadeEnd = 0.85;
+  /// The fraction by which the closing page is gone (`Motion.centreFadeEnd`).
+  static const double pageFadeEnd = Motion.centreFadeEnd;
 
   final Widget child;
 
