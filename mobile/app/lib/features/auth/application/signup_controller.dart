@@ -227,17 +227,30 @@ class SignupController extends Notifier<SignupState> {
     await ref.read(apiProvider).auth.resendSignupCode(normalizeEmail(state.draft.email));
   }
 
+  /// Verifies the emailed code and hands the account over (CLAUDE.md §9b:
+  /// profile before session, the provider's token passed explicitly, signed in
+  /// only once `session/adopt` succeeded).
+  ///
+  /// Everything the hand-over needs is read before the first await: once the
+  /// code is verified the account exists, so the profile and the session must
+  /// be completed even if the sign-up screen (and this auto-dispose
+  /// controller) is gone by the time the provider answers. Only this
+  /// controller's own state waits for `ref.mounted`.
   Future<void> verifySignupOtp(String code) async {
-    final email = normalizeEmail(state.draft.email);
-    final providerSession = await ref
-        .read(supabaseAuthProvider)
-        .verifySignup(email: email, token: code);
+    final draft = state.draft;
+    final email = normalizeEmail(draft.email);
+    final supabase = ref.read(supabaseAuthProvider);
+    final api = ref.read(apiProvider);
+    final session = ref.read(sessionControllerProvider.notifier);
+    final inProgress = ref.read(signupInProgressProvider.notifier);
+    final resumeStore = ref.read(signupResumeStoreProvider);
 
-    ref.read(signupInProgressProvider.notifier).enter();
+    final providerSession = await supabase.verifySignup(email: email, token: code);
+
+    inProgress.enter();
 
     try {
-      final draft = state.draft;
-      await ref.read(apiProvider).users.updateMe({
+      await api.users.updateMe({
         'firstName': draft.firstName,
         'lastName': draft.lastName,
         'displayName': draft.displayName,
@@ -248,23 +261,23 @@ class SignupController extends Notifier<SignupState> {
         if (draft.branch.isNotEmpty) 'branch': draft.branch,
         if (draft.passingYear != null) 'passingYear': draft.passingYear,
       }, bearer: providerSession.accessToken);
-    } catch (_) {
-      // Best-effort profile sync right after email verification.
+    } on Object {
+      // Best effort: session/adopt runs syncProfile on the server as well.
     }
 
     try {
-      await ref.read(sessionControllerProvider.notifier).adoptSignup(
-            refreshToken: providerSession.refreshToken,
-            bearer: providerSession.accessToken,
-          );
-    } catch (_) {
-      ref.read(signupInProgressProvider.notifier).exit();
+      await session.adoptSignup(
+        refreshToken: providerSession.refreshToken,
+        bearer: providerSession.accessToken,
+      );
+    } on Object {
+      inProgress.exit();
       throw const SignupVerificationException(
         'Your email is verified, but we could not sign you in. Please sign in with your email and password.',
       );
     }
 
-    await ref.read(signupResumeStoreProvider).clear();
+    await resumeStore.clear();
     if (!ref.mounted) return;
     state = state.copyWith(
       step: SignupSteps.photo,
@@ -286,29 +299,34 @@ class SignupController extends Notifier<SignupState> {
   }
 
   Future<void> completeSignup(String avatar) async {
+    // Read before awaiting, for the same reason as verifySignupOtp: the
+    // local profile must learn profileCompleted even if this controller is
+    // disposed while the server answers, or the completion gate would return.
+    final api = ref.read(apiProvider);
+    final session = ref.read(sessionControllerProvider.notifier);
+    final draftEmail = state.draft.email;
     try {
       final clean = avatar.trim().isEmpty ? '' : MediaRefs.normalizeDicebear(avatar.trim());
-      final api = ref.read(apiProvider);
       final updated = await api.users.updateMe({
         if (clean.isNotEmpty) 'avatar': clean,
         'profileCompleted': true,
       });
 
-      final prev = ref.read(sessionControllerProvider).user;
+      final prev = session.state.user;
       final merged = prev != null
           ? prev.copyWithJson({...updated.json, 'profileCompleted': true})
           : updated.copyWithJson({'profileCompleted': true});
-      await ref.read(sessionControllerProvider.notifier).profileUpdated(merged);
+      await session.profileUpdated(merged);
 
       if (!_welcomeSent) {
         _welcomeSent = true;
-        final email = merged.email ?? state.draft.email;
+        final email = merged.email ?? draftEmail;
         final name = merged.displayName ?? merged.username;
         if (email.isNotEmpty && name.isNotEmpty) {
           unawaited(api.auth.welcome(email: email, name: name).catchError((Object _) {}));
         }
       }
-    } catch (_) {
+    } on Object {
       // Account exists once verified; finishing touches never trap the user here.
     }
   }
