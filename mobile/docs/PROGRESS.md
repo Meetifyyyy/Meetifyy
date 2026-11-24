@@ -256,6 +256,27 @@ Capacitor users signed in across the update) can wait until P12.
 | Static About & Website Document Hand-offs (`features/info/`): `AboutScreen` (`/about`, forced light theme & light system bars restoring user theme on leave, `about_hero.webp` asset, all 6 sections, `mailto:` contact/support links) and `OpenWebsiteDocumentScreen` (`/privacy-policy`, `/terms-and-conditions`, `/community-guidelines`, `/cookie-policy`, `/help-and-support`, preserving `?q=...` query into external browser with fallback UI when launch fails) | Done (tests + device) | `app/test/features/info/info_test.dart` (4 suites); `/about` verified live on `10BD5708Z6000TG` |
 | Two-level Settings Tree, all 11 Panels, Help Hub & Modals (`features/settings/`): `SettingsScreen` (borderless header, `Changa One` display titles, 40×40 `GlassSurface` circle back button, root categories, offline animated fold to `Log Out`, Account action dots, real `Wordmark` welcome footer without Cookie Policy, alias redirects, `PopScope` unsaved-changes Discard guard, `deletionCountdownActiveProvider` gate suppression, bottom-nav hidden), `EditProfilePanel`, `EmailPanel` (`PersonalEmailForm` + reauth + cooldowns + College email change/remove with owned-community guard), `AcademicPanel`, `VerificationPanel` (Verified/In-review/Rejected/History + native live camera capture + 2-step upload/submit), `InterestsPanel` (all 7 categories × 20 tags in frozen initial-selected order + pinned glass save bar + `showCollegeOnProfile`), `BlockedContactsPanel` (paginated, client search > 5, confirm dialog, animated removal without toast), `ChangePasswordPanel` (8-char / 72-UTF8-byte rules, 401 inline mapping, fire-and-forget security email), `DevicesPanel` (live sessions, lifecycle resume refresh, green current dot, sign out one / standalone left-aligned button + inline confirm all others), `VisibilityPanel` (optimistic instant-save switches with sequenced rollback), `NotificationsPanel` (email toggle + `PushNotificationsSettings` with lifecycle resume refresh, OS permission blocked `"Open settings"`, hardened `PushChannel.kt` / `PushController.enablePush` token guard & `src/playtest/google-services.json`, & 7 category toggles), `HelpPanel` (search hand-off, `ServiceStatus`, equal-height `HelpActions` grid, curated FAQ accordions with allowlisted `SimpleHtmlText` links, `"Browse all help"`, `HelpFooter`, `MyRequests` + cross-free `RequestDetailSheet` with HTML admin replies, `SafetyCentre` w/ `tel:112` & India helplines `14416`/`1930`/`181`), cross-free sticky-footer `SupportRequestSheet` (Problem & Idea modes, attachments upload, collapsible diagnostics), `StoragePrivacySheet`, and `DeleteAccountFlow` (Confirm → 6-digit OTP → 15 s `DeletionScheduledNotice`) | Done (tests + device) | `app/test/features/settings/settings_test.dart`, `app/test/app/router/app_router_test.dart`; `dart run tool/check_imports.dart` (`466` source / `91` test files, 0 violations); `app` `407/407` passing, `flutter analyze --fatal-infos` clean; live verified on `10BD5708Z6000TG` across Settings root, Privacy & Security (`25 MB` live cache), Help & Support, cross-free `Report a problem` modal, and About Meetifyy with 0 Flutter/Android logcat errors |
 
+## Review of P0–P11 and its fixes (2026-11-24 to 2026-11-25)
+
+A whole-tree review after P6–P11 were built (findings: the review report kept by
+the owner). Every fix below is in its own commit with a test that fails without it.
+
+| Item | Status | Evidence |
+|---|---|---|
+| P6–P11 committed as built (`9d896d28`), then fixed on top | Done | analyzer clean; 407 app + 222 package tests at the time |
+| Retries never duplicate a create: one `Idempotency-Key` per submission, always sent (D-097); `check_code` rule | Done (tests) | `app/test/core/network/submission_keys_test.dart` (mutation-checked), `transport_test.dart`; the rule found a sixth case (Instant Match chat) |
+| Uploads are WebP from the Android encoder, decode capped, thumbnail from the same decode (D-098) | Done (tests + device) | `test/core/media/upload_encoding_test.dart`; on the I2208 `integration_test/image_encode_test.dart`: 1440×1080 frame 104 KB WebP vs 926 KB PNG |
+| The sign-up hand-over finishes even if the screen is gone; `completeSignup` too | Done (tests) | `test/features/auth/signup_handover_test.dart` fails on the old code with `UnmountedRefException` |
+| Large text: real fonts in every test, `tool/check_text_scale.dart` sweep, all overflow fixed (D-099, R-19) | Done (tests) | sweep before: 3 sites at 1.3x, 22 at 2.0x; after: none at either |
+| A playtest or prod release without its Firebase file stops at build time (D-100) | Built; check task not yet run on a prod release | dev builds configure and build with it |
+| The session reset never writes state after its controller is gone | Done (tests) | `session_controller_test.dart` |
+| Live reload on the phone for people and agents (`tool/live.sh`, [live-reload.md](live-reload.md)) | Built | first run on the I2208 2026-11-25 |
+| Realtime `post.created` / `community.created` handling (review finding) | **Not done** | next session |
+
+Not done on the phone: a system font-size change (the phone's font setting is
+left alone, K-01); the large-text fixes are proven by the sweep, which measures
+with the phone's fonts, screen and density.
+
 ## Placeholders in use
 
 None — all routes in `app_router.dart` now render real screens (`0` `PlaceholderScreen` routes remain; verified for P12).

@@ -22,7 +22,8 @@ mobile/
 ├── .flutter-version              # pinned SDK version (read by scripts and docs)
 ├── docs/                         # this documentation; docs/reference/ holds measured screen references (D-048)
 ├── tool/                         # developer tooling, never shipped
-│   ├── check_imports.dart        # runs meetifyy_test_support/conventions.dart: import boundaries + test conventions (also run by flutter test, D-073)
+│   ├── check_imports.dart        # runs meetifyy_test_support/conventions.dart: import boundaries, code rules, test conventions (also run by flutter test, D-073, D-097)
+│   ├── check_text_scale.dart     # large-text sweep: the app tests at 1.3x and 2.0x, fails on any overflow (D-099)
 │   ├── icons/
 │   │   ├── generate_icons.mjs    # renders the web's own icon components → meetifyy_icons.g.dart (D-043); --check
 │   │   └── icons-manifest.json   # generated: every icon, its web source and export
@@ -56,7 +57,7 @@ meetifyy_api/
 ├── lib/
 │   ├── meetifyy_api.dart                    # public exports
 │   └── src/
-│       ├── api_config.dart                  # base URL, native origin, user agent, timeouts, idempotency flag
+│       ├── api_config.dart                  # base URL, native origin, user agent, timeouts
 │       ├── meetifyy_api.dart                # composition: Dio + interceptors + endpoint objects (api.posts, api.messages…)
 │       ├── transport/
 │       │   ├── session_credentials.dart     # interface the app implements: read/save/clear access(+exp)/refresh/sessionId
@@ -66,13 +67,13 @@ meetifyy_api/
 │       │   ├── api_error_code.dart          # known server codes (legal, account status, verification, reauth…)
 │       │   ├── request_flags.dart           # per-request: bearer override, idempotency key, public, timeout
 │       │   ├── json_reader.dart             # tolerant typed reads with defaults and decode reports
-│       │   ├── idempotency_key.dart         # UUID v4 from Random.secure ← shared/lib/idempotencyKey.js
+│       │   ├── idempotency_key.dart         # UUID v4 from Random.secure + SubmissionKey (one key per submission) ← shared/lib/idempotencyKey.js
 │       │   ├── paths.dart                   # public/bearer path policy ← core/api/paths.js
 │       │   └── interceptors/
 │       │       ├── native_identity_interceptor.dart  # Origin: https://localhost, User-Agent, Accept
 │       │       ├── auth_interceptor.dart             # Bearer + x-session-id; 401 → refresh → one retry
 │       │       ├── etag_interceptor.dart             # If-None-Match / 304 → stored body
-│       │       ├── idempotency_interceptor.dart      # Idempotency-Key on flagged creates
+│       │       ├── idempotency_interceptor.dart      # Idempotency-Key on every flagged create; an explicit key implies the flag
 │       │       ├── error_interceptor.dart            # response → ApiFailure + error-code callback
 │       │       └── retry_interceptor.dart            # GET only, never 4xx, bounded backoff
 │       ├── endpoints/                       # one class per module, methods named as in core/api/endpoints.js

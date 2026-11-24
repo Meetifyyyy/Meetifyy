@@ -48,3 +48,5 @@ see.
   on the I2208 the device pixel ratio is 2.75 in both, so the screen is 392.7
   logical px wide in the WebView and in Flutter. Sizes are copied across as-is.
 - Spelling follows the repository's docs (British: colour, behaviour, centre).
+
+- [live-reload.md](live-reload.md): see code changes on the phone in a second (hot reload), for people and agents.

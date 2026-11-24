@@ -136,6 +136,33 @@ if (googleServicesFiles.isNotEmpty()) {
     }
 }
 
+/*
+ * A release that people install must have push (D-100). The plugin above is
+ * applied only when a Firebase file exists, with missing files downgraded to a
+ * warning, so a playtest or prod release built without its file would build
+ * fine and ship with push silently off. Those releases now stop instead, unless
+ * the build says so on purpose: -PallowNoPush=true (a local smoke build).
+ */
+val allowNoPush = providers.gradleProperty("allowNoPush").map { it == "true" }.getOrElse(false)
+for (flavor in listOf("playtest", "prod")) {
+    val variant = flavor.replaceFirstChar { it.uppercase() } + "Release"
+    val firebaseFile = file("src/$flavor/google-services.json")
+    val check = tasks.register("checkPushConfig$variant") {
+        group = "verification"
+        description = "Fails the $flavor release when its google-services.json is missing."
+        doLast {
+            if (!allowNoPush && (!firebaseFile.exists() || firebaseFile.readText().isBlank())) {
+                throw GradleException(
+                    "The $flavor release has no src/$flavor/google-services.json, so it would ship " +
+                        "without push notifications. Add the file (owner-held, git-ignored), or pass " +
+                        "-PallowNoPush=true for a build that is never released.",
+                )
+            }
+        }
+    }
+    tasks.matching { it.name == "pre${variant}Build" }.configureEach { dependsOn(check) }
+}
+
 flutter {
     source = "../.."
 }
