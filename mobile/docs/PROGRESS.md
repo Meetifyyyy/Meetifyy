@@ -263,7 +263,7 @@ the owner). Every fix below is in its own commit with a test that fails without 
 
 | Item | Status | Evidence |
 |---|---|---|
-| P6–P11 committed as built (`9d896d28`), then fixed on top | Done | analyzer clean; 407 app + 222 package tests at the time |
+| P6–P11 committed as built (`e94afd3b`), then fixed on top | Done | analyzer clean; 407 app + 222 package tests at the time |
 | Retries never duplicate a create: one `Idempotency-Key` per submission, always sent (D-097); `check_code` rule | Done (tests) | `app/test/core/network/submission_keys_test.dart` (mutation-checked), `transport_test.dart`; the rule found a sixth case (Instant Match chat) |
 | Uploads are WebP from the Android encoder, decode capped, thumbnail from the same decode (D-098) | Done (tests + device) | `test/core/media/upload_encoding_test.dart`; on the I2208 `integration_test/image_encode_test.dart`: 1440×1080 frame 104 KB WebP vs 926 KB PNG |
 | The sign-up hand-over finishes even if the screen is gone; `completeSignup` too | Done (tests) | `test/features/auth/signup_handover_test.dart` fails on the old code with `UnmountedRefException` |
