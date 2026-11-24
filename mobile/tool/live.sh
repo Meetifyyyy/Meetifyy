@@ -25,7 +25,6 @@ FLUTTER="${FLUTTER:-$HOME/.local/flutter/bin/flutter}"
 ADB="${ADB:-$HOME/.local/android/sdk/platform-tools/adb}"
 STATE="${XDG_RUNTIME_DIR:-/tmp}/meetifyy-live"
 PIDFILE="$STATE/flutter.pid"
-FEEDER="$STATE/feeder.pid"
 LOG="$STATE/flutter.log"
 mkdir -p "$STATE"
 
@@ -62,13 +61,12 @@ start() {
   fi
 
   rm -f "$PIDFILE" "$LOG"
+  # Its own session (setsid): the live session outlives the shell, terminal or
+  # agent that started it, which would otherwise take it down on exit.
   # `tail -f /dev/null` keeps the tool's stdin open for as long as it runs:
   # flutter run treats a closed stdin as the end of the session.
-  ( cd "$APP" && exec tail -f /dev/null ) | (
-    cd "$APP"
-    exec "$FLUTTER" run --debug --flavor dev -d "$serial" "${defines[@]}" --pid-file "$PIDFILE"
-  ) >"$LOG" 2>&1 &
-  echo $! >"$FEEDER"
+  setsid nohup bash -c 'cd "$1" && tail -f /dev/null | exec "$2" run --debug --flavor dev -d "$3" --pid-file "$4" "${@:5}"' \
+    live "$APP" "$FLUTTER" "$serial" "$PIDFILE" "${defines[@]}" >"$LOG" 2>&1 </dev/null &
 
   echo "live: building and installing the debug app on $serial (the first build takes a minute or two)..."
   for _ in $(seq 1 600); do
@@ -99,9 +97,12 @@ signal() {
 }
 
 stop() {
-  if running; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; fi
-  if [[ -f "$FEEDER" ]]; then pkill -P "$(cat "$FEEDER")" 2>/dev/null || true; kill "$(cat "$FEEDER")" 2>/dev/null || true; fi
-  rm -f "$PIDFILE" "$FEEDER"
+  if running; then
+    # The whole session's process group: the flutter tool and its stdin feeder.
+    local pgid; pgid="$(ps -o pgid= -p "$(cat "$PIDFILE")" | tr -d ' ')"
+    if [[ -n "$pgid" ]]; then kill -- "-$pgid" 2>/dev/null || true; fi
+  fi
+  rm -f "$PIDFILE"
   echo "live: stopped (the debug app stays installed)"
 }
 
