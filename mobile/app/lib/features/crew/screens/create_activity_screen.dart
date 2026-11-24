@@ -13,6 +13,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../core/feedback/toasts.dart';
+import '../../../core/media/image_upload.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/network/api_provider.dart';
@@ -345,12 +346,17 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
             finalCoverUrl = _committedUpload!.url;
             finalCoverMediaId = _committedUpload!.mediaId;
           } else {
-            final uploaded = await api.media.uploadWithFallback(
-              _coverUploadBytes!,
-              filename: _coverUploadFilename ?? 'activity_cover.png',
-              contentType: _coverUploadContentType ?? 'image/png',
+            // Through the upload encoder (WebP, D-098), not the cropper's PNG.
+            final uploaded = (await uploadProcessedImage(
+              mediaApi: api.media,
+              bytes: _coverUploadBytes!,
+              filename: _coverUploadFilename ?? 'activity_cover.webp',
+              contentType: _coverUploadContentType,
               folder: 'activities',
-            );
+              maxEdge: 1080,
+              thumbEdge: null,
+            ))
+                .media;
             finalCoverUrl = uploaded.publicUrl;
             finalCoverMediaId = uploaded.mediaId;
             _committedUpload = (url: uploaded.publicUrl, mediaId: uploaded.mediaId);

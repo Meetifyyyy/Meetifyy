@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -67,9 +68,13 @@ class PickedVideo {
 }
 
 class UploadedImageResult {
-  const UploadedImageResult({required this.media, this.thumbMedia});
+  const UploadedImageResult({required this.media, required this.contentType, this.thumbMedia});
 
   final UploadedMedia media;
+
+  /// What was uploaded: `image/webp` normally, `image/gif` for a GIF kept
+  /// as it was, `image/png` only where no WebP encoder exists (tests).
+  final String contentType;
   final UploadedMedia? thumbMedia;
 }
 
@@ -183,87 +188,190 @@ Future<({int width, int height})> decodeImageDimensions(Uint8List bytes) async {
   }
 }
 
-/// Resizes [bytes] proportionally so neither edge exceeds [maxEdge] and encodes as PNG.
-Future<PickedImage> resizeAndEncodePng(
-  Uint8List bytes, {
-  int maxEdge = 512,
-  int maxBytes = maxCoveredImageBytes,
-  String filename = 'avatar.png',
-}) async {
-  ui.Codec? codec;
-  ui.Image? source;
-  ui.Image? out;
-  try {
-    codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    source = frame.image;
-    final srcW = source.width;
-    final srcH = source.height;
-    if (srcW <= 0 || srcH <= 0) {
-      throw const ImageUploadException(unreadableImageMessage);
-    }
-    final largest = math.max(srcW, srcH);
-    final scale = largest > maxEdge ? maxEdge / largest : 1.0;
-    final targetW = math.max(1, (srcW * scale).round());
-    final targetH = math.max(1, (srcH * scale).round());
+/// Main-image WebP quality (`compressImage` `initialQuality: 0.8`).
+const int uploadWebpQuality = 80;
 
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    final srcRect = ui.Rect.fromLTWH(0, 0, srcW.toDouble(), srcH.toDouble());
-    final dstRect = ui.Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble());
-    final paint = ui.Paint()..filterQuality = ui.FilterQuality.high;
-    canvas.drawImageRect(source, srcRect, dstRect, paint);
-    final picture = recorder.endRecording();
-    out = await picture.toImage(targetW, targetH);
-    final encoded = await out.toByteData(format: ui.ImageByteFormat.png);
-    if (encoded == null) {
+/// Thumbnail WebP quality (`generateImageThumbnail` `quality: 0.7`).
+const int thumbWebpQuality = 70;
+
+/// A main image larger than this is encoded again at a lower quality, down to
+/// 60 (`compressImage` `maxSizeMB: 1`). The hard limit is still the API's.
+const int uploadSoftMaxBytes = 1024 * 1024;
+
+/// Encodes finished upload pixels as WebP through the Android encoder
+/// (`ImageEncodeChannel.kt`, D-098). Flutter's engine only encodes PNG,
+/// which made every photo about ten times the size of the website's WebP and
+/// could push one past the 5 MB post limit after it was resized.
+abstract final class UploadImageEncoder {
+  static const MethodChannel _channel = MethodChannel('app.meetifyy/image_encode');
+
+  /// [image] as WebP at [quality] (1–100), or null where there is no encoder
+  /// (widget tests), so the caller falls back to PNG.
+  static Future<Uint8List?> webp(ui.Image image, {required int quality}) async {
+    final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (raw == null) return null;
+    try {
+      return await _channel.invokeMethod<Uint8List>('encodeWebp', <String, Object?>{
+        'rgba': raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes),
+        'width': image.width,
+        'height': image.height,
+        'quality': quality,
+      });
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+}
+
+/// Decodes [bytes] no larger than twice [maxEdge] on the long side: enough
+/// headroom for a sharp downscale, without holding a full camera frame
+/// (12 MP is 48 MB of pixels) in memory. JPEG scales while it decodes.
+Future<ui.Image> _decodeForUpload(Uint8List bytes, int maxEdge) async {
+  ui.Codec? codec;
+  try {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    // instantiateImageCodecWithSize takes ownership of the buffer.
+    codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (w, h) {
+        final longer = math.max(w, h);
+        final cap = maxEdge * 2;
+        if (w <= 0 || h <= 0 || longer <= cap) return const ui.TargetImageSize();
+        final scale = cap / longer;
+        return ui.TargetImageSize(
+          width: math.max(1, (w * scale).round()),
+          height: math.max(1, (h * scale).round()),
+        );
+      },
+    );
+    final frame = await codec.getNextFrame();
+    final image = frame.image;
+    if (image.width <= 0 || image.height <= 0) {
+      image.dispose();
       throw const ImageUploadException(unreadableImageMessage);
     }
-    final pngBytes = encoded.buffer.asUint8List();
-    if (pngBytes.lengthInBytes > maxBytes) {
-      throw ImageUploadException(
-        maxBytes <= maxPostImageBytes ? postImageTooLargeMessage : fileTooLargeMessage,
-      );
-    }
-    return PickedImage(
-      bytes: pngBytes,
-      width: targetW,
-      height: targetH,
-      filename: _pngFilename(filename),
-      contentType: 'image/png',
-    );
-  } catch (error) {
-    if (error is ImageUploadException) rethrow;
+    return image;
+  } on ImageUploadException {
+    rethrow;
+  } on Object {
     throw const ImageUploadException(unreadableImageMessage);
   } finally {
-    out?.dispose();
-    source?.dispose();
     codec?.dispose();
   }
 }
 
-String _pngFilename(String original) {
+/// [source] scaled so neither edge exceeds [maxEdge] (never enlarged).
+Future<ui.Image> _scaleTo(ui.Image source, int maxEdge) async {
+  final largest = math.max(source.width, source.height);
+  final scale = largest > maxEdge ? maxEdge / largest : 1.0;
+  final targetW = math.max(1, (source.width * scale).round());
+  final targetH = math.max(1, (source.height * scale).round());
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawImageRect(
+    source,
+    ui.Rect.fromLTWH(0, 0, source.width.toDouble(), source.height.toDouble()),
+    ui.Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble()),
+    ui.Paint()..filterQuality = ui.FilterQuality.high,
+  );
+  final picture = recorder.endRecording();
+  try {
+    return await picture.toImage(targetW, targetH);
+  } finally {
+    picture.dispose();
+  }
+}
+
+/// [image] encoded for upload: WebP at [quality], stepped down by 10 to 60
+/// while it is over [softMaxBytes]; PNG where there is no WebP encoder.
+Future<PickedImage> _encodeForUpload(
+  ui.Image image, {
+  required int quality,
+  required String filename,
+  int? softMaxBytes,
+}) async {
+  var q = quality;
+  var webp = await UploadImageEncoder.webp(image, quality: q);
+  while (webp != null && softMaxBytes != null && webp.lengthInBytes > softMaxBytes && q > 60) {
+    q -= 10;
+    webp = await UploadImageEncoder.webp(image, quality: q) ?? webp;
+  }
+  if (webp != null && webp.isNotEmpty) {
+    return PickedImage(
+      bytes: webp,
+      width: image.width,
+      height: image.height,
+      filename: _renamed(filename, 'webp', fallback: 'upload'),
+      contentType: 'image/webp',
+    );
+  }
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  if (png == null) throw const ImageUploadException(unreadableImageMessage);
+  return PickedImage(
+    bytes: png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+    width: image.width,
+    height: image.height,
+    filename: _renamed(filename, 'png', fallback: 'upload'),
+    contentType: 'image/png',
+  );
+}
+
+/// Resizes [bytes] so neither edge exceeds [maxEdge] and encodes it for
+/// upload (WebP; PNG where there is no encoder). Throws when the result is
+/// over [maxBytes].
+Future<PickedImage> resizeAndEncode(
+  Uint8List bytes, {
+  int maxEdge = 512,
+  int maxBytes = maxCoveredImageBytes,
+  int quality = uploadWebpQuality,
+  String filename = 'avatar.webp',
+}) async {
+  ui.Image? source;
+  ui.Image? scaled;
+  try {
+    source = await _decodeForUpload(bytes, maxEdge);
+    scaled = await _scaleTo(source, maxEdge);
+    source.dispose();
+    source = null;
+    final encoded = await _encodeForUpload(
+      scaled,
+      quality: quality,
+      filename: filename,
+      softMaxBytes: uploadSoftMaxBytes,
+    );
+    if (encoded.bytes.lengthInBytes > maxBytes) {
+      throw ImageUploadException(
+        maxBytes <= maxPostImageBytes ? postImageTooLargeMessage : fileTooLargeMessage,
+      );
+    }
+    return encoded;
+  } on ImageUploadException {
+    rethrow;
+  } on Object {
+    throw const ImageUploadException(unreadableImageMessage);
+  } finally {
+    scaled?.dispose();
+    source?.dispose();
+  }
+}
+
+String _renamed(String original, String extension, {required String fallback}) {
   final dot = original.lastIndexOf('.');
   final base = dot > 0 ? original.substring(0, dot) : original;
   final clean = base.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-  return '${clean.isEmpty ? 'avatar' : clean}.png';
+  return '${clean.isEmpty ? fallback : clean}.$extension';
 }
 
-String _gifFilename(String original) {
-  final dot = original.lastIndexOf('.');
-  final base = dot > 0 ? original.substring(0, dot) : original;
-  final clean = base.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-  return '${clean.isEmpty ? 'upload' : clean}.gif';
-}
-
-/// Resizes [bytes] (or preserves animated GIFs untouched) and uploads via
-/// `MediaApi.uploadWithFallback`. Enforces [maxPostImageBytes] (5 MB) for
-/// `folder == 'posts'` and [maxCoveredImageBytes] (10 MB) for avatars/covers
-/// unless [maxBytes] is overridden.
+/// Resizes [bytes] (or preserves animated GIFs untouched), encodes as WebP
+/// and uploads via `MediaApi.uploadWithFallback`, with a derived thumbnail
+/// drawn from the same decode. Enforces [maxPostImageBytes] (5 MB) for
+/// `posts` and `chat`, and [maxCoveredImageBytes] (10 MB) for avatars and
+/// covers, unless [maxBytes] is overridden.
 Future<UploadedImageResult> uploadProcessedImage({
   required MediaApi mediaApi,
   required Uint8List bytes,
-  String filename = 'avatar.png',
+  String filename = 'avatar.webp',
   String? contentType,
   String folder = 'avatars',
   int maxEdge = 512,
@@ -282,7 +390,7 @@ Future<UploadedImageResult> uploadProcessedImage({
     );
   }
 
-  // Preserve animated GIFs without flattening to PNG.
+  // Preserve animated GIFs without flattening them to one frame.
   if (isGifImage(bytes, contentType: contentType, filename: filename)) {
     int? width;
     int? height;
@@ -295,7 +403,7 @@ Future<UploadedImageResult> uploadProcessedImage({
     }
     final mainMedia = await mediaApi.uploadWithFallback(
       bytes,
-      filename: _gifFilename(filename),
+      filename: _renamed(filename, 'gif', fallback: 'upload'),
       contentType: 'image/gif',
       folder: folder,
       width: width,
@@ -303,15 +411,57 @@ Future<UploadedImageResult> uploadProcessedImage({
       cancel: cancel,
       onSendProgress: onSendProgress,
     );
-    return UploadedImageResult(media: mainMedia);
+    return UploadedImageResult(media: mainMedia, contentType: 'image/gif');
   }
 
-  final primary = await resizeAndEncodePng(
-    bytes,
-    maxEdge: maxEdge,
-    maxBytes: limit,
-    filename: filename,
-  );
+  // One decode for both sizes, released before anything is uploaded.
+  final PickedImage primary;
+  PickedImage? thumb;
+  ui.Image? source;
+  ui.Image? primaryImage;
+  ui.Image? thumbImage;
+  try {
+    source = await _decodeForUpload(bytes, maxEdge);
+    primaryImage = await _scaleTo(source, maxEdge);
+    final wantThumb = thumbEdge != null &&
+        thumbEdge > 0 &&
+        thumbEdge < math.max(primaryImage.width, primaryImage.height);
+    if (wantThumb) thumbImage = await _scaleTo(source, thumbEdge);
+    source.dispose();
+    source = null;
+
+    primary = await _encodeForUpload(
+      primaryImage,
+      quality: uploadWebpQuality,
+      filename: filename,
+      softMaxBytes: uploadSoftMaxBytes,
+    );
+    if (primary.bytes.lengthInBytes > limit) {
+      throw ImageUploadException(
+        limit <= maxPostImageBytes ? postImageTooLargeMessage : fileTooLargeMessage,
+      );
+    }
+    if (thumbImage != null) {
+      try {
+        thumb = await _encodeForUpload(
+          thumbImage,
+          quality: thumbWebpQuality,
+          filename: 'thumb_${primary.filename}',
+        );
+      } on ImageUploadException {
+        thumb = null; // The thumbnail is best-effort.
+      }
+    }
+  } on ImageUploadException {
+    rethrow;
+  } on Object {
+    throw const ImageUploadException(unreadableImageMessage);
+  } finally {
+    thumbImage?.dispose();
+    primaryImage?.dispose();
+    source?.dispose();
+  }
+
   final mainMedia = await mediaApi.uploadWithFallback(
     primary.bytes,
     filename: primary.filename,
@@ -325,14 +475,8 @@ Future<UploadedImageResult> uploadProcessedImage({
 
   UploadedMedia? thumbMedia;
   final thumbKey = MediaRefs.thumbnailKey(mainMedia.key);
-  if (thumbKey != null && thumbEdge != null && thumbEdge > 0 && thumbEdge < math.max(primary.width, primary.height)) {
+  if (thumbKey != null && thumb != null) {
     try {
-      final thumb = await resizeAndEncodePng(
-        primary.bytes,
-        maxEdge: thumbEdge,
-        maxBytes: limit,
-        filename: 'thumb_${primary.filename}',
-      );
       thumbMedia = await mediaApi.uploadWithFallback(
         thumb.bytes,
         filename: thumb.filename,
@@ -351,5 +495,5 @@ Future<UploadedImageResult> uploadProcessedImage({
     }
   }
 
-  return UploadedImageResult(media: mainMedia, thumbMedia: thumbMedia);
+  return UploadedImageResult(media: mainMedia, contentType: primary.contentType, thumbMedia: thumbMedia);
 }

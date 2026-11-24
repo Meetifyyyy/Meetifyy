@@ -1262,13 +1262,7 @@ class ChatController extends Notifier<ChatState> {
         );
         mediaKey = res.media.key;
         thumbKey = res.thumbMedia?.key;
-        mediaType = isGifImage(
-          pending.bytes,
-          contentType: pending.contentType,
-          filename: pending.filename,
-        )
-            ? 'image/gif'
-            : 'image/png';
+        mediaType = res.contentType;
       }
 
       if (_disposed ||

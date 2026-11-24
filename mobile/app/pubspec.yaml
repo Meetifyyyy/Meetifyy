@@ -38,6 +38,8 @@ dev_dependencies:
   dio: ^5.9.0
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
 
 flutter:
   uses-material-design: false

@@ -75,6 +75,7 @@ class MainActivity : FlutterActivity() {
         DeepLinkChannel.register(flutterEngine.dartExecutor.binaryMessenger)
         LocationChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         VerificationCameraChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        ImageEncodeChannel.register(flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -87,6 +88,7 @@ class MainActivity : FlutterActivity() {
         DeepLinkChannel.unregister()
         LocationChannel.unregister()
         VerificationCameraChannel.unregister()
+        ImageEncodeChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
