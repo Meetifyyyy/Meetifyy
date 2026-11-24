@@ -412,6 +412,30 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
         if (postId != null && postId.isNotEmpty) {
           removePost(postId);
         }
+      case 'post.created':
+        // Only the count moves (as on the web): the post itself is not
+        // inserted from the event, which would skip the server's audience
+        // rules (a blocked author). The list catches up on the next refresh.
+        // This device's own posts were counted when they were published.
+        final postId = data['postId']?.toString();
+        final authorId = data['authorId']?.toString();
+        final current = state.community;
+        if (postId == null ||
+            postId.isEmpty ||
+            current == null ||
+            (authorId != null && authorId == meId) ||
+            state.posts.any((p) => p.id == postId) ||
+            !_markEventSeen('post.created:$postId')) {
+          return;
+        }
+        state = state.copyWith(
+          community: current.mergePatch({
+            '_count': {
+              'members': current.memberCount,
+              'posts': current.postsCount + 1,
+            },
+          }),
+        );
     }
   }
 

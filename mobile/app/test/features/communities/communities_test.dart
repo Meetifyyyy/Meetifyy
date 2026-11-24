@@ -1404,6 +1404,29 @@ void main() {
         await tester.pump();
         expect(container.read(communityDetailProvider('c-rt')).posts, isEmpty);
 
+        // domainEvent post.created by someone else bumps the count once, even
+        // when the event repeats; the post is not inserted (audience rules).
+        int postsCount() => container.read(communityDetailProvider('c-rt')).community!.postsCount;
+        final countBefore = postsCount();
+        for (var i = 0; i < 2; i++) {
+          fakeRealtime.pushEvent('domainEvent', {
+            'type': 'post.created',
+            'timestamp': '2026-11-24T02:01:30.000Z',
+            'data': {'communityId': 'c-rt', 'postId': 'p-rt-2', 'authorId': 'u-other'},
+          });
+          await tester.pump();
+        }
+        expect(postsCount(), countBefore + 1);
+        expect(container.read(communityDetailProvider('c-rt')).posts, isEmpty);
+        // This device's own post was counted when it was published.
+        fakeRealtime.pushEvent('domainEvent', {
+          'type': 'post.created',
+          'timestamp': '2026-11-24T02:01:40.000Z',
+          'data': {'communityId': 'c-rt', 'postId': 'p-rt-3', 'authorId': 'u-me'},
+        });
+        await tester.pump();
+        expect(postsCount(), countBefore + 1);
+
         // domainEvent community:moderator_promoted is ignored; direct socket event applies notice
         fakeRealtime.pushEvent('domainEvent', {
           'type': 'community:moderator_promoted',
@@ -1441,6 +1464,39 @@ void main() {
               .label,
           'Direct permission',
         );
+
+        // My communities: a new community refetches only for its creator (their
+        // other devices); a deleted one is dropped in place, without a fetch.
+        final mine = container.listen(myCommunitiesProvider, (_, _) {});
+        addTearDown(mine.close);
+        unawaited(container.read(myCommunitiesProvider.notifier).refresh());
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        List<String> mineIds() => [for (final c in container.read(myCommunitiesProvider).communities) c.id];
+        int mineFetches() => adapter.calls.where((c) => c == 'GET /api/communities/mine').length;
+        expect(mineIds(), contains('c-rt'));
+        final fetchesBefore = mineFetches();
+        fakeRealtime.pushEvent('domainEvent', {
+          'type': 'community.created',
+          'data': {'communityId': 'c-new', 'creatorId': 'u-other'},
+        });
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(mineFetches(), fetchesBefore);
+        fakeRealtime.pushEvent('domainEvent', {
+          'type': 'community.created',
+          'data': {'communityId': 'c-new', 'creatorId': 'u-me'},
+        });
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(mineFetches(), fetchesBefore + 1);
+        fakeRealtime.pushEvent('domainEvent', {
+          'type': 'community.deleted',
+          'data': {'communityId': 'c-rt'},
+        });
+        await tester.pump();
+        expect(mineIds(), isNot(contains('c-rt')));
+        expect(mineFetches(), fetchesBefore + 1);
       },
     );
 

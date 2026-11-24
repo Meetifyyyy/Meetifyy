@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/app/shell/app_drawer.dart';
 import 'package:meetifyy/core/lifecycle/app_idle.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
+import 'package:meetifyy/core/realtime/realtime_service.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -62,6 +63,9 @@ void main() {
             ),
           ),
           appIdleProvider.overrideWith((ref) async {}),
+          // No socket in this test: the drawer's communities box listens for
+          // community events, which need none here.
+          realtimeProvider.overrideWithValue(null),
           apiProvider.overrideWith(
             (ref) => MeetifyyApi(
               ApiClient(

@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
+import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
 import '../../../core/lifecycle/app_idle.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/query/guarded_mutation.dart';
+import '../../../core/realtime/realtime_service.dart';
 import '../../../core/session/session_controller.dart';
 
 /// The communities the user has joined (`useMyCommunities`): fetched once the
@@ -52,6 +54,11 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
     });
     _inFlight = null;
     if (userId == null) return const MyCommunitiesState();
+    final realtime = ref.watch(realtimeProvider);
+    if (realtime != null) {
+      final sub = realtime.events.listen(_onSocketEvent);
+      ref.onDispose(() => unawaited(sub.cancel()));
+    }
     unawaited(ref.read(appIdleProvider.future).then((_) => prime()));
     return const MyCommunitiesState();
   }
@@ -170,6 +177,28 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
       loadedAt: state.loadedAt,
       hasFetched: state.hasFetched,
     );
+  }
+
+  /// Communities appearing or disappearing elsewhere (`useGlobalSocketSync`).
+  /// Cheaper than the web, which refetches its lists on every such event: a
+  /// new community refetches only for its creator (their other devices), and a
+  /// deleted one is dropped in place.
+  void _onSocketEvent(SocketEvent event) {
+    if (!ref.mounted || event.name != 'domainEvent') return;
+    final raw = event.data;
+    if (raw is! Map) return;
+    final data = raw['data'] is Map ? raw['data'] as Map : const <Object?, Object?>{};
+    switch (raw['type']) {
+      case 'community.created':
+        final creatorId = data['creatorId']?.toString();
+        final me = ref.read(sessionControllerProvider).user?.id;
+        if (creatorId != null && creatorId.isNotEmpty && creatorId == me) {
+          unawaited(refresh());
+        }
+      case 'community.deleted':
+        final id = (data['communityId'] ?? data['id'])?.toString();
+        if (id != null && id.isNotEmpty) removeCommunity(id);
+    }
   }
 
   void removeCommunity(String id) {
