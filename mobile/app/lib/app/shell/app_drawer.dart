@@ -509,7 +509,7 @@ class _FooterRow extends StatelessWidget {
               child: MeetifyyIcon(icon, size: 22, color: colors.iconBase),
             ),
             const SizedBox(width: 14),
-            Text(label, style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w500, color: colors.iconBase)),
+            Flexible(child: Text(label, style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w500, color: colors.iconBase))),
           ],
         ),
       ),

@@ -581,8 +581,12 @@ class _MediaCropperState extends State<MediaCropper> {
                     Container(height: 1, color: colors.border),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      // A Wrap: with large text the two pills stack
+                      // instead of running off the sheet (D-099).
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 12,
+                        runSpacing: 10,
                         children: [
                           AnimatedOpacity(
                             opacity: _isProcessing ? 0.5 : 1,
@@ -618,7 +622,6 @@ class _MediaCropperState extends State<MediaCropper> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
                           AnimatedOpacity(
                             opacity: _isProcessing ? 0.75 : 1,
                             duration: const Duration(milliseconds: 150),

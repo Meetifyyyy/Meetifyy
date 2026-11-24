@@ -384,9 +384,13 @@ class _SuspensionGateState extends ConsumerState<SuspensionGate> {
                                   horizontal: 14,
                                   vertical: 12,
                                 ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                // A Wrap, not a Row: with large text the
+                                // status moves under the ticket instead of
+                                // running off the card (D-099).
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  spacing: 8,
+                                  runSpacing: 4,
                                   children: [
                                     Text(
                                       'Appeal ${appeal.ticketNumber}',

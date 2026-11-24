@@ -186,7 +186,9 @@ class SessionController extends Notifier<SessionState> {
           ? ref.read(videoMetadataProvider).clearCache()
           : Future<void>.value(),
     ]);
-    state = SessionState.signedOut;
+    // The clean-up awaits storage; the controller may be gone by then (a
+    // disposed container), and a state write after that throws.
+    if (ref.mounted) state = SessionState.signedOut;
   }
 
   Future<void> _clearUnmountedPushDevice() async {

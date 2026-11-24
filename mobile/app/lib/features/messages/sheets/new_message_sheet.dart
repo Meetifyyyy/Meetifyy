@@ -636,7 +636,12 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                   ),
                 ),
                 SizedBox(
-                  height: 94,
+                  // 94 at the default font size, plus what the first-name line
+                  // grows by (Inter's line is 1.21 em), so it is never clipped
+                  // (D-099).
+                  height: 94 +
+                      MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 12, height: 1.21) -
+                      12 * 1.21,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),

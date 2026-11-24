@@ -179,12 +179,16 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
                         ),
                         sliver: SliverGrid.builder(
                           itemCount: visible.length,
+                          // Square at the default font size; taller as the
+                          // text grows, so a three-line name is never clipped
+                          // (D-099).
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
+                              SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 1,
+                            childAspectRatio: 1 /
+                                (1 + 0.4 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0.0, 2.0)),
                           ),
                           itemBuilder: (context, index) {
                             final college = visible[index];

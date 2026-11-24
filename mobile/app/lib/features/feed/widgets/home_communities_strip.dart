@@ -193,7 +193,11 @@ class _HomeCommunitiesStripState extends ConsumerState<HomeCommunitiesStrip> {
     return _CommunitiesCardShell(
       onSeeAll: _openAllCommunities,
       child: SizedBox(
-        height: 70.81,
+        // 70.81 at the default font size, plus what the one-line name grows
+        // by, so a larger font never clips it (D-099).
+        height: 70.81 +
+            MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 10.67, height: 1.25) -
+            10.67 * 1.25,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),

@@ -1687,7 +1687,8 @@ void main() {
                                 from: 'them',
                                 createdAt: '2026-11-22T10:17:00.000Z',
                                 time: '10:17 AM',
-                                text: 'First line\nABCDEFGHIJKLMNO',
+                                // Full width in the real Inter: no room for the time inline.
+                                text: 'First line\nSee you at the library after the lecture',
                               ),
                               isMe: false,
                               isGroup: false,

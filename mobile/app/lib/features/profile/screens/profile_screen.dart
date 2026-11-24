@@ -1183,7 +1183,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     opacity: titleOpacity,
                                     child: Transform.translate(
                                       offset: Offset(0, (1 - titleOpacity) * 6),
-                                      child: Column(
+                                      // The pinned bar's title is capped at
+                                      // 1.5x, as Android caps app-bar titles:
+                                      // the bar's height is fixed, and the
+                                      // full name is on the page (D-099).
+                                      child: MediaQuery.withClampedTextScaling(
+                                        maxScaleFactor: 1.5,
+                                        child: Column(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         crossAxisAlignment:
@@ -1211,7 +1217,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                             ),
                                           ),
                                         ],
-                                      ),
+                                      )),
                                     ),
                                   ),
                                 ),

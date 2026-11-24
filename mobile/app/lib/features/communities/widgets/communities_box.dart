@@ -162,10 +162,10 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> with SingleTick
             children: [
               MeetifyyIcon(MeetifyyIcons.users, size: 18, color: colors.primary),
               const SizedBox(width: 8),
-              Text(
+              Flexible(child: Text(
                 communities.isNotEmpty ? 'All communities' : 'Explore communities',
                 style: MeetifyyFonts.interStyle(size: 13.6, weight: FontWeight.w600, color: colors.primary),
-              ),
+              )),
             ],
           ),
         ),

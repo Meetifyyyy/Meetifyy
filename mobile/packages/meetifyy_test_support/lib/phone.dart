@@ -20,7 +20,7 @@ abstract final class I2208 {
 
 /// Sets the test's screen to the phone: size, density, system bars, the
 /// keyboard (`keyboard` px up: the bars' padding shrinks as Android reports
-/// it) and the touch slop. Every widget test that lays out or drags uses this
+/// it), the touch slop and the sweep's text scale ([testTextScale]). Every widget test that lays out or drags uses this
 /// instead of setting `tester.view` itself (checked by `testConventionViolations`).
 void usePhone(
   WidgetTester tester, {
@@ -41,4 +41,14 @@ void usePhone(
     ..viewInsets = FakeViewPadding(bottom: keyboard * dpr)
     ..gestureSettings = ui.GestureSettings(physicalTouchSlop: touchSlop * dpr);
   addTearDown(tester.view.reset);
+  if (testTextScale != 1) {
+    tester.platformDispatcher.textScaleFactorTestValue = testTextScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
 }
+
+/// The text scale every phone-sized test runs at: 1.0 normally, and 1.3 and
+/// 2.0 (Android's largest) in the large-text sweep, `tool/check_text_scale.sh`,
+/// which fails on any overflow (`--dart-define=MEETIFYY_TEST_TEXT_SCALE=2.0`).
+final double testTextScale =
+    double.tryParse(const String.fromEnvironment('MEETIFYY_TEST_TEXT_SCALE')) ?? 1.0;

@@ -379,100 +379,111 @@ class _DeckSlideView extends StatelessWidget {
     final line1X = progress * width * 0.26;
     final bodyX = progress * width * 0.40;
 
+    // Large text (D-099): the illustration gives up height first, and a slide
+    // that still does not fit scrolls instead of clipping its words. At the
+    // default size the slide is exactly as before, centred.
+    final artScale = (1.15 / MediaQuery.textScalerOf(context).scale(1)).clamp(0.6, 1.0);
+
     return Positioned.fill(
       child: Transform.translate(
         offset: Offset(baseX, 0),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Transform.translate(
-                  offset: Offset(artX, 0),
-                  child: Transform.rotate(
-                    angle: artTilt,
-                    child: SizedBox(
-                      width: 240,
-                      height: 225,
-                      child: CustomPaint(
-                        painter: _DeckIllustrationPainter(
-                          index: slide.graphicIndex,
-                          isDark: colors.isDark,
-                          surface: colors.bgWhite,
-                          soft: colors.bgSoft,
-                          border: colors.border,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Transform.translate(
+                      offset: Offset(artX, 0),
+                      child: Transform.rotate(
+                        angle: artTilt,
+                        child: SizedBox(
+                          width: 240 * artScale,
+                          height: 225 * artScale,
+                          child: CustomPaint(
+                            painter: _DeckIllustrationPainter(
+                              index: slide.graphicIndex,
+                              isDark: colors.isDark,
+                              surface: colors.bgWhite,
+                              soft: colors.bgSoft,
+                              border: colors.border,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Transform.translate(
-                offset: Offset(eyebrowX, 0),
-                child: Text(
-                  slide.eyebrow.toUpperCase(),
-                  style: MeetifyyFonts.interStyle(
-                    size: 12,
-                    weight: FontWeight.w700,
-                    letterSpacingEm: 0.08,
-                    color: brand,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Transform.translate(
-                offset: Offset(line0X, 0),
-                child: Text(
-                  slide.line0,
-                  style: MeetifyyFonts.changaOneStyle(
-                    size: 40,
-                    height: 1.0,
-                    letterSpacingEm: -0.02,
-                    color: colors.textMain,
-                  ),
-                ),
-              ),
-              Transform.translate(
-                offset: Offset(line1X, 0),
-                child: Text.rich(
-                  TextSpan(
-                    style: MeetifyyFonts.changaOneStyle(
-                      size: 40,
-                      height: 1.0,
-                      letterSpacingEm: -0.02,
-                      color: colors.textMain,
+                  const SizedBox(height: 18),
+                  Transform.translate(
+                    offset: Offset(eyebrowX, 0),
+                    child: Text(
+                      slide.eyebrow.toUpperCase(),
+                      style: MeetifyyFonts.interStyle(
+                        size: 12,
+                        weight: FontWeight.w700,
+                        letterSpacingEm: 0.08,
+                        color: brand,
+                      ),
                     ),
-                    children: [
+                  ),
+                  const SizedBox(height: 8),
+                  Transform.translate(
+                    offset: Offset(line0X, 0),
+                    child: Text(
+                      slide.line0,
+                      style: MeetifyyFonts.changaOneStyle(
+                        size: 40,
+                        height: 1.0,
+                        letterSpacingEm: -0.02,
+                        color: colors.textMain,
+                      ),
+                    ),
+                  ),
+                  Transform.translate(
+                    offset: Offset(line1X, 0),
+                    child: Text.rich(
                       TextSpan(
-                        text: slide.line1.endsWith('.')
-                            ? slide.line1.substring(0, slide.line1.length - 1)
-                            : slide.line1,
-                      ),
-                      if (slide.line1.endsWith('.'))
-                        const TextSpan(
-                          text: '.',
-                          style: TextStyle(color: accent),
+                        style: MeetifyyFonts.changaOneStyle(
+                          size: 40,
+                          height: 1.0,
+                          letterSpacingEm: -0.02,
+                          color: colors.textMain,
                         ),
-                    ],
+                        children: [
+                          TextSpan(
+                            text: slide.line1.endsWith('.')
+                                ? slide.line1.substring(0, slide.line1.length - 1)
+                                : slide.line1,
+                          ),
+                          if (slide.line1.endsWith('.'))
+                            const TextSpan(
+                              text: '.',
+                              style: TextStyle(color: accent),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Transform.translate(
-                offset: Offset(bodyX, 0),
-                child: Text(
-                  slide.body,
-                  style: MeetifyyFonts.interStyle(
-                    size: 15.5,
-                    height: 1.5,
-                    color: colors.textMuted,
+                  const SizedBox(height: 12),
+                  Transform.translate(
+                    offset: Offset(bodyX, 0),
+                    child: Text(
+                      slide.body,
+                      style: MeetifyyFonts.interStyle(
+                        size: 15.5,
+                        height: 1.5,
+                        color: colors.textMuted,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

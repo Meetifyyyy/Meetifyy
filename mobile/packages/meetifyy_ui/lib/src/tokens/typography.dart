@@ -11,6 +11,13 @@ abstract final class MeetifyyFonts {
   static const changaOne = 'Changa One';
   static const notoColorEmoji = 'NotoColorEmoji';
 
+  /// The height one line of [size] px text takes on screen at the person's
+  /// font size, [height] being the style's line-height multiple (D-099). A row
+  /// that holds text sizes itself from this, never from a number measured at
+  /// 1.0x, so a large font grows the row instead of clipping the text.
+  static double scaledLine(TextScaler scaler, {required double size, double height = 1.2}) =>
+      scaler.scale(size) * height;
+
   /// Platform-native emoji fallback: iOS already ships Apple Color Emoji with
   /// current Unicode coverage, while Android 10–14 system fonts lack Unicode
   /// 16.0+ glyphs (such as U+1FAE9). Bundling Google's official COLRv1

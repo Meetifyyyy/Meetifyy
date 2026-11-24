@@ -257,7 +257,11 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                     )
                   else
                     SizedBox(
-                      height: 120,
+                      // 120 at the default font size, plus what the name line
+                      // grows by (D-099).
+                      height: 120 +
+                          MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 11.2, height: 1.2) -
+                          11.2 * 1.2,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: suggestedUsers.length,

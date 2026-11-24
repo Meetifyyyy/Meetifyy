@@ -462,7 +462,7 @@ class _DeletionScheduledNoticeState extends State<DeletionScheduledNotice> {
       padding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
-        child: Container(
+        child: SingleChildScrollView(child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: colors.isDark ? colors.bgAlt : colors.bgWhite,
@@ -568,7 +568,7 @@ class _DeletionScheduledNoticeState extends State<DeletionScheduledNotice> {
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

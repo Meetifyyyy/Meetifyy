@@ -1462,7 +1462,8 @@ class _SharedActivityCard extends StatelessWidget {
       pressedScale: 0.985,
       child: Container(
         width: 270,
-        height: 330,
+        // 330 at the default font size; the info block below may grow (D-099).
+        constraints: const BoxConstraints(minHeight: 330),
         decoration: BoxDecoration(
           color: _cardBg(colors),
           borderRadius: BorderRadius.circular(16),
@@ -1486,8 +1487,10 @@ class _SharedActivityCard extends StatelessWidget {
                 maxDecodeDimension: 640,
               ),
             ),
-            SizedBox(
-              height: 90,
+            // 90 at the default font size; taller when the title and meta
+            // lines grow, never clipped (D-099).
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 90),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,

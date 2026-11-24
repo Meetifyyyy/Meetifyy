@@ -1014,8 +1014,12 @@ class _SaveActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    // A Wrap: with large text Save moves under Cancel instead of running
+    // off the sheet (D-099).
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 10,
+      runSpacing: 8,
       children: [
         Pressable(
           enabled: onCancel != null,
@@ -1040,7 +1044,6 @@ class _SaveActionRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
         Pressable(
           enabled: !disabled && !saving,
           onTap: onSave,

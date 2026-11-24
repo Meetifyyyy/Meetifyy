@@ -141,11 +141,11 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                         sliver: SliverGrid.builder(
                           itemCount: 6,
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
+                              SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
                             mainAxisSpacing: 17.6,
                             crossAxisSpacing: 12,
-                            mainAxisExtent: 140,
+                            mainAxisExtent: 140 + _tileTextGrowth(context),
                           ),
                           itemBuilder: (_, _) => const DirectoryCardSkeleton(),
                         ),
@@ -172,11 +172,11 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                         sliver: SliverGrid.builder(
                           itemCount: rows.length,
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
+                              SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
                             mainAxisSpacing: 17.6,
                             crossAxisSpacing: 12,
-                            mainAxisExtent: 142,
+                            mainAxisExtent: 142 + _tileTextGrowth(context),
                           ),
                           itemBuilder: (context, index) {
                             final entry = rows[index];
@@ -224,6 +224,14 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
       ),
     );
   }
+}
+
+/// What a student tile's name and subtitle lines grow by at the person's font
+/// size, added to the tile's 1.0x height so the lines are never clipped (D-099).
+double _tileTextGrowth(BuildContext context) {
+  final scaler = MediaQuery.textScalerOf(context);
+  return MeetifyyFonts.scaledLine(scaler, size: 12, height: 1.2) - 12 * 1.2 +
+      MeetifyyFonts.scaledLine(scaler, size: 10.9, height: 1.25) - 10.9 * 1.25;
 }
 
 class _DirectoryStudentTile extends StatelessWidget {

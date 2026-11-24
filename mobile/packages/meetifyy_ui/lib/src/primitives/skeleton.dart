@@ -178,7 +178,9 @@ class RowSkeleton extends StatelessWidget {
           children: [
             for (var i = 0; i < count; i++)
               Container(
-                height: rowHeight,
+                // The real row's height as a minimum: the text lines below grow
+                // with the font size, as the row they stand in for does (D-099).
+                constraints: rowHeight == null ? null : BoxConstraints(minHeight: rowHeight!),
                 padding: rowPadding,
                 alignment: Alignment.centerLeft,
                 child: Row(

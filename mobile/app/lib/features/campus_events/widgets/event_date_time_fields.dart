@@ -59,7 +59,12 @@ class EventDateTimeFields extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          // A Wrap: with large text the Single day / Multi-day toggle moves
+          // under the label instead of running off the card (D-099).
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
               Text(
                 'When',
@@ -69,7 +74,6 @@ class EventDateTimeFields extends StatelessWidget {
                   color: colors.textMain,
                 ),
               ),
-              const Spacer(),
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(

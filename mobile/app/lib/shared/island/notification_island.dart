@@ -533,7 +533,11 @@ class _IslandRowState extends State<_IslandRow> {
       ),
     );
 
-    final rowContent = SizedBox(
+    // The island morphs between rows of a fixed height, so its text is capped
+    // at 1.5x, as a transient banner (D-099); the full item opens on a tap.
+    final rowContent = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.5,
+      child: SizedBox(
       height: _NotificationIslandState._rowHeight,
       child: Stack(
         children: [
@@ -640,6 +644,7 @@ class _IslandRowState extends State<_IslandRow> {
           ),
         ],
       ),
+    ),
     );
 
     final decorated = lifted

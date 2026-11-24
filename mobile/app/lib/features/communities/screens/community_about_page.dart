@@ -170,14 +170,14 @@ class CommunityAboutPage extends ConsumerWidget {
                                 color: colors.textMuted,
                               ),
                               const SizedBox(width: 8),
-                              Text(
+                              Flexible(child: Text(
                                 'Created $formattedDate',
                                 style: MeetifyyFonts.interStyle(
                                   size: 13.5,
                                   weight: FontWeight.w500,
                                   color: colors.textMuted,
                                 ),
-                              ),
+                              )),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -192,14 +192,14 @@ class CommunityAboutPage extends ConsumerWidget {
                                 color: colors.textMuted,
                               ),
                               const SizedBox(width: 8),
-                              Text(
+                              Flexible(child: Text(
                                 community.isPrivate ? 'Private' : 'Public',
                                 style: MeetifyyFonts.interStyle(
                                   size: 13.5,
                                   weight: FontWeight.w500,
                                   color: colors.textMuted,
                                 ),
-                              ),
+                              )),
                             ],
                           ),
                           if (community.interests.isNotEmpty) ...[

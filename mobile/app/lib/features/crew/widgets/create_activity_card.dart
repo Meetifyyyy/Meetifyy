@@ -36,7 +36,11 @@ class _CreateActivityCardState extends State<CreateActivityCard> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: SizedBox(
-          height: 220,
+          // 220 at the default size, plus what the two-line title and the
+          // three-line blurb grow by at a larger font (D-099).
+          height: 220 +
+              (MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 28, height: 0.95) - 28 * 0.95) * 2 +
+              (MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 12.5, height: 1.35) - 12.5 * 1.35) * 3,
           width: double.infinity,
           child: Stack(
             fit: StackFit.expand,

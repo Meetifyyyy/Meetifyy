@@ -449,74 +449,79 @@ class _PostComposerState extends ConsumerState<PostComposer>
               ),
             ),
           // Tight action row directly under the text input (no divider line).
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _ComposerToolButton(
-                icon: MeetifyyIcons.image,
-                semanticLabel: 'Attach image',
-                active: state.media.any((m) => !m.isVideo),
-                enabled: !state.submitting &&
-                    state.media.length < maxPostMediaItems,
-                onTap: () => unawaited(notifier.pickAndAttachImage()),
-              ),
-              const SizedBox(width: 4),
-              _ComposerToolButton(
-                icon: MeetifyyIcons.video,
-                semanticLabel: 'Attach video',
-                active: state.media.any((m) => m.isVideo),
-                enabled: !state.submitting &&
-                    state.media.length < maxPostMediaItems,
-                onTap: () => unawaited(notifier.pickAndAttachVideo()),
-              ),
-              const SizedBox(width: 4),
-              _ComposerToolButton(
-                icon: MeetifyyIcons.barChart2,
-                semanticLabel: 'Toggle poll',
-                active: state.showPoll,
-                enabled: !state.submitting,
-                onTap: notifier.togglePoll,
-              ),
-              const Spacer(),
-              if (state.content.isNotEmpty) ...[
-                _CharacterLimitRing(limit: limit),
-                const SizedBox(width: 8),
-              ],
-              Pressable(
-                enabled: state.canSubmit,
-                onTap: () => unawaited(_submit()),
-                semanticLabel: 'Publish post',
-                child: Opacity(
-                  opacity: state.canSubmit ? 1.0 : 0.45,
-                  child: Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 17),
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      borderRadius: BorderRadius.circular(Radii.full),
+          // Its labels (the count pill, Post) grow to 1.5x: past that the row of
+          // fixed pills would overflow the card (D-099).
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.5,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _ComposerToolButton(
+                  icon: MeetifyyIcons.image,
+                  semanticLabel: 'Attach image',
+                  active: state.media.any((m) => !m.isVideo),
+                  enabled: !state.submitting &&
+                      state.media.length < maxPostMediaItems,
+                  onTap: () => unawaited(notifier.pickAndAttachImage()),
+                ),
+                const SizedBox(width: 4),
+                _ComposerToolButton(
+                  icon: MeetifyyIcons.video,
+                  semanticLabel: 'Attach video',
+                  active: state.media.any((m) => m.isVideo),
+                  enabled: !state.submitting &&
+                      state.media.length < maxPostMediaItems,
+                  onTap: () => unawaited(notifier.pickAndAttachVideo()),
+                ),
+                const SizedBox(width: 4),
+                _ComposerToolButton(
+                  icon: MeetifyyIcons.barChart2,
+                  semanticLabel: 'Toggle poll',
+                  active: state.showPoll,
+                  enabled: !state.submitting,
+                  onTap: notifier.togglePoll,
+                ),
+                const Spacer(),
+                if (state.content.isNotEmpty) ...[
+                  _CharacterLimitRing(limit: limit),
+                  const SizedBox(width: 8),
+                ],
+                Pressable(
+                  enabled: state.canSubmit,
+                  onTap: () => unawaited(_submit()),
+                  semanticLabel: 'Publish post',
+                  child: Opacity(
+                    opacity: state.canSubmit ? 1.0 : 0.45,
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 17),
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        borderRadius: BorderRadius.circular(Radii.full),
+                      ),
+                      alignment: Alignment.center,
+                      child: state.submitting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: MeetifyySpinner.button(
+                                color: Color(0xFFFFFFFF),
+                              ),
+                            )
+                          : Text(
+                              'Post',
+                              style: MeetifyyFonts.interStyle(
+                                size: 13.8,
+                                height: 1.0,
+                                weight: FontWeight.w600,
+                                color: const Color(0xFFFFFFFF),
+                              ),
+                            ),
                     ),
-                    alignment: Alignment.center,
-                    child: state.submitting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: MeetifyySpinner.button(
-                              color: Color(0xFFFFFFFF),
-                            ),
-                          )
-                        : Text(
-                            'Post',
-                            style: MeetifyyFonts.interStyle(
-                              size: 13.8,
-                              height: 1.0,
-                              weight: FontWeight.w600,
-                              color: const Color(0xFFFFFFFF),
-                            ),
-                          ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
