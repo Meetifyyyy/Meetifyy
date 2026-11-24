@@ -268,10 +268,10 @@ the owner). Every fix below is in its own commit with a test that fails without 
 | Uploads are WebP from the Android encoder, decode capped, thumbnail from the same decode (D-098) | Done (tests + device) | `test/core/media/upload_encoding_test.dart`; on the I2208 `integration_test/image_encode_test.dart`: 1440×1080 frame 104 KB WebP vs 926 KB PNG |
 | The sign-up hand-over finishes even if the screen is gone; `completeSignup` too | Done (tests) | `test/features/auth/signup_handover_test.dart` fails on the old code with `UnmountedRefException` |
 | Large text: real fonts in every test, `tool/check_text_scale.dart` sweep, all overflow fixed (D-099, R-19) | Done (tests) | sweep before: 3 sites at 1.3x, 22 at 2.0x; after: none at either |
-| A playtest or prod release without its Firebase file stops at build time (D-100) | Built; check task not yet run on a prod release | dev builds configure and build with it |
+| A playtest or prod release without its Firebase file stops at build time (D-100) | Done | `gradlew :app:checkPushConfigProdRelease` fails with the message (no prod file), the playtest check passes, `-PallowNoPush=true` passes; `assembleProdRelease --dry-run` runs the check before `preProdReleaseBuild` |
 | The session reset never writes state after its controller is gone | Done (tests) | `session_controller_test.dart` |
-| Live reload on the phone for people and agents (`tool/live.sh`, [live-reload.md](live-reload.md)) | Built | first run on the I2208 2026-11-25 |
-| Realtime `post.created` / `community.created` handling (review finding) | **Not done** | next session |
+| Live reload on the phone for people and agents (`tool/live.sh`, [live-reload.md](live-reload.md)) | Done (device) | on the I2208: start, reload (`Reloaded … in 733ms`), stop; the session runs in its own session id, so it outlives its starter |
+| Realtime `post.created`, `community.created`, `community.deleted` | Done (tests) | `communities_test.dart` realtime test, mutation-checked |
 
 Not done on the phone: a system font-size change (the phone's font setting is
 left alone, K-01); the large-text fixes are proven by the sweep, which measures
