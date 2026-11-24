@@ -68,8 +68,9 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
   String _privacy = 'public'; // 'public' | 'private' | 'campus'
   bool _submitting = false;
 
-  String? _idempotencyKey;
-  String? _lastPayloadSignature;
+  /// One key per community, kept across retries of the same form
+  /// (useCommunityActions.js); CSPRNG, never `math.Random` (CLAUDE.md §8).
+  final SubmissionKey _submissionKey = SubmissionKey();
   String? _cachedDefaultSignature;
   String? _cachedDefaultUrl;
   PickedImage? _cachedPickedIcon;
@@ -234,11 +235,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
     final gradient = communityAvatarGradients[_gradientIndex];
     final signature =
         '$trimmedName|$normalizedDesc|$effectivePrivacy|$gradient|${_pickedIcon?.bytes.length ?? 0}|${_pickedIcon?.filename ?? ''}';
-    if (_idempotencyKey == null || _lastPayloadSignature != signature) {
-      _lastPayloadSignature = signature;
-      _idempotencyKey =
-          'create-comm-${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(99999)}';
-    }
+    final idempotencyKey = _submissionKey.keyFor(signature);
 
     setState(() => _submitting = true);
 
@@ -257,7 +254,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
         isPrivate: isPrivate,
         isCampusCommunity: isCampus,
         privacy: effectivePrivacy,
-        idempotencyKey: _idempotencyKey,
+        idempotencyKey: idempotencyKey,
       );
       if (!mounted) return;
 

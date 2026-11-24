@@ -162,6 +162,9 @@ class PostDetailController extends Notifier<PostDetailState> {
   PostDetailController(this.postId);
 
   final String postId;
+
+  /// One key per comment, kept across a retry (useAddComment.js).
+  final SubmissionKey _commentKey = SubmissionKey();
   RealtimeService? _realtime;
   StreamSubscription<SocketEvent>? _socketSub;
   StreamSubscription<SocketLifecycle>? _lifecycleSub;
@@ -475,7 +478,14 @@ class PostDetailController extends Notifier<PostDetailState> {
         text: content,
         parentId: parent?.id,
         mentions: mentions.isEmpty ? null : mentions,
+        idempotencyKey: _commentKey.keyFor({
+          'postId': postId,
+          'text': content,
+          'parentId': parent?.id,
+          'mentions': [for (final m in mentions) m.toJson()],
+        }),
       );
+      _commentKey.done();
       if (!ref.mounted) return true;
       final enriched = created.copyWith(
         parentId: created.parentId ?? parent?.id,

@@ -238,6 +238,11 @@ class ActivityDiscussionController extends Notifier<ActivityDiscussionState> {
     if (state.sendError != null) state = state.copyWith(sendError: null);
   }
 
+  /// One key per message, kept while the same text is resent after an error
+  /// (useActivityDiscussion.js), so a resend whose first response was lost
+  /// cannot post it twice.
+  final SubmissionKey _sendKey = SubmissionKey();
+
   /// Sends a discussion message with optimistic pending bubble + idempotency key.
   /// Returns `true` on success; on failure restores draft via caller and sets `sendError`.
   Future<bool> send(String rawText) async {
@@ -279,8 +284,9 @@ class ActivityDiscussionController extends Notifier<ActivityDiscussionState> {
       final sent = await ref.read(apiProvider).activities.sendDiscussionMessage(
             _id,
             text,
-            idempotencyKey: newIdempotencyKey(),
+            idempotencyKey: _sendKey.keyFor({'activityId': _id, 'text': text}),
           );
+      _sendKey.done();
       if (!ref.mounted) return true;
       final replaced = [
         for (final m in state.messages)

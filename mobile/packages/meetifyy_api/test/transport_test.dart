@@ -15,11 +15,10 @@ void main() {
   late ApiClient client;
   var now = epoch;
 
-  ApiClient build({bool idempotency = false}) => ApiClient(
+  ApiClient build() => ApiClient(
         config: ApiConfig(
           baseUrl: Uri.parse('https://api.example.test'),
           userAgent: 'Meetifyy/2.0.0 (Linux; Android 14; I2208)',
-          idempotencyKeys: idempotency,
         ),
         credentials: credentials,
         onSessionExpired: () => expiredCalls++,
@@ -168,11 +167,10 @@ void main() {
       }
     });
 
-    test('flagged creates carry a key only when enabled, and keep it across the retry', () async {
-      await client.post('/api/posts', ApiClient.objectBody, flags: const RequestFlags(idempotent: true));
+    test('flagged creates always carry a key, and keep it across the refresh retry', () async {
+      await client.post('/api/posts', ApiClient.objectBody);
       expect(adapter.requests.last.headers.containsKey('Idempotency-Key'), isFalse);
 
-      client = build(idempotency: true);
       adapter.handler = (o) {
         if (o.path == '/api/auth/session/refresh') return jsonResponse(200, sessionBody('a2', 'r2'));
         return o.headers['Authorization'] == 'Bearer a2' ? jsonResponse(200, {'ok': 1}) : jsonResponse(401, {});
@@ -182,6 +180,24 @@ void main() {
       expect(posts, hasLength(2));
       expect(posts.first.headers['Idempotency-Key'], matches(uuid));
       expect(posts.last.headers['Idempotency-Key'], posts.first.headers['Idempotency-Key']);
+    });
+
+    test('an explicit key is sent as given, and is never dropped for want of the flag', () async {
+      await client.post('/api/support/requests/mine', ApiClient.objectBody,
+          flags: const RequestFlags(idempotencyKey: 'support-key-123'));
+      expect(adapter.requests.last.headers['Idempotency-Key'], 'support-key-123');
+    });
+
+    test('a submission key stays while the payload is unchanged and renews when it changes', () {
+      final key = SubmissionKey();
+      final first = key.keyFor({'body': 'hello', 'mediaKeys': <String>[]});
+      expect(first, matches(uuid));
+      expect(key.keyFor({'body': 'hello', 'mediaKeys': <String>[]}), first);
+      final edited = key.keyFor({'body': 'hello!', 'mediaKeys': <String>[]});
+      expect(edited, isNot(first));
+      expect(key.keyFor({'body': 'hello!', 'mediaKeys': <String>[]}), edited);
+      key.done();
+      expect(key.keyFor({'body': 'hello!', 'mediaKeys': <String>[]}), isNot(edited));
     });
   });
 }

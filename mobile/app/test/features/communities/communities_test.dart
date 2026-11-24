@@ -667,7 +667,6 @@ Future<
             config: ApiConfig(
               baseUrl: Uri.parse('https://api.example.test'),
               userAgent: 'Meetifyy/test (Android)',
-              idempotencyKeys: true,
             ),
             credentials: store,
             onSessionExpired: () {},
@@ -1362,7 +1361,6 @@ void main() {
                   config: ApiConfig(
                     baseUrl: Uri.parse('https://api.example.test'),
                     userAgent: 'Meetifyy/test (Android)',
-                    idempotencyKeys: true,
                   ),
                   credentials: store,
                   onSessionExpired: () {},

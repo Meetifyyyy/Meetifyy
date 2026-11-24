@@ -12,7 +12,6 @@ void main() {
     'MEETIFYY_SENTRY_DSN': '',
     'MEETIFYY_SENTRY_ENVIRONMENT': 'development',
     'MEETIFYY_FACEBOOK_APP_ID': '',
-    'MEETIFYY_IDEMPOTENCY_KEYS': 'true',
   };
 
   test('a complete config parses', () {
@@ -21,7 +20,6 @@ void main() {
     expect(config.apiUrl.host, 'api.example.test');
     expect(config.storagePublicUrl, isNull);
     expect(config.sentryDsn, isNull);
-    expect(config.idempotencyKeys, isTrue);
     expect(config.isProduction, isFalse);
   });
 
@@ -31,13 +29,12 @@ void main() {
       'MEETIFYY_ENV': 'staging',
       'MEETIFYY_API_URL': 'http://api.example.test',
       'MEETIFYY_SUPABASE_ANON_KEY': '',
-      'MEETIFYY_IDEMPOTENCY_KEYS': 'yes',
     };
     expect(
       () => AppConfig.parse(bad, allowLocalhost: false),
       throwsA(
         isA<AppConfigError>()
-            .having((e) => e.problems, 'problems', hasLength(4))
+            .having((e) => e.problems, 'problems', hasLength(3))
             .having((e) => e.toString(), 'message', isNot(contains('api.example.test'))),
       ),
     );

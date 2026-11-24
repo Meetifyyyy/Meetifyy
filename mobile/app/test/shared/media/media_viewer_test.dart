@@ -82,7 +82,6 @@ AppConfig _testConfig() => AppConfig(
       sentryDsn: null,
       sentryEnvironment: '',
       facebookAppId: '',
-      idempotencyKeys: false,
     );
 
 void main() {

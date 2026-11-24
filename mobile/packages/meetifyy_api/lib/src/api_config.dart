@@ -8,7 +8,6 @@ class ApiConfig {
     required this.userAgent,
     this.timeout = const Duration(seconds: 30),
     this.refreshTimeout = const Duration(seconds: 8),
-    this.idempotencyKeys = false,
   });
 
   /// The `Origin` the API recognises as the installed app (CORS
@@ -29,6 +28,4 @@ class ApiConfig {
   /// Deadline for a token refresh (transport.js REFRESH_TIMEOUT_MS).
   final Duration refreshTimeout;
 
-  /// Whether creates send an `Idempotency-Key` (VITE_IDEMPOTENCY_KEYS).
-  final bool idempotencyKeys;
 }

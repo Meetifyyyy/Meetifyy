@@ -61,7 +61,7 @@ class SupportApi {
         '/api/support/requests/mine',
         SupportSubmitResult.fromJson,
         body: body,
-        flags: RequestFlags(idempotencyKey: idempotencyKey),
+        flags: RequestFlags(idempotent: true, idempotencyKey: idempotencyKey),
       );
 
   /// `POST /api/support/requests`: submits a guest support request (public).
@@ -73,7 +73,7 @@ class SupportApi {
         '/api/support/requests',
         SupportSubmitResult.fromJson,
         body: body,
-        flags: RequestFlags(public: true, idempotencyKey: idempotencyKey),
+        flags: RequestFlags(public: true, idempotent: true, idempotencyKey: idempotencyKey),
       );
 
   /// `GET /api/support/requests/mine`: lists the signed-in user's submitted requests.

@@ -61,7 +61,7 @@ class ApiClient {
     );
     dio.interceptors.addAll([
       NativeIdentityInterceptor(config.userAgent),
-      IdempotencyInterceptor(enabled: config.idempotencyKeys),
+      IdempotencyInterceptor(),
       AuthInterceptor(dio: dio, credentials: credentials, refresh: refresh, clock: clock),
     ]);
     return ApiClient._(config, credentials, dio, refresh, onForbiddenCode);

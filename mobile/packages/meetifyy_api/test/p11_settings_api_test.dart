@@ -74,7 +74,6 @@ MeetifyyApi _makeApi(_FakeAdapter adapter) => MeetifyyApi(
         config: ApiConfig(
           baseUrl: Uri.parse('https://api.example.test'),
           userAgent: 'MeetifyyTest/1.0',
-          idempotencyKeys: true,
         ),
         credentials: _MemoryCreds(),
         adapter: adapter,

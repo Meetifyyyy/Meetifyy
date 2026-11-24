@@ -93,6 +93,11 @@ class InstantMatchChatViewController
   Timer? _typingTimer;
   int _tempSeq = 0;
 
+  /// One client id per message, kept while the same text is resent after an
+  /// error: the server drops a repeated client id, so a resend whose first
+  /// response was lost is not a second message.
+  final SubmissionKey _sendKey = SubmissionKey();
+
   @override
   InstantMatchChatViewState build() {
     ref.watch(sessionControllerProvider.select((s) => s.user?.id));
@@ -227,9 +232,10 @@ class InstantMatchChatViewController
             conversationId,
             SendMessageInput(
               text: text,
-              clientId: newIdempotencyKey(),
+              clientId: _sendKey.keyFor({'conversationId': conversationId, 'text': text}),
             ),
           );
+      _sendKey.done();
       if (!ref.mounted) return true;
       final confirmed = InstantMatchChatMsg(
         id: sent.id,

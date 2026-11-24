@@ -15,7 +15,6 @@ AppConfig _config(AppEnvironment environment) => AppConfig(
       sentryDsn: null,
       sentryEnvironment: '',
       facebookAppId: '',
-      idempotencyKeys: false,
     );
 
 bool _hasLab(List<RouteBase> routes) => routes.any((r) => r is GoRoute && r.path == Routes.devLab);

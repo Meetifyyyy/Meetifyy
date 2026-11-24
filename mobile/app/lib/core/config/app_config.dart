@@ -23,7 +23,6 @@ class AppConfig {
     required this.sentryDsn,
     required this.sentryEnvironment,
     required this.facebookAppId,
-    required this.idempotencyKeys,
   });
 
   /// The values compiled into this build.
@@ -41,7 +40,6 @@ class AppConfig {
         'MEETIFYY_SENTRY_DSN': String.fromEnvironment('MEETIFYY_SENTRY_DSN'),
         'MEETIFYY_SENTRY_ENVIRONMENT': String.fromEnvironment('MEETIFYY_SENTRY_ENVIRONMENT'),
         'MEETIFYY_FACEBOOK_APP_ID': String.fromEnvironment('MEETIFYY_FACEBOOK_APP_ID'),
-        'MEETIFYY_IDEMPOTENCY_KEYS': String.fromEnvironment('MEETIFYY_IDEMPOTENCY_KEYS'),
       });
 
   /// Validates [values] (keys as in `config/*.example.json`).
@@ -84,11 +82,6 @@ class AppConfig {
     final sentryDsn = url('MEETIFYY_SENTRY_DSN', required: false);
     if (value('MEETIFYY_SUPABASE_ANON_KEY').isEmpty) problems.add('MEETIFYY_SUPABASE_ANON_KEY is missing');
 
-    final idempotency = value('MEETIFYY_IDEMPOTENCY_KEYS');
-    if (idempotency.isNotEmpty && idempotency != 'true' && idempotency != 'false') {
-      problems.add('MEETIFYY_IDEMPOTENCY_KEYS must be "true" or "false"');
-    }
-
     if (problems.isNotEmpty) throw AppConfigError(problems);
     return AppConfig(
       environment: environment!,
@@ -100,7 +93,6 @@ class AppConfig {
       sentryDsn: sentryDsn,
       sentryEnvironment: value('MEETIFYY_SENTRY_ENVIRONMENT'),
       facebookAppId: value('MEETIFYY_FACEBOOK_APP_ID'),
-      idempotencyKeys: idempotency == 'true',
     );
   }
 
@@ -128,8 +120,6 @@ class AppConfig {
   /// Facebook app id for the Instagram Stories share (empty disables it).
   final String facebookAppId;
 
-  /// Whether mutations send `Idempotency-Key` headers.
-  final bool idempotencyKeys;
 
   bool get isProduction => environment == AppEnvironment.production;
 }

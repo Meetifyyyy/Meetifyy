@@ -124,8 +124,8 @@ class _SupportRequestSheetBodyState
   Map<String, String> _errors = const <String, String>{};
   final List<_AttachmentSlot> _attachments = [];
   SupportSubmitResult? _done;
-  String? _idempotencyKey;
-  String? _lastKeySignature;
+  /// One key per request, kept across retries while the body is unchanged.
+  final SubmissionKey _submissionKey = SubmissionKey();
 
   bool get _isProblem => widget.kind == SupportRequestKind.problem;
   bool get _uploadingAny => _attachments.any((a) => a.uploading);
@@ -316,11 +316,9 @@ class _SupportRequestSheetBodyState
       },
     };
 
-    final sig = '${body['type']}|${body['category']}|${body['subject']}|${body['description']}';
-    if (_lastKeySignature != sig || _idempotencyKey == null) {
-      _lastKeySignature = sig;
-      _idempotencyKey = newIdempotencyKey();
-    }
+    // The whole body: a changed attachment or guest address is a different
+    // request, and the old key would be refused as a mismatch.
+    final idempotencyKey = _submissionKey.keyFor(body);
 
     setState(() {
       _submitting = true;
@@ -332,8 +330,9 @@ class _SupportRequestSheetBodyState
     try {
       final api = ref.read(apiProvider).support;
       final res = guest
-          ? await api.submitGuestRequest(body, idempotencyKey: _idempotencyKey)
-          : await api.submitMyRequest(body, idempotencyKey: _idempotencyKey);
+          ? await api.submitGuestRequest(body, idempotencyKey: idempotencyKey)
+          : await api.submitMyRequest(body, idempotencyKey: idempotencyKey);
+      _submissionKey.done();
       if (!mounted) return;
       ref.invalidate(mySupportRequestsProvider);
       setState(() {

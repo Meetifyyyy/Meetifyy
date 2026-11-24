@@ -25,7 +25,6 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     config: ApiConfig(
       baseUrl: config.apiUrl,
       userAgent: ref.watch(userAgentProvider),
-      idempotencyKeys: config.idempotencyKeys,
     ),
     credentials: ref.watch(sessionStoreProvider),
     onSessionExpired: () => ref.read(sessionControllerProvider.notifier).sessionRefused(),

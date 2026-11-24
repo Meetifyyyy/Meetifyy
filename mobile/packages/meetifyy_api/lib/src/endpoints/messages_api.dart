@@ -212,6 +212,7 @@ class MessagesApi {
   Future<ConversationSummary> createGroup({
     required String name,
     List<String> userIds = const <String>[],
+    String? idempotencyKey,
   }) =>
       _client.post(
         '/api/group-chats',
@@ -220,7 +221,7 @@ class MessagesApi {
           'name': name,
           if (userIds.isNotEmpty) 'userIds': userIds,
         },
-        flags: const RequestFlags(idempotent: true),
+        flags: RequestFlags(idempotent: true, idempotencyKey: idempotencyKey),
       );
 
   /// `GET /api/group-chats/:id/details`.

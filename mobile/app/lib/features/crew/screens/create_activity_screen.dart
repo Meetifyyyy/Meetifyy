@@ -69,8 +69,11 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
   Timer? _clockTimer;
   bool _publishing = false;
 
+  // One key per activity, kept across "Publish" retries while the body is
+  // unchanged (CreateActivityPage.jsx `createKey.keyFor(body)`): an edited
+  // retry is a new submission, and reusing the old key would be refused.
+  final SubmissionKey _submissionKey = SubmissionKey();
   // Preserved across retry if cover upload succeeded before API failure.
-  String? _submissionKey;
   ({String url, String? mediaId})? _committedUpload;
 
   @override
@@ -296,7 +299,6 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
         ? null
         : _maxMembers;
 
-    _submissionKey ??= newIdempotencyKey();
     final tempId = 'optimistic_${DateTime.now().millisecondsSinceEpoch}';
     final optimistic = CrewActivity(
       id: tempId,
@@ -366,8 +368,20 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
           startDate: start,
           endDate: end,
           visibility: effectiveVisibility,
-          idempotencyKey: _submissionKey,
+          idempotencyKey: _submissionKey.keyFor({
+            'title': title,
+            'description': description,
+            'location': location,
+            'maxMembers': maxMembers,
+            'coverImage': _coverColor == null ? finalCoverUrl : null,
+            'coverMediaId': _coverColor == null ? finalCoverMediaId : null,
+            'coverColor': _coverColor,
+            'startDate': start.toUtc().toIso8601String(),
+            'endDate': end.toUtc().toIso8601String(),
+            'visibility': effectiveVisibility.name,
+          }),
         );
+        _submissionKey.done();
         if (mounted) {
           ref
               .read(crewDiscoverProvider.notifier)

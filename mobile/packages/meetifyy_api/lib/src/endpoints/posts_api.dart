@@ -46,13 +46,15 @@ class PostsApi {
         Post.fromJson,
       );
 
-  /// `POST /api/posts`: creates a new post.
+  /// `POST /api/posts`: creates a new post. Pass the composer's
+  /// [SubmissionKey] key as [idempotencyKey] so a retry is not a second post.
   Future<Post> createPost({
     required String text,
     List<String>? mediaKeys,
     List<PostMention>? mentions,
     String? communityId,
     ({String question, List<String> options})? poll,
+    String? idempotencyKey,
   }) =>
       _client.post(
         '/api/posts',
@@ -69,7 +71,7 @@ class PostsApi {
               'options': poll.options,
             },
         },
-        flags: const RequestFlags(idempotent: true),
+        flags: RequestFlags(idempotent: true, idempotencyKey: idempotencyKey),
       );
 
   /// `DELETE /api/posts/:id`: 12 s deadline (`endpoints.js:153`).
@@ -147,6 +149,7 @@ class PostsApi {
     required String text,
     String? parentId,
     List<PostMention>? mentions,
+    String? idempotencyKey,
   }) =>
       _client.post(
         '/api/posts/${Uri.encodeComponent(postId)}/comments',
@@ -157,7 +160,7 @@ class PostsApi {
           if (mentions != null && mentions.isNotEmpty)
             'mentions': [for (final m in mentions) m.toJson()],
         },
-        flags: const RequestFlags(idempotent: true),
+        flags: RequestFlags(idempotent: true, idempotencyKey: idempotencyKey),
       );
 
   /// `POST /api/posts/comments/:id/like`.

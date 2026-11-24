@@ -66,6 +66,52 @@ CheckResult checkTestConventions(String mobileRoot) {
   return (files: files, violations: violations);
 }
 
+/// Code rules over every library in the workspace, each one a mistake that
+/// was made more than twice (D-097):
+///
+/// - Features never call `newIdempotencyKey()` themselves. A key made per
+///   request is a new key on the user's retry, so a create whose response was
+///   lost is posted twice; one kept forever is refused once the form changes.
+///   `SubmissionKey.keyFor(payload)` gets both right. (Found five times in the
+///   P0–P10 review.)
+/// - A non-secure `Random` never makes a key, token, id, nonce or secret
+///   (CLAUDE.md §8): `Random.secure()`.
+CheckResult checkCodeRules(String mobileRoot) {
+  _root = Directory(mobileRoot).absolute.path;
+  final roots = [
+    'app/lib',
+    'packages/meetifyy_api/lib',
+    'packages/meetifyy_realtime/lib',
+    'packages/meetifyy_ui/lib',
+  ];
+  final violations = <String>[];
+  var files = 0;
+  final freshKey = RegExp(r'\bnewIdempotencyKey\(');
+  final weakRandom = RegExp(r'\bRandom\(\)');
+  final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
+  for (final root in roots) {
+    for (final file in _dartFiles(Directory('$_root/$root'))) {
+      files++;
+      final path = _relative(file.absolute.path);
+      final inApi = path.startsWith('packages/meetifyy_api/lib/src/transport/');
+      final lines = file.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final code = lines[i].split('//').first;
+        if (!inApi && freshKey.hasMatch(code)) {
+          violations.add(
+            '$path:${i + 1}: keep one key per submission with SubmissionKey.keyFor(payload); '
+            'a key made per request duplicates a create on the user\'s retry',
+          );
+        }
+        if (weakRandom.hasMatch(code) && secretish.hasMatch(code)) {
+          violations.add('$path:${i + 1}: a key, token or id comes from Random.secure() (CLAUDE.md §8)');
+        }
+      }
+    }
+  }
+  return (files: files, violations: violations);
+}
+
 /// One import/export directive found in a source file.
 class Directive {
   Directive(this.file, this.line, this.uri);

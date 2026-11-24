@@ -140,8 +140,8 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
 
   bool _submitting = false;
   String? _error;
-  String? _submissionSignature;
-  String? _idempotencyKey;
+  /// One key per event, kept across retries of the same form.
+  final SubmissionKey _submissionKey = SubmissionKey();
 
   @override
   void dispose() {
@@ -354,10 +354,6 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
       } else {
         final sig =
             '$title|$hostedBy|$venue|${start.toIso8601String()}|${end.toIso8601String()}|${posterKey ?? ''}|$desc|$regUrl';
-        if (_idempotencyKey == null || _submissionSignature != sig) {
-          _submissionSignature = sig;
-          _idempotencyKey = newIdempotencyKey();
-        }
         saved = await api.create(
           title: title,
           startTime: start,
@@ -368,8 +364,9 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
           posterKey: posterKey,
           registrationUrl: regUrl.isEmpty ? null : regUrl,
           publish: true,
-          idempotencyKey: _idempotencyKey!,
+          idempotencyKey: _submissionKey.keyFor(sig),
         );
+        _submissionKey.done();
       }
 
       // Saved successfully: keep the uploaded media key instead of discarding it.

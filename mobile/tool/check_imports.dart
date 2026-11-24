@@ -16,6 +16,7 @@ void main(List<String> args) {
   for (final (name, result) in [
     ('check_imports', checkArchitecture(root)),
     ('check_tests', checkTestConventions(root)),
+    ('check_code', checkCodeRules(root)),
   ]) {
     if (result.violations.isEmpty) {
       stdout.writeln('$name: ${result.files} files, no violations');

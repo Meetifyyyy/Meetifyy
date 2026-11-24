@@ -15,7 +15,6 @@ void main() {
       config: ApiConfig(
         baseUrl: Uri.parse('https://api.example.test'),
         userAgent: 'Meetifyy/2.0.0 (Android)',
-        idempotencyKeys: true,
       ),
       credentials: credentials,
       adapter: adapter,

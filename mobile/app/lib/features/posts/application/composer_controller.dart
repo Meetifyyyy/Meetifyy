@@ -175,6 +175,9 @@ class PostComposerController extends Notifier<PostComposerState> {
   int _localCounter = 0;
   final Map<String, PostAuthor> _mentionedUsers = <String, PostAuthor>{};
 
+  /// One key per post, kept across "try again" (Feed.jsx `postKey`).
+  final SubmissionKey _submissionKey = SubmissionKey();
+
   MeetifyyApi get _api => ref.read(apiProvider);
   DraftsStore get _drafts => ref.read(draftsStoreProvider);
   String? get _userId => ref.read(sessionControllerProvider).user?.id;
@@ -487,16 +490,26 @@ class PostComposerController extends Notifier<PostComposerState> {
       final pollOpts = state.showPoll ? state.filledPollOptions : null;
       final trimmed = state.content.trim();
       final mentions = extractStructuredMentions(trimmed, _mentionedUsers);
+      final poll = pollOpts != null && pollOpts.length >= minPollOptions
+          ? (question: trimmed, options: pollOpts)
+          : null;
+      final key = _submissionKey.keyFor({
+        'text': trimmed,
+        'mediaKeys': mediaKeys,
+        'mentions': [for (final m in mentions) m.toJson()],
+        'communityId': communityId,
+        'poll': poll == null ? null : [poll.question, ...poll.options],
+      });
 
       final created = await _api.posts.createPost(
         text: trimmed,
         mediaKeys: mediaKeys.isEmpty ? null : mediaKeys,
         mentions: mentions.isEmpty ? null : mentions,
         communityId: communityId,
-        poll: pollOpts != null && pollOpts.length >= minPollOptions
-            ? (question: trimmed, options: pollOpts)
-            : null,
+        poll: poll,
+        idempotencyKey: key,
       );
+      _submissionKey.done();
 
       if (!ref.mounted) return created;
       ref.read(postCacheControllerProvider).put(created);

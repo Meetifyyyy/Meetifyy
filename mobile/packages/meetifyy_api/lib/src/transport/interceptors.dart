@@ -24,22 +24,29 @@ class NativeIdentityInterceptor extends Interceptor {
   }
 }
 
-/// Adds an `Idempotency-Key` to flagged creates when the feature is on. The
-/// key is set once on the request, so the retry after a refresh reuses it.
+/// Adds an `Idempotency-Key` to every flagged create, always (D-097).
+///
+/// The website sends keys only behind `VITE_IDEMPOTENCY_KEYS`, because a
+/// browser preflights the custom header and the API's CORS list had to allow
+/// it first. A native client sends no preflight, so the app has no switch: an
+/// off switch would only let a build ship that duplicates posts on a retry.
+///
+/// A caller's key ([RequestFlags.idempotencyKey], from a [SubmissionKey])
+/// is used as given and implies [RequestFlags.idempotent], so a key can never
+/// be dropped. Without one, a fresh key is made per request. Either way it is
+/// set once on the request, so the retry after a token refresh reuses it.
 class IdempotencyInterceptor extends Interceptor {
-  IdempotencyInterceptor({required this.enabled});
-
-  final bool enabled;
+  IdempotencyInterceptor();
 
   static const header = 'Idempotency-Key';
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final flags = RequestFlags.of(options);
-    if (enabled && flags.idempotent && !options.headers.containsKey(header)) {
-      options.headers[header] = (flags.idempotencyKey != null && flags.idempotencyKey!.isNotEmpty)
-          ? flags.idempotencyKey
-          : newIdempotencyKey();
+    final explicit = flags.idempotencyKey;
+    final hasExplicit = explicit != null && explicit.isNotEmpty;
+    if ((flags.idempotent || hasExplicit) && !options.headers.containsKey(header)) {
+      options.headers[header] = hasExplicit ? explicit : newIdempotencyKey();
     }
     handler.next(options);
   }

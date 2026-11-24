@@ -272,6 +272,9 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
     }
   }
 
+  /// One key per group, kept across "Try again" (useMessageActions.js).
+  final SubmissionKey _groupKey = SubmissionKey();
+
   Future<void> _createGroup() async {
     final trimmed = _groupNameController.text.trim();
     if (trimmed.isEmpty || _creating) return;
@@ -291,10 +294,13 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
       _createError = '';
     });
     try {
+      final userIds = [for (final u in _selected) u.id];
       final created = await ref.read(apiProvider).messages.createGroup(
             name: trimmed,
-            userIds: [for (final u in _selected) u.id],
+            userIds: userIds,
+            idempotencyKey: _groupKey.keyFor({'name': trimmed, 'userIds': userIds}),
           );
+      _groupKey.done();
       if (!mounted) return;
       final nav = GoRouter.maybeOf(context);
       ref.read(conversationsProvider.notifier).upsertConversation(created);

@@ -21,10 +21,12 @@ class RequestFlags {
   /// session, never refreshed.
   final String? bearer;
 
-  /// A create that should carry an `Idempotency-Key` when enabled.
+  /// A create that carries an `Idempotency-Key` (a fresh one per request
+  /// unless [idempotencyKey] is given).
   final bool idempotent;
 
-  /// Explicit idempotency key to reuse across manual submission retries.
+  /// The key to send, kept across the user's retries of one submission
+  /// ([SubmissionKey.keyFor]). Giving one implies [idempotent].
   final String? idempotencyKey;
 
   /// Overrides the client's default deadline.
