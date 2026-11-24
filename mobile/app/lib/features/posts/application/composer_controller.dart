@@ -159,13 +159,18 @@ class PostComposerState {
   }
 }
 
-final postComposerProvider =
-    NotifierProvider<PostComposerController, PostComposerState>(
+final postComposerFamilyProvider =
+    NotifierProvider.family<PostComposerController, PostComposerState, String>(
   PostComposerController.new,
 );
 
+final postComposerProvider = postComposerFamilyProvider(PostComposerController.defaultDraftKey);
+
 class PostComposerController extends Notifier<PostComposerState> {
-  static const String draftKey = 'post:home';
+  PostComposerController([this.draftKey = defaultDraftKey]);
+
+  static const String defaultDraftKey = 'post:home';
+  final String draftKey;
   Timer? _draftTimer;
   int _localCounter = 0;
   final Map<String, PostAuthor> _mentionedUsers = <String, PostAuthor>{};
@@ -495,7 +500,9 @@ class PostComposerController extends Notifier<PostComposerState> {
 
       if (!ref.mounted) return created;
       ref.read(postCacheControllerProvider).put(created);
-      ref.read(newlyCreatedPostsProvider.notifier).prepend(created.id);
+      if (communityId == null || communityId.isEmpty) {
+        ref.read(newlyCreatedPostsProvider.notifier).prepend(created.id);
+      }
       _draftTimer?.cancel();
       _mentionedUsers.clear();
       await _drafts.clearDraft(_userId, draftKey);

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../../core/session/session_controller.dart';
@@ -32,15 +33,24 @@ import 'poll_editor.dart';
 ///   (pointer travel < 12 px) outside the composer — or dismissing the keyboard
 ///   while empty — collapse it, so starting a feed scroll never snaps the box
 ///   shut under the finger.
+/// Programmatic handle to expand and focus a mounted [PostComposer].
+class PostComposerFocusController extends ChangeNotifier {
+  void requestFocus() => notifyListeners();
+}
+
 class PostComposer extends ConsumerStatefulWidget {
   const PostComposer({
     super.key,
     this.communityId,
+    this.focusController,
     this.onPostCreated,
+    this.onCreatedPost,
   });
 
   final String? communityId;
+  final PostComposerFocusController? focusController;
   final VoidCallback? onPostCreated;
+  final ValueChanged<Post>? onCreatedPost;
 
   @override
   ConsumerState<PostComposer> createState() => _PostComposerState();
@@ -117,10 +127,17 @@ class _PostComposerState extends ConsumerState<PostComposer>
   List<ComposerMediaAttachment> _retainedMedia = const [];
   List<String> _retainedPollOptions = const ['', ''];
 
+  NotifierProvider<PostComposerController, PostComposerState> get _provider {
+    final cid = widget.communityId?.trim() ?? '';
+    return cid.isEmpty
+        ? postComposerProvider
+        : postComposerFamilyProvider('post:community:$cid');
+  }
+
   @override
   void initState() {
     super.initState();
-    final initial = ref.read(postComposerProvider);
+    final initial = ref.read(_provider);
     _lastExpanded = initial.isExpanded;
     _lastShowPoll = initial.showPoll;
     _lastHasMedia = initial.media.isNotEmpty;
@@ -136,6 +153,16 @@ class _PostComposerState extends ConsumerState<PostComposer>
     _expandCtrl.addStatusListener(_onExpandStatus);
     _pollCtrl.addStatusListener(_onPollStatus);
     _mediaCtrl.addStatusListener(_onMediaStatus);
+    widget.focusController?.addListener(_onExternalFocus);
+  }
+
+  @override
+  void didUpdateWidget(covariant PostComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusController != widget.focusController) {
+      oldWidget.focusController?.removeListener(_onExternalFocus);
+      widget.focusController?.addListener(_onExternalFocus);
+    }
   }
 
   @override
@@ -151,13 +178,13 @@ class _PostComposerState extends ConsumerState<PostComposer>
       if (_focusNode.hasFocus) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          final s = ref.read(postComposerProvider);
+          final s = ref.read(_provider);
           if (s.isExpanded &&
               s.content.trim().isEmpty &&
               s.media.isEmpty &&
               !s.showPoll) {
             _focusNode.unfocus();
-            ref.read(postComposerProvider.notifier).collapseIfEmpty();
+            ref.read(_provider.notifier).collapseIfEmpty();
           }
         });
       }
@@ -193,6 +220,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
 
   @override
   void dispose() {
+    widget.focusController?.removeListener(_onExternalFocus);
     _expandCtrl
       ..removeStatusListener(_onExpandStatus)
       ..dispose();
@@ -263,8 +291,12 @@ class _PostComposerState extends ConsumerState<PostComposer>
     }
   }
 
+  void _onExternalFocus() {
+    if (mounted) _expandAndFocus();
+  }
+
   void _expandAndFocus({bool withPoll = false}) {
-    ref.read(postComposerProvider.notifier).expand(withPoll: withPoll);
+    ref.read(_provider.notifier).expand(withPoll: withPoll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
@@ -272,19 +304,20 @@ class _PostComposerState extends ConsumerState<PostComposer>
 
   Future<void> _submit() async {
     final created = await ref
-        .read(postComposerProvider.notifier)
+        .read(_provider.notifier)
         .submitPost(communityId: widget.communityId);
     if (created != null && mounted) {
       _textController.clear();
       _focusNode.unfocus();
+      widget.onCreatedPost?.call(created);
       widget.onPostCreated?.call();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(postComposerProvider);
-    final notifier = ref.read(postComposerProvider.notifier);
+    final state = ref.watch(_provider);
+    final notifier = ref.read(_provider.notifier);
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final colors = context.colors;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);

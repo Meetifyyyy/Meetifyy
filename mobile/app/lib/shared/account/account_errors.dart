@@ -89,4 +89,56 @@ String _describeRateLimit(HttpFailure error) {
   return 'Too many requests. Wait a moment and try again.';
 }
 
+/// User-facing copy for college-email OTP & affiliation errors (`describeCampusOtpError`).
+String describeCampusOtpError(Object error) {
+  if (error is HttpFailure) {
+    final security = _describeEmailSecurityError(error);
+    if (security != null) return security;
+    final msg = _nonEmpty(error.message);
+    return switch (error.code) {
+      'invalid_college' =>
+        'That college is not available for verification any more. Pick it again from the list.',
+      'domain_mismatch' =>
+        "That address isn't on this college's email domain. Use the email your college gave you.",
+      'college_email_unavailable' =>
+        "This college email can't be used. If it's yours, contact support.",
+      'already_affiliated' =>
+        'This college email is already verified on your account.',
+      'invalid_code' =>
+        "That code isn't right. Check the email and try again.",
+      'expired_code' => 'That code has expired. Send a new one.',
+      'too_many_attempts' =>
+        'Too many wrong codes. Send a new one and try again.',
+      'rate_limited' || 'OTP_COOLDOWN' || 'OTP_RATE_LIMITED' => _describeRateLimit(error),
+      'CAMPUS_COMMUNITY_OWNER' =>
+        msg ?? 'Transfer ownership of your campus communities before changing your campus.',
+      'affiliation_revoked' =>
+        'Your college verification was revoked by Meetifyy. Contact support if you think this is a mistake.',
+      'invalid_email' => "That doesn't look like a valid email address.",
+      'invalid_password' => 'Your current password is incorrect.',
+      _ when error.status == 429 => 'Too many requests. Wait a moment and try again.',
+      _ => msg ?? 'Something went wrong. Please try again.',
+    };
+  }
+  if (error is NetworkFailure || error is TimeoutFailure) {
+    return "We couldn't reach Meetifyy. Check your connection and try again.";
+  }
+  if (error is ApiFailure && error.message.isNotEmpty) return error.message;
+  return "We couldn't reach Meetifyy. Check your connection and try again.";
+}
+
+/// User-facing error copy for `POST /api/auth/request-college`.
+String requestCollegeErrorMessage(Object error) {
+  if (error is HttpFailure) {
+    if (error.status == 429) {
+      return "You've already sent a few requests today. We'll be in touch, or try again tomorrow.";
+    }
+    final msg = _nonEmpty(error.message);
+    if (error.status == 400 && msg != null && !msg.startsWith('API error')) {
+      return msg;
+    }
+  }
+  return "Couldn't send your request. Please try again.";
+}
+
 String? _nonEmpty(String value) => value.trim().isEmpty ? null : value.trim();

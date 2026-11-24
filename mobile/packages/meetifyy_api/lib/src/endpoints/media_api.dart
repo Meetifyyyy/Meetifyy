@@ -90,6 +90,8 @@ class MediaApi {
     String? variantKey,
     int? width,
     int? height,
+    double? duration,
+    String? placeholder,
   }) =>
       _client.post(
         '/api/media/presigned-url',
@@ -102,6 +104,8 @@ class MediaApi {
           if (variantKey != null && variantKey.isNotEmpty) 'variantKey': variantKey,
           'width': ?width,
           'height': ?height,
+          'duration': ?duration,
+          if (placeholder != null && placeholder.isNotEmpty) 'placeholder': placeholder,
         },
       );
 
@@ -115,6 +119,7 @@ class MediaApi {
     Uint8List bytes, {
     required String contentType,
     CancelToken? cancel,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     final signed = target.headers.isNotEmpty ? target.headers : _fallbackSignedHeaders;
     final headers = <String, Object?>{
@@ -134,6 +139,7 @@ class MediaApi {
           target.uploadUrl,
           data: data,
           cancelToken: cancel,
+          onSendProgress: onSendProgress,
           options: options,
         );
       } else {
@@ -141,6 +147,7 @@ class MediaApi {
           Uri.parse(target.uploadUrl),
           data: data,
           cancelToken: cancel,
+          onSendProgress: onSendProgress,
           options: options,
         );
       }
@@ -160,13 +167,21 @@ class MediaApi {
     String folder = 'general',
     String? variantKey,
     CancelToken? cancel,
+    void Function(int sent, int total)? onSendProgress,
   }) {
     final form = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: filename, contentType: DioMediaType.parse(contentType)),
       'folder': folder,
       if (variantKey != null && variantKey.isNotEmpty) 'variantKey': variantKey,
     });
-    return _client.post('/api/media/upload', UploadedMedia.fromJson, body: form, cancel: cancel);
+    return _client.dio
+        .post<Object?>(
+          '/api/media/upload',
+          data: form,
+          cancelToken: cancel,
+          onSendProgress: onSendProgress,
+        )
+        .then((res) => UploadedMedia.fromJson(res.data));
   }
 
   /// `POST /api/media/discard`.
@@ -183,7 +198,10 @@ class MediaApi {
     String? variantKey,
     int? width,
     int? height,
+    double? duration,
+    String? placeholder,
     CancelToken? cancel,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     if (cancel?.isCancelled ?? false) {
       throw const CancelledFailure();
@@ -197,8 +215,16 @@ class MediaApi {
         variantKey: variantKey,
         width: width,
         height: height,
+        duration: duration,
+        placeholder: placeholder,
       );
-      await uploadBytesToPresigned(presigned, bytes, contentType: contentType, cancel: cancel);
+      await uploadBytesToPresigned(
+        presigned,
+        bytes,
+        contentType: contentType,
+        cancel: cancel,
+        onSendProgress: onSendProgress,
+      );
       try {
         await confirm(presigned.key);
       } on ApiFailure catch (confirmError) {
@@ -217,6 +243,7 @@ class MediaApi {
         folder: folder,
         variantKey: variantKey,
         cancel: cancel,
+        onSendProgress: onSendProgress,
       );
     }
   }

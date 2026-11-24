@@ -39,6 +39,8 @@ class PostCard extends ConsumerWidget {
     super.key,
     required this.post,
     this.isDetailed = false,
+    this.embedded = false,
+    this.hideCommunityTag = false,
     this.onTapPost,
     this.onCommentTap,
     this.onDeleted,
@@ -46,6 +48,8 @@ class PostCard extends ConsumerWidget {
 
   final Post post;
   final bool isDetailed;
+  final bool embedded;
+  final bool hideCommunityTag;
   final VoidCallback? onTapPost;
   final VoidCallback? onCommentTap;
   final VoidCallback? onDeleted;
@@ -217,6 +221,7 @@ class PostCard extends ConsumerWidget {
                             _PostSubtitle(
                               post: current,
                               timeLabel: timeLabel,
+                              hideCommunityTag: hideCommunityTag,
                               onTapCommunity: () => _openCommunity(context, current),
                               onTapProfile: () => _openProfile(context, current),
                             ),
@@ -268,6 +273,7 @@ class PostCard extends ConsumerWidget {
                     RichTextView(
                       text: current.content,
                       mentions: current.mentions,
+                      linkHashtags: true,
                       truncate: !isDetailed,
                       style: isDetailed
                           ? MeetifyyFonts.interStyle(
@@ -393,8 +399,10 @@ class PostCard extends ConsumerWidget {
       );
     }
 
-    // Floating glass card shell (`Post.module.css:1316-1338`).
-    final cardContent = FloatingGlassCard(child: innerStack);
+    // Floating glass card shell (`Post.module.css:1316-1338`), omitted when
+    // embedded inside a container shell such as Search (.resultItem).
+    final cardContent =
+        embedded ? innerStack : FloatingGlassCard(child: innerStack);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -499,12 +507,14 @@ class _PostSubtitle extends StatelessWidget {
   const _PostSubtitle({
     required this.post,
     required this.timeLabel,
+    this.hideCommunityTag = false,
     required this.onTapCommunity,
     required this.onTapProfile,
   });
 
   final Post post;
   final String timeLabel;
+  final bool hideCommunityTag;
   final VoidCallback onTapCommunity;
   final VoidCallback onTapProfile;
 
@@ -518,7 +528,9 @@ class _PostSubtitle extends StatelessWidget {
       color: colors.textLight,
     );
 
-    if (community != null && community.name.trim().isNotEmpty) {
+    if (!hideCommunityTag &&
+        community != null &&
+        community.name.trim().isNotEmpty) {
       final highlightColor =
           colors.isDark ? const Color(0xFF3B82F6) : colors.primary;
       return GestureDetector(

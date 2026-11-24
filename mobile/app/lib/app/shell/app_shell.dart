@@ -9,6 +9,7 @@ import '../../core/dev/dev_tools.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/theme_reveal.dart';
 import '../../features/feed/feed.dart';
+import '../../features/instant_match/instant_match.dart';
 import '../router/routes.dart';
 import '../router/transitions/meetifyy_page.dart';
 import 'app_drawer.dart';
@@ -129,8 +130,15 @@ class _AppShellState extends ConsumerState<AppShell> {
           _drawer.closeInstantly();
           unawaited(context.openPage<void>('${Routes.communities}/$id', effect: PageEffect.none));
         },
-        onAllCommunities: (any) =>
-            unawaited(context.openPage<void>(any ? Routes.communities : '${Routes.communities}?tab=explore')),
+        onAllCommunities: (any) {
+          _drawer.closeInstantly();
+          unawaited(
+            context.openPage<void>(
+              any ? Routes.communities : '${Routes.communities}?tab=explore',
+              effect: PageEffect.centre,
+            ),
+          );
+        },
         onBrand: () => ref.read(feedTopProvider.notifier).request(),
         onComponentLab: ref.read(devToolsProvider) ? () => unawaited(context.openPage<void>(Routes.devLab)) : null,
       );
@@ -159,6 +167,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 mode: SnapshotMode.permissive,
                 child: NavChrome(
                   activeIndex: index,
+                  launcher: InstantMatchFab(visibleOnRoute: index == 0),
                   // A tab always opens at its root, as the web navigates to the
                   // tab's path (pages above the tabs are popped by the change).
                   // Re-tapping the already-active Home tab scrolls Home to top.

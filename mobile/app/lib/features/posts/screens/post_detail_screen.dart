@@ -326,19 +326,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14, bottom: 2),
-                    child: Text(
-                      'Comments',
-                      style: MeetifyyFonts.interStyle(
-                        size: 15.5,
-                        weight: FontWeight.w700,
-                        letterSpacingEm: -0.01,
-                        height: 1.25,
-                        color: colors.textMain,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 10),
                   if (detail.loadingComments)
                     const CommentsSkeleton()
                   else ...[
@@ -417,7 +405,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               child: Padding(
                 padding: EdgeInsets.only(
                   top: viewPadding.top,
-                  left: 6,
+                  left: 12,
                   right: 14,
                 ),
                 child: Row(
@@ -425,19 +413,23 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     Pressable(
                       onTap: _goBack,
                       semanticLabel: 'Back',
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: MeetifyyIcon(
-                            MeetifyyIcons.chevronLeft,
-                            size: 20,
-                            color: colors.textMain,
+                      pressedScale: 0.94,
+                      pressedOpacity: 1,
+                      child: SizedBox.square(
+                        dimension: 36,
+                        child: GlassSurface(
+                          shape: GlassShape.circle,
+                          child: Center(
+                            child: MeetifyyIcon(
+                              MeetifyyIcons.chevronLeft,
+                              size: 20,
+                              color: colors.textMain,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                     Text(
                       'Post',
                       style: MeetifyyFonts.interStyle(

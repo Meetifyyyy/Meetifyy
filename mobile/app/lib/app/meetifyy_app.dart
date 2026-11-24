@@ -10,7 +10,12 @@ import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/theme/theme_reveal.dart';
+import '../features/instant_match/instant_match.dart';
+import '../features/messages/messages.dart';
 import '../shared/gates/gate_host.dart';
+import '../shared/island/notification_island.dart';
+import '../shared/share/share_sheet.dart';
+import 'navigation/intent_router_host.dart';
 import 'router/app_router.dart';
 import 'update_gate.dart';
 
@@ -81,16 +86,29 @@ class _ThemedApp extends ConsumerWidget {
     final reveal = ref.watch(themeRevealProvider);
     final preference = ref.watch(themeControllerProvider);
     final toasts = ref.watch(toastsProvider);
-    final appChrome = ToastHost(
-      controller: toasts,
-      child: OfflineNotice(
-        child: UpdateGate(
-          child: GateHost(
-            navigatorKey: rootNavigatorKey,
-            router: ref.read(appRouterProvider),
-            child: BackdropCaptureScope(child: child),
+    final appChrome = IntentRouterHost(
+      router: ref.read(appRouterProvider),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ToastHost(
+              controller: toasts,
+              child: OfflineNotice(
+                child: UpdateGate(
+                  child: GateHost(
+                    navigatorKey: rootNavigatorKey,
+                    router: ref.read(appRouterProvider),
+                    child: InstantMatchHost(
+                      router: ref.read(appRouterProvider),
+                      child: BackdropCaptureScope(child: child),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
+          const NotificationIsland(),
+        ],
       ),
     );
     return ListenableBuilder(
@@ -101,11 +119,14 @@ class _ThemedApp extends ConsumerWidget {
         final theme = MeetifyyThemeData.of(brightness);
         return MeetifyyTheme(
           data: theme,
-          child: ScrollConfiguration(
-            behavior: const MeetifyyScrollBehavior(),
-            child: SystemBarsRegion(
-              dark: theme.isDark,
-              child: appChrome!,
+          child: ShareChatsSectionScope(
+            builder: _buildShareChatsSection,
+            child: ScrollConfiguration(
+              behavior: const MeetifyyScrollBehavior(),
+              child: SystemBarsRegion(
+                dark: theme.isDark,
+                child: appChrome!,
+              ),
             ),
           ),
         );
@@ -113,6 +134,19 @@ class _ThemedApp extends ConsumerWidget {
     );
   }
 }
+
+Widget _buildShareChatsSection({
+  String? customText,
+  Map<String, Object?>? customInviteData,
+  String? emptySelectionNote,
+  VoidCallback? onSent,
+}) =>
+    ShareSheetChatsSection(
+      customText: customText,
+      customInviteData: customInviteData,
+      emptySelectionNote: emptySelectionNote,
+      onSent: onSent,
+    );
 
 /// Announces connectivity transitions via [toastsProvider] (`OfflineNotice.jsx`):
 /// silent on initial launch when online, `"You're offline"` on drop, and

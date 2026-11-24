@@ -11,9 +11,18 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 const int maxCoveredImageBytes = 10 * 1024 * 1024;
 const int maxPostImageBytes = 5 * 1024 * 1024;
 const int maxPostVideoBytes = 25 * 1024 * 1024;
+const int maxMessageImageBytes = 5 * 1024 * 1024;
+const int maxMessageVideoBytes = 15 * 1024 * 1024;
+const int maxVoiceNoteBytes = 15 * 1024 * 1024;
 const String fileTooLargeMessage = 'File size limit is 10 MB';
 const String postImageTooLargeMessage = 'Image size limit is 5 MB';
 const String videoTooLargeMessage = 'Video size limit is 25 MB';
+const String messageImageTooLargeMessage = 'Image must be 5 MB or less';
+const String messageVideoTooLargeMessage = 'Video must be 15 MB or less';
+const String messageVoiceTooLargeMessage = 'Voice note must be 15 MB or less';
+const String messageUnsupportedImageMessage = 'Unsupported image format';
+const String messageUnsupportedVideoMessage = 'Use an MP4 or WebM video';
+const String messageEmptyFileMessage = 'This file is empty';
 const String unreadableImageMessage =
     'Could not prepare this image. Please try another JPG, PNG, WebP, or GIF.';
 const String unsupportedVideoMessage =
@@ -48,11 +57,13 @@ class PickedVideo {
     required this.bytes,
     this.filename = 'video.mp4',
     this.contentType = 'video/mp4',
+    this.localPath,
   });
 
   final Uint8List bytes;
   final String filename;
   final String contentType;
+  final String? localPath;
 }
 
 class UploadedImageResult {
@@ -112,6 +123,7 @@ Future<PickedVideo?> _pickVideoWithPlugin(ImageSource source) async {
     bytes: bytes,
     filename: name,
     contentType: _inferVideoMime(name),
+    localPath: file.path.isEmpty ? null : file.path,
   );
 }
 
@@ -258,8 +270,12 @@ Future<UploadedImageResult> uploadProcessedImage({
   int? thumbEdge = 160,
   int? maxBytes,
   CancelToken? cancel,
+  void Function(int sent, int total)? onSendProgress,
 }) async {
-  final limit = maxBytes ?? (folder == 'posts' ? maxPostImageBytes : maxCoveredImageBytes);
+  final limit = maxBytes ??
+      ((folder == 'posts' || folder == 'chat' || folder == 'messages')
+          ? maxPostImageBytes
+          : maxCoveredImageBytes);
   if (bytes.lengthInBytes > limit) {
     throw ImageUploadException(
       limit <= maxPostImageBytes ? postImageTooLargeMessage : fileTooLargeMessage,
@@ -285,6 +301,7 @@ Future<UploadedImageResult> uploadProcessedImage({
       width: width,
       height: height,
       cancel: cancel,
+      onSendProgress: onSendProgress,
     );
     return UploadedImageResult(media: mainMedia);
   }
@@ -303,6 +320,7 @@ Future<UploadedImageResult> uploadProcessedImage({
     width: primary.width,
     height: primary.height,
     cancel: cancel,
+    onSendProgress: onSendProgress,
   );
 
   UploadedMedia? thumbMedia;

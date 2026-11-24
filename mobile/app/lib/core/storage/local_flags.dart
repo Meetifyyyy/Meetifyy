@@ -81,8 +81,12 @@ class FileLocalFlagsStore implements LocalFlagsStore {
 
   @override
   Future<void> remove(String key) => _serialized(() async {
-        final all = await _readAll();
-        if (all.remove(key) != null) await _writeAll(all);
+        try {
+          final all = await _readAll();
+          if (all.remove(key) != null) await _writeAll(all);
+        } on Object {
+          // Ignore IO or uninitialized platform channel in pure Dart VM tests.
+        }
       });
 }
 

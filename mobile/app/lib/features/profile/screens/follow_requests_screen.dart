@@ -159,7 +159,7 @@ class _FollowRequestsScreenState extends ConsumerState<FollowRequestsScreen> {
               child: Padding(
                 padding: EdgeInsets.only(
                   top: viewPadding.top,
-                  left: 6,
+                  left: 12,
                   right: 14,
                 ),
                 child: Row(
@@ -167,25 +167,34 @@ class _FollowRequestsScreenState extends ConsumerState<FollowRequestsScreen> {
                     Pressable(
                       onTap: _goBack,
                       semanticLabel: 'Back',
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: MeetifyyIcon(
-                            MeetifyyIcons.chevronLeft,
-                            size: 20,
-                            color: colors.textMain,
+                      pressedScale: 0.94,
+                      pressedOpacity: 1,
+                      child: SizedBox.square(
+                        dimension: 36,
+                        child: GlassSurface(
+                          shape: GlassShape.circle,
+                          child: Center(
+                            child: MeetifyyIcon(
+                              MeetifyyIcons.chevronLeft,
+                              size: 20,
+                              color: colors.textMain,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Follow requests',
-                      style: MeetifyyFonts.changaStyle(
-                        size: 20,
-                        weight: FontWeight.w700,
-                        color: colors.textMain,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Follow requests',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.changaOneStyle(
+                          size: 28.8,
+                          height: 1.2,
+                          letterSpacingEm: -0.02,
+                          color: colors.textMain,
+                        ),
                       ),
                     ),
                   ],

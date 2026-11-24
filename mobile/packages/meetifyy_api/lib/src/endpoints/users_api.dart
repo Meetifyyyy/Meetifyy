@@ -1,7 +1,9 @@
 import '../api_client.dart';
 import '../models/current_user.dart';
+import '../models/message_models.dart';
 import '../models/post_models.dart';
 import '../models/profile_models.dart';
+import '../models/settings_models.dart';
 import '../transport/json_reader.dart';
 import '../transport/request_flags.dart';
 
@@ -15,6 +17,38 @@ class UsersApi {
   Future<UserProfile> getByUsername(String username) => _client.get(
         '/api/users/${Uri.encodeComponent(username)}',
         UserProfile.fromJson,
+      );
+
+  /// `GET /api/users/id/:userId`: fetches a user's profile by id (draft DM lookup).
+  Future<UserProfile> getById(String userId) => _client.get(
+        '/api/users/id/${Uri.encodeComponent(userId)}',
+        UserProfile.fromJson,
+      );
+
+  /// `GET /api/users/connections`: circle/campus people picker for messaging & share sheets.
+  Future<List<ConnectionUser>> getConnections({
+    String query = '',
+    int limit = 50,
+    String audience = 'message',
+  }) =>
+      _client.get(
+        '/api/users/connections',
+        (data) {
+          final list = data is List
+              ? data
+              : (JsonReader.mapOrNull(data)?['users'] as List<Object?>? ??
+                  const <Object?>[]);
+          return List.unmodifiable([
+            for (final item in list)
+              if (JsonReader.mapOrNull(item) != null)
+                ConnectionUser.fromJson(item),
+          ]);
+        },
+        query: {
+          'for': audience,
+          'limit': '$limit',
+          if (query.trim().isNotEmpty) 'q': query.trim(),
+        },
       );
 
   /// `GET /api/users/:username/followers`.
@@ -100,6 +134,39 @@ class UsersApi {
   /// `DELETE /api/users/block/:targetUserId`.
   Future<void> unblockUser(String targetUserId) => _client.delete(
         '/api/users/block/${Uri.encodeComponent(targetUserId)}',
+        ApiClient.ignoreBody,
+      );
+
+  /// `GET /api/users/me/settings`: fetches privacy, presence, and notification settings.
+  Future<UserSettings> getSettings() => _client.get(
+        '/api/users/me/settings',
+        UserSettings.fromJson,
+      );
+
+  /// `PATCH /api/users/me/settings`: updates a subset of user settings.
+  Future<UserSettings> updateSettings(Map<String, Object?> patch) => _client.patch(
+        '/api/users/me/settings',
+        UserSettings.fromJson,
+        body: patch,
+      );
+
+  /// `GET /api/settings/blocked-contacts`: paginated list of users blocked by caller.
+  Future<BlockedContactsPage> getBlockedContacts({
+    int limit = 20,
+    int offset = 0,
+  }) =>
+      _client.get(
+        '/api/settings/blocked-contacts',
+        BlockedContactsPage.fromJson,
+        query: {
+          'limit': '$limit',
+          'offset': '$offset',
+        },
+      );
+
+  /// `DELETE /api/blocks/:blockedUserId`: unblocks a contact from Settings.
+  Future<void> unblockContact(String blockedUserId) => _client.delete(
+        '/api/blocks/${Uri.encodeComponent(blockedUserId)}',
         ApiClient.ignoreBody,
       );
 

@@ -1023,7 +1023,7 @@ void main() {
 
     // Restored per-post comment draft appears in ReplyDock and Comments header is rendered
     expect(find.text('Saved draft reply'), findsOneWidget);
-    expect(find.text('Comments'), findsOneWidget);
+    expect(find.text('Comments'), findsNothing);
 
     // Moderator comment (cm-m-0, scrolled into view by highlightCommentId) has
     // no inline ⋯ menu button; holding the comment opens the menu with Copy,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -1047,8 +1048,42 @@ class _MediaSlideState extends ConsumerState<_MediaSlide>
     }
 
     final loader = ref.watch(mediaLoaderProvider);
-    final sources = loader.signedSources(item.url);
-    final thumbSources = loader.postThumbSources(item.url);
+    final rawUrl = item.url.trim();
+    final isLocalFile = !rawUrl.startsWith('/api/') &&
+        (rawUrl.startsWith('/') || rawUrl.startsWith('file://'));
+
+    if (isLocalFile) {
+      final path = rawUrl.startsWith('file://')
+          ? rawUrl.substring('file://'.length)
+          : rawUrl;
+      final localContent = _roundedPicture(
+        Image.file(
+          File(path),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => _unavailablePlaceholder(),
+        ),
+      );
+      return Center(child: localContent);
+    }
+
+    final seenKeys = <String>{};
+    final sources = <MediaSource>[];
+    for (final s in loader.signedSources(rawUrl)) {
+      if (seenKeys.add(s.cacheKey)) sources.add(s);
+    }
+    final explicitThumb = item.thumbnailUrl?.trim();
+    if (explicitThumb != null &&
+        explicitThumb.isNotEmpty &&
+        explicitThumb != rawUrl) {
+      for (final s in loader.signedSources(explicitThumb)) {
+        if (seenKeys.add(s.cacheKey)) sources.add(s);
+      }
+    }
+
+    final thumbSources = (explicitThumb != null && explicitThumb.isNotEmpty)
+        ? loader.signedSources(explicitThumb)
+        : loader.postThumbSources(rawUrl);
 
     Widget buildViewerStandIn() {
       // Show the already-cached feed thumbnail immediately on frame 0 while

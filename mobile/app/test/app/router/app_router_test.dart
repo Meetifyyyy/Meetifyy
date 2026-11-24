@@ -19,7 +19,10 @@ import 'package:meetifyy/core/session/session_status.dart';
 import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/session/signup_in_progress.dart';
 import 'package:meetifyy/features/auth/auth.dart';
+import 'package:meetifyy/features/campus/campus.dart';
+import 'package:meetifyy/features/crew/crew.dart';
 import 'package:meetifyy/features/feed/feed.dart';
+import 'package:meetifyy/features/messages/messages.dart';
 import 'package:meetifyy/features/profile/profile.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -60,9 +63,14 @@ void main() {
     // A page under a tab's path, beside that tab's branch route.
     router.go('/campus/directory');
     await tester.pumpAndSettle();
-    expect(find.text('Directory'), findsOneWidget);
+    expect(find.byType(DirectoryScreen), findsOneWidget);
     final nav = tester.widget<BottomNav>(find.byType(BottomNav).last);
     expect(nav.activeIndex, 1);
+
+    // Campus event detail hides the BottomNav.
+    router.go('/campus/events/ev-1');
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomNav), findsNothing);
 
     // Someone else's profile lights Profile, as on the web.
     router.go('/profile/someone');
@@ -70,10 +78,17 @@ void main() {
     expect(find.byType(ProfileScreen), findsOneWidget);
     expect(tester.widget<BottomNav>(find.byType(BottomNav).last).activeIndex, 4);
 
+    // Messages tab renders ConversationsScreen with BottomNav activeIndex 2.
+    router.go('/messages');
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationsScreen), findsOneWidget);
+    expect(find.byType(BottomNav), findsOneWidget);
+    expect(tester.widget<BottomNav>(find.byType(BottomNav).last).activeIndex, 2);
+
     // A conversation hides the nav.
     router.go('/messages/a/b');
     await tester.pumpAndSettle();
-    expect(find.text('Chat'), findsOneWidget);
+    expect(find.byType(ChatScreen), findsOneWidget);
     expect(find.byType(BottomNav), findsNothing);
   });
 
@@ -119,10 +134,16 @@ void main() {
   test('fallbacks follow each page\'s goBack()', () {
     expect(Routes.backFallbackFor('/campus/events/3'), Routes.campus);
     expect(Routes.backFallbackFor('/crew/activity/9'), Routes.crew);
+    expect(Routes.hidesBottomNav('/crew/search'), isTrue);
+    expect(Routes.hidesBottomNav('/crew/create'), isTrue);
+    expect(Routes.hidesBottomNav('/crew/act-1'), isTrue);
+    expect(Routes.hidesBottomNav('/crew'), isFalse);
     expect(Routes.backFallbackFor('/communities/c1'), Routes.communities);
     expect(Routes.backFallbackFor('/messages/a/b'), Routes.messages);
     expect(Routes.backFallbackFor('/settings/devices'), Routes.settings);
     expect(Routes.backFallbackFor('/settings'), Routes.home);
+    expect(Routes.hidesBottomNav('/settings'), isTrue);
+    expect(Routes.hidesBottomNav('/settings/devices'), isTrue);
     expect(Routes.backFallbackFor('/post/1'), Routes.home);
     expect(Routes.backFallbackFor('/login'), Routes.opening);
   });
@@ -133,7 +154,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Crew'));
     await tester.pumpAndSettle();
-    expect(find.text('Find your crew'), findsOneWidget);
+    expect(find.byType(CrewScreen), findsOneWidget);
     expect(router.state.uri.path, '/crew');
 
     await tester.binding.handlePopRoute();

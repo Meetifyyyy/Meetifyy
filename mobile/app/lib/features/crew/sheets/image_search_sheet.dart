@@ -1,0 +1,296 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../../core/feedback/toasts.dart';
+import '../../../core/media/image_upload.dart';
+import '../../../core/media/media_image.dart';
+import '../../../core/media/media_providers.dart';
+import '../../../shared/covers/activity_covers.dart';
+import '../../../shared/media/media_cropper.dart';
+
+sealed class CoverSelectionResult {
+  const CoverSelectionResult();
+}
+
+final class PresetCoverSelection extends CoverSelectionResult {
+  const PresetCoverSelection(this.url);
+  final String url;
+}
+
+final class UploadedCoverSelection extends CoverSelectionResult {
+  const UploadedCoverSelection({
+    required this.bytes,
+    required this.filename,
+    required this.contentType,
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String contentType;
+}
+
+/// Cover picker sheet (`ImageSearchModal.jsx`): 36 R2 preset images, 46 preset
+/// GIFs (rendered with static poster previews in grid), and custom upload via
+/// 1:1 [showMediaCropper].
+Future<CoverSelectionResult?> showActivityCoverPickerSheet({
+  required BuildContext context,
+}) {
+  return showDragSheet<CoverSelectionResult>(
+    context: context,
+    semanticLabel: 'Choose cover image',
+    style: const DragSheetStyle(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+      bottomPadding: 16,
+    ),
+    builder: (ctx) => const _CoverPickerBody(),
+  );
+}
+
+class _CoverPickerBody extends ConsumerStatefulWidget {
+  const _CoverPickerBody();
+
+  @override
+  ConsumerState<_CoverPickerBody> createState() => _CoverPickerBodyState();
+}
+
+class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
+  bool _showGifs = false;
+  bool _picking = false;
+
+  Future<void> _pickUpload() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);
+      if (picked == null || !mounted) return;
+      if (picked.bytes.length > maxCoveredImageBytes) {
+        ref.read(toastsProvider).error('Image is too large (max 10 MB).');
+        return;
+      }
+      final isGif = picked.contentType.toLowerCase().contains('gif') ||
+          picked.filename.toLowerCase().endsWith('.gif');
+      if (isGif) {
+        DragSheet.of(context).close(
+          UploadedCoverSelection(
+            bytes: picked.bytes,
+            filename: picked.filename,
+            contentType: 'image/gif',
+          ),
+        );
+        return;
+      }
+      final cropped = await showMediaCropper(
+        context: context,
+        imageBytes: picked.bytes,
+        aspect: 1.0,
+        cropShape: CropShape.rect,
+        maxOutputEdge: 1280,
+      );
+      if (cropped == null || !mounted) return;
+      DragSheet.of(context).close(
+        UploadedCoverSelection(
+          bytes: cropped.bytes,
+          filename: cropped.filename,
+          contentType: cropped.contentType,
+        ),
+      );
+    } on Object {
+      if (mounted) {
+        ref.read(toastsProvider).error("Couldn't open photo picker.");
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final loader = ref.watch(mediaLoaderProvider);
+    final items = _showGifs ? presetActivityGifs : presetActivityImages;
+
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.62,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _TabPill(
+                        label: 'Images',
+                        selected: !_showGifs,
+                        onTap: () => setState(() => _showGifs = false),
+                      ),
+                      const SizedBox(width: 8),
+                      _TabPill(
+                        label: 'GIFs',
+                        selected: _showGifs,
+                        onTap: () => setState(() => _showGifs = true),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Pressable(
+                onTap: _picking ? null : _pickUpload,
+                semanticLabel: 'Upload Image',
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const MeetifyyIcon(
+                        MeetifyyIcons.upload,
+                        size: 14,
+                        color: Color(0xFFFFFFFF),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _picking ? 'Opening…' : 'Upload',
+                        style: MeetifyyFonts.interStyle(
+                          size: 12.5,
+                          weight: FontWeight.w600,
+                          color: const Color(0xFFFFFFFF),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.only(bottom: 12),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1,
+              ),
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final sources = loader.signedSources(item.previewUrl);
+                return RepaintBoundary(
+                  child: Pressable(
+                    onTap: () => DragSheet.of(context).close(
+                      PresetCoverSelection(item.url),
+                    ),
+                    pressedScale: 0.96,
+                    semanticLabel: item.title,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: colors.bgSoft),
+                          if (sources.isNotEmpty)
+                            Image(
+                              image: ResizeImage(
+                                MediaImage(
+                                  ref: item.previewUrl,
+                                  variant: 'preset-cover-thumb',
+                                  sources: sources,
+                                  loader: loader,
+                                ),
+                                width: 260,
+                                height: 260,
+                                policy: ResizeImagePolicy.fit,
+                              ),
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            ),
+                          if (item.isGif)
+                            Positioned(
+                              left: 6,
+                              bottom: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color.fromRGBO(0, 0, 0, 0.65),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'GIF',
+                                  style: MeetifyyFonts.interStyle(
+                                    size: 10,
+                                    weight: FontWeight.w700,
+                                    color: const Color(0xFFFFFFFF),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabPill extends StatelessWidget {
+  const _TabPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: selected ? colors.textMain : colors.bgSoft,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: MeetifyyFonts.interStyle(
+            size: 13,
+            weight: FontWeight.w600,
+            color: selected ? colors.bgWhite : colors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}

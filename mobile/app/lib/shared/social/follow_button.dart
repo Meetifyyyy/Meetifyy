@@ -22,6 +22,7 @@ class FollowButton extends ConsumerStatefulWidget {
     this.size = FollowButtonSize.md,
     this.glass = false,
     this.expand = false,
+    this.height,
   });
 
   final String targetUsername;
@@ -30,6 +31,9 @@ class FollowButton extends ConsumerStatefulWidget {
   final FollowButtonSize size;
   final bool glass;
   final bool expand;
+
+  /// Fixed pill height; overrides the size's natural height (a roomier row).
+  final double? height;
 
   @override
   ConsumerState<FollowButton> createState() => _FollowButtonState();
@@ -122,9 +126,12 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
     };
 
     final colors = context.colors;
-    final height = widget.size == FollowButtonSize.sm ? 32.0 : 42.0;
-    final fontSize = widget.size == FollowButtonSize.sm ? 13.0 : 14.0;
-    final hPad = widget.size == FollowButtonSize.sm ? 14.0 : 18.0;
+    final isSm = widget.size == FollowButtonSize.sm;
+    final minWidth = isSm && !widget.expand ? 80.0 : 0.0;
+    final fontSize = isSm ? 12.16 : 14.0;
+    final hPad = isSm ? 14.4 : 18.0;
+    final vPad = isSm ? 5.6 : 0.0;
+    final height = widget.height ?? (isSm ? null : 42.0);
 
     Widget pill;
     if (widget.glass) {
@@ -132,22 +139,25 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
       pill = GlassSurface(
         shape: GlassShape.pill,
         tone: isFollow ? GlassTone.primary : GlassTone.neutral,
-        child: SizedBox(
+        child: Container(
+          constraints: BoxConstraints(
+            minWidth: minWidth,
+            minHeight: height ?? 0,
+          ),
           height: height,
           width: widget.expand ? double.infinity : null,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: hPad),
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: MeetifyyFonts.interStyle(
-                  size: fontSize,
-                  height: 1.0,
-                  weight: FontWeight.w700,
-                  color: isFollow ? const Color(0xFFFFFFFF) : colors.textMain,
-                ),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+          child: Center(
+            widthFactor: widget.expand ? null : 1.0,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MeetifyyFonts.interStyle(
+                size: fontSize,
+                height: 1.0,
+                weight: FontWeight.w700,
+                color: isFollow ? const Color(0xFFFFFFFF) : colors.textMain,
               ),
             ),
           ),
@@ -156,13 +166,17 @@ class _FollowButtonState extends ConsumerState<FollowButton> {
     } else {
       final isOn = status.isOn;
       pill = Container(
+        constraints: BoxConstraints(
+          minWidth: minWidth,
+          minHeight: height ?? 0,
+        ),
         height: height,
         width: widget.expand ? double.infinity : null,
-        padding: EdgeInsets.symmetric(horizontal: hPad),
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
         decoration: BoxDecoration(
           color: isOn ? colors.bgSoft : colors.primary,
           borderRadius: BorderRadius.circular(Radii.full),
-          border: isOn ? Border.all(color: colors.border) : null,
+          border: isOn ? Border.all(color: colors.border, width: isSm ? 1.5 : 1.0) : null,
         ),
         alignment: Alignment.center,
         child: Text(

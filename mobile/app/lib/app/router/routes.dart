@@ -147,7 +147,20 @@ abstract final class Routes {
 
   /// Routes that omit the phone bottom navigation bar completely
   /// (`DashboardLayoutWrapper.jsx` `removeBottomNav`: conversations,
-  /// `/post/:id` where `ReplyDock` owns the bottom edge, and follow requests).
-  static bool hidesBottomNav(String path) =>
-      isChatOpen(path) || isPublicView(path) || normalise(path) == followRequests;
+  /// `/post/:id` where `ReplyDock` owns the bottom edge, `/search`, and
+  /// `/notifications*`).
+  static bool hidesBottomNav(String path) {
+    final p = normalise(path);
+    return isChatOpen(p) ||
+        isPublicView(p) ||
+        p == communitySearch ||
+        p.startsWith('$communities/') ||
+        (p.startsWith('$campusEvents/') && p.length > '$campusEvents/'.length) ||
+        (p.startsWith('$crew/') && p.length > '$crew/'.length) ||
+        p == notifications ||
+        p == followRequests ||
+        p == search ||
+        p == settings ||
+        p.startsWith('$settings/');
+  }
 }

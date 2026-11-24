@@ -66,4 +66,7 @@ class UnreadNotifications extends Notifier<int> {
 
   /// A new count from realtime or from reading notifications.
   void set(int count) => state = count < 0 ? 0 : count;
+
+  /// Re-fetches the unread count from the server.
+  Future<void> refresh() => _read();
 }

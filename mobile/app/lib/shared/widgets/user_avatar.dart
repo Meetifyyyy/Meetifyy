@@ -16,17 +16,19 @@ class UserAvatar extends ConsumerWidget {
     required this.avatar,
     required this.size,
     this.name,
+    this.group = false,
     this.online = false,
     this.loading = false,
     this.thumbnail,
   });
 
-  /// The stored avatar value (`user.avatar`).
+  /// The stored avatar value (`user.avatar` or `group.avatar`).
   final String? avatar;
   final double size;
 
   /// Spoken as the picture's label.
   final String? name;
+  final bool group;
   final bool online;
   final bool loading;
 
@@ -57,6 +59,7 @@ class UserAvatar extends ConsumerWidget {
       key: ValueKey(reconnects),
       size: size,
       image: image,
+      group: group,
       online: online,
       loading: loading,
       semanticLabel: name,

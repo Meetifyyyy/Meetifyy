@@ -614,10 +614,11 @@ class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
                   ],
                 ],
               ),
-              const SizedBox(height: 1.5),
+              const SizedBox(height: 4),
               RichTextView(
                 text: displayBody,
                 mentions: displayMentions,
+                linkHashtags: true,
                 truncate: true,
                 maxChars: 220,
                 maxLines: 5,
@@ -627,7 +628,7 @@ class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
                   color: colors.textMain,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Row(
                 children: [
                   Pressable(

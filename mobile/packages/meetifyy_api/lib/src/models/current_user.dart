@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../transport/json_reader.dart';
+import 'campus_models.dart';
 
 /// Profile-completion prompts the server attaches to `/api/auth/session` and
 /// `/api/auth/login` (`user.profileCompletion`).
@@ -90,11 +91,60 @@ class CurrentUser {
 
   String? get bio => _nonEmpty(JsonReader.stringOrNull(json, 'bio'));
 
+  String? get gender => _nonEmpty(JsonReader.stringOrNull(json, 'gender'));
+
+  String? get birthday => _nonEmpty(JsonReader.stringOrNull(json, 'birthday'));
+
+  Map<String, Object?>? get settingsMap =>
+      JsonReader.mapOrNull(json['settings']) ?? JsonReader.mapOrNull(json['preferences']);
+
   bool get isCampusRep =>
       JsonReader.boolOr(json, 'isCampusRep', false) ||
       JsonReader.boolOr(json, 'isCollegeRepresentative', false);
 
+  bool get hasCampusAffiliationField => json.containsKey('campusAffiliation');
+
+  CampusAffiliationView? get campusAffiliation {
+    final raw = JsonReader.mapOrNull(json['campusAffiliation']);
+    if (raw == null) return null;
+    try {
+      return CampusAffiliationView.fromJson(raw);
+    } on JsonShapeError {
+      return null;
+    }
+  }
+
+  String? get collegeId =>
+      campusAffiliation?.collegeId ?? _nonEmpty(JsonReader.stringOrNull(json, 'collegeId'));
+
+  String? get collegeName {
+    final fromAff = campusAffiliation?.collegeName;
+    if (fromAff != null && fromAff.isNotEmpty) return fromAff;
+    final direct = _nonEmpty(JsonReader.stringOrNull(json, 'collegeName'));
+    if (direct != null) return direct;
+    final college = JsonReader.mapOrNull(json['college']);
+    return _nonEmpty(JsonReader.stringOrNull(college ?? const {}, 'name'));
+  }
+
+  String? get collegeEmail =>
+      campusAffiliation?.collegeEmail ??
+      _nonEmpty(JsonReader.stringOrNull(json, 'collegeEmail'));
+
+  /// Active college-email affiliation gate matching `hasActiveCampusAffiliation` on web.
+  /// When the payload explicitly provides `campusAffiliation`, only `active` counts;
+  /// older payloads without `campusAffiliation` fall back to `isVerified && collegeId != null`.
+  bool get hasActiveCampusAffiliation {
+    if (hasCampusAffiliationField) {
+      return campusAffiliation?.isActive == true;
+    }
+    return isVerified && collegeId != null;
+  }
+
   String? get course => _nonEmpty(JsonReader.stringOrNull(json, 'course'));
+
+  String? get branch => _nonEmpty(JsonReader.stringOrNull(json, 'branch'));
+
+  int? get passingYear => JsonReader.intOrNull(json, 'passingYear');
 
   List<String> get interests {
     final raw = json['interests'];

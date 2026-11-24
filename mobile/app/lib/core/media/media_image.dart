@@ -126,9 +126,13 @@ class MediaLoader {
     final directThumb = apiThumb == null ? null : MediaRefs.directPublic(apiThumb.toString(), publicBase);
     final directFull = MediaRefs.directPublic(full.toString(), publicBase);
     return [
-      if (directThumb != null) MediaSource(cacheKey: thumbKey!, url: () async => directThumb),
+      if (directThumb != null && !_missingThumbs.contains(thumbKey))
+        MediaSource(cacheKey: thumbKey!, url: () async => directThumb),
       if (directFull != null) MediaSource(cacheKey: key, url: () async => directFull),
-      MediaSource(cacheKey: apiThumb != null ? thumbKey! : key, url: () async => apiThumb ?? full),
+      MediaSource(
+        cacheKey: (apiThumb != null && !_missingThumbs.contains(thumbKey)) ? thumbKey! : key,
+        url: () async => (apiThumb != null && !_missingThumbs.contains(thumbKey)) ? apiThumb : full,
+      ),
     ];
   }
 
@@ -142,6 +146,43 @@ class MediaLoader {
       return url == null ? const [] : [MediaSource(cacheKey: url.toString(), url: () async => url)];
     }
     return [MediaSource(cacheKey: key, url: () => signer.sign(key))];
+  }
+
+  /// Community cover banner sources (`coverSources.js`): skips CSS gradients and
+  /// legacy default paths, prefers public CDN thumb/full when in a direct-public
+  /// folder (`communities/`), and otherwise fetches signed thumb -> full key.
+  List<MediaSource> communityCoverSources(String? ref) {
+    if (ref == null) return const [];
+    final trimmed = ref.trim();
+    if (trimmed.length <= 2 ||
+        trimmed.contains('/api/media/defaults/') ||
+        trimmed.toLowerCase().contains('gradient(') ||
+        !MediaRefs.isImageUrl(trimmed)) {
+      return const [];
+    }
+    final full = MediaRefs.mediaUrl(trimmed, apiBase);
+    if (full == null) return const [];
+    final key = MediaRefs.keyOf(trimmed);
+    final thumbKey = MediaRefs.thumbnailKey(key ?? full.toString());
+    final apiThumb = thumbKey == null ? null : MediaRefs.mediaUrl(thumbKey, apiBase);
+    final directThumb = apiThumb == null ? null : MediaRefs.directPublic(apiThumb.toString(), publicBase);
+    final directFull = MediaRefs.directPublic(full.toString(), publicBase);
+    if (directThumb != null || directFull != null) {
+      return [
+        if (directThumb != null && !_missingThumbs.contains(thumbKey))
+          MediaSource(cacheKey: thumbKey!, url: () async => directThumb),
+        if (directFull != null)
+          MediaSource(cacheKey: key ?? directFull.toString(), url: () async => directFull),
+      ];
+    }
+    if (key != null) {
+      return [
+        if (thumbKey != null && !_missingThumbs.contains(thumbKey))
+          MediaSource(cacheKey: thumbKey, url: () => signer.sign(thumbKey)),
+        MediaSource(cacheKey: key, url: () => signer.sign(key)),
+      ];
+    }
+    return [MediaSource(cacheKey: full.toString(), url: () async => full)];
   }
 
   /// Feed-grid image sources (`MediaGrid.jsx`): tries the fast derived

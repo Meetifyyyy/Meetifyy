@@ -22,6 +22,9 @@ class RedirectIntent {
     _location = null;
     return location;
   }
+
+  /// Drops any remembered destination (called on sign-out).
+  void clear() => _location = null;
 }
 
 final redirectIntentProvider = Provider<RedirectIntent>((ref) => RedirectIntent());

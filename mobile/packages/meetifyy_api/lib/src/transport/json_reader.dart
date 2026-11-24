@@ -39,6 +39,9 @@ abstract final class JsonReader {
     final value = json[key];
     return value is bool ? value : fallback;
   }
+
+  static List<Object?> listOrEmpty(Object? value) =>
+      value is List ? value : const <Object?>[];
 }
 
 /// A response that does not have the shape a model needs.

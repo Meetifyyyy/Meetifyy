@@ -20,6 +20,7 @@ class FloatingGlassCard extends StatelessWidget {
     this.radius = 24.0,
     this.fixedSheenHeight,
     this.clipChild = true,
+    this.showShadow = true,
   });
 
   final Widget child;
@@ -32,6 +33,9 @@ class FloatingGlassCard extends StatelessWidget {
   /// Whether to clip [child] to [radius].
   final bool clipChild;
 
+  /// Whether to paint the soft floating outer drop shadow in light mode.
+  final bool showShadow;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -41,6 +45,7 @@ class FloatingGlassCard extends StatelessWidget {
         isDark: colors.isDark,
         radius: radius,
         fixedSheenHeight: fixedSheenHeight,
+        showShadow: showShadow,
       ),
       child: clipChild
           ? ClipRRect(
@@ -58,12 +63,14 @@ class _FloatingGlassCardPainter extends CustomPainter {
     required this.isDark,
     required this.radius,
     required this.fixedSheenHeight,
+    required this.showShadow,
   });
 
   final Color bgWhite;
   final bool isDark;
   final double radius;
   final double? fixedSheenHeight;
+  final bool showShadow;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -74,7 +81,7 @@ class _FloatingGlassCardPainter extends CustomPainter {
       Radius.circular((radius - 0.5).clamp(0.0, radius)),
     );
 
-    if (!isDark) {
+    if (showShadow && !isDark) {
       paintOuterShadows(
         canvas,
         outer,
@@ -148,5 +155,6 @@ class _FloatingGlassCardPainter extends CustomPainter {
       old.bgWhite != bgWhite ||
       old.isDark != isDark ||
       old.radius != radius ||
-      old.fixedSheenHeight != fixedSheenHeight;
+      old.fixedSheenHeight != fixedSheenHeight ||
+      old.showShadow != showShadow;
 }

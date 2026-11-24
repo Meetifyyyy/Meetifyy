@@ -9,6 +9,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/feedback/toasts.dart';
+import '../../core/media/media_image.dart';
+import '../../core/media/media_providers.dart';
+import '../widgets/activity_cover.dart';
+import '../widgets/calendar_badge.dart';
 import '../widgets/user_avatar.dart';
 
 const String _defaultSiteOrigin = 'https://meetifyy.app';
@@ -28,6 +32,14 @@ String buildPostShareUrl(String postId, {Uri? siteUrl}) =>
 /// Canonical public share URL for a user profile.
 String buildProfileShareUrl(String username, {Uri? siteUrl}) =>
     '${_siteOrigin(siteUrl)}/profile/${Uri.encodeComponent(username)}';
+
+/// Canonical public share URL for a community.
+String buildCommunityShareUrl(String communityId, {Uri? siteUrl}) =>
+    '${_siteOrigin(siteUrl)}/communities/${Uri.encodeComponent(communityId)}';
+
+/// Canonical public share URL for a Crew activity.
+String buildActivityShareUrl(String activityId, {Uri? siteUrl}) =>
+    '${_siteOrigin(siteUrl)}/crew/${Uri.encodeComponent(cleanActivityId(activityId))}';
 
 String _clampShareText(String value, int limit) {
   final text = value.trim();
@@ -66,6 +78,74 @@ Uri buildRedditShareUri({required String url, String title = ''}) {
   );
 }
 
+Map<String, Object?> _buildPostChatInvite(Post post) {
+  final primary = post.media.isNotEmpty ? post.media.first.url : null;
+  final poll = post.poll;
+  return <String, Object?>{
+    'type': 'postShare',
+    'post': <String, Object?>{
+      'id': post.id,
+      'authorId': post.authorId,
+      'author': post.author.toJson(),
+      'authorName': post.author.shownName,
+      'authorUsername':
+          post.author.username.isNotEmpty ? post.author.username : null,
+      'authorAvatar': post.author.avatar,
+      if (post.communityId != null) 'communityId': post.communityId,
+      if (post.community != null) 'community': post.community!.toJson(),
+      if (post.community != null && post.community!.name.isNotEmpty)
+        'communityName': post.community!.name,
+      'text': post.text,
+      if (post.mentions.isNotEmpty)
+        'mentions': [for (final m in post.mentions) m.toJson()],
+      'time': post.time,
+      'createdAt': post.createdAt,
+      'media': [for (final m in post.media) m.toJson()],
+      'image': primary,
+      'mediaUrl': primary,
+      if (post.linkPreview != null) 'linkPreview': post.linkPreview!.toJson(),
+      'poll': poll != null
+          ? <String, Object?>{
+              ...poll.toJson(),
+              'question': poll.question.isNotEmpty ? poll.question : 'Poll',
+            }
+          : null,
+      'pollQuestion': poll?.question,
+      'pollOptions': poll != null
+          ? [for (final o in poll.options) o.toJson()]
+          : const <Object?>[],
+    },
+  };
+}
+
+Map<String, Object?> _buildProfileChatInvite(UserProfile profile) =>
+    <String, Object?>{
+      'type': 'profileShare',
+      'profile': <String, Object?>{
+        'id': profile.id,
+        'username': profile.username,
+        'displayName': profile.displayName,
+        'avatar': profile.avatar,
+        'bio': profile.bio,
+        'followers': profile.stats?.followers ?? 0,
+        'following': profile.stats?.following ?? 0,
+      },
+    };
+
+Map<String, Object?> _buildCommunityChatInvite(CommunitySummary community) =>
+    <String, Object?>{
+      'type': 'communityShare',
+      'community': <String, Object?>{
+        'id': community.id,
+        'name': community.name,
+        if (community.avatar != null) 'avatar': community.avatar,
+        if (community.color != null) 'color': community.color,
+        if (community.description != null) 'description': community.description,
+        'membersCount': community.memberCount,
+        'isPrivate': community.isPrivate,
+      },
+    };
+
 Uri? _resolveSiteUrl(WidgetRef ref) {
   try {
     return ref.read(appConfigProvider).siteUrl;
@@ -103,6 +183,69 @@ Future<void> showSharePostSheet({
       bottomPadding: 22,
     ),
     builder: (context) => _SharePostSheetBody(post: post),
+  );
+}
+
+/// Opens the community share bottom sheet (`ShareCommunityModal.jsx`).
+Future<void> showShareCommunitySheet({
+  required BuildContext context,
+  required CommunitySummary community,
+}) {
+  return showDragSheet<void>(
+    context: context,
+    semanticLabel: 'Share community',
+    style: const DragSheetStyle(
+      padding: EdgeInsets.fromLTRB(20, 22, 20, 0),
+      bottomPadding: 22,
+    ),
+    builder: (context) => _ShareCommunitySheetBody(community: community),
+  );
+}
+
+/// Opens the in-app-only confession share bottom sheet (`ConfessionShareModal.jsx`).
+/// Confessions stay inside the campus: no external URL row or social targets.
+Future<void> showShareConfessionSheet({
+  required BuildContext context,
+  required Confession confession,
+}) {
+  return showDragSheet<void>(
+    context: context,
+    semanticLabel: 'Share confession',
+    style: const DragSheetStyle(
+      padding: EdgeInsets.fromLTRB(20, 22, 20, 0),
+      bottomPadding: 22,
+    ),
+    builder: (context) => _ShareConfessionSheetBody(confession: confession),
+  );
+}
+
+/// Opens the Crew activity share bottom sheet (`ShareActivityModal.jsx`).
+Future<void> showShareActivitySheet({
+  required BuildContext context,
+  required String activityId,
+  required String title,
+  String? coverImage,
+  String? coverColor,
+  String? startDateIso,
+  String? timeLabel,
+  String? location,
+}) {
+  return showDragSheet<void>(
+    context: context,
+    semanticLabel: 'Share activity',
+    style: const DragSheetStyle(
+      padding: EdgeInsets.fromLTRB(20, 22, 20, 0),
+      bottomPadding: 22,
+    ),
+    builder: (context) => _ShareActivitySheetBody(
+      activityId: cleanActivityId(activityId),
+      title: title,
+      coverImage: coverImage,
+      coverColor: coverColor,
+      startDateIso: startDateIso,
+      timeLabel: timeLabel,
+      location: location,
+    ),
   );
 }
 
@@ -207,6 +350,7 @@ class _SharePostSheetBody extends ConsumerWidget {
           url: url,
           title: shareTitle,
           text: snippet,
+          inviteData: _buildPostChatInvite(post),
         ),
       ],
     );
@@ -306,6 +450,192 @@ class _ShareProfileSheetBody extends ConsumerWidget {
           url: url,
           title: shareTitle,
           text: shareTitle,
+          inviteData: _buildProfileChatInvite(profile),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShareCommunitySheetBody extends ConsumerWidget {
+  const _ShareCommunitySheetBody({required this.community});
+
+  final CommunitySummary community;
+
+  BoxDecoration _avatarFallbackDecoration(MeetifyyColors colors) {
+    final css = community.color?.trim() ?? '';
+    if (css.isNotEmpty) {
+      final matches = RegExp(r'#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b')
+          .allMatches(css)
+          .toList();
+      if (matches.isNotEmpty) {
+        final stops = <Color>[
+          for (final m in matches)
+            Color(
+              int.parse(
+                'FF${m.group(1)!.length == 3 ? m.group(1)!.split('').map((c) => '$c$c').join() : m.group(1)!}',
+                radix: 16,
+              ),
+            ),
+        ];
+        if (stops.length >= 2) {
+          return BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: stops,
+            ),
+          );
+        }
+        return BoxDecoration(color: stops.first);
+      }
+    }
+    return BoxDecoration(color: colors.primary);
+  }
+
+  String _externalTeaser(String rawDesc) {
+    final cleaned = rawDesc
+        .replaceAll(RegExp(r'https?:\/\/\S+', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) {
+      return 'Join ${community.name} on Meetifyy.';
+    }
+    return _clampShareText(cleaned, 140);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final url = buildCommunityShareUrl(
+      community.id,
+      siteUrl: _resolveSiteUrl(ref),
+    );
+    final membersLabel = community.memberCount == 1
+        ? '1 member'
+        : '${community.memberCount} members';
+    final desc = community.description?.trim() ?? '';
+    final teaser = _externalTeaser(desc);
+    final shareTitle = '${community.name} on Meetifyy';
+    final loader = ref.watch(mediaLoaderProvider);
+    final sources = loader.communitySources(community.avatar);
+    final initial = community.name.trim().isEmpty
+        ? '?'
+        : community.name.trim().characters.first.toUpperCase();
+
+    final avatarFallback = DecoratedBox(
+      decoration: _avatarFallbackDecoration(colors),
+      child: Center(
+        child: Text(
+          initial,
+          style: MeetifyyFonts.interStyle(
+            size: 18,
+            weight: FontWeight.w700,
+            color: const Color(0xFFFFFFFF),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Share Community',
+          style: MeetifyyFonts.interStyle(
+            size: 18,
+            weight: FontWeight.w700,
+            color: colors.textMain,
+          ),
+        ),
+        const SizedBox(height: 14),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bgSoft,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.borderLight),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(Radii.communityAvatar(44)),
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: sources.isEmpty
+                        ? avatarFallback
+                        : Image(
+                            image: MediaImage(
+                              ref: community.avatar!,
+                              variant: 'community',
+                              sources: sources,
+                              loader: loader,
+                            ),
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, _, _) => avatarFallback,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        community.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(
+                          size: 14.5,
+                          weight: FontWeight.w700,
+                          color: colors.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        membersLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(
+                          size: 12.6,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                      if (desc.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          desc,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(
+                            size: 12.6,
+                            height: 1.35,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _ShareUrlRow(url: url),
+        const SizedBox(height: 16),
+        _ShareTargetsRow(
+          url: url,
+          title: shareTitle,
+          text: teaser,
+          inviteData: _buildCommunityChatInvite(community),
         ),
       ],
     );
@@ -355,11 +685,13 @@ class _ShareTargetsRow extends ConsumerWidget {
     required this.url,
     required this.title,
     required this.text,
+    this.inviteData,
   });
 
   final String url;
   final String title;
   final String text;
+  final Map<String, Object?>? inviteData;
 
   Future<void> _copyLink(
     BuildContext context,
@@ -452,7 +784,8 @@ class _ShareTargetsRow extends ConsumerWidget {
       ),
     ];
 
-    return Row(
+    final buildChats = ShareChatsSectionScope.maybeOf(context);
+    final targetsRow = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         for (final target in targets)
@@ -463,6 +796,21 @@ class _ShareTargetsRow extends ConsumerWidget {
               onTap: target.onTap,
             ),
           ),
+      ],
+    );
+    if (buildChats == null) return targetsRow;
+    final shareMsgText = text.isNotEmpty ? '$title\n$text\n$url' : '$title\n$url';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buildChats(
+          customText: inviteData != null ? '' : shareMsgText,
+          customInviteData: inviteData,
+          onSent: () => DragSheet.maybeOf(context)?.close(),
+        ),
+        const SizedBox(height: 16),
+        targetsRow,
       ],
     );
   }
@@ -517,4 +865,274 @@ class _ShareTargetTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ShareConfessionSheetBody extends StatelessWidget {
+  const _ShareConfessionSheetBody({required this.confession});
+
+  final Confession confession;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final buildChats = ShareChatsSectionScope.maybeOf(context);
+    final inviteData = <String, Object?>{
+      'type': 'confessionShare',
+      'confessionId': confession.id,
+      'confession': <String, Object?>{
+        'id': confession.id,
+        'handle': confession.handle,
+        'content': confession.content,
+      },
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Share Confession',
+          style: MeetifyyFonts.interStyle(
+            size: 18,
+            weight: FontWeight.w700,
+            color: colors.textMain,
+          ),
+        ),
+        const SizedBox(height: 12),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bgSoft,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.borderLight),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '@${confession.handle}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MeetifyyFonts.interStyle(
+                    size: 13.2,
+                    weight: FontWeight.w600,
+                    color: colors.textMain,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  confession.content.trim(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: MeetifyyFonts.interStyle(
+                    size: 13.2,
+                    height: 1.4,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (buildChats != null)
+          buildChats(
+            customText: '',
+            customInviteData: inviteData,
+            emptySelectionNote: 'Only students on your campus can open a confession.',
+            onSent: () => DragSheet.maybeOf(context)?.close(),
+          )
+        else
+          Text(
+            'Only students on your campus can open a confession.',
+            textAlign: TextAlign.center,
+            style: MeetifyyFonts.interStyle(
+              size: 12.6,
+              color: colors.textMuted,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ShareActivitySheetBody extends ConsumerWidget {
+  const _ShareActivitySheetBody({
+    required this.activityId,
+    required this.title,
+    this.coverImage,
+    this.coverColor,
+    this.startDateIso,
+    this.timeLabel,
+    this.location,
+  });
+
+  final String activityId;
+  final String title;
+  final String? coverImage;
+  final String? coverColor;
+  final String? startDateIso;
+  final String? timeLabel;
+  final String? location;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final url = buildActivityShareUrl(activityId, siteUrl: _resolveSiteUrl(ref));
+    final when = (timeLabel ?? '').trim();
+    final loc = (location ?? '').trim();
+    final teaser = when.isNotEmpty
+        ? '$title — $when. Join on Meetifyy.'
+        : 'Join $title on Meetifyy.';
+    final inviteData = <String, Object?>{
+      'type': 'activityShare',
+      'activity': <String, Object?>{
+        'id': activityId,
+        'title': title,
+        if (coverImage != null && coverImage!.isNotEmpty) ...{
+          'image': coverImage,
+          'coverImage': coverImage,
+        },
+        if (coverColor != null && coverColor!.isNotEmpty)
+          'coverColor': coverColor,
+        if (startDateIso != null && startDateIso!.isNotEmpty) ...{
+          'startDate': startDateIso,
+          'date': startDateIso,
+        },
+        if (when.isNotEmpty) 'time': when,
+        if (loc.isNotEmpty) 'location': loc,
+      },
+    };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Share Activity',
+          style: MeetifyyFonts.interStyle(
+            size: 18,
+            weight: FontWeight.w700,
+            color: colors.textMain,
+          ),
+        ),
+        const SizedBox(height: 14),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bgSoft,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.borderLight),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ActivityCoverImage(
+                      seed: title.isNotEmpty ? title : activityId,
+                      size: 56,
+                      borderRadius: 12,
+                      coverImage: coverImage,
+                      coverColor: coverColor,
+                    ),
+                    if (startDateIso != null && startDateIso!.isNotEmpty)
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: CalendarBadge(
+                          date: startDateIso,
+                          size: CalendarBadgeSize.micro,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(
+                          size: 14.5,
+                          weight: FontWeight.w700,
+                          color: colors.textMain,
+                        ),
+                      ),
+                      if (when.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          when,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(
+                            size: 12.2,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                      if (loc.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          loc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(
+                            size: 12.2,
+                            color: colors.textLight,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _ShareUrlRow(url: url),
+        const SizedBox(height: 14),
+        _ShareTargetsRow(
+          url: url,
+          title: title,
+          text: teaser,
+          inviteData: inviteData,
+        ),
+      ],
+    );
+  }
+}
+
+/// Optional chat forward section builder provided via [ShareChatsSectionScope]
+/// so `shared/` does not depend on `features/`.
+typedef ShareChatsSectionBuilder = Widget Function({
+  String? customText,
+  Map<String, Object?>? customInviteData,
+  String? emptySelectionNote,
+  VoidCallback? onSent,
+});
+
+/// Supplies the P6 4-column conversation picker inside share sheets without
+/// nesting an extra `ProviderScope` or importing `features/` into `shared/`.
+class ShareChatsSectionScope extends InheritedWidget {
+  const ShareChatsSectionScope({
+    super.key,
+    required this.builder,
+    required super.child,
+  });
+
+  final ShareChatsSectionBuilder builder;
+
+  static ShareChatsSectionBuilder? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ShareChatsSectionScope>()
+      ?.builder;
+
+  @override
+  bool updateShouldNotify(ShareChatsSectionScope oldWidget) =>
+      builder != oldWidget.builder;
 }

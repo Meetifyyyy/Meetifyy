@@ -2,6 +2,7 @@ import 'package:dio/dio.dart' show CancelToken;
 
 import '../api_client.dart';
 import '../models/current_user.dart';
+import '../models/settings_models.dart';
 import '../transport/api_failure.dart';
 import '../transport/json_reader.dart';
 import '../transport/refresh_coordinator.dart';
@@ -147,6 +148,71 @@ class AuthApi {
         '/api/auth/events/welcome',
         ApiClient.ignoreBody,
         body: {'email': email, 'name': name},
+      );
+
+  /// `POST /api/auth/sync`: refreshes the signed-in user and metadata from the server.
+  Future<SessionProfile> sync() => _client.post(
+        '/api/auth/sync',
+        _profileOf,
+      );
+
+  /// `POST /api/auth/change-password`: updates the account password and revokes other sessions.
+  Future<ChangePasswordResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      _client.post(
+        '/api/auth/change-password',
+        ChangePasswordResult.fromJson,
+        body: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        },
+      );
+
+  /// `POST /api/auth/events/password-changed`: fire-and-forget security notification email.
+  Future<void> notifyPasswordChanged({
+    String? email,
+    String? name,
+    String? timezone,
+    String? device,
+  }) =>
+      _client.post(
+        '/api/auth/events/password-changed',
+        ApiClient.ignoreBody,
+        body: {
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (name != null && name.isNotEmpty) 'name': name,
+          if (timezone != null && timezone.isNotEmpty) 'timezone': timezone,
+          if (device != null && device.isNotEmpty) 'device': device,
+        },
+      );
+
+  /// `GET /api/auth/sessions`: lists active signed-in devices for this account.
+  Future<List<AuthSessionInfo>> listSessions() => _client.get(
+        '/api/auth/sessions',
+        (data) {
+          final list = data is List
+              ? data
+              : (JsonReader.mapOrNull(data)?['sessions'] as List<Object?>? ?? const <Object?>[]);
+          return List.unmodifiable([
+            for (final item in list)
+              if (JsonReader.mapOrNull(item) != null) AuthSessionInfo.fromJson(item),
+          ]);
+        },
+      );
+
+  /// `DELETE /api/auth/sessions/:id`: revokes a single active session.
+  Future<void> revokeSession(String sessionId) => _client.delete(
+        '/api/auth/sessions/${Uri.encodeComponent(sessionId)}',
+        ApiClient.ignoreBody,
+      );
+
+  /// `POST /api/auth/sessions/revoke-all`: revokes other (or all) sessions.
+  Future<RevokeAllSessionsResult> revokeAllSessions({String scope = 'others'}) => _client.post(
+        '/api/auth/sessions/revoke-all',
+        RevokeAllSessionsResult.fromJson,
+        body: {'scope': scope},
       );
 
   static SessionProfile _profileOf(Object? data) => _profile(ApiClient.objectBody(data));

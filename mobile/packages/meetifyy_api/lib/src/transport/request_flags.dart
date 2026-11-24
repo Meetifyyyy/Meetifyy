@@ -4,7 +4,13 @@ import 'package:meta/meta.dart';
 /// Per-request transport behaviour, carried in Dio's `extra`.
 @immutable
 class RequestFlags {
-  const RequestFlags({this.public = false, this.bearer, this.idempotent = false, this.timeout});
+  const RequestFlags({
+    this.public = false,
+    this.bearer,
+    this.idempotent = false,
+    this.idempotencyKey,
+    this.timeout,
+  });
 
   /// Callable without a session: no credentials attached, and a 401 is an
   /// answer, not a reason to refresh (core/api/paths.js PUBLIC_PATHS).
@@ -17,6 +23,9 @@ class RequestFlags {
 
   /// A create that should carry an `Idempotency-Key` when enabled.
   final bool idempotent;
+
+  /// Explicit idempotency key to reuse across manual submission retries.
+  final String? idempotencyKey;
 
   /// Overrides the client's default deadline.
   final Duration? timeout;

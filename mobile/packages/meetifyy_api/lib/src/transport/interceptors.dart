@@ -35,8 +35,11 @@ class IdempotencyInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (enabled && RequestFlags.of(options).idempotent && !options.headers.containsKey(header)) {
-      options.headers[header] = newIdempotencyKey();
+    final flags = RequestFlags.of(options);
+    if (enabled && flags.idempotent && !options.headers.containsKey(header)) {
+      options.headers[header] = (flags.idempotencyKey != null && flags.idempotencyKey!.isNotEmpty)
+          ? flags.idempotencyKey
+          : newIdempotencyKey();
     }
     handler.next(options);
   }

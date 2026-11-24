@@ -6,10 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../media/audio_playback.dart';
+import '../media/voice_recorder.dart';
 import '../network/api_provider.dart';
+import '../push/push_controller.dart';
+import '../push/push_platform.dart';
 import '../query/guarded_mutation.dart';
 import '../query/query_snapshots.dart';
 import '../storage/drafts_store.dart';
+import '../storage/local_flags.dart';
+import '../storage/messages_store.dart';
+import 'redirect_intent.dart';
 import 'session_status.dart';
 import 'session_store.dart';
 
@@ -146,16 +153,52 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> _resetLocal() async {
+    final uid = state.user?.id;
     final store = ref.read(sessionStoreProvider);
+    ref.read(redirectIntentProvider).clear();
     ref.read(likeSyncProvider).clear();
     ref.read(mutationRegistryProvider).clear();
-    await (
+    final flags = ref.read(localFlagsProvider);
+    await Future.wait<void>([
       store.clear(),
       store.clearProfile(),
       ref.read(feedSnapshotStoreProvider).clear(),
       ref.read(draftsStoreProvider).clearAll(),
-    ).wait;
+      ref.read(messagesLocalStoreProvider).clear(),
+      ref.read(outboxStoreProvider).clearAll(),
+      flags.remove('meetifyy_recent_searches'),
+      flags.remove('meetifyy_saved_activities'),
+      flags.remove('meetifyy_last_cover_pick'),
+      flags.remove('read_invitations'),
+      flags.remove('meetify_muted_communities'),
+      flags.remove('meetifyy_muted_communities'),
+      if (uid != null && uid.isNotEmpty) ...[
+        flags.remove('meetifyy:confessions:has-profile:$uid'),
+        flags.remove('meetifyy:confessions:deck-seen:$uid'),
+      ],
+      ref.read(pushControllerProvider.exists)
+          ? ref.read(pushControllerProvider.notifier).forgetThisDevice(server: false)
+          : _clearUnmountedPushDevice(),
+      ref.read(audioPlaybackProvider.exists)
+          ? ref.read(audioPlaybackProvider).stopAll()
+          : Future<void>.value(),
+      ref.read(videoMetadataProvider.exists)
+          ? ref.read(videoMetadataProvider).clearCache()
+          : Future<void>.value(),
+    ]);
     state = SessionState.signedOut;
+  }
+
+  Future<void> _clearUnmountedPushDevice() async {
+    try {
+      final push = ref.read(pushPlatformProvider);
+      await Future.wait<void>([
+        push.deleteToken(),
+        push.clearDelivered(),
+      ]);
+    } on Object {
+      // Uninitialized Flutter binding in pure VM tests.
+    }
   }
 }
 

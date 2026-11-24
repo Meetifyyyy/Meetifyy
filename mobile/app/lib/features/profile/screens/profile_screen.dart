@@ -27,6 +27,7 @@ import '../../../shared/social/user_list_sheet.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../auth/auth.dart';
+import '../../messages/messages.dart';
 import '../../posts/posts.dart';
 import '../application/profile_controller.dart';
 import '../sheets/cover_editor_sheet.dart';
@@ -673,8 +674,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       Expanded(
                                         child: Pressable(
                                           onTap: () => unawaited(
-                                            context.openPage<void>(
-                                              '${Routes.messages}/${effectiveProfile.id}',
+                                            openDirectMessage(
+                                              context,
+                                              ref,
+                                              targetUserId: effectiveProfile.id,
+                                              targetProfile: effectiveProfile,
                                             ),
                                           ),
                                           semanticLabel: 'Message',

@@ -118,6 +118,22 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core-splashscreen:1.2.0")
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
+}
+
+val googleServicesFiles = listOf(
+    "src/dev/google-services.json",
+    "src/playtest/google-services.json",
+    "src/prod/google-services.json",
+).map { file(it) }.filter { it.exists() && it.readText().isNotBlank() }
+
+if (googleServicesFiles.isNotEmpty()) {
+    apply(plugin = "com.google.gms.google-services")
+    extensions.findByName("googleServices")?.let { ext ->
+        val enumClass = ext.javaClass.getMethod("getMissingGoogleServicesStrategy").returnType
+        val warn = enumClass.getField("WARN").get(null)
+        ext.javaClass.getMethod("setMissingGoogleServicesStrategy", enumClass).invoke(ext, warn)
+    }
 }
 
 flutter {

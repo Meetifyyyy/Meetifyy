@@ -69,6 +69,39 @@ class MediaDiskCache {
     }
   }
 
+  /// Total bytes currently held in the disk media cache.
+  Future<int> totalBytes() async {
+    try {
+      final size = await _size();
+      _approxBytes = size;
+      return size;
+    } on FileSystemException {
+      return 0;
+    }
+  }
+
+  /// Removes every cached media file (`Clear cached data` in Settings).
+  Future<void> clearAll() async {
+    try {
+      if (!directory.existsSync()) {
+        _approxBytes = 0;
+        return;
+      }
+      await for (final entity in directory.list()) {
+        if (entity is File) {
+          try {
+            await entity.delete();
+          } on FileSystemException {
+            // Skip a file in use.
+          }
+        }
+      }
+      _approxBytes = 0;
+    } on FileSystemException {
+      // Best effort.
+    }
+  }
+
   Future<int> _size() async {
     var total = 0;
     if (!directory.existsSync()) return 0;

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/session/session_controller.dart';
+import '../../features/messages/messages.dart';
 import '../../shared/chrome/chrome_controller.dart';
 import '../../shared/widgets/user_avatar.dart';
 import '../router/routes.dart';
@@ -83,7 +84,8 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
       FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
 
   bool _onScroll(ScrollNotification n) {
-    if (n.depth == 0 && n.metrics.axis == Axis.vertical && n is ScrollUpdateNotification) {
+    final acceptDepth = n.depth == 0 || (n.depth == 1 && _path == Routes.communities);
+    if (acceptDepth && n.metrics.axis == Axis.vertical && n is ScrollUpdateNotification) {
       _chrome.onScroll(
         y: n.metrics.pixels,
         scrollable: n.metrics.maxScrollExtent,
@@ -111,6 +113,7 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
     final navHeight = BottomNav.heightFor(inset);
     final launcher = widget.launcher;
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
+    final unreadMessages = ref.watch(unreadMessagesCountProvider);
     return ChromeScope(
       controller: _chrome,
       child: Stack(
@@ -149,10 +152,10 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
             // translateY(calc(100% + 24px)) on the shared chrome transition.
             child: ChromeSlide(
               distance: navHeight + 24,
-              // The unread total arrives with Messages (P6).
               child: BottomNav(
                 activeIndex: widget.activeIndex,
                 onTab: widget.onTab,
+                unreadMessages: unreadMessages,
                 avatar: user == null ? null : UserAvatar(avatar: user.avatar, size: 28, name: user.shownName),
               ),
             ),

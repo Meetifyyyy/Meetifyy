@@ -155,8 +155,10 @@ class _AccountDeletionGateState extends ConsumerState<AccountDeletionGate> {
   Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
     final trigger = ref.watch(accountDeletionGateTriggerProvider);
+    final countdownActive = ref.watch(deletionCountdownActiveProvider);
     final user = session.user;
-    final looksPending = session.status == SessionStatus.signedIn &&
+    final looksPending = !countdownActive &&
+        session.status == SessionStatus.signedIn &&
         user != null &&
         (user.accountStatus == 'PENDING_DELETION' || trigger.triggered);
 

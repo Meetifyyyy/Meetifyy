@@ -9,13 +9,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/router/routes.dart';
 import '../../app/router/transitions/meetifyy_page.dart';
 import '../../core/utils/body_text.dart';
+import '../../core/utils/hashtags.dart';
 import '../../core/utils/mentions.dart';
 import '../../core/utils/post_links.dart';
 
 /// Renders user-authored body text (`shared/components/mentions/RichText.jsx`) with:
 /// - `@username` mentions opening `/profile/:username` (`PageEffect.centre`)
 ///   — honoring structured [mentions] when provided, and supporting dots (`.`)
-/// - `#hashtag` tags opening `/search?q=%23tag&type=posts` (`PageEffect.slide`)
+/// - optional `#hashtag` tags opening `/search?q=%23tag&type=posts` when [linkHashtags] is true
 /// - external and in-app post links (`shortenDisplayUrl`, `parseMeetifyyPostLink`)
 /// - optional inline `"See more"` / `"See less"` truncation (`body_text.dart`).
 class RichTextView extends StatefulWidget {
@@ -25,9 +26,13 @@ class RichTextView extends StatefulWidget {
     this.mentions,
     this.style,
     this.linkStyle,
+    this.mentionPillBackground,
+    this.mentionPillStyle,
+    this.linkHashtags = false,
     this.truncate = true,
     this.maxChars = feedBodyMaxChars,
     this.maxLines = feedBodyMaxLines,
+    this.textWidthBasis = TextWidthBasis.parent,
     this.onTapBackground,
   });
 
@@ -38,9 +43,13 @@ class RichTextView extends StatefulWidget {
   final List<PostMention>? mentions;
   final TextStyle? style;
   final TextStyle? linkStyle;
+  final Color? mentionPillBackground;
+  final TextStyle? mentionPillStyle;
+  final bool linkHashtags;
   final bool truncate;
   final int maxChars;
   final int maxLines;
+  final TextWidthBasis textWidthBasis;
 
   /// Optional callback when the user taps non-link body text (e.g. opening the
   /// post detail screen from a feed card).
@@ -87,11 +96,9 @@ class _RichTextViewState extends State<RichTextView> {
     unawaited(context.openPage<void>(Routes.userProfile(clean), effect: PageEffect.centre));
   }
 
-  void _openHashtag(String rawTag) {
-    final clean = rawTag.startsWith('#') ? rawTag.substring(1) : rawTag;
-    if (clean.isEmpty) return;
-    final encoded = Uri.encodeQueryComponent('#$clean');
-    unawaited(context.openPage<void>('${Routes.search}?q=$encoded&type=posts'));
+  void _openHashtag(String tag) {
+    if (tag.isEmpty) return;
+    unawaited(context.openPage<void>(hashtagSearchPath(tag)));
   }
 
   Future<void> _openUrl(String rawUrl) async {
@@ -188,6 +195,7 @@ class _RichTextViewState extends State<RichTextView> {
 
     final rich = Text.rich(
       TextSpan(style: baseStyle, children: spans),
+      textWidthBasis: widget.textWidthBasis,
       // Trim excess top/bottom half-leading while preserving multi-line
       // line-height rhythm so gaps above and below body/comment text stay exact.
       textHeightBehavior: const TextHeightBehavior(
@@ -205,14 +213,54 @@ class _RichTextViewState extends State<RichTextView> {
   }
 
   static final RegExp _tokenRegex = RegExp(
-    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)|(?<![A-Za-z0-9_])(@[A-Za-z0-9_.]{1,30})|(?<![A-Za-z0-9_])(#[A-Za-z0-9_]{1,50})',
+    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)|(?<![A-Za-z0-9_])(@[A-Za-z0-9_.]{1,30})',
     caseSensitive: false,
   );
 
-  static final RegExp _urlAndHashtagRegex = RegExp(
-    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)|(?<![A-Za-z0-9_])(#[A-Za-z0-9_]{1,50})',
+  static final RegExp _urlOnlyRegex = RegExp(
+    r'(https?:\/\/[^\s<]+|www\.[^\s<]+)',
     caseSensitive: false,
   );
+
+  void _appendPlainChunk(
+    List<InlineSpan> spans,
+    String chunk, {
+    required TextStyle baseStyle,
+    required TextStyle tokenStyle,
+  }) {
+    if (chunk.isEmpty) return;
+    final bgTap = widget.onTapBackground;
+    void addPlainSpan(String text) {
+      if (text.isEmpty) return;
+      spans.add(
+        TextSpan(
+          text: text,
+          style: baseStyle,
+          recognizer: bgTap == null ? null : _makeRecognizer(bgTap),
+        ),
+      );
+    }
+
+    if (!widget.linkHashtags || !chunk.contains('#')) {
+      addPlainSpan(chunk);
+      return;
+    }
+
+    for (final part in splitHashtags(chunk)) {
+      final tag = part.tag;
+      if (tag == null) {
+        addPlainSpan(part.text);
+      } else {
+        spans.add(
+          TextSpan(
+            text: part.text,
+            style: tokenStyle,
+            recognizer: _makeRecognizer(() => _openHashtag(tag)),
+          ),
+        );
+      }
+    }
+  }
 
   List<InlineSpan> _buildSpans(
     String input, {
@@ -222,35 +270,21 @@ class _RichTextViewState extends State<RichTextView> {
   }) {
     final spans = <InlineSpan>[];
 
-    void addPlain(String chunk) {
-      if (chunk.isEmpty) return;
-      final bgTap = widget.onTapBackground;
-      spans.add(
-        TextSpan(
-          text: chunk,
-          style: baseStyle,
-          recognizer: bgTap == null ? null : _makeRecognizer(bgTap),
-        ),
-      );
-    }
+    void addPlain(String chunk) => _appendPlainChunk(
+          spans,
+          chunk,
+          baseStyle: baseStyle,
+          tokenStyle: tokenStyle,
+        );
 
     void addUrlsAndHashtags(String chunk) {
       if (chunk.isEmpty) return;
       var c = 0;
-      for (final match in _urlAndHashtagRegex.allMatches(chunk)) {
+      for (final match in _urlOnlyRegex.allMatches(chunk)) {
         if (match.start > c) addPlain(chunk.substring(c, match.start));
         final urlMatch = match.group(1);
-        final hashtagMatch = match.group(2);
         if (urlMatch != null) {
           _appendUrl(spans, urlMatch, tokenStyle: tokenStyle, addPlain: addPlain);
-        } else if (hashtagMatch != null) {
-          spans.add(
-            TextSpan(
-              text: hashtagMatch,
-              style: tokenStyle,
-              recognizer: _makeRecognizer(() => _openHashtag(hashtagMatch)),
-            ),
-          );
         } else {
           addPlain(match.group(0)!);
         }
@@ -284,10 +318,10 @@ class _RichTextViewState extends State<RichTextView> {
           }
           final label = input.substring(m.start, m.end);
           spans.add(
-            TextSpan(
-              text: label,
-              style: tokenStyle,
-              recognizer: _makeRecognizer(() => _openMention(m.username)),
+            _buildMentionSpan(
+              label: label,
+              username: m.username,
+              tokenStyle: tokenStyle,
             ),
           );
           pos = m.end;
@@ -331,17 +365,12 @@ class _RichTextViewState extends State<RichTextView> {
     final spans = <InlineSpan>[];
     var cursor = 0;
 
-    void addPlainLocal(String chunk) {
-      if (chunk.isEmpty) return;
-      final bgTap = widget.onTapBackground;
-      spans.add(
-        TextSpan(
-          text: chunk,
-          style: baseStyle,
-          recognizer: bgTap == null ? null : _makeRecognizer(bgTap),
-        ),
-      );
-    }
+    void addPlainLocal(String chunk) => _appendPlainChunk(
+          spans,
+          chunk,
+          baseStyle: baseStyle,
+          tokenStyle: tokenStyle,
+        );
 
     for (final match in _tokenRegex.allMatches(input)) {
       if (match.start > cursor) {
@@ -350,7 +379,6 @@ class _RichTextViewState extends State<RichTextView> {
       final full = match.group(0)!;
       final urlMatch = match.group(1);
       final mentionMatch = match.group(2);
-      final hashtagMatch = match.group(3);
 
       if (urlMatch != null) {
         _appendUrl(spans, urlMatch, tokenStyle: tokenStyle, addPlain: addPlainLocal);
@@ -375,10 +403,10 @@ class _RichTextViewState extends State<RichTextView> {
         if (resolvedHandle != null) {
           final target = resolvedHandle;
           spans.add(
-            TextSpan(
-              text: '@$target',
-              style: tokenStyle,
-              recognizer: _makeRecognizer(() => _openMention(target)),
+            _buildMentionSpan(
+              label: '@$target',
+              username: target,
+              tokenStyle: tokenStyle,
             ),
           );
           if (trailing.isNotEmpty) {
@@ -387,14 +415,6 @@ class _RichTextViewState extends State<RichTextView> {
         } else {
           addPlainLocal(mentionMatch);
         }
-      } else if (hashtagMatch != null) {
-        spans.add(
-          TextSpan(
-            text: hashtagMatch,
-            style: tokenStyle,
-            recognizer: _makeRecognizer(() => _openHashtag(hashtagMatch)),
-          ),
-        );
       } else {
         addPlainLocal(full);
       }
@@ -405,6 +425,39 @@ class _RichTextViewState extends State<RichTextView> {
       addPlainLocal(input.substring(cursor));
     }
     return spans;
+  }
+
+  InlineSpan _buildMentionSpan({
+    required String label,
+    required String username,
+    required TextStyle tokenStyle,
+  }) {
+    final pillBg = widget.mentionPillBackground;
+    if (pillBg == null) {
+      return TextSpan(
+        text: label,
+        style: tokenStyle,
+        recognizer: _makeRecognizer(() => _openMention(username)),
+      );
+    }
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: GestureDetector(
+        onTap: () => _openMention(username),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: pillBg,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            label,
+            style: widget.mentionPillStyle ?? tokenStyle,
+          ),
+        ),
+      ),
+    );
   }
 
   void _appendUrl(

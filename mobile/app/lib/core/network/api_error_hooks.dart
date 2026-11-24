@@ -107,6 +107,21 @@ final accountDeletionGateTriggerProvider =
   GateTriggerController.new,
 );
 
+class DeletionCountdownController extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void begin() => state = true;
+  void end() => state = false;
+}
+
+/// Suppresses [AccountDeletionGate] while Settings displays its 15 s
+/// [DeletionScheduledNotice] countdown (`beginDeletionCountdown`).
+final deletionCountdownActiveProvider =
+    NotifierProvider<DeletionCountdownController, bool>(
+  DeletionCountdownController.new,
+);
+
 /// Maps a 403 API error `code` (or socket `account:unavailable` code) to an
 /// app-wide gate/prompt where applicable.
 bool handleForbiddenCode(Ref ref, String code) {

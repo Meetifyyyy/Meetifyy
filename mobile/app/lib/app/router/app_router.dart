@@ -9,10 +9,20 @@ import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
 import '../../core/session/signup_in_progress.dart';
 import '../../features/auth/auth.dart';
+import '../../features/campus/campus.dart';
+import '../../features/campus_events/campus_events.dart';
+import '../../features/communities/communities.dart';
+import '../../features/confessions/confessions.dart';
+import '../../features/crew/crew.dart';
 import '../../features/dev_lab/dev_lab.dart';
 import '../../features/feed/feed.dart';
+import '../../features/info/info.dart';
+import '../../features/messages/messages.dart';
+import '../../features/notifications/notifications.dart';
 import '../../features/posts/posts.dart';
 import '../../features/profile/profile.dart';
+import '../../features/search/search.dart';
+import '../../features/settings/settings.dart';
 import '../shell/app_drawer.dart';
 import '../shell/app_shell.dart';
 import '../shell/nav_chrome.dart';
@@ -89,9 +99,21 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       ),
 
       // Signed in or out.
-      _bare(Routes.about, 'About', 'The static About page.', 'P11'),
+      GoRoute(
+        path: Routes.about,
+        pageBuilder: (context, state) => MeetifyyPage.of(state, const AboutScreen()),
+      ),
       for (final path in Routes.websiteDocuments)
-        _bare(path, _documentTitle(path), 'Hands this document to the browser on the website.', 'P11'),
+        GoRoute(
+          path: path,
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            OpenWebsiteDocumentScreen(
+              path: path,
+              query: state.uri.query,
+            ),
+          ),
+        ),
 
       // The five tabs.
       StatefulShellRoute.indexedStack(
@@ -109,9 +131,44 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
               ),
             ],
           ),
-          _tab(Routes.campus, 'Campus', 'Hub with Directory, Communities, Events and Confessions.', 'P9'),
-          _tab(Routes.messages, 'Messages', 'Direct and group conversations, pinned, muted and unread.', 'P6'),
-          _tab(Routes.crew, 'Find your crew', 'Activity tabs and cards, Instant Match card.', 'P10'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.campus,
+                pageBuilder: (context, state) => MeetifyyPage.of(
+                  state,
+                  CampusScreen(
+                    verifyMode: state.uri.queryParameters['verify'],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.messages,
+                pageBuilder: (context, state) => MeetifyyPage.of(
+                  state,
+                  const ConversationsScreen(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.crew,
+                pageBuilder: (context, state) => MeetifyyPage.of(
+                  state,
+                  CrewScreen(
+                    initialTabQuery: state.uri.queryParameters['tab'],
+                    initialViewQuery: state.uri.queryParameters['view'],
+                  ),
+                ),
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -130,7 +187,24 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       ),
 
       // Pages above the tabs, each with its own chrome.
-      _page(Routes.search, 'Search', 'Results across people, posts, communities and activities; trending hashtags.', 'P7'),
+      GoRoute(
+        path: Routes.search,
+        pageBuilder: (context, state) {
+          final data = PageOpen.dataOf(state.extra);
+          final autoFocus = data is Map && data['autoFocus'] == true;
+          return MeetifyyPage.of(
+            state,
+            PageChrome(
+              location: state.uri.path,
+              child: SearchResultsScreen(
+                initialQuery: state.uri.queryParameters['q'] ?? '',
+                initialType: state.uri.queryParameters['type'] ?? 'all',
+                autoFocus: autoFocus,
+              ),
+            ),
+          );
+        },
+      ),
       GoRoute(
         path: Routes.saved,
         pageBuilder: (context, state) => MeetifyyPage.of(
@@ -141,12 +215,81 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
           ),
         ),
       ),
-      _page(Routes.communities, 'Communities', 'Yours and Explore tabs, join and request.', 'P8'),
-      _page(Routes.communitySearch, 'Community search', 'Search communities.', 'P8'),
-      _page('/communities/:id', 'Community', 'Cover, collapsing header, join state, posts, about, members, admin.', 'P8'),
-      _page('/messages/:first', 'Chat', 'Conversation history, composer, voice, reactions and replies.', 'P6'),
-      _page('/messages/:first/:second', 'Chat', 'Conversation history, composer, voice, reactions and replies.', 'P6'),
-      _page('/g/:code', 'Group invite', 'Group preview with join or request to join.', 'P6'),
+      GoRoute(
+        path: Routes.communities,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: CommunitiesScreen(
+              initialTab: state.uri.queryParameters['tab'] ?? 'yours',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.communitySearch,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: CommunitySearchScreen(
+              initialQuery: state.uri.queryParameters['q'] ?? '',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/communities/:id',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: CommunityDetailScreen(
+              communityId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/messages/:first',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: ChatScreen(
+              firstParam: state.pathParameters['first'],
+              queryParameters: state.uri.queryParameters,
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/messages/:first/:second',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: ChatScreen(
+              firstParam: state.pathParameters['first'],
+              secondParam: state.pathParameters['second'],
+              queryParameters: state.uri.queryParameters,
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/g/:code',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: GroupInviteRouteScreen(
+              code: state.pathParameters['code'] ?? '',
+            ),
+          ),
+        ),
+      ),
       GoRoute(
         path: '/post/:id',
         pageBuilder: (context, state) {
@@ -179,7 +322,18 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
           ),
         ),
       ),
-      _page(Routes.notifications, 'Notifications', 'All and Invitations tabs, grouped by day, follow requests.', 'P7'),
+      GoRoute(
+        path: Routes.notifications,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: NotificationsScreen(
+              initialTab: state.uri.queryParameters['tab'] ?? 'all',
+            ),
+          ),
+        ),
+      ),
       GoRoute(
         path: Routes.followRequests,
         pageBuilder: (context, state) => MeetifyyPage.of(
@@ -190,60 +344,132 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
           ),
         ),
       ),
-      _page(Routes.campusDirectory, 'Directory', 'Search and filters over your campus.', 'P9'),
-      _page(Routes.campusCommunities, 'Campus communities', 'Communities at your college.', 'P9'),
-      _page(Routes.campusEvents, 'Campus events', 'Upcoming and past events.', 'P9'),
-      _page('/campus/events/:id', 'Event', 'Event details.', 'P9'),
-      _page(Routes.confessions, 'Confessions', 'Anonymous deck, reactions and composer.', 'P9'),
-      _page('/campus/confessions/:id', 'Confession', 'One confession in the deck.', 'P9'),
-      _page(Routes.crewSearch, 'Crew search', 'Search activities.', 'P10'),
-      _page(Routes.crewCreate, 'Create activity', 'Type, title, cover, time, place, capacity, visibility, invites.', 'P10'),
-      _page('/crew/:id', 'Activity', 'Details, RSVP, attendees and discussion.', 'P10'),
-      _page(Routes.settings, 'Settings', 'Account, privacy, notifications, help and log out.', 'P11'),
-      _page('/settings/:panel', 'Settings', 'A settings panel.', 'P11'),
-    ];
-
-/// A full-screen page with no chrome (signed-out and static pages).
-GoRoute _bare(String path, String title, String missing, String phase) => GoRoute(
-      path: path,
-      pageBuilder: (context, state) => MeetifyyPage.of(
-        state,
-        PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
-      ),
-    );
-
-/// A tab root; the shell draws its chrome.
-StatefulShellBranch _tab(String path, String title, String missing, String phase) => StatefulShellBranch(
-      routes: [
-        GoRoute(
-          path: path,
-          pageBuilder: (context, state) => MeetifyyPage.of(
-            state,
-            PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+      GoRoute(
+        path: Routes.campusDirectory,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const DirectoryScreen(),
           ),
         ),
-      ],
-    );
-
-/// A page pushed above the tabs, carrying its own chrome (D-045).
-GoRoute _page(String path, String title, String missing, String phase) => GoRoute(
-      path: path,
-      pageBuilder: (context, state) => MeetifyyPage.of(
-        state,
-        PageChrome(
-          location: state.uri.path,
-          child: PlaceholderScreen(title: title, location: state.uri.path, missing: missing, phase: phase),
+      ),
+      GoRoute(
+        path: Routes.campusCommunities,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const CampusCommunitiesScreen(),
+          ),
         ),
       ),
-    );
-
-String _documentTitle(String path) => switch (path) {
-      '/privacy-policy' => 'Privacy policy',
-      '/terms-and-conditions' => 'Terms and conditions',
-      '/community-guidelines' => 'Community guidelines',
-      '/cookie-policy' => 'Cookie policy',
-      _ => 'Help and support',
-    };
+      GoRoute(
+        path: Routes.campusEvents,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const CampusEventsScreen(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/campus/events/:id',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: CampusEventDetailScreen(
+              eventId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.confessions,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const ConfessionsScreen(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/campus/confessions/:id',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: ConfessionsScreen(
+              focusedConfessionId: state.pathParameters['id'],
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.crewSearch,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: CrewSearchScreen(
+              initialQuery: state.uri.queryParameters['q'],
+              initialTabQuery: state.uri.queryParameters['tab'],
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.crewCreate,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: CreateActivityScreen(
+              defaultCollegeOnly:
+                  state.uri.queryParameters['visibility'] == 'college',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/crew/:id',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: ActivityDetailScreen(
+              activityId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.settings,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const SettingsScreen(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/settings/:panel',
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: SettingsScreen(
+              panelSlug: state.pathParameters['panel'],
+              helpView: state.uri.queryParameters['view'],
+            ),
+          ),
+        ),
+      ),
+    ];
 
 /// /post/:id: the full post for a signed-in user; the public view of a shared
 /// post otherwise (App.jsx PUBLIC_VIEW_ROUTES).

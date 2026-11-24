@@ -1,5 +1,6 @@
 package app.meetifyy
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -50,6 +51,15 @@ class MainActivity : FlutterActivity() {
         }
         splash.setOnExitAnimationListener(SplashExit::play)
         super.onCreate(savedInstanceState)
+        PushChannel.handleIntent(intent)
+        DeepLinkChannel.handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        PushChannel.handleIntent(intent)
+        DeepLinkChannel.handleIntent(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -60,6 +70,11 @@ class MainActivity : FlutterActivity() {
         SystemUiChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         SessionChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         KeyboardChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        VoiceChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        PushChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        DeepLinkChannel.register(flutterEngine.dartExecutor.binaryMessenger)
+        LocationChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        VerificationCameraChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -67,7 +82,30 @@ class MainActivity : FlutterActivity() {
         SystemUiChannel.unregister(flutterEngine.dartExecutor.binaryMessenger)
         SessionChannel.unregister(flutterEngine.dartExecutor.binaryMessenger)
         KeyboardChannel.unregister()
+        VoiceChannel.unregister()
+        PushChannel.unregister()
+        DeepLinkChannel.unregister()
+        LocationChannel.unregister()
+        VerificationCameraChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (VoiceChannel.onRequestPermissionsResult(requestCode, grantResults)) return
+        if (PushChannel.onRequestPermissionsResult(requestCode, grantResults)) return
+        if (LocationChannel.onRequestPermissionsResult(requestCode, grantResults)) return
+        if (VerificationCameraChannel.onRequestPermissionsResult(requestCode, grantResults)) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (VerificationCameraChannel.onActivityResult(requestCode, resultCode, data)) return
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onStop() {
