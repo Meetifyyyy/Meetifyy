@@ -146,17 +146,27 @@ class MediaGrid extends StatelessWidget {
 
     if (items.length == 1) {
       final item = items.first;
+      final declared = declaredMediaAspect(item);
       final frame = frameForAspect(
-        declaredMediaAspect(item),
+        declared,
         fallback: item.isVideo ? 16 / 9 : 1.25,
       );
+      // An image taller than the frame allows (under 0.6): the website's box
+      // takes its width from the image's own shape at the height cap, then
+      // its height from the clamped frame, and crops (the img's intrinsic
+      // size sizes the wrapper). Measured on the I2208, 2026-11-25: a 0.46
+      // screenshot is 265 x 446 there; it was 345 x 575 here.
+      final widthAspect =
+          !item.isVideo && frame.crop && declared != null && declared < frame.aspect
+              ? declared
+              : frame.aspect;
       final maxH = (viewportHeight * 0.70).clamp(320.0, 580.0);
       final minH = (viewportHeight * 0.15).clamp(100.0, 160.0);
 
       return LayoutBuilder(
         builder: (context, constraints) {
           final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 345.0;
-          final desiredW = math.min(maxW, maxH * frame.aspect);
+          final desiredW = math.min(maxW, maxH * widthAspect);
           final desiredH = (desiredW / frame.aspect).clamp(minH, maxH);
 
           return Center(

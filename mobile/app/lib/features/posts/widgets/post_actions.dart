@@ -71,6 +71,24 @@ class PostActions extends StatefulWidget {
     ],
   );
 
+  /// The web's own comment glyph (PostActions.jsx draws it inline): a round
+  /// speech bubble, not the shared icon set's square MessageCircle.
+  static const IconPathData commentBubble = IconPathData(
+    name: 'commentBubble',
+    viewBox: Rect.fromLTWH(0, 0, 24, 24),
+    defaultStrokeWidth: 2,
+    elements: [
+      IconElement(
+        d: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z',
+        stroke: IconPaint.current,
+        strokeWidth: 2,
+        inheritsStrokeWidth: true,
+        cap: StrokeCap.round,
+        join: StrokeJoin.round,
+      ),
+    ],
+  );
+
   /// Curved share arrow SVG from `PostActions.jsx`.
   static const IconPathData shareCurved = IconPathData(
     name: 'shareCurved',
@@ -219,9 +237,8 @@ class _PostActionsState extends State<PostActions>
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             MeetifyyIcon(
-                              MeetifyyIcons.messageCircle,
+                              PostActions.commentBubble,
                               size: 17.5,
-                              strokeWidth: 1.75,
                               color: idleColor,
                             ),
                             const SizedBox(width: 5.5),

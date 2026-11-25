@@ -199,6 +199,53 @@ void main() {
     },
   );
 
+  testWidgets('a single image is sized as the website sizes it (measured against the Capacitor app)', (tester) async {
+    usePhone(tester);
+    Future<Size> frameOf(int width, int height) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appConfigProvider.overrideWithValue(_testConfig())],
+          child: MeetifyyTheme(
+            data: MeetifyyThemeData.dark,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: 345,
+                  child: MediaGrid(
+                    postId: 'p-$width-$height',
+                    items: [
+                      PostMediaItem(
+                        rawSrc:
+                            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+                        type: 'image',
+                        width: width,
+                        height: height,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return tester.getSize(find.descendant(of: find.byType(MediaGrid), matching: find.byType(ClipRRect)).first);
+    }
+
+    // A phone screenshot (0.46): narrower than the card, cropped to 0.6.
+    // The Capacitor app drew it 265 x 446 on the I2208.
+    final tall = await frameOf(1080, 2340);
+    expect(tall.width, closeTo(580 * 1080 / 2340, 0.5));
+    expect(tall.height, closeTo(580 * 1080 / 2340 / 0.6, 0.5));
+    // A 3:4 photo shows whole at the card's width, as before.
+    final photo = await frameOf(900, 1200);
+    expect(photo.width, closeTo(345, 0.5));
+    expect(photo.height, closeTo(460, 0.5));
+  });
+
   testWidgets(
     'Post MediaGrid plays inline video, toggles mute/play, hands off position to fullscreen MediaViewer, and rounds/dismisses video on vertical drag',
     (tester) async {
