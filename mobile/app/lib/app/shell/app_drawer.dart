@@ -125,6 +125,9 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
   bool _visible = false;
   bool _everOpened = false;
 
+  /// The panel has been fully open once, so its content is built and painted.
+  bool _settledOpenOnce = false;
+
   @override
   void initState() {
     super.initState();
@@ -136,10 +139,13 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
 
   void _syncPerfAndSnapshot(AnimationStatus status) {
     final sliding = status == AnimationStatus.forward || status == AnimationStatus.reverse;
-    // Snapshot the panel texture during slide-out (when already rasterized on
-    // screen); stay live on open so Frame-0 avatar/community hydration renders
-    // without freezing.
-    final shouldSnap = status == AnimationStatus.reverse;
+    // Slide the panel as one texture (no re-rasterising its shadow, glass
+    // card and lists every frame; Impeller has no raster cache). Always on the
+    // way out; on the way in once it has been fully open before (it is kept
+    // built offstage after that), so only the very first open stays live for
+    // the avatars and communities filling in.
+    final shouldSnap = status == AnimationStatus.reverse ||
+        (status == AnimationStatus.forward && _settledOpenOnce);
     if (_panelSnapshot.allowSnapshotting != shouldSnap) {
       _panelSnapshot.allowSnapshotting = shouldSnap;
     }
@@ -152,6 +158,7 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
   }
 
   void _onMotionStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _settledOpenOnce = true;
     _syncPerfAndSnapshot(status);
     final nextVisible = status != AnimationStatus.dismissed;
     if (nextVisible != _visible && mounted) {

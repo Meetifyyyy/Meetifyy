@@ -128,6 +128,31 @@ void main() {
     expect(find.text('Aarav Kapoor'), findsNothing);
   });
 
+  testWidgets('after its first open the panel slides as one texture both ways', (tester) async {
+    // Owner, 2026-11-25: opening and closing must be smooth and light. Impeller
+    // has no raster cache, so a live panel re-draws its shadow, glass card and
+    // lists every frame of the slide; a snapshot draws one texture.
+    bool snapping() => tester.widget<SnapshotWidget>(find.byType(SnapshotWidget)).controller.allowSnapshotting;
+    await pump(tester);
+    controller.open();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(snapping(), isFalse, reason: 'the first open stays live while the content fills in');
+    await tester.pumpAndSettle();
+    expect(snapping(), isFalse, reason: 'open and at rest: live');
+    controller.close();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(snapping(), isTrue, reason: 'closing slides a texture');
+    await tester.pumpAndSettle();
+    controller.open();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(snapping(), isTrue, reason: 'later opens slide a texture too');
+    await tester.pumpAndSettle();
+    expect(snapping(), isFalse, reason: 'live again once open');
+  });
+
   testWidgets('links report where to go; the communities box opens', (tester) async {
     await pump(tester);
     controller.open();
