@@ -617,6 +617,68 @@ void main() {
       expect(imAfter.status, InstantMatchStatus.idle);
     });
 
+    testWidgets('the server decides what follows a match: decline, requeue, resume, waiting, stats', (tester) async {
+      final adapter = _MockMatchAdapter();
+      final rt = _FakeMatchRealtime();
+      addTearDown(rt.dispose);
+      final (c, _) = await _pumpMatchApp(tester, adapter: adapter, realtime: rt);
+      InstantMatchState read() => c.read(instantMatchProvider);
+      Map<String, Object?> found(String id, {bool awaitingOther = false}) => {
+            'matchId': id,
+            'activity': 'study',
+            'timePreference': 'now',
+            'timeoutSeconds': 30,
+            'awaitingOther': awaitingOther,
+            'candidate': {'id': 'peer-1', 'username': 'meera', 'displayName': 'Meera Nair'},
+          };
+
+      rt.push('queue:stats', {'count': 7, 'sameActivity': 3, 'avgWaitSecs': 45});
+      await tester.pump();
+      expect(read().stats?.count, 7);
+      expect(read().stats?.sameActivity, 3);
+
+      rt.push('match:found', found('m-1'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.matchFound);
+
+      // Declined and put back in the queue: searching again, no match held.
+      rt.push('match:declined', {'matchId': 'm-1', 'requeued': true});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.searching);
+      expect(read().activeMatch, isNull);
+
+      // A match the other person still has to answer is a wait.
+      rt.push('match:found', found('m-2', awaitingOther: true));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.waiting);
+      // A wait for some other match is ignored.
+      rt.push('match:found', found('m-3'));
+      await tester.pump(const Duration(milliseconds: 50));
+      rt.push('match:waiting', {'matchId': 'm-other'});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.matchFound);
+      rt.push('match:waiting', {'matchId': 'm-3'});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.waiting);
+
+      rt.push('search:resumed', const {});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.searching);
+      expect(read().activeMatch, isNull);
+
+      // Declined and not requeued: back to the start, sheet closed, reason shown.
+      rt.push('match:found', found('m-4'));
+      await tester.pump(const Duration(milliseconds: 50));
+      rt.push('match:declined', {'matchId': 'm-4', 'requeued': false, 'reason': 'Meera passed this time.'});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(read().status, InstantMatchStatus.idle);
+      expect(read().sheetOpen, isFalse);
+      expect(read().selectedActivity, isNull);
+      expect(find.text('Meera passed this time.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('InstantMatchSheet unwinds steps via Back and closes via vertical drag-to-dismiss',
         (tester) async {
       final adapter = _MockMatchAdapter();
