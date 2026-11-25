@@ -148,6 +148,14 @@ class _MockApiAdapter implements HttpClientAdapter {
 
   /// GET /api/communities/mine answers 403 (the box's load fails).
   bool failCommunities = false;
+
+  /// GET /api/posts/feed by cursor ('' for the first page), each
+  /// `{'posts': [...], 'nextCursor': ...}` as the ranked feed pages. Null
+  /// serves [posts] as the only page.
+  Map<String, Map<String, Object?>>? feedPages;
+
+  /// Held open before the feed page with that cursor is answered.
+  final Map<String, Completer<void>> feedGates = <String, Completer<void>>{};
   final List<Map<String, Object?>> bookmarks;
   final Map<String, List<Map<String, Object?>>> commentsByPost;
   final Map<String, List<Map<String, Object?>>> extraCommentsByPost;
@@ -180,7 +188,12 @@ class _MockApiAdapter implements HttpClientAdapter {
       return _json(200, communities);
     }
     if (method == 'GET' && path == '/api/posts/feed') {
-      return _json(200, {'posts': posts, 'nextCursor': null});
+      final pages = feedPages;
+      if (pages == null) return _json(200, {'posts': posts, 'nextCursor': null});
+      final cursor = options.queryParameters['cursor']?.toString() ?? '';
+      calls.add('feed page "$cursor"');
+      await feedGates[cursor]?.future;
+      return _json(200, pages[cursor] ?? {'posts': const <Object?>[], 'nextCursor': null});
     }
     if (method == 'GET' && path == '/api/posts/bookmarks') {
       return _json(200, {'posts': bookmarks, 'nextCursor': null});
@@ -339,6 +352,19 @@ Map<String, Object?> _unverifiedUserJson() => const {
       'verificationStatus': 'UNVERIFIED',
     };
 
+/// A plain text post from someone else, for paged feeds.
+Map<String, Object?> _textPost(String id) => {
+      'id': id,
+      'authorId': 'u-other',
+      'author': {'id': 'u-other', 'username': 'meera', 'displayName': 'Meera Nair'},
+      'text': 'Post $id',
+      'likeCount': 0,
+      'commentCount': 0,
+      'isLiked': false,
+      'isBookmarked': false,
+      'createdAt': '2026-11-21T00:00:00.000Z',
+    };
+
 List<Map<String, Object?>> _fixturePosts() => [
       {
         'id': 'p-1',
@@ -470,6 +496,8 @@ Future<
   Completer<void>? postDetailGate,
   _MemoryFeedSnapshotStore? snapshots,
   bool failCommunities = false,
+  Map<String, Map<String, Object?>>? feedPages,
+  Map<String, Completer<void>>? feedGates,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -487,7 +515,10 @@ Future<
     extraCommentsByPost: extraCommentsByPost ?? const {},
     publicPostById: publicPostById ?? const {},
     postDetailGate: postDetailGate,
-  )..failCommunities = failCommunities;
+  )
+    ..failCommunities = failCommunities
+    ..feedPages = feedPages
+    ..feedGates.addAll(feedGates ?? const {});
   final resolvedSession =
       session ?? SessionState.signedIn(CurrentUser.fromJson(_verifiedUserJson()));
 
@@ -631,6 +662,76 @@ void main() {
     // built with a remembered offset (700) grows without bound in a widget
     // test and the OOM killer took the machine's terminal down twice
     // (2026-11-25, R-22). The rule is in HomeFeedController.refresh.
+  });
+
+  group('a short first page (the ranked feed\'s head, 2026-11-25)', () {
+    // On the I2208 the server's first page held one post and a cursor to the
+    // next twenty. Home swapped that in, had nothing to scroll, never loaded
+    // the rest, and saved the one post for every later launch.
+    Map<String, Map<String, Object?>> headThenRest() => {
+          '': {
+            'posts': [_textPost('h-1')],
+            'nextCursor': 'c-rest',
+          },
+          'c-rest': {
+            'posts': [for (var i = 1; i <= 12; i++) _textPost('r-$i')],
+            'nextCursor': 'c-old',
+          },
+          'c-old': {
+            'posts': [for (var i = 1; i <= 5; i++) _textPost('o-$i')],
+            'nextCursor': null,
+          },
+        };
+
+    testWidgets('the refresh fills its page before it replaces the feed', (tester) async {
+      final env = await _pumpApp(tester, feedPages: headThenRest());
+      env.router.go('/home');
+      await tester.pumpAndSettle();
+      final ids = env.container.read(homeFeedProvider).postIds;
+      expect(ids.take(13), ['h-1', for (var i = 1; i <= 12; i++) 'r-$i']);
+      expect(env.adapter.calls, containsAllInOrder(['feed page ""', 'feed page "c-rest"']));
+
+      // A pull keeps the feed on screen until the filled page replaces it:
+      // the list never drops to the one-post head on the way.
+      final lengths = <int>[];
+      env.container.listen(homeFeedProvider, (_, next) => lengths.add(next.postIds.length));
+      unawaited(env.container.read(homeFeedProvider.notifier).refresh());
+      await tester.pumpAndSettle();
+      expect(lengths, isNotEmpty);
+      expect(lengths.where((n) => n < 13), isEmpty);
+    });
+
+    testWidgets('a list too short to scroll loads the next page with no spinner under the posts',
+        (tester) async {
+      // Three one-post pages use up the refresh's fill; the rest has to come
+      // from Home noticing the end of the list is already on screen.
+      final gate = Completer<void>();
+      final env = await _pumpApp(tester, feedGates: {'c-4': gate}, feedPages: {
+        '': {'posts': [_textPost('a-1')], 'nextCursor': 'c-2'},
+        'c-2': {'posts': [_textPost('a-2')], 'nextCursor': 'c-3'},
+        'c-3': {'posts': [_textPost('a-3')], 'nextCursor': 'c-4'},
+        'c-4': {
+          'posts': [for (var i = 4; i <= 9; i++) _textPost('a-$i')],
+          'nextCursor': null,
+        },
+      });
+      env.router.go('/home');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(env.adapter.calls, contains('feed page "c-4"'));
+      expect(env.container.read(homeFeedProvider).loadingMore, isTrue);
+      expect(
+        find.descendant(of: find.byType(HomeScreen), matching: find.byType(MeetifyySpinner)),
+        findsNothing,
+      );
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(env.container.read(homeFeedProvider).postIds, [for (var i = 1; i <= 9; i++) 'a-$i']);
+    });
   });
 
   testWidgets('Home keeps its posts after being off screen for longer than the cache time', (tester) async {

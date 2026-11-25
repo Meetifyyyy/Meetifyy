@@ -20,6 +20,7 @@ class HomeFeedState {
     this.loading = true,
     this.refreshing = false,
     this.loadingMore = false,
+    this.loadingMoreQuietly = false,
     this.fromSnapshot = false,
     this.error,
     this.loadMoreError,
@@ -31,6 +32,10 @@ class HomeFeedState {
   final bool loading;
   final bool refreshing;
   final bool loadingMore;
+
+  /// The next page is loading to fill a list too short to scroll: no spinner
+  /// under the posts for it (only a scroll to the end shows one).
+  final bool loadingMoreQuietly;
   final bool fromSnapshot;
   final Object? error;
   final Object? loadMoreError;
@@ -43,6 +48,7 @@ class HomeFeedState {
     bool? loading,
     bool? refreshing,
     bool? loadingMore,
+    bool? loadingMoreQuietly,
     bool? fromSnapshot,
     Object? error,
     bool clearError = false,
@@ -56,6 +62,7 @@ class HomeFeedState {
       loading: loading ?? this.loading,
       refreshing: refreshing ?? this.refreshing,
       loadingMore: loadingMore ?? this.loadingMore,
+      loadingMoreQuietly: loadingMoreQuietly ?? this.loadingMoreQuietly,
       fromSnapshot: fromSnapshot ?? this.fromSnapshot,
       error: clearError ? null : (error ?? this.error),
       loadMoreError:
@@ -77,6 +84,9 @@ class HomeFeedController extends Notifier<HomeFeedState> {
   /// Scrolled further than this when the launch fetch lands, the person keeps
   /// the order they are reading (`FEED_HEAD_REFRESH_MAX_Y`).
   static const double keepPlaceBelow = 600;
+
+  /// Most requests one refresh makes to fill its first page (see [_firstPages]).
+  static const int maxFillRequests = 3;
   int _generation = 0;
 
   MeetifyyApi get _api => ref.read(apiProvider);
@@ -174,7 +184,7 @@ class HomeFeedController extends Notifier<HomeFeedState> {
     );
 
     try {
-      final page = await _api.posts.getFeed(limit: pageSize);
+      final page = await _firstPages();
       if (!ref.mounted || gen != _generation) return;
       final fetchedIds = _cache.putAll(page.posts);
       final keepOrder = overSavedCopy &&
@@ -225,16 +235,23 @@ class HomeFeedController extends Notifier<HomeFeedState> {
   }
 
   /// Appends the next page of posts (`useInfiniteQuery.fetchNextPage`).
-  Future<void> loadMore() async {
+  /// [quiet]: filling a list too short to scroll, so no spinner under the
+  /// posts, and never again after a failure (the Retry button is shown).
+  Future<void> loadMore({bool quiet = false}) async {
     if (state.loading ||
         state.refreshing ||
         state.loadingMore ||
         !state.hasMore ||
-        state.nextCursor == null) {
+        state.nextCursor == null ||
+        (quiet && state.loadMoreError != null)) {
       return;
     }
     final gen = _generation;
-    state = state.copyWith(loadingMore: true, clearLoadMoreError: true);
+    state = state.copyWith(
+      loadingMore: true,
+      loadingMoreQuietly: quiet,
+      clearLoadMoreError: true,
+    );
 
     try {
       final page = await _api.posts.getFeed(
@@ -255,14 +272,48 @@ class HomeFeedController extends Notifier<HomeFeedState> {
         clearCursor: page.nextCursor == null,
         hasMore: page.hasMore,
         loadingMore: false,
+        loadingMoreQuietly: false,
       );
     } on Object catch (error) {
       if (!ref.mounted || gen != _generation) return;
       state = state.copyWith(
         loadingMore: false,
+        loadingMoreQuietly: false,
         loadMoreError: error,
       );
     }
+  }
+
+  /// The feed's first page, filled to [pageSize] posts. The ranked feed's
+  /// first page can be short: on 2026-11-25 it held one post (the head of
+  /// For You) and a cursor to the rest. Swapping that in left Home with one
+  /// post and nothing to scroll, so nothing loaded the rest. The web refetches
+  /// every page it had before it updates (useInfiniteQuery); this keeps
+  /// fetching until there is a page's worth, so a refresh replaces the feed
+  /// once, already full. A failed fill keeps what it has, with the cursor at
+  /// the page that failed, for the next load to retry.
+  Future<FeedPage> _firstPages() async {
+    final first = await _api.posts.getFeed(limit: pageSize);
+    final posts = <Post>[...first.posts];
+    final seen = <String>{for (final p in posts) p.id};
+    var cursor = first.nextCursor;
+    var requests = 1;
+    while (posts.length < pageSize && cursor != null && requests < maxFillRequests) {
+      if (!ref.mounted) break;
+      requests++;
+      final FeedPage next;
+      try {
+        next = await _api.posts.getFeed(cursor: cursor, limit: pageSize);
+      } on Object {
+        break;
+      }
+      for (final p in next.posts) {
+        if (seen.add(p.id)) posts.add(p);
+      }
+      cursor = next.nextCursor;
+      if (next.posts.isEmpty) break;
+    }
+    return FeedPage(posts: List.unmodifiable(posts), nextCursor: cursor);
   }
 
   /// Marks [postId] as viewed for ≥ 600 ms so the launch snapshot rotates

@@ -67,6 +67,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  /// A list too short to reach the end of the screen never scrolls, so the
+  /// scroll listener never asks for more: after the list changes, the next
+  /// page is fetched if the end is already in reach (the web's sentinel is in
+  /// view), quietly (no spinner under the posts).
+  void _fillIfShort() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      if (position.maxScrollExtent - position.pixels <= 480) {
+        unawaited(ref.read(homeFeedProvider.notifier).loadMore(quiet: true));
+      }
+    });
+  }
+
   @override
   void dispose() {
     _scroll
@@ -95,6 +109,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(feedTopProvider, (_, _) => _toTopAndRefresh());
+    ref.listen(homeFeedProvider, (before, after) {
+      if (after.hasMore &&
+          !after.loading &&
+          !after.refreshing &&
+          (before?.postIds.length != after.postIds.length ||
+              before?.refreshing != after.refreshing ||
+              before?.loading != after.loading)) {
+        _fillIfShort();
+      }
+    });
     final screenSize = MediaQuery.sizeOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final padding = MediaQuery.paddingOf(context);
@@ -111,7 +135,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final showLoading = feed.loading && !hasPosts;
     final showError = !showLoading && feed.error != null && !hasPosts;
     final showEmpty = !showLoading && !showError && !hasPosts;
-    final showFooter = hasPosts && (feed.loadingMore || feed.loadMoreError != null);
+    final showFooter = hasPosts &&
+        ((feed.loadingMore && !feed.loadingMoreQuietly) || feed.loadMoreError != null);
 
     // Header slot 0: PostComposer / VerificationGate
     // Header slot 1: HomeCommunitiesStrip
@@ -175,7 +200,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       }
 
-      if (feed.loadingMore) {
+      if (feed.loadingMore && !feed.loadingMoreQuietly) {
         return const Padding(
           padding: EdgeInsets.symmetric(vertical: 20),
           child: Center(child: MeetifyySpinner(size: 22)),
