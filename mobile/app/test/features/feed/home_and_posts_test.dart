@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
@@ -1062,6 +1063,38 @@ void main() {
 
     expect(composerTop - menuButtonBottom, closeTo(8.0, 0.01));
     expect(composerTop, greaterThan(headerBottom));
+  });
+
+  testWidgets('the Home feed is one box under the header with its top two corners rounded', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final clips = find.byWidgetPredicate((w) => w is ClipRRect && w.clipper is FeedTopClipper);
+    // One clip on the list viewport, not one per row.
+    expect(clips, findsOneWidget);
+    final clipper = tester.widget<ClipRRect>(clips).clipper! as FeedTopClipper;
+    final headerBottom = tester.getBottomLeft(find.byType(HomeHeader)).dy;
+    final size = tester.getSize(clips);
+    final rrect = clipper.getClip(size);
+    expect(rrect.top, closeTo(headerBottom, 0.01));
+    expect(rrect.tlRadiusX, 16);
+    expect(rrect.trRadiusX, 16);
+    expect(rrect.blRadiusX, 0);
+    expect(rrect.brRadiusX, 0);
+    // The first card clears the arc: the composer sits 4 px under the edge, 8 px in.
+    final composer = tester.getTopLeft(find.byType(PostComposer));
+    expect(composer.dx, 8);
+    final arcAtComposer = 16 - math.sqrt(16 * 16 - (16 - 8) * (16 - 8));
+    expect(composer.dy - headerBottom, greaterThan(arcAtComposer));
+
+    // With the header slid away the edge rides up with it and the corners go.
+    final hidden = FeedTopClipper(headerBottom: headerBottom, progress: const AlwaysStoppedAnimation(1)).getClip(size);
+    expect(hidden.top, 0);
+    expect(hidden.tlRadiusX, 0);
+    final half = FeedTopClipper(headerBottom: headerBottom, progress: const AlwaysStoppedAnimation(0.5)).getClip(size);
+    expect(half.top, closeTo(headerBottom / 2, 0.01));
+    expect(half.tlRadiusX, 8);
   });
 
   testWidgets('HomeScreen PullToRefresh positions RefreshRing below HomeHeader when pulled', (tester) async {

@@ -11,6 +11,7 @@ import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../shared/chrome/chrome_controller.dart';
 import '../../../shared/gates/verification_gate.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../posts/posts.dart';
@@ -230,18 +231,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 topOffset: headerBottom,
                 quietOffline: hasPosts,
                 onRefresh: feedNotifier.refresh,
-                child: ListView.builder(
-                  controller: _scroll,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-                  padding: EdgeInsets.fromLTRB(
-                    8,
-                    headerBottom + (8 - HomeHeader.bottomInset),
-                    8,
-                    bottomPadding,
+                child: ClipRRect(
+                  clipper: FeedTopClipper(
+                    headerBottom: headerBottom,
+                    progress: ChromeScope.read(context)?.progress,
                   ),
-                  itemCount: totalCount,
-                  itemBuilder: buildItem,
+                  child: ListView.builder(
+                    controller: _scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                    padding: EdgeInsets.fromLTRB(
+                      8,
+                      headerBottom + (8 - HomeHeader.bottomInset),
+                      8,
+                      bottomPadding,
+                    ),
+                    itemCount: totalCount,
+                    itemBuilder: buildItem,
+                  ),
                 ),
               ),
             ),
@@ -301,6 +308,41 @@ class _HomePostRow extends ConsumerWidget {
       child: card,
     );
   }
+}
+
+/// The feed's viewport as one box with its top two corners rounded, its top
+/// edge level with the header's bottom edge: posts scrolling up under the header
+/// vanish into that rounded edge. One clip on the list viewport, not one per
+/// row. The edge rides the header (it slides away with it, [progress] 0 shown
+/// to 1 hidden) and its radius shrinks to nothing as it goes, so a hidden
+/// header leaves a plain full-screen list.
+class FeedTopClipper extends CustomClipper<RRect> {
+  FeedTopClipper({required this.headerBottom, this.progress}) : super(reclip: progress);
+
+  /// The header block's height, status strip included.
+  final double headerBottom;
+  final Animation<double>? progress;
+
+  /// A 16 px arc stays clear of the first card, which sits 4 px under the edge
+  /// and 8 px in from the side.
+  static const double radius = 16;
+
+  @override
+  RRect getClip(Size size) {
+    final shown = 1 - (progress?.value ?? 0);
+    final r = Radius.circular(radius * shown);
+    return RRect.fromLTRBAndCorners(
+      0,
+      headerBottom * shown,
+      size.width,
+      size.height,
+      topLeft: r,
+      topRight: r,
+    );
+  }
+
+  @override
+  bool shouldReclip(FeedTopClipper old) => old.headerBottom != headerBottom || old.progress != progress;
 }
 
 /// `--page-gradient`, fixed to the screen (`background-attachment: fixed`).
