@@ -12,6 +12,7 @@ import '../../../app/router/routes.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/gates/verification_sheet.dart';
+import '../../../shared/share/share_picker.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/conversations_controller.dart';
 import '../application/open_direct_message.dart';
@@ -675,16 +676,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         boxShadow: on
-                                            ? [
-                                                BoxShadow(
-                                                  color: colors.bgWhite,
-                                                  spreadRadius: 2,
-                                                ),
-                                                BoxShadow(
-                                                  color: colors.primary,
-                                                  spreadRadius: 4,
-                                                ),
-                                              ]
+                                            ? selectionRingShadows(colors)
                                             : const <BoxShadow>[],
                                       ),
                                       child: UserAvatar(

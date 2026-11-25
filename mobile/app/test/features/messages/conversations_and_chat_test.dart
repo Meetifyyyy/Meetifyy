@@ -1346,6 +1346,14 @@ void main() {
     await tester.tap(find.text('Alice Verma'));
     await tester.pumpAndSettle();
     expect(find.text('Chat with Alice'), findsOneWidget);
+    // The picked avatar's ring is the same as the share sheet's: a 4 px gap, then a 2 px ring.
+    final rings = find.byWidgetPredicate(
+      (w) =>
+          w is DecoratedBox &&
+          w.decoration is BoxDecoration &&
+          ((w.decoration as BoxDecoration).boxShadow?.map((s) => s.spreadRadius).toList() ?? const []).join(',') == '4.0,6.0',
+    );
+    expect(rings, findsOneWidget);
     final actionPillRect = tester.getRect(find.text('Chat with Alice'));
     expect(
       actionPillRect.bottom,

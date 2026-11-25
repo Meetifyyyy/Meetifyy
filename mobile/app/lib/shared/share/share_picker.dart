@@ -20,6 +20,18 @@ const double sharePickerRadius = 28;
 /// The grid's avatars (`--share-avatar-size`).
 const double sharePickerAvatar = 60;
 
+/// The picked ring around an avatar: a [selectionRingGap] of page colour
+/// between the avatar and a [selectionRingWidth] primary ring. Shared by the
+/// share, invite and new-message pickers so all three read the same.
+const double selectionRingGap = 4;
+const double selectionRingWidth = 2;
+
+/// The picked ring as box shadows (`0 0 0 gap bg-white, 0 0 0 gap+width primary`).
+List<BoxShadow> selectionRingShadows(MeetifyyColors colors) => [
+  BoxShadow(color: colors.bgWhite, spreadRadius: selectionRingGap),
+  BoxShadow(color: colors.primary, spreadRadius: selectionRingGap + selectionRingWidth),
+];
+
 /// One person or chat in the grid.
 @immutable
 class SharePickerPerson {
@@ -418,7 +430,8 @@ class SharePickerGrid extends StatelessWidget {
     return CustomScrollView(
       physics: const ClampingScrollPhysics(),
       slivers: [
-        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+        // Room for the picked ring (6 px) above the first row.
+        const SliverToBoxAdapter(child: SizedBox(height: 6)),
         if (people.isEmpty && message != null)
           SliverToBoxAdapter(child: message)
         else
@@ -570,18 +583,8 @@ class _PersonTile extends StatelessWidget {
                               ? BoxShape.rectangle
                               : BoxShape.circle,
                           borderRadius: ringRadius,
-                          // `0 0 0 2.5px bg-white, 0 0 0 4.5px primary`
                           boxShadow: picked
-                              ? [
-                                  BoxShadow(
-                                    color: colors.bgWhite,
-                                    spreadRadius: 2.5,
-                                  ),
-                                  BoxShadow(
-                                    color: colors.primary,
-                                    spreadRadius: 4.5,
-                                  ),
-                                ]
+                              ? selectionRingShadows(colors)
                               : const <BoxShadow>[],
                         ),
                         child: UserAvatar(
