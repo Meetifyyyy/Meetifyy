@@ -31,6 +31,8 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 class _OnlineNotifier extends OnlineStatus {
   @override
   bool build() => true;
+
+  void set(bool online) => state = online;
 }
 
 class _MemorySessionStore implements SessionStore {
@@ -303,6 +305,9 @@ class _MockCrewAdapter implements HttpClientAdapter {
 
   final List<String> createdTitles = <String>[];
   final List<String> rsvpCalls = <String>[];
+  final List<String> cancelCalls = <String>[];
+  bool failRsvp = false;
+  bool failCancel = false;
   final List<String> discussionSent = <String>[];
 
   ResponseBody _json(Object body, [int status = 200]) => ResponseBody.fromString(
@@ -442,12 +447,18 @@ class _MockCrewAdapter implements HttpClientAdapter {
         return _json(msg, 201);
       }
     }
+    if (path.startsWith('/api/activities/') && path.endsWith('/cancel') && method == 'POST') {
+      cancelCalls.add(path.split('/')[3]);
+      if (failCancel) return _json({'message': 'Only the host can cancel.'}, 403);
+      return _json({'success': true});
+    }
     if (path.startsWith('/api/activities/') &&
         (path.endsWith('/join') || path.endsWith('/decline')) &&
         method == 'POST') {
       final id = path.split('/')[3];
       final going = path.endsWith('/join');
       rsvpCalls.add('$id:${going ? 'GOING' : 'NOT_GOING'}');
+      if (failRsvp) return _json({'message': 'This activity is full.'}, 409);
       final cur = detailById[id];
       if (cur != null) {
         detailById[id] = {
@@ -872,6 +883,118 @@ void main() {
       await tester.tap(find.text("I'm out").last);
       await tester.pumpAndSettle();
       expect(adapter.rsvpCalls, contains('act-1:NOT_GOING'));
+    });
+
+    testWidgets('live: a member joining or leaving moves the count; a new activity refetches', (tester) async {
+      final adapter = _MockCrewAdapter(verified: true);
+      final rt = _FakeRealtime();
+      addTearDown(rt.dispose);
+      final (c, _) = await _pumpCrewApp(tester, adapter: adapter, realtime: rt);
+      int count() => c.read(crewDiscoverProvider).data.forYou.items.firstWhere((a) => a.id == 'act-1').memberCount;
+      final start = count();
+      rt.push('domainEvent', {
+        'type': 'activity.memberJoined',
+        'data': {'activityId': 'act-1'},
+      });
+      await tester.pump();
+      expect(count(), start + 1);
+      rt.push('domainEvent', {
+        'type': 'activity.memberLeft',
+        'data': {'activityId': 'act-1'},
+      });
+      await tester.pump();
+      expect(count(), start);
+      rt.push('domainEvent', {
+        'type': 'activity.memberLeft',
+        'data': {'activityId': 'act-1'},
+      });
+      rt.push('domainEvent', {
+        'type': 'activity.memberLeft',
+        'data': {'activityId': 'act-1'},
+      });
+      await tester.pump();
+      expect(count(), greaterThanOrEqualTo(1), reason: 'the host always counts');
+
+      adapter.discoverForYou = [
+        ...adapter.discoverForYou,
+        _activityJson(id: 'act-new', title: 'Night Run', location: 'Track'),
+      ];
+      rt.push('domainEvent', {'type': 'activity.created', 'data': {'id': 'act-new'}});
+      await tester.pumpAndSettle();
+      expect(c.read(crewDiscoverProvider).data.forYou.items.map((a) => a.id), contains('act-new'));
+    });
+
+    group('the detail controller', () {
+      Future<(ProviderContainer, _MockCrewAdapter)> open(WidgetTester tester) async {
+        final adapter = _MockCrewAdapter(verified: true);
+        final (container, _) = await _pumpCrewApp(tester, adapter: adapter);
+        final sub = container.listen(activityDetailProvider('act-1'), (_, _) {});
+        addTearDown(sub.close);
+        await tester.pumpAndSettle();
+        expect(container.read(activityDetailProvider('act-1')).activity, isNotNull);
+        return (container, adapter);
+      }
+
+      testWidgets("I'm in shows at once and stays when the server agrees", (tester) async {
+        final (c, adapter) = await open(tester);
+        final before = c.read(activityDetailProvider('act-1')).activity!;
+        final done = c.read(activityDetailProvider('act-1').notifier).rsvpIn();
+        final optimistic = c.read(activityDetailProvider('act-1')).activity!;
+        expect(optimistic.isJoined, isTrue, reason: 'before the server answers');
+        expect(optimistic.memberCount, before.memberCount + 1);
+        expect(optimistic.members.map((m) => m.userId), contains('me-1'));
+        await tester.pumpAndSettle();
+        expect(await done, isTrue);
+        expect(c.read(activityDetailProvider('act-1')).activity!.isJoined, isTrue);
+        expect(adapter.rsvpCalls, ['act-1:GOING']);
+      });
+
+      testWidgets("a refused I'm in puts everything back and says why", (tester) async {
+        final (c, adapter) = await open(tester);
+        adapter.failRsvp = true;
+        final before = c.read(activityDetailProvider('act-1')).activity!;
+        final done = c.read(activityDetailProvider('act-1').notifier).rsvpIn();
+        await tester.pumpAndSettle();
+        expect(await done, isFalse);
+        final after = c.read(activityDetailProvider('act-1'));
+        expect(after.activity!.isJoined, before.isJoined);
+        expect(after.activity!.memberCount, before.memberCount);
+        expect(after.activity!.members.map((m) => m.userId), isNot(contains('me-1')));
+        expect(after.rsvpBusy, isFalse);
+        expect(find.text('This activity is full.'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('offline, an RSVP is refused without a request', (tester) async {
+        final (c, adapter) = await open(tester);
+        (c.read(onlineProvider.notifier) as _OnlineNotifier).set(false);
+        final offline = c.read(activityDetailProvider('act-1').notifier).rsvpIn();
+        await tester.pump();
+        expect(await offline, isFalse);
+        expect(adapter.rsvpCalls, isEmpty);
+        expect(c.read(activityDetailProvider('act-1')).activity!.isJoined, isFalse);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('cancelling marks the activity cancelled; a refusal leaves it as it was', (tester) async {
+        final (c, adapter) = await open(tester);
+        adapter.failCancel = true;
+        var refused = c.read(activityDetailProvider('act-1').notifier).cancelActivity();
+        await tester.pumpAndSettle();
+        expect(await refused, isFalse);
+        expect(c.read(activityDetailProvider('act-1')).activity!.status, isNot(CrewActivityStatus.cancelled));
+        expect(c.read(activityDetailProvider('act-1')).cancelling, isFalse);
+        adapter.failCancel = false;
+        refused = c.read(activityDetailProvider('act-1').notifier).cancelActivity();
+        await tester.pumpAndSettle();
+        expect(await refused, isTrue);
+        expect(c.read(activityDetailProvider('act-1')).activity!.status, CrewActivityStatus.cancelled);
+        expect(adapter.cancelCalls, ['act-1', 'act-1']);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      });
     });
 
     testWidgets('ActivityDetailScreen renders 403 COLLEGE_RESTRICTED access denial state',
