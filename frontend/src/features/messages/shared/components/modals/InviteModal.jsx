@@ -43,7 +43,7 @@ import { newForwardOperationId } from '@features/messages/shared/utils/forwardDe
 import { GROUP_FULL, GROUP_FULL_MESSAGE } from '@features/messages/shared/utils/groupMembership';
 
 /** How long the "Invited" confirmation shows before the sheet closes itself. */
-const SENT_CLOSE_MS = 900;
+export const SENT_CLOSE_MS = 900;
 
 /** Under a person's name, by how their invite went. */
 const STATE_LABEL = { sent: 'Invited', member: 'In group', failed: 'Not sent' };

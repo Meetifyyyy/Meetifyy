@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 /**
@@ -37,7 +37,7 @@ vi.mock('@shared/context/AuthContext', () => ({
 }));
 vi.mock('@shared/components/avatar/ShareModalAvatar', () => ({ default: () => <span />, isGroupTarget: () => false }));
 
-const { default: InviteModal } = await import('../InviteModal');
+const { default: InviteModal, SENT_CLOSE_MS } = await import('../InviteModal');
 
 const GROUP = { id: 'g1', name: 'Weekend Hike', ownerId: 'me', members: [{ id: 'me' }] };
 
@@ -83,11 +83,21 @@ describe('Invite sheet: sending', () => {
   });
 
   it('closes itself once everyone is invited', async () => {
-    sendGroupInvite.mockResolvedValue({ id: 'msg-1' });
-    const { onClose } = renderModal();
-    await pick('Ana');
-    fireEvent.click(inviteButton('Invite'));
-    await waitFor(() => expect(onClose).toHaveBeenCalled(), { timeout: 2000 });
+    // The sheet lingers SENT_CLOSE_MS on its "Invited" state; fake time steps
+    // over exactly that, where a real-time wait timed out under a loaded run.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      sendGroupInvite.mockResolvedValue({ id: 'msg-1' });
+      const { onClose } = renderModal();
+      await pick('Ana');
+      fireEvent.click(inviteButton('Invite'));
+      await screen.findByRole('button', { name: 'Invited' });
+      expect(onClose).not.toHaveBeenCalled();
+      await act(async () => { vi.advanceTimersByTime(SENT_CLOSE_MS); });
+      expect(onClose).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a second tap while the first is out sends nothing more', async () => {
@@ -197,10 +207,14 @@ describe('Invite sheet: the group link', () => {
   });
 
   it('holds the row while the link is fetched, and offers a retry when it fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     createInviteLink.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'));
     renderModal();
-    // The sheet retries once (a second after the first failure) before saying so.
-    expect(await screen.findByText('Couldn’t get an invite link.', {}, { timeout: 4000 })).toBeTruthy();
+    // The sheet retries once (a second after the first failure) before saying
+    // so; fake time steps over the wait instead of sitting through it.
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(await screen.findByText('Couldn’t get an invite link.')).toBeTruthy();
+    vi.useRealTimers();
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('button', { name: 'Copy link' })).toBeTruthy();

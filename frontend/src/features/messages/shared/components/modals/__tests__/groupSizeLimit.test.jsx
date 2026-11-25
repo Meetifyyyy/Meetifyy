@@ -106,5 +106,8 @@ describe('New Message modal — group size', () => {
     expect(note()).toBeNull();
     fireEvent.click(buttons[MAX_GROUP_MEMBERS - 1]);
     expect(picked()).toBe(MAX_GROUP_MEMBERS - 1);
-  });
+    // CPU-bound by design: a whole group's worth of people (50) rendered and
+    // picked one at a time, each pick re-rendering the list. About 1.5 s alone;
+    // the default 5 s was not enough with the full suite running in parallel.
+  }, 20_000);
 });
