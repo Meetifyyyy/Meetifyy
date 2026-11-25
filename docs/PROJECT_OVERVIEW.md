@@ -45,7 +45,6 @@ meetifyy/
 ├── setup-azure-prod.sh       provisions the PROD Azure stack (never run unasked)
 ├── vercel.json               Vercel config for the web frontend (mirrors frontend/vercel.json)
 ├── local/                    local-only helpers, APKs, Mailpit (git-ignored)
-├── mobile/                   separate Expo/React Native app (its own repo; ignored here)
 └── .github/workflows/        ci.yml · deploy-dev.yml · deploy-prod.yml
 ```
 

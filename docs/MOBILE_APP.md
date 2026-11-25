@@ -9,8 +9,7 @@ The binding rules for changing mobile code (the frozen-copy problem, the
 version gate, `IS_MOBILE_BUILD`, native Android traps, mobile auth) are in
 `.agents/AGENTS.md` §6b–6f; read them before changing anything under
 `frontend/src/mobile/`, `frontend/src/platform/` or `frontend/android/`, or any
-API an installed app calls. A separate React Native/Expo app lives in
-`mobile/` (its own repository, ignored by this one, with its own `AGENTS.md`).
+API an installed app calls.
 
 Related: [ARCHITECTURE.md](ARCHITECTURE.md#5-frontend-architecture) (core /
 platform split), [SECURITY.md](SECURITY.md#3-the-installed-app-session-bound-bearer-tokens)
