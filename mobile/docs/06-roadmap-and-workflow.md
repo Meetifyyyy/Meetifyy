@@ -110,7 +110,7 @@ ships in a release build (a test enforces it at P12).
 | Comparison | `tool/parity/compare.py` aligns the pair and produces side-by-side and difference images per state; differences beyond anti-aliasing are fixed or recorded with a reason. |
 | Motion | `adb shell screenrecord --size 720x1604` of the same gesture on both apps, `ffmpeg` to frames, compare positions/opacity per frame (target: within one frame at 60 Hz). |
 | Responsiveness | Goldens at 320/360/393/412/600 dp × text scale 1.0/1.3/2.0; on the device at a larger font size (changing the phone's font setting only with the owner's OK; restored afterwards). |
-| Performance | Profile/release builds only; `tool/perf/measure_startup.sh` (interleaved runs, same data) and `frame_stats.sh`; compared with the Capacitor perf build's published numbers (`docs/MOBILE_APP.md` §6). |
+| Performance | Profile/release builds only; `am start -W` cold starts (interleaved runs, same data) and `tool/perf/frame_stats.py`; compared with the Capacitor perf build's published numbers (`docs/MOBILE_APP.md` §6). |
 
 ## 6. Working constraints on this machine
 
