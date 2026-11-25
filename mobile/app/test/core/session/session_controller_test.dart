@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/config/app_config.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
+import 'package:meetifyy/core/push/push_controller.dart';
+import 'package:meetifyy/core/push/push_platform.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_status.dart';
 import 'package:meetifyy/core/session/session_store.dart';
@@ -51,6 +54,35 @@ ResponseBody _json(int status, Object body) =>
 
 const _user = {'id': 'u1', 'username': 'sam', 'displayName': 'Sam'};
 
+class _PushPlatform implements PushPlatform {
+  int deleted = 0;
+  int cleared = 0;
+  @override
+  Future<bool> isConfigured() async => true;
+  @override
+  Future<PushPermissionStatus> getPermissionStatus() async => PushPermissionStatus.granted;
+  @override
+  Future<PushPermissionStatus> requestPermission() async => PushPermissionStatus.granted;
+  @override
+  Future<void> ensureChannels() async {}
+  @override
+  Future<String?> getToken() async => 'device-token';
+  @override
+  Future<void> deleteToken() async => deleted++;
+  @override
+  Future<void> clearDelivered() async => cleared++;
+  @override
+  Future<void> openSettings() async {}
+  @override
+  Future<Map<String, Object?>?> takeInitialTap() async => null;
+  @override
+  Stream<Map<String, Object?>> get notificationTaps => const Stream.empty();
+  @override
+  Stream<String> get tokenRefreshes => const Stream.empty();
+  @override
+  void dispose() {}
+}
+
 Map<String, Object?> _session(String access, String refresh, {Map<String, Object?> user = _user}) =>
     {'accessToken': access, 'refreshToken': refresh, 'expiresIn': 3600, 'sessionId': 's1', 'user': user};
 
@@ -58,10 +90,11 @@ void main() {
   late _MemoryStore store;
   late _Adapter adapter;
 
-  ProviderContainer container({SessionState initial = SessionState.signedOut}) {
+  ProviderContainer container({SessionState initial = SessionState.signedOut, PushPlatform? push}) {
     late ProviderContainer c;
     c = ProviderContainer.test(
       overrides: [
+        if (push != null) pushPlatformProvider.overrideWithValue(push),
         sessionStoreProvider.overrideWithValue(store),
         initialSessionProvider.overrideWithValue(initial),
         timezoneProvider.overrideWithValue(() async => 'Asia/Kolkata'),
@@ -152,6 +185,29 @@ void main() {
     expect(c.read(sessionStatusProvider), SessionStatus.signedOut);
     expect(store.tokens, isNull);
     expect(store.profile, isNull);
+  });
+
+  test('a refused refresh while push is running clears the device without a dependency cycle', () async {
+    // Push watches the session, so the session reading push on sign-out was a
+    // CircularDependencyError that aborted the clean-up half way (debug
+    // builds, seen on the I2208 2026-11-25). Push now registers its clean-up.
+    store.tokens = storedTokens();
+    store.profile = Map.of(_user);
+    adapter.handler = (o) => _json(401, {});
+    final push = _PushPlatform();
+    final c = container(initial: SessionState.signedIn(CurrentUser.fromJson(_user)), push: push);
+    c.read(pushControllerProvider);
+    final errors = <Object>[];
+    await runZonedGuarded(() async {
+      await c.read(sessionControllerProvider.notifier).refreshOnLaunch();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+    }, (e, _) => errors.add(e));
+    expect(errors, isEmpty);
+    expect(c.read(sessionStatusProvider), SessionStatus.signedOut);
+    expect(store.tokens, isNull);
+    expect(push.deleted, 1, reason: 'the device token is dropped');
+    expect(push.cleared, 1);
   });
 
   group('what bootstrap reads', () {

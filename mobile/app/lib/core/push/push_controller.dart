@@ -7,6 +7,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import '../feedback/toasts.dart';
 import '../network/api_provider.dart';
 import '../session/session_controller.dart';
+import '../session/sign_out_tasks.dart';
 import '../session/session_status.dart';
 import '../storage/local_flags.dart';
 import '../version/version_gate.dart';
@@ -90,6 +91,11 @@ class PushController extends Notifier<PushState> {
     ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     _lastRegisteredKey = null;
     _currentToken = null;
+    // The session runs this on sign-out (it cannot read this controller).
+    final tasks = ref.read(signOutTasksProvider);
+    Future<void> forget() => forgetThisDevice(server: false);
+    tasks.register('push', forget);
+    ref.onDispose(() => tasks.unregister('push', forget));
     return const PushState();
   }
 

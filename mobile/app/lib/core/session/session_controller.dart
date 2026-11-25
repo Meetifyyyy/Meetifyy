@@ -9,7 +9,6 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import '../media/audio_playback.dart';
 import '../media/voice_recorder.dart';
 import '../network/api_provider.dart';
-import '../push/push_controller.dart';
 import '../push/push_platform.dart';
 import '../query/guarded_mutation.dart';
 import '../query/query_snapshots.dart';
@@ -19,6 +18,7 @@ import '../storage/messages_store.dart';
 import 'redirect_intent.dart';
 import 'session_status.dart';
 import 'session_store.dart';
+import 'sign_out_tasks.dart';
 
 /// Who is signed in (AuthContext.jsx).
 @immutable
@@ -176,9 +176,9 @@ class SessionController extends Notifier<SessionState> {
         flags.remove('meetifyy:confessions:has-profile:$uid'),
         flags.remove('meetifyy:confessions:deck-seen:$uid'),
       ],
-      ref.read(pushControllerProvider.exists)
-          ? ref.read(pushControllerProvider.notifier).forgetThisDevice(server: false)
-          : _clearUnmountedPushDevice(),
+      // Registered by PushController while it lives; reading that controller
+      // from here would be a dependency cycle (it watches the session).
+      (ref.read(signOutTasksProvider)['push'] ?? _clearUnmountedPushDevice)(),
       ref.read(audioPlaybackProvider.exists)
           ? ref.read(audioPlaybackProvider).stopAll()
           : Future<void>.value(),
