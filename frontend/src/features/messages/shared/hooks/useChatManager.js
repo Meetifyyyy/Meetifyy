@@ -8,6 +8,7 @@ import { useAuth } from '@shared/context/AuthContext';
 import { useConversations } from '@shared/hooks/useMessages';
 import { appendMessageToCache, updateMessageInCache, matchesConversationId, getConversationAliases, compareMessages, checkIsMe, withConversationUnreadCleared } from '../utils/cacheUtils';
 import { applyMessageToConversationList, markUnsentInConversationList } from '../utils/conversationList';
+import { historyBehindPreview } from '../utils/messageSync';
 
 import { idbGetMessages, idbOutboxAll, idbSaveMessages, idbPatchMessage, idbDeleteMessage, idbMessagesEpoch, migrateHistoricalFailedMessages } from '../utils/idbMessages';
 import { outbox } from '../utils/outboxClient';
@@ -958,6 +959,28 @@ export function useChatManager(activeChatId, type = 'messages', currentUserParam
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
+
+  /**
+   * The list says this chat has a newer message than its history holds: the
+   * preview moved (a list refetch, a `conversation:updated`) but the
+   * `message:new` that should have put it in the chat never arrived here, or
+   * the history came from a cache older than it. The database answers:
+   * refetch the history. Once per row message, so a server that disagrees
+   * with the list cannot start a refetch loop.
+   */
+  const reconciledRef = useRef(new Set());
+  const activeRow = useMemo(
+    () => conversations.find((c) => matchesConversationId(c, activeChatId)) || null,
+    [conversations, activeChatId],
+  );
+  useEffect(() => {
+    if (!activeChatId || !activeRow || isFetching) return;
+    if (!historyBehindPreview(queryClient, activeChatId, activeRow)) return;
+    const key = `${activeChatId}|${activeRow.lastMessage.id}`;
+    if (reconciledRef.current.has(key)) return;
+    reconciledRef.current.add(key);
+    queryClient.invalidateQueries({ queryKey: ['messages', activeChatId], exact: true });
+  }, [activeChatId, activeRow, historyPages, isFetching, queryClient]);
 
   // Socket sync & Room Management
   useEffect(() => {

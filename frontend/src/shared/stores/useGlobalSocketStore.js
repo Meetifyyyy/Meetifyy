@@ -211,7 +211,10 @@ if (typeof window !== 'undefined') {
 if (typeof window !== 'undefined') {
   window.addEventListener('api:origin-changed', () => {
     const { socket, _lastToken, _lastDeviceId, connect } = useGlobalSocketStore.getState();
-    if (!_lastToken) return;
+    // Signed in means a socket exists, not that a token was passed: the website
+    // connects on its session cookie with no token at all, and gating on one
+    // left its socket dialing the unreachable host after every failover.
+    if (!socket && !_lastToken) return;
     if (socket) {
       try {
         socket.removeAllListeners();

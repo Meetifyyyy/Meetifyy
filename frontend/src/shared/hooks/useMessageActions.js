@@ -171,10 +171,11 @@ export function useMessageActions() {
       
       const confirmedMsg = {
         ...res,
-        // Kept so the merge can find the optimistic entry even on an older API
-        // that does not echo the field back.
-        clientId: res.clientId || tempId,
-        tempId: res.tempId || tempId,
+        // This send's own id, whatever the response echoes: it is the key the
+        // optimistic entry is merged on. (The cache no longer matches bubbles
+        // by text, which used to paper over an echo that differed.)
+        clientId: tempId,
+        tempId,
         from: 'me',
         status: res.status || 'sent',
         text: res.text || res.payload?.text || payload.text,

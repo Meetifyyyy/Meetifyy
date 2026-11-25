@@ -224,19 +224,11 @@ export function appendMessageToCache(queryClient, activeChatId, message, { creat
       if (targetClientId && (m.clientId === targetClientId || m.tempId === targetClientId || m.id === targetClientId)) return true;
       if (targetId && (m.tempId === targetId || m.clientId === targetId)) return true;
 
-      // Fallback match for pending/sending/failed messages with matching text content & sender
-      const isSendingOrFailed = m.status === 'sending' || m.status === 'failed' || m.status === 'FAILED';
-      const mText = (m.text || m.payload?.text || '').trim();
-      const incomingText = (message.text || message.payload?.text || '').trim();
-      
-      if (isSendingOrFailed && incomingText && mText === incomingText) {
-        const mSender = String(m.senderId || m.sender?.id || '');
-        const incomingSender = String(message.senderId || message.sender?.id || '');
-        if (!mSender || !incomingSender || mSender === incomingSender || mSender === 'me' || incomingSender === 'me') {
-          return true;
-        }
-      }
-
+      // No match by text. Every send carries a client id the server echoes,
+      // so identity is exact; matching an unconfirmed bubble by its text
+      // merged two different messages with the same words (two quick "ok"s,
+      // or the same text from another of the sender's devices), and the
+      // overwritten one vanished from the chat.
       return false;
     };
 

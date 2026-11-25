@@ -23,7 +23,7 @@ import {
 } from '@shared/utils/communityCache';
 
 import { bindOutbox, noteSocketConnected, wakeOutbox } from '../../features/messages/shared/utils/outboxClient';
-import { updateMessageInCache } from '../../features/messages/shared/utils/cacheUtils';
+import { applyServerMessages } from '../../features/messages/shared/utils/messageSync';
 
 /** Where the last completed catch-up's server time is kept. Session-scoped. */
 export const LAST_SYNC_KEY = 'meetifyy_last_socket_sync';
@@ -41,6 +41,9 @@ const CATCHUP_ACK_TIMEOUT_MS = 15_000;
 /** Backoff for a catch-up that failed while still connected. */
 const CATCHUP_RETRY_BASE_MS = 5_000;
 const CATCHUP_RETRY_MAX_MS = 120_000;
+
+/** Least time between two catch-ups started by a resume or `online`. */
+const RESUME_SYNC_MIN_GAP_MS = 15_000;
 
 /** How long away before a reconnect refetches the chat on screen. */
 const CHAT_REFRESH_AFTER_MS = 60_000;
@@ -232,40 +235,36 @@ export function useGlobalSocketSync() {
     };
     runCatchupRef.current = runCatchup;
 
+    // Into every cached history of each message's chat, under all its
+    // aliases (messageSync.js). Catch-up used to write only under the id on
+    // the message, which no open chat reads.
     const applyCatchupMessages = (messages) => {
-      messages.forEach((msg) => {
-        const convId = msg.conversationId || msg.publicId || msg.internalId;
-        if (!convId) return;
-        // Patch an existing copy (a resend of one this device already holds),
-        // otherwise add it at the top of the newest page.
-        let updated = false;
-        updateMessageInCache(queryClient, convId, msg.id, () => {
-          updated = true;
-          return msg;
-        });
-        if (!updated) unshiftMessageToCache(convId, msg);
-      });
-    };
-
-    const unshiftMessageToCache = (convId, serverMsg) => {
-      if (!convId || !serverMsg) return;
-      queryClient.setQueryData(['messages', convId], (oldData) => {
-        if (!oldData || !oldData.pages || oldData.pages.length === 0) return oldData;
-        const newPages = [...oldData.pages];
-        const firstPage = { ...newPages[0] };
-        const msgs = firstPage.messages || [];
-        const exists = msgs.some(m => String(m.id) === String(serverMsg.id) || (m.clientId && String(m.clientId) === String(serverMsg.clientId)));
-        if (exists) return oldData;
-        firstPage.messages = [serverMsg, ...msgs];
-        newPages[0] = firstPage;
-        return { ...oldData, pages: newPages };
-      });
+      applyServerMessages(queryClient, messages);
     };
 
     syncOnConnect();
 
     // Re-sync on every reconnect
     socket.on('connect', syncOnConnect);
+
+    // Back from the background, or the network came back, while the socket
+    // still says it is connected. Events emitted while the app was suspended
+    // or the link was half-dead may never arrive (Socket.IO is at most once,
+    // and a dead TCP link is only noticed at the next ping timeout), so the
+    // database is asked directly. Throttled: the server allows a few
+    // catch-ups a minute, shared with reconnects.
+    // syncOnConnect above has just run one.
+    let lastResumeSyncAt = Date.now();
+    const syncOnResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!socket.connected) return; // the reconnect runs its own sync
+      const now = Date.now();
+      if (now - lastResumeSyncAt < RESUME_SYNC_MIN_GAP_MS) return;
+      lastResumeSyncAt = now;
+      void runCatchup();
+    };
+    document.addEventListener('visibilitychange', syncOnResume);
+    window.addEventListener('online', syncOnResume);
 
     // Periodic heartbeat to maintain presence active status
     const heartbeatInterval = setInterval(() => {
@@ -276,6 +275,8 @@ export function useGlobalSocketSync() {
 
     return () => {
       socket.off('connect', syncOnConnect);
+      document.removeEventListener('visibilitychange', syncOnResume);
+      window.removeEventListener('online', syncOnResume);
       clearInterval(heartbeatInterval);
       clearTimeout(catchupRetryRef.current);
     };

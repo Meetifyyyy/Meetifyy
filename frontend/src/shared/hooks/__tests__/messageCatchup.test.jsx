@@ -175,3 +175,91 @@ describe('what a reconnect refetches', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['conversations'] }));
   });
 });
+
+describe('catch-up reaches the chat that is on screen, not just the list', () => {
+  it('writes a missed message into the history cached under the public id', async () => {
+    // The open chat's history is keyed by the id in its URL (public). The
+    // server's catch-up page names the chat by both ids; before the fix it
+    // sent the internal id twice and the message landed in no visible cache.
+    const { socket } = fakeSocket([{
+      status: 'ok',
+      messages: [{ id: 'm9', conversationId: 'pub-1', publicId: 'pub-1', internalId: 'int-1', text: 'hi', createdAt: '2026-11-18T10:00:00.000Z' }],
+      hasMore: false,
+      cursor: null,
+      syncedAt: '2026-11-18T10:00:05.000Z',
+    }]);
+    store.socket = socket;
+    store.isConnected = true;
+    const qc = new QueryClient();
+    qc.setQueryData(['messages', 'pub-1'], { pages: [{ messages: [{ id: 'm1', createdAt: '2026-11-18T09:00:00.000Z' }] }], pageParams: [undefined] });
+    qc.setQueryData(['conversations'], [{ id: 'pub-1', publicId: 'pub-1', internalId: 'int-1', lastMessage: { id: 'm1', createdAt: '2026-11-18T09:00:00.000Z' } }]);
+    renderHook(() => useGlobalSocketSync(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(localStorage.getItem(LAST_SYNC_KEY)).toBe('2026-11-18T10:00:05.000Z'));
+    const ids = qc.getQueryData(['messages', 'pub-1']).pages.flatMap((p) => p.messages.map((m) => m.id));
+    expect(ids.sort()).toEqual(['m1', 'm9']);
+    // The list row and the chat agree on the newest message.
+    expect(qc.getQueryData(['conversations'])[0].lastMessage.id).toBe('m9');
+  });
+
+  it('reaches a chat cached under an alias only the list knows (a username route)', async () => {
+    const { socket } = fakeSocket([{
+      status: 'ok',
+      messages: [{ id: 'm9', conversationId: 'int-1', publicId: 'int-1', internalId: 'int-1', createdAt: '2026-11-18T10:00:00.000Z' }],
+      hasMore: false,
+      cursor: null,
+      syncedAt: '2026-11-18T10:00:05.000Z',
+    }]);
+    store.socket = socket;
+    store.isConnected = true;
+    const qc = new QueryClient();
+    qc.setQueryData(['messages', 'alice'], { pages: [{ messages: [] }], pageParams: [undefined] });
+    qc.setQueryData(['conversations'], [{ id: 'pub-1', publicId: 'pub-1', internalId: 'int-1', otherUser: { username: 'alice' } }]);
+    renderHook(() => useGlobalSocketSync(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(qc.getQueryData(['messages', 'alice']).pages[0].messages.map((m) => m.id)).toEqual(['m9']));
+  });
+
+  it('does not add a message twice when catch-up replays one the chat already has', async () => {
+    const m = { id: 'm1', clientId: 'c-1', conversationId: 'c1', createdAt: '2026-11-18T10:00:00.000Z' };
+    const { socket } = fakeSocket([{ status: 'ok', messages: [m, m], hasMore: false, cursor: null, syncedAt: 'x' }]);
+    store.socket = socket;
+    store.isConnected = true;
+    const qc = new QueryClient();
+    qc.setQueryData(['messages', 'c1'], { pages: [{ messages: [{ ...m, status: 'sent' }] }], pageParams: [undefined] });
+    renderHook(() => useGlobalSocketSync(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(localStorage.getItem(LAST_SYNC_KEY)).toBe('x'));
+    expect(qc.getQueryData(['messages', 'c1']).pages[0].messages).toHaveLength(1);
+  });
+});
+
+describe('catch-up on resume while the socket still reports connected', () => {
+  it('asks the server again when the app comes back to the foreground', async () => {
+    vi.useFakeTimers();
+    try {
+      const ok = { status: 'ok', messages: [], hasMore: false, cursor: null, syncedAt: 's' };
+      const { socket, calls } = fakeSocket([ok, ok, ok]);
+      mount(socket);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(calls).toHaveLength(1);
+      // Within the throttle window: a quick tab flip does not hammer the server.
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(16_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(calls).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(16_000);
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(calls).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
