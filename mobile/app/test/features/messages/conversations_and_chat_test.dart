@@ -1958,7 +1958,6 @@ void main() {
       matching: find.byType(FloatingGlassCard),
     );
     expect(glassCardFinder, findsOneWidget);
-    expect(tester.widget<FloatingGlassCard>(glassCardFinder).showShadow, isFalse);
 
     final avatar = tester.widget<UserAvatar>(
       find.descendant(
@@ -2428,7 +2427,7 @@ void main() {
       expect(resized.policy, ResizeImagePolicy.fit);
     }
 
-    // All shared post preview FloatingGlassCards must disable outer drop shadow.
+    // All shared post preview cards use FloatingGlassCard (which has no shadow).
     for (final keyName in const [
       'bubble-landscape',
       'bubble-portrait',
@@ -2440,7 +2439,6 @@ void main() {
         matching: find.byType(FloatingGlassCard),
       );
       expect(cardFinder, findsOneWidget);
-      expect(tester.widget<FloatingGlassCard>(cardFinder).showShadow, isFalse);
     }
 
     // Width matches regular MessageBubble maximum width (inline deducts bubble chrome padding).
