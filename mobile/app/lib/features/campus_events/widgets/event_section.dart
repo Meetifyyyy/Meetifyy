@@ -14,6 +14,7 @@ import '../application/events_controller.dart';
 import '../sheets/event_form_sheet.dart';
 import 'event_card.dart';
 import 'event_skeleton.dart';
+import 'campus_empty_state.dart';
 
 /// Horizontal carousel of Campus Events for one [scope] (`CampusEventSection.jsx`).
 class CampusEventSection extends ConsumerStatefulWidget {
@@ -25,8 +26,8 @@ class CampusEventSection extends ConsumerStatefulWidget {
     this.showHeader = true,
     this.showCount = false,
     this.emptyText = 'No events here yet.',
+    this.emptyEmoji,
     this.canManage = false,
-    this.hideWhenEmpty = false,
   });
 
   final CampusEventScope scope;
@@ -35,8 +36,10 @@ class CampusEventSection extends ConsumerStatefulWidget {
   final bool showHeader;
   final bool showCount;
   final String emptyText;
+
+  /// Shown above [emptyText] in the empty box (the web section's `emoji`).
+  final String? emptyEmoji;
   final bool canManage;
-  final bool hideWhenEmpty;
 
   @override
   ConsumerState<CampusEventSection> createState() => _CampusEventSectionState();
@@ -102,10 +105,6 @@ class _CampusEventSectionState extends ConsumerState<CampusEventSection> {
     final colors = context.colors;
     final state = ref.watch(campusEventsProvider(widget.scope));
 
-    if (widget.hideWhenEmpty && !state.loading && state.events.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,16 +152,7 @@ class _CampusEventSectionState extends ConsumerState<CampusEventSection> {
         if (state.loading && state.events.isEmpty)
           const CampusEventCarouselSkeleton()
         else if (state.events.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              widget.emptyText,
-              style: MeetifyyFonts.interStyle(
-                size: 14,
-                color: colors.textMuted,
-              ),
-            ),
-          )
+          CampusEmptyState(text: widget.emptyText, emoji: widget.emptyEmoji)
         else
           Builder(
             builder: (context) {

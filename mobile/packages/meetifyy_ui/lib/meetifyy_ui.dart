@@ -21,6 +21,7 @@ export 'src/icons/meetifyy_icons.g.dart';
 export 'src/motion/keyboard_inset.dart';
 export 'src/motion/page_transition_scope.dart';
 export 'src/motion/sampled_curve.dart';
+export 'src/painting/css_dashed_border.dart';
 export 'src/painting/inset_shadow.dart';
 export 'src/primitives/meetifyy_scroll_behavior.dart';
 export 'src/primitives/pressable.dart';

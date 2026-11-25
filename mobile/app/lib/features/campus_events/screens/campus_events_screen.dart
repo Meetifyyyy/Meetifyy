@@ -76,22 +76,17 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
                       scope: CampusEventScope.ongoing,
                       title: 'Happening now',
                       leading: const _PulsingLiveDot(),
-                      hideWhenEmpty: true,
+                      emptyText: 'No events are live right now.',
+                      emptyEmoji: '🔴',
                       canManage: isCampusRep,
                     ),
-                    if (!ref
-                        .watch(campusEventsProvider(CampusEventScope.ongoing))
-                        .loading &&
-                        ref
-                            .watch(campusEventsProvider(CampusEventScope.ongoing))
-                            .events
-                            .isNotEmpty)
-                      const SizedBox(height: 22),
+                    const SizedBox(height: 22),
                     CampusEventSection(
                       scope: CampusEventScope.upcoming,
                       title: 'Upcoming events',
                       leading: Text('🎟️', style: MeetifyyFonts.interStyle(size: 18)),
-                      emptyText: 'No upcoming events yet.',
+                      emptyText: 'No upcoming events yet. Check back soon!',
+                      emptyEmoji: '🎟️',
                       canManage: isCampusRep,
                     ),
                     const SizedBox(height: 22),
@@ -99,7 +94,8 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
                       scope: CampusEventScope.past,
                       title: 'Past events',
                       leading: Text('🗂️', style: MeetifyyFonts.interStyle(size: 18)),
-                      emptyText: 'No past events yet.',
+                      emptyText: 'No past events to show.',
+                      emptyEmoji: '🗂️',
                       canManage: false,
                     ),
                   ],

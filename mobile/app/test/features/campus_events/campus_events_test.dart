@@ -344,6 +344,41 @@ Future<({ProviderContainer container, GoRouter router, _MockEventsAdapter adapte
 }
 
 void main() {
+  group('CampusEmptyState', () {
+    testWidgets('is the website\'s dashed box: the size measured from the Capacitor app', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          builder: (context, _) => MeetifyyTheme(
+            data: MeetifyyThemeData.dark,
+            child: const Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24),
+                child: CampusEmptyState(text: 'No events yet.'),
+              ),
+            ),
+          ),
+        ),
+      );
+      // On the I2208 (2026-11-25): rows 1766-1992 at 2.75x, 82.5 px tall;
+      // its border 2 device px, dashed 6 on and 4 off, #404040.
+      final box = tester.getSize(find.byType(CampusEmptyState));
+      expect(box.height, closeTo(82.5, 1));
+      final painter = tester
+          .widgetList<CustomPaint>(find.descendant(of: find.byType(CampusEmptyState), matching: find.byType(CustomPaint)))
+          .map((p) => p.painter)
+          .whereType<CssDashedBorder>()
+          .single;
+      expect(painter.drawnWidth * 2.75, closeTo(2, 0.001));
+      expect(painter.color, MeetifyyColors.dark.border);
+      final text = tester.widget<Text>(find.text('No events yet.'));
+      expect(text.style?.color, MeetifyyColors.dark.textLight);
+      expect(text.textAlign, TextAlign.center);
+    });
+  });
+
   group('event_date_time helpers', () {
     test('formats cards ("05 SEP"), detail dates/times, shifts duration, validates URLs',
         () {
@@ -438,7 +473,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Events'), findsOneWidget);
-    expect(find.text('Happening now'), findsNothing);
+    // As on the website, "Happening now" stays, with its own empty box.
+    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('No events are live right now.'), findsOneWidget);
     expect(find.text('Upcoming events'), findsOneWidget);
     expect(find.text('Past events'), findsOneWidget);
     expect(find.text('Hackathon Kickoff'), findsOneWidget);

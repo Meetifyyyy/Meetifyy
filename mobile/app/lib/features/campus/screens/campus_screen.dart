@@ -429,17 +429,10 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                       ],
                     )
                   else if (hub.activities.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        online
-                            ? 'No activities yet.'
-                            : "You're offline. Activities will load when you're back online.",
-                        style: MeetifyyFonts.interStyle(
-                          size: 14,
-                          color: colors.textMuted,
-                        ),
-                      ),
+                    CampusEmptyState(
+                      text: online
+                          ? 'No activities yet.'
+                          : "You're offline. Activities will load when you're back online.",
                     )
                   else
                     Column(
