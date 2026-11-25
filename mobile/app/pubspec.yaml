@@ -50,5 +50,6 @@ flutter:
     - assets/images/campus/
     - assets/images/crew/
     - assets/images/info/
+    - assets/images/badges/
   shaders:
     - shaders/theme_reveal.frag

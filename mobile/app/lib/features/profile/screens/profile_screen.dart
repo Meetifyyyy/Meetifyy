@@ -507,7 +507,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                             CollegeRepresentativeBadge(
                                               collegeName:
                                                   effectiveProfile.collegeName,
-                                              size: 20,
+                                              size: CollegeRepresentativeBadge.lg,
                                             ),
                                           ],
                                         ],

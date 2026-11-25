@@ -123,7 +123,9 @@ class CampusBannerHeader extends StatelessWidget {
                         const SizedBox(width: 6),
                         CollegeRepresentativeBadge(
                           collegeName: collegeName,
-                          size: 24,
+                          // `.inherit`: 1em of the 28.8 px title, no nudge.
+                          size: 28.8,
+                          lift: false,
                         ),
                       ],
                     ],

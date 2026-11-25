@@ -3,20 +3,49 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// Verified campus representative badge (`CollegeRepresentativeBadge.jsx`).
+/// Verified campus representative badge (`CollegeRepresentativeBadge.jsx` and
+/// its module CSS).
 ///
-/// Renders an 18 px (scaled by 0.97 on post cards to 17.46 px) blue-violet
-/// verified emblem next to the author's name. Tapping opens a compact glass
-/// popover identifying the representative's college.
+/// The website draws one picture, `/icons/representative_badge.webp` (a black
+/// disc with a blue ring and a white scalloped seal), as a circle at the size
+/// the screen asks for (`.sm` 14, `.md` 18, `.lg` 24 CSS px; here times the
+/// app's 0.97 zoom). The same file is bundled as
+/// [CollegeRepresentativeBadge.asset]; nothing is redrawn. Inline beside a
+/// name it has the CSS's 2.5 px left margin and sits 1 px up to centre on the
+/// cap height; over an avatar ([inline] false) it has neither (the slot CSS
+/// sets `margin: 0; translate: none`). Pressed it grows to 1.05, as `:active`
+/// does. Tapping opens a popover naming the college.
 class CollegeRepresentativeBadge extends StatelessWidget {
   const CollegeRepresentativeBadge({
     super.key,
     this.collegeName,
-    this.size = 17.46,
+    this.size = md,
+    this.inline = true,
+    this.lift = true,
   });
 
   final String? collegeName;
   final double size;
+
+  /// Beside a name (margin and nudge) rather than over an avatar.
+  final bool inline;
+
+  /// The 1 px nudge up (`translate: 0 -1px`); `.inherit` and the comment's
+  /// name button turn it off (`translate: none`).
+  final bool lift;
+
+  /// The website's picture.
+  static const String asset = 'assets/images/badges/representative_badge.webp';
+
+  /// `.sm`, `.md`, `.lg` of the module CSS (14, 18, 24 px) at the app's
+  /// 0.97 zoom.
+  static const double sm = 14 * 0.97;
+  static const double md = 18 * 0.97;
+  static const double lg = 24 * 0.97;
+
+  /// `.badgeWrapper` margin-left and nudge.
+  static const double inlineMargin = 2.5 * 0.97;
+  static const double inlineLift = 1;
 
   String get _title {
     final trimmed = collegeName?.trim() ?? '';
@@ -37,12 +66,12 @@ class CollegeRepresentativeBadge extends StatelessWidget {
         semanticLabel: _title,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const _BadgeEmblem(size: 20),
-                const SizedBox(width: 9),
+                const BadgeEmblem(size: 32),
+                const SizedBox(width: 10),
                 Flexible(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -52,8 +81,9 @@ class CollegeRepresentativeBadge extends StatelessWidget {
                         _title,
                         style: MeetifyyFonts.interStyle(
                           size: 13,
-                          weight: FontWeight.w600,
-                          height: 1.25,
+                          weight: FontWeight.w700,
+                          letterSpacingEm: -0.01,
+                          height: 1.2,
                           color: colors.textMain,
                         ),
                       ),
@@ -61,9 +91,10 @@ class CollegeRepresentativeBadge extends StatelessWidget {
                       Text(
                         'Verified campus representative',
                         style: MeetifyyFonts.interStyle(
-                          size: 11.5,
-                          height: 1.3,
-                          color: colors.textMuted,
+                          size: 11,
+                          weight: FontWeight.w500,
+                          height: 1.2,
+                          color: colors.primary,
                         ),
                       ),
                     ],
@@ -79,45 +110,43 @@ class CollegeRepresentativeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final emblem = BadgeEmblem(size: size);
     return Semantics(
       button: true,
       label: '$_title, Verified campus representative',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Pressable(
         onTap: () => _showPopover(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-          child: _BadgeEmblem(size: size),
-        ),
+        pressedScale: 1.05,
+        pressedOpacity: 1,
+        child: inline
+            ? Padding(
+                padding: const EdgeInsets.only(left: inlineMargin),
+                child: lift ? Transform.translate(offset: const Offset(0, -inlineLift), child: emblem) : emblem,
+              )
+            : emblem,
       ),
     );
   }
 }
 
-class _BadgeEmblem extends StatelessWidget {
-  const _BadgeEmblem({required this.size});
+/// The badge picture as a circle of [size].
+class BadgeEmblem extends StatelessWidget {
+  const BadgeEmblem({super.key, required this.size});
 
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: MeetifyyIcon(
-        MeetifyyIcons.graduationCap,
-        size: size * 0.62,
-        strokeWidth: 2,
-        color: const Color(0xFFFFFFFF),
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+    return ClipOval(
+      child: Image.asset(
+        CollegeRepresentativeBadge.asset,
+        width: size,
+        height: size,
+        cacheWidth: px,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
       ),
     );
   }

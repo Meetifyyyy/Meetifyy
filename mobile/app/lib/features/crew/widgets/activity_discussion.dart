@@ -488,7 +488,7 @@ class _DiscussionBubble extends StatelessWidget {
                       ),
                       if (!isSelf && message.user.isCampusRep) ...[
                         const SizedBox(width: 4),
-                        const CollegeRepresentativeBadge(size: 13),
+                        const CollegeRepresentativeBadge(size: CollegeRepresentativeBadge.sm),
                       ],
                       const SizedBox(width: 6),
                       Text(

@@ -447,9 +447,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                                   if (activity
                                                       .creator!.isCampusRep) ...[
                                                     const SizedBox(width: 5),
-                                                    const CollegeRepresentativeBadge(
-                                                      size: 15,
-                                                    ),
+                                                    const CollegeRepresentativeBadge(),
                                                   ],
                                                 ],
                                               ),
@@ -1039,7 +1037,7 @@ class _AttendeeRow extends StatelessWidget {
                       ),
                       if (u.isCampusRep) ...[
                         const SizedBox(width: 5),
-                        const CollegeRepresentativeBadge(size: 14),
+                        const CollegeRepresentativeBadge(),
                       ],
                     ],
                   ),

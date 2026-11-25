@@ -91,7 +91,7 @@ class SearchUserTile extends StatelessWidget {
                           const SizedBox(width: 4),
                           CollegeRepresentativeBadge(
                             collegeName: user.collegeName,
-                            size: 14,
+                            size: CollegeRepresentativeBadge.sm,
                           ),
                         ],
                       ],

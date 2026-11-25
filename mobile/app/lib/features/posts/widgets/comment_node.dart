@@ -568,7 +568,7 @@ class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
                                   padding: const EdgeInsets.only(left: 4),
                                   child: CollegeRepresentativeBadge(
                                     collegeName: comment.author.collegeName,
-                                    size: 14,
+                                    lift: false,
                                   ),
                                 ),
                               ),

@@ -283,7 +283,8 @@ class _DirectoryStudentTile extends StatelessWidget {
               bottom: 1,
               child: CollegeRepresentativeBadge(
                 collegeName: user.collegeName,
-                size: 28,
+                size: CollegeRepresentativeBadge.lg,
+                inline: false,
               ),
             ),
         ],

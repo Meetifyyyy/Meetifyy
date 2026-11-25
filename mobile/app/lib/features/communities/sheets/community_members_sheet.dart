@@ -410,7 +410,9 @@ class _CommunityMembersSheetBodyState
                                             bottom: -2,
                                             child: CollegeRepresentativeBadge(
                                               collegeName: m.user.collegeName,
-                                              size: 16,
+                                              // The modal's slot CSS: 20 px (0.97 zoom), no margin.
+                                              size: 20 * 0.97,
+                                              inline: false,
                                             ),
                                           ),
                                       ],
