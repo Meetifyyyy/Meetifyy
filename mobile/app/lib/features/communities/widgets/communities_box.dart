@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../../shared/widgets/floating_glass_card.dart';
+
 import '../application/my_communities.dart';
 import 'community_avatar.dart';
 
@@ -95,7 +97,6 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> with SingleTick
     final state = ref.watch(myCommunitiesProvider);
     final communities = state.communities;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
 
     final header = Pressable(
       onTap: () => _toggle(reduce),
@@ -175,14 +176,11 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> with SingleTick
     // RepaintBoundary isolates the glass pill accordion so expanding/collapsing
     // never dirties the drawer shell or _ProfileCard above it.
     return RepaintBoundary(
-      child: CustomPaint(
-        painter: GlassPainter(
-          spec: GlassSpec.of(GlassTone.neutral, colors),
-          shape: GlassShape.pill,
-          radius: Radii.lg,
-          devicePixelRatio: dpr,
-          resizable: true,
-        ),
+      // The post card's surface and 24 px corners, no glass (owner,
+      // 2026-11-25); the sheen has a fixed height so expanding never stretches it.
+      child: FloatingGlassCard(
+        clipChild: false,
+        fixedSheenHeight: 22,
         child: Padding(
           // 8 px content padding + 1 px glass hairline inset.
           padding: const EdgeInsets.all(9),

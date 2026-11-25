@@ -10,6 +10,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/theme_reveal.dart';
 import '../../features/communities/communities.dart';
+import '../../shared/widgets/floating_glass_card.dart';
 import '../../shared/widgets/user_avatar.dart';
 
 /// Opens and closes the shell's drawer.
@@ -60,7 +61,6 @@ class AppDrawerActions {
     required this.onSettings,
     required this.onCommunity,
     required this.onAllCommunities,
-    required this.onBrand,
     this.onComponentLab,
   });
 
@@ -69,7 +69,6 @@ class AppDrawerActions {
   final VoidCallback onSettings;
   final ValueChanged<String> onCommunity;
   final ValueChanged<bool> onAllCommunities;
-  final VoidCallback onBrand;
 
   /// Opens the Component Lab; null hides its row. Development builds only, a
   /// temporary shortcut until the screens are reviewed (the owner's request,
@@ -127,6 +126,35 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
 
   /// The panel has been fully open once, so its content is built and painted.
   bool _settledOpenOnce = false;
+
+  /// A finger is sliding the open panel (owner, 2026-11-25: slide to close).
+  bool _dragging = false;
+  double _panelWidth = 300;
+
+  void _onSlideStart(DragStartDetails _) {
+    if (!widget.controller.isOpen) return;
+    _dragging = true;
+    _motion.stop();
+    if (_settledOpenOnce && !_panelSnapshot.allowSnapshotting) _panelSnapshot.allowSnapshotting = true;
+    _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+  }
+
+  void _onSlideUpdate(DragUpdateDetails d) {
+    if (!_dragging) return;
+    // Follows the finger leftwards only; the panel never opens past rest.
+    _motion.value = (_motion.value + d.delta.dx / _panelWidth).clamp(0.0, 1.0);
+  }
+
+  void _onSlideEnd(DragEndDetails d) {
+    if (!_dragging) return;
+    _dragging = false;
+    final v = d.velocity.pixelsPerSecond.dx;
+    if (v < -350 || (_motion.value < 0.65 && v <= 350)) {
+      widget.controller.close();
+    } else {
+      unawaited(_motion.forward());
+    }
+  }
 
   @override
   void initState() {
@@ -222,6 +250,7 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
     if (!_everOpened) return const SizedBox.shrink();
     final colors = context.colors;
     final width = math.min(300.0, MediaQuery.sizeOf(context).width * 0.84);
+    _panelWidth = width;
     final open = widget.controller.isOpen;
 
     // Keep the panel warm offstage after first open so subsequent opens skip
@@ -230,7 +259,13 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
       offstage: !_visible,
       child: TickerMode(
         enabled: _visible,
-        child: Stack(
+        child: GestureDetector(
+          // Slide the panel (or the dim) left to close it.
+          onHorizontalDragStart: open ? _onSlideStart : null,
+          onHorizontalDragUpdate: open ? _onSlideUpdate : null,
+          onHorizontalDragEnd: open ? _onSlideEnd : null,
+          onHorizontalDragCancel: open ? () => _onSlideEnd(DragEndDetails()) : null,
+          child: Stack(
           children: [
             Positioned.fill(
               child: GestureDetector(
@@ -261,6 +296,7 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -396,14 +432,14 @@ class _Panel extends ConsumerWidget {
                       child: Row(
                         children: [
                           Pressable(
-                            onTap: () {
-                              actions.onBrand();
-                              controller.close();
-                            },
-                            semanticLabel: 'Meetifyy, back to the top',
+                            // Closes the menu only; it no longer refreshes the
+                            // feed (owner, 2026-11-25).
+                            onTap: controller.close,
+                            semanticLabel: 'Meetifyy, close menu',
                             pressedScale: 1,
                             pressedOpacity: 0.7,
-                            child: Wordmark(height: 16, semanticLabel: null, tint: colors.isDark ? const Color(0xFFFFFFFF) : null),
+                            // The brand gradient Ys in both themes, as the header draws it.
+                            child: const Wordmark(height: 16, semanticLabel: null),
                           ),
                           const Spacer(),
                           Pressable(
@@ -568,7 +604,6 @@ class _ProfileCard extends StatelessWidget {
           ),
         );
 
-    final dpr = MediaQuery.devicePixelRatioOf(context);
     final pressedTint = colors.isDark
         ? const Color.fromRGBO(255, 255, 255, 0.04)
         : const Color.fromRGBO(41, 37, 36, 0.04);
@@ -624,18 +659,15 @@ class _ProfileCard extends StatelessWidget {
         semanticLabel: 'View profile',
         pressedScale: 0.99,
         pressedOpacity: 1,
-        builder: (context, pressed) => CustomPaint(
-          painter: GlassPainter(
-            spec: GlassSpec.of(GlassTone.neutral, colors),
-            shape: GlassShape.pill,
-            radius: Radii.lg,
-            devicePixelRatio: dpr,
-          ),
+        // The post card's own surface and 24 px corners, no glass (owner,
+        // 2026-11-25): no blurred bake, so it costs nothing on the slide.
+        builder: (context, pressed) => FloatingGlassCard(
+          clipChild: false,
           child: DecoratedBox(
             decoration: pressed
                 ? BoxDecoration(
                     color: pressedTint,
-                    borderRadius: BorderRadius.circular(Radii.lg),
+                    borderRadius: BorderRadius.circular(24),
                   )
                 : const BoxDecoration(),
             child: content,

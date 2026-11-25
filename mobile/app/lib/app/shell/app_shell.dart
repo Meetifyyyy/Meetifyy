@@ -139,7 +139,6 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
           );
         },
-        onBrand: () => ref.read(feedTopProvider.notifier).request(),
         onComponentLab: ref.read(devToolsProvider) ? () => unawaited(context.openPage<void>(Routes.devLab)) : null,
       );
 

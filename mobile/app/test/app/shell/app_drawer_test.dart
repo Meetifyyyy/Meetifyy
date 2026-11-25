@@ -87,7 +87,6 @@ void main() {
                 onSettings: () => events.add('settings'),
                 onCommunity: (id) => events.add('community:$id'),
                 onAllCommunities: (any) => events.add('all:$any'),
-                onBrand: () => events.add('brand'),
                 onComponentLab: lab ? () => events.add('lab') : null,
               ),
             ),
@@ -151,6 +150,27 @@ void main() {
     expect(snapping(), isTrue, reason: 'later opens slide a texture too');
     await tester.pumpAndSettle();
     expect(snapping(), isFalse, reason: 'live again once open');
+  });
+
+  testWidgets('slid left it closes; a short slide springs back open', (tester) async {
+    await pump(tester);
+    controller.open();
+    await tester.pumpAndSettle();
+    await tester.timedDrag(find.text('Aarav Kapoor'), const Offset(-40, 0), const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isTrue, reason: 'a short slow slide is not a close');
+    expect(tester.getTopLeft(find.bySemanticsLabel('Close menu')).dx, 247, reason: 'back at rest');
+
+    await tester.timedDrag(find.text('Aarav Kapoor'), const Offset(-160, 0), const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    expect(find.text('Aarav Kapoor'), findsNothing);
+
+    controller.open();
+    await tester.pumpAndSettle();
+    await tester.fling(find.text('Aarav Kapoor'), const Offset(-60, 0), 1200);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse, reason: 'a quick flick closes it');
   });
 
   testWidgets('links report where to go; the communities box opens', (tester) async {
