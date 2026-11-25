@@ -405,8 +405,9 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                   shape: GlassShape.circle,
                   child: Center(
                     child: MeetifyyIcon(
-                      MeetifyyIcons.messageSquarePlus,
-                      size: 22,
+                      MeetifyyIcons.plus,
+                      size: 26,
+                      strokeWidth: 2.4,
                       color: Color(0xFFFFFFFF),
                     ),
                   ),
