@@ -17,6 +17,7 @@ import '../auth_button.dart';
 import '../auth_field.dart';
 import '../auth_page.dart' show LoginOrigin, SignupOrigin;
 import '../auth_parts.dart';
+import '../../../../core/network/retry_hint.dart';
 
 const String _legacyCollegeReason = 'Please select your college first.';
 const String _legacyCollegeMessage =
@@ -135,7 +136,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
       case AvailabilityStatus.invalid:
         return 'Please enter a valid email address.';
       case AvailabilityStatus.error:
-        return "We couldn't verify your email right now. Please check your connection and try again.";
+        return "We couldn't verify your email right now. ${retryHint(_emailCheck.failure)}";
       case AvailabilityStatus.checking:
       case AvailabilityStatus.available:
       case null:
@@ -190,15 +191,14 @@ class _StepIntroState extends ConsumerState<StepIntro> {
         setState(() {
           _hardBlockReason = (error.status >= 400 && error.status < 500 && error.status != 429)
               ? 'Please enter a valid email address.'
-              : "We couldn't verify your email right now. Please check your connection and try again.";
+              : "We couldn't verify your email right now. Please try again.";
           _submitting = false;
         });
         return;
-      } catch (_) {
+      } catch (error) {
         if (!mounted) return;
         setState(() {
-          _hardBlockReason =
-              "We couldn't verify your email right now. Please check your connection and try again.";
+          _hardBlockReason = "We couldn't verify your email right now. ${retryHint(error)}";
           _submitting = false;
         });
         return;

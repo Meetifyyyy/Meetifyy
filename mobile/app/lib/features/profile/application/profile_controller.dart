@@ -13,6 +13,7 @@ import '../../../shared/academics/academic_catalog.dart';
 import '../../../shared/social/follow_state.dart';
 import '../../../shared/social/profile_cache.dart';
 import '../../posts/posts.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// Cached academic course catalog for resolving a profile's `course` id to a
 /// readable label (e.g. `"btech"` → `"B.Tech"`). Fails silently to empty.
@@ -354,15 +355,13 @@ class ProfileController extends Notifier<ProfileViewState> {
       );
     } on CancelledFailure {
       // Superseded by another cover choice.
-    } on Object {
+    } on Object catch (error) {
       if (!ref.mounted || cancel.isCancelled) return;
       state = state.copyWith(
         clearPendingCoverBytes: true,
         clearCoverUploadProgress: true,
       );
-      ref.read(toastsProvider).error(
-            "Couldn't upload the cover. Check your connection and try again.",
-          );
+      ref.read(toastsProvider).error("Couldn't upload the cover. ${retryHint(error)}");
     } finally {
       if (identical(_coverUploadCancel, cancel)) {
         _coverUploadCancel = null;

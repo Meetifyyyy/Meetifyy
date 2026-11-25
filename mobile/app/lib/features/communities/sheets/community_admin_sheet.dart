@@ -20,6 +20,7 @@ import '../../../shared/widgets/user_avatar.dart';
 import '../application/community_detail_controller.dart';
 import '../domain/community_meta.dart';
 import '../widgets/community_avatar.dart';
+import '../../../core/network/retry_hint.dart';
 
 enum CommunityAdminTab { details, appearance, requests, danger }
 
@@ -707,7 +708,7 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
         else if (state.requestsError != null && reqs.isEmpty)
           ErrorState(
             title: "Couldn't load requests",
-            message: 'Check your connection and try again.',
+            message: retryHint(state.requestsError),
             onRetry: () => unawaited(ctrl.loadJoinRequests()),
           )
         else if (reqs.isEmpty)

@@ -114,3 +114,8 @@ final class HttpFailure extends ApiFailure {
   @override
   String toString() => 'HttpFailure($status${code == null ? '' : ', $code'}): $message';
 }
+
+/// Whether [error] is the connection failing (no network, or no answer in
+/// time), as opposed to the server answering with an error or a bad body.
+/// Only these failures may tell the user to check their connection.
+bool isConnectionFailure(Object? error) => error is NetworkFailure || error is TimeoutFailure;

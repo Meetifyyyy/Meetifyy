@@ -11,6 +11,7 @@ import '../../core/network/api_provider.dart';
 import '../../core/network/connectivity.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
+import '../../core/network/retry_hint.dart';
 
 const Map<String, String> _legalTypeLabels = {
   'TERMS_OF_SERVICE': 'Terms of Service',
@@ -219,14 +220,14 @@ class _LegalUpdateGateState extends ConsumerState<LegalUpdateGate> {
       } else {
         setState(() {
           _submitting = false;
-          _error = 'We could not record your acceptance. Check your connection and try again.';
+          _error = 'We could not record your acceptance. Please try again.';
         });
       }
-    } on Object {
+    } on Object catch (error) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = 'We could not record your acceptance. Check your connection and try again.';
+        _error = 'We could not record your acceptance. ${retryHint(error)}';
       });
     }
   }

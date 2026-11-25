@@ -22,6 +22,21 @@ void main() {
     expect(result.violations, isEmpty, reason: result.violations.join('\n'));
   });
 
+  test('"check your connection" only where the failure is told apart (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final lib = Directory('${probe.path}/app/lib')..createSync(recursive: true);
+    File('${lib.path}/blind.dart').writeAsStringSync(
+      "const message = 'Please check your connection and try again.';\n",
+    );
+    File('${lib.path}/aware.dart').writeAsStringSync(
+      "String message(Object? e) => isConnectionFailure(e) ? 'Check your connection.' : 'Try again.';\n",
+    );
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(1));
+    expect(result.violations.single, startsWith('app/lib/blind.dart:1:'));
+  });
+
   test('tests set the screen with usePhone()', () {
     final result = checkTestConventions(root);
     expect(result.files, greaterThan(40));

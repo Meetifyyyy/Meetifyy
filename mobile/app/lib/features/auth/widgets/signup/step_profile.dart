@@ -16,6 +16,7 @@ import '../auth_field.dart';
 import '../auth_palette.dart';
 import '../auth_parts.dart';
 import '../auth_select.dart';
+import '../../../../core/network/retry_hint.dart';
 
 const List<AppSelectOption> _monthOptions = <AppSelectOption>[
   AppSelectOption(value: '1', label: 'Jan'),
@@ -163,8 +164,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
         case AvailabilityStatus.invalid:
           usernameError = 'Please choose a valid username.';
         case AvailabilityStatus.error:
-          usernameError =
-              "We couldn't check that username right now. Please check your connection and try again.";
+          usernameError = "We couldn't check that username right now. ${retryHint(_usernameCheck.failure)}";
         case AvailabilityStatus.checking:
         case AvailabilityStatus.available:
         case null:

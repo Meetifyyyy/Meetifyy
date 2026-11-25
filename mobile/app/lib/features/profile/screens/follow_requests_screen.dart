@@ -12,6 +12,7 @@ import '../../../core/network/connectivity.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/follow_requests_controller.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// `/notifications/follow-requests` (`features/notifications/pages/FollowRequestsRoute.jsx`).
 ///
@@ -91,7 +92,7 @@ class _FollowRequestsScreenState extends ConsumerState<FollowRequestsScreen> {
       body = Center(
         child: ErrorState(
           title: 'Could not load follow requests',
-          message: 'Please check your connection and try again.',
+          message: retryHint(state.error),
           onRetry: () => unawaited(notifier.refresh(initial: true)),
         ),
       );

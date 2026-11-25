@@ -36,11 +36,16 @@ class AvailabilityCheck extends ChangeNotifier {
   AvailabilityStatus? _status;
   String _code = '';
   String _reason = '';
+  ApiFailure? _failure;
 
   /// Null: nothing to check (empty, or not checkable yet).
   AvailabilityStatus? get status => _status;
   String get code => _code;
   String get reason => _reason;
+
+  /// Why the status is [AvailabilityStatus.error], so the message can say
+  /// whether the connection or the server failed.
+  ApiFailure? get failure => _failure;
 
   /// The value changed. [enabled] false (an incomplete address, a username
   /// with a format error) clears the status and asks nothing.
@@ -78,18 +83,19 @@ class AvailabilityCheck extends ChangeNotifier {
       if (cancel.isCancelled || _disposed || value != _value || failure is CancelledFailure) return;
       switch (failure) {
         case HttpFailure(status: 429):
-          _set(AvailabilityStatus.error);
+          _set(AvailabilityStatus.error, failure: failure);
         case HttpFailure(:final status, :final message, :final code) when status >= 400 && status < 500:
           _set(AvailabilityStatus.invalid, code: code ?? '', reason: message);
         case _:
-          _set(AvailabilityStatus.error);
+          _set(AvailabilityStatus.error, failure: failure);
       }
     }
   }
 
-  void _set(AvailabilityStatus? status, {String code = '', String reason = ''}) {
+  void _set(AvailabilityStatus? status, {String code = '', String reason = '', ApiFailure? failure}) {
     if (_disposed) return;
-    if (status == _status && code == _code && reason == _reason) return;
+    if (status == _status && code == _code && reason == _reason && failure == _failure) return;
+    _failure = failure;
     _status = status;
     _code = code;
     _reason = reason;

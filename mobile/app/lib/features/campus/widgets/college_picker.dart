@@ -14,6 +14,7 @@ import '../sheets/request_college_sheet.dart';
 import 'campus_hero.dart';
 import 'campus_skeleton.dart';
 import 'college_logo.dart';
+import '../../../core/network/retry_hint.dart';
 
 const int _searchThreshold = 8;
 
@@ -70,15 +71,15 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
                   ),
                 ],
               ),
-              error: (_, _) => SliverMainAxisGroup(
+              error: (error, _) => SliverMainAxisGroup(
                 slivers: [
                   const SliverToBoxAdapter(child: CampusHero()),
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: _PickerState(
-                      icon: MeetifyyIcons.wifiOff,
+                      icon: isConnectionFailure(error) ? MeetifyyIcons.wifiOff : MeetifyyIcons.alertCircle,
                       title: "Couldn't load colleges",
-                      body: 'Check your connection and try again.',
+                      body: retryHint(error),
                       action: ActionButton(
                         label: collegesAsync.isRefreshing
                             ? 'Retrying…'

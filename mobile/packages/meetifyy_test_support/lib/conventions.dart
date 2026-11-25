@@ -89,14 +89,25 @@ CheckResult checkCodeRules(String mobileRoot) {
   final freshKey = RegExp(r'\bnewIdempotencyKey\(');
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
+  final connectionCopy = RegExp(r'check your (internet )?connection', caseSensitive: false);
+  final connectionAware = RegExp(r'\b(retryHint|isConnectionFailure|NetworkFailure|TimeoutFailure)\b');
   for (final root in roots) {
     for (final file in _dartFiles(Directory('$_root/$root'))) {
       files++;
       final path = _relative(file.absolute.path);
       final inApi = path.startsWith('packages/meetifyy_api/lib/src/transport/');
       final lines = file.readAsLinesSync();
+      // "Check your connection" is true only of a connection failure; a file
+      // that says it must tell the failures apart (retryHint, isConnectionFailure).
+      final tellsFailuresApart = lines.any(connectionAware.hasMatch);
       for (var i = 0; i < lines.length; i++) {
         final code = lines[i].split('//').first;
+        if (!tellsFailuresApart && connectionCopy.hasMatch(code)) {
+          violations.add(
+            '$path:${i + 1}: "check your connection" for any failure misleads on a server error; '
+            'use retryHint(error) or branch on isConnectionFailure(error)',
+          );
+        }
         if (!inApi && freshKey.hasMatch(code)) {
           violations.add(
             '$path:${i + 1}: keep one key per submission with SubmissionKey.keyFor(payload); '

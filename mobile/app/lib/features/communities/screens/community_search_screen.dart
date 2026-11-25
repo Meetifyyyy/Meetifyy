@@ -15,6 +15,7 @@ import '../application/community_search_controller.dart';
 import '../application/explore_communities_controller.dart';
 import '../widgets/community_row.dart';
 import '../widgets/community_skeletons.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// `/communities/search` (`CommunitySearchRoute.jsx`):
 /// glass Back pill beside rounded search pill, initial random suggestions
@@ -320,7 +321,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                             _SearchNoticeCard(
                               icon: MeetifyyIcons.alertCircle,
                               title: 'Couldn’t search right now',
-                              subtitle: 'Check your connection and try again.',
+                              subtitle: retryHint(state.error),
                               actionLabel: 'Try again',
                               onAction: () => unawaited(_ctrl.retry()),
                             )
@@ -337,7 +338,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                             _SearchNoticeCard(
                               icon: MeetifyyIcons.alertCircle,
                               title: 'Couldn’t load communities',
-                              subtitle: 'Check your connection and try again.',
+                              subtitle: retryHint(exploreState.error),
                               actionLabel: 'Try again',
                               onAction: () => unawaited(_ctrl.retry()),
                             )

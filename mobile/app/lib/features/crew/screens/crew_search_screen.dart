@@ -15,6 +15,7 @@ import '../application/crew_controller.dart';
 import '../application/crew_search_controller.dart';
 import '../domain/crew_tabs.dart';
 import '../widgets/crew_card.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// `/crew/search` — full-bleed activity search (`CrewSearchRoute.jsx`).
 class CrewSearchScreen extends ConsumerStatefulWidget {
@@ -350,7 +351,7 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Check your connection and try again.',
+                          retryHint(search.error),
                           style: MeetifyyFonts.interStyle(
                             size: 13.2,
                             color: colors.textMuted,

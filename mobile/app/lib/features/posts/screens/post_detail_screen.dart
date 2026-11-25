@@ -19,6 +19,7 @@ import '../application/post_detail_controller.dart';
 import '../widgets/comment_node.dart';
 import '../widgets/post_card.dart';
 import '../widgets/reply_dock.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// Signed-in `/post/:id` screen (`features/feed/components/post/PostView.jsx`
 /// + `PostView.module.css`).
@@ -302,7 +303,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           ? OfflineScreen(onBack: _goBack)
           : ErrorState(
               title: 'Could not load post',
-              message: 'Please check your connection and try again.',
+              message: retryHint(detail.error),
               onRetry: () => unawaited(notifier.refresh()),
             );
     } else if (post != null) {

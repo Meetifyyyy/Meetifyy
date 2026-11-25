@@ -19,6 +19,7 @@ import '../application/settings_controller.dart';
 import '../domain/settings_tree.dart';
 import '../sheets/support_request_sheet.dart';
 import '../widgets/settings_primitives.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// Help & Support panel (`SettingsHelpPanel.jsx` + `HelpView.jsx`,
 /// `HelpActions.jsx`, `ServiceStatus.jsx`, `MyRequests.jsx`, `SafetyCentre.jsx`,
@@ -1161,7 +1162,7 @@ class _MyRequestsView extends ConsumerWidget {
           SettingsSkeletonBox(height: 62, radius: 12),
         ],
       ),
-      error: (_, _) => SettingsCardGroup(
+      error: (error, _) => SettingsCardGroup(
         padding: const EdgeInsets.all(24),
         children: [
           Center(
@@ -1179,7 +1180,7 @@ class _MyRequestsView extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Check your connection and try again.',
+            retryHint(error),
             textAlign: TextAlign.center,
             style: MeetifyyFonts.interStyle(size: 13.2, color: colors.textMuted),
           ),

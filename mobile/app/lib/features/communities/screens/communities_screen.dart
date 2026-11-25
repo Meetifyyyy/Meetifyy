@@ -18,6 +18,7 @@ import '../application/my_communities.dart';
 import '../sheets/create_community_sheet.dart';
 import '../widgets/community_row.dart';
 import '../widgets/community_skeletons.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// `/communities` (`CommunitiesRoute.jsx`):
 /// Sticky Changa One header (`28.8 px`, `-0.02 em`), circular Search + Create (+)
@@ -465,6 +466,7 @@ class _YoursCommunitiesPaneState extends ConsumerState<_YoursCommunitiesPane>
                 else
                   _PaneErrorCard(
                     title: 'Couldn’t load your communities',
+                    error: state.error,
                     onRetry: () => unawaited(
                       ref.read(myCommunitiesProvider.notifier).refresh(),
                     ),
@@ -560,6 +562,7 @@ class _ExploreCommunitiesPaneState
                 else
                   _PaneErrorCard(
                     title: 'Couldn’t load communities',
+                    error: state.error,
                     onRetry: () => unawaited(
                       ref.read(exploreCommunitiesProvider.notifier).refresh(),
                     ),
@@ -660,9 +663,10 @@ class _ShowMoreButton extends StatelessWidget {
 }
 
 class _PaneErrorCard extends StatelessWidget {
-  const _PaneErrorCard({required this.title, required this.onRetry});
+  const _PaneErrorCard({required this.title, required this.error, required this.onRetry});
 
   final String title;
+  final Object? error;
   final VoidCallback onRetry;
 
   @override
@@ -701,7 +705,7 @@ class _PaneErrorCard extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 416),
             child: Text(
-              'Check your connection and try again.',
+              retryHint(error),
               textAlign: TextAlign.center,
               style: MeetifyyFonts.interStyle(
                 size: 14.4,

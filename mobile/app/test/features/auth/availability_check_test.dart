@@ -97,6 +97,9 @@ void main() {
         if (value == 'rate') {
           throw const HttpFailure(status: 429, message: 'Slow down');
         }
+        if (value == 'down') {
+          throw const NetworkFailure('No connection');
+        }
         throw const HttpFailure(status: 500, message: 'Server error');
       },
       debounce: const Duration(milliseconds: 10),
@@ -116,5 +119,14 @@ void main() {
     checker.update('boom');
     await Future<void>.delayed(const Duration(milliseconds: 25));
     expect(checker.status, AvailabilityStatus.error);
+    expect(checker.failure, isA<HttpFailure>());
+    expect(isConnectionFailure(checker.failure), isFalse);
+
+    // The failure is kept so the message can name the connection only when
+    // the connection is what failed.
+    checker.update('down');
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    expect(checker.status, AvailabilityStatus.error);
+    expect(isConnectionFailure(checker.failure), isTrue);
   });
 }

@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meetifyy_api/meetifyy_api.dart' show NetworkFailure, TimeoutFailure;
+import 'package:meetifyy_api/meetifyy_api.dart' show isConnectionFailure;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
@@ -586,7 +586,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       // "Check your connection" only when the connection failed: a server or
       // decoding failure says so instead (the website shows "Network error"
       // for every failure).
-      final networkFailure = state.error is NetworkFailure || state.error is TimeoutFailure;
+      final networkFailure = isConnectionFailure(state.error);
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(24, 64, 24, bottomSpace + 24),
         child: Column(

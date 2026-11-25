@@ -13,6 +13,7 @@ import '../badges/college_rep_badge.dart';
 import '../widgets/user_avatar.dart';
 import 'follow_button.dart';
 import 'follow_state.dart';
+import '../../core/network/retry_hint.dart';
 
 enum UserListTab { followers, following }
 
@@ -73,6 +74,7 @@ class _TabListState {
   bool loadingMore = false;
   bool hasMore = false;
   bool error = false;
+  Object? failure;
   String? loadedQuery;
   int requestToken = 0;
   final ScrollController scrollCtrl = ScrollController();
@@ -235,12 +237,13 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
           ..hasMore = page.length >= _pageSize
           ..error = false;
       });
-    } on Object {
+    } on Object catch (failure) {
       if (!mounted || token != s.requestToken) return;
       setState(() {
         s
           ..loading = false
           ..loadingMore = false
+          ..failure = failure
           ..error = reset && s.users.isEmpty;
       });
     }
@@ -423,7 +426,7 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Please check your connection and try again.',
+                retryHint(s.failure),
                 textAlign: TextAlign.center,
                 style: MeetifyyFonts.interStyle(
                   size: 13.5,
