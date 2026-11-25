@@ -305,6 +305,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     }
 
+    // A failure that is not the server's 4xx (a 5xx, a timeout, a bad answer)
+    // is not "this user does not exist": say it failed and offer Try Again.
+    // The website shows "not found" for both.
+    if (!state.notFound && fetchedProfile == null && state.error != null) {
+      return ColoredBox(
+        color: colors.bgMain,
+        child: Center(
+          child: ErrorState(
+            message: "We couldn't load this profile.",
+            onRetry: () => unawaited(notifier.refresh()),
+          ),
+        ),
+      );
+    }
+
     // 404 / user refused.
     if (state.notFound || fetchedProfile == null) {
       return NotFoundState(

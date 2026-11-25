@@ -64,6 +64,9 @@ class _StubSessionStore implements SessionStore {
 
 class _SearchMockAdapter implements HttpClientAdapter {
   bool shouldFail = false;
+
+  /// The server answers 500: a failure that is not the connection's.
+  bool serverFail = false;
   List<String> recent = <String>['design club'];
 
   @override
@@ -96,6 +99,16 @@ class _SearchMockAdapter implements HttpClientAdapter {
     if (options.uri.path == '/api/search/recent/clear') {
       recent = <String>[];
       return jsonOk(const <Object?>[]);
+    }
+
+    if (serverFail) {
+      return ResponseBody.fromString(
+        jsonEncode({'message': 'Server error'}),
+        500,
+        headers: const {
+          Headers.contentTypeHeader: ['application/json'],
+        },
+      );
     }
 
     if (shouldFail) {
@@ -360,6 +373,27 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Match for retry-me'), findsOneWidget);
+
+    // A server failure is not a connection problem, and does not say it is.
+    // (From an empty result: a failure keeps results already on screen.)
+    await tester.enterText(find.byType(EditableText), 'zzznotfound');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    adapter.serverFail = true;
+    await tester.enterText(find.byType(EditableText), 'server-down');
+    await tester.pump(const Duration(milliseconds: 250));
+    // GETs are retried on a 5xx with backoff before the failure surfaces.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Network error'), findsNothing);
+    expect(find.text('Something went wrong'), findsOneWidget);
+    expect(find.text('Could not load search results. Please try again.'), findsOneWidget);
+    adapter.serverFail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Match for server-down'), findsOneWidget);
 
     await tester.enterText(find.byType(EditableText), 'zzznotfound');
     await tester.pump(const Duration(milliseconds: 250));

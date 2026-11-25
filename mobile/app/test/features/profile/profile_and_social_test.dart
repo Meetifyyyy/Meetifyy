@@ -108,6 +108,9 @@ class _ProfileMockAdapter implements HttpClientAdapter {
   final List<Map<String, Object?>> followRequests;
   final List<String> calls = <String>[];
   Map<String, Object?>? lastPatchBody;
+
+  /// Profiles whose fetch answers 500 (a server failure, not "no such user").
+  final Set<String> failingProfiles = <String>{};
   String? lastSearchQuery;
 
   ResponseBody _json(int status, Object body) => ResponseBody.fromString(
@@ -217,6 +220,7 @@ class _ProfileMockAdapter implements HttpClientAdapter {
     }
     if (method == 'GET' && path.startsWith('/api/users/')) {
       final username = path.split('/').last;
+      if (failingProfiles.contains(username)) return _json(500, {'message': 'Server error'});
       final found = profiles[username];
       if (found == null) return _json(404, {'message': 'User not found'});
       return _json(200, found);
@@ -535,6 +539,22 @@ void main() {
     env.router.go('/profile/nobody');
     await tester.pumpAndSettle();
     expect(find.byType(NotFoundState), findsOneWidget);
+  });
+
+  testWidgets('A profile that fails to load (5xx) offers Try Again instead of "not found"', (tester) async {
+    final env = await _pumpProfileApp(tester);
+    final known = env.adapter.profiles.keys.firstWhere((u) => u != 'aarav');
+    env.adapter.failingProfiles.add(known);
+    env.router.go('/profile/$known');
+    await tester.pumpAndSettle();
+    expect(find.byType(NotFoundState), findsNothing);
+    expect(find.text("We couldn't load this profile."), findsOneWidget);
+
+    env.adapter.failingProfiles.clear();
+    await tester.tap(find.text('Try Again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ErrorState), findsNothing);
+    expect(find.byType(NotFoundState), findsNothing);
   });
 
   testWidgets('FollowRequestsScreen hides BottomNav and supports optimistic Accept and Decline', (tester) async {

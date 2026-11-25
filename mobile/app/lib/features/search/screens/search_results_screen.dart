@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:meetifyy_api/meetifyy_api.dart' show NetworkFailure, TimeoutFailure;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
@@ -582,6 +583,10 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     }
 
     if (state.error != null && entries.isEmpty) {
+      // "Check your connection" only when the connection failed: a server or
+      // decoding failure says so instead (the website shows "Network error"
+      // for every failure).
+      final networkFailure = state.error is NetworkFailure || state.error is TimeoutFailure;
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(24, 64, 24, bottomSpace + 24),
         child: Column(
@@ -604,7 +609,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Network error',
+              networkFailure ? 'Network error' : 'Something went wrong',
               style: MeetifyyFonts.interStyle(
                 size: 16.8,
                 weight: FontWeight.w700,
@@ -615,7 +620,9 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 320),
               child: Text(
-                'Could not load search results. Check your connection and try again.',
+                networkFailure
+                    ? 'Could not load search results. Check your connection and try again.'
+                    : 'Could not load search results. Please try again.',
                 textAlign: TextAlign.center,
                 style: MeetifyyFonts.interStyle(
                   size: 13.6,
