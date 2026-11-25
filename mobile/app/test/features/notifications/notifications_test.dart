@@ -768,6 +768,9 @@ void main() {
       final tiles = tester.widgetList<NotificationTile>(find.byType(NotificationTile));
       expect(tiles, hasLength(2));
       expect(tiles.every((t) => !t.showDivider), isTrue);
+      // `.item { padding: 0.55rem 1rem }`: one-line rows are 57.8 px apart in
+      // the Capacitor app on the I2208 (2026-11-25); they were 62.2 here.
+      expect(tester.getSize(find.byType(NotificationTile).first).height, closeTo(57.8, 1));
 
       // Tapping Load more hides the button and renders inline card skeleton rows instead of a spinner.
       await tester.tap(find.text('Load more'));

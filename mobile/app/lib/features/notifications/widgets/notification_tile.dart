@@ -241,11 +241,13 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
       child: Stack(
         children: [
           Container(
+            // `.item { padding: 0.55rem 1rem }` vertically (8.8 px): the
+            // Capacitor app's rows are 57.8 px apart on the I2208.
             padding: EdgeInsets.fromLTRB(
               14,
-              11,
+              8.8,
               14,
-              activityJoin ? 14.0 : 11.0,
+              activityJoin ? 14.0 : 8.8,
             ),
             decoration: BoxDecoration(
               color: widget.grouped.isRead
