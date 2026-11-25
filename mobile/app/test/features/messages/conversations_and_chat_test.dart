@@ -253,6 +253,7 @@ class _MessagesMockAdapter implements HttpClientAdapter {
     this.mediaByConv = const <String, List<Map<String, Object?>>>{},
     this.invitesByCode = const <String, Map<String, Object?>>{},
     this.connections = const <Map<String, Object?>>[],
+    this.posts = const <String, Map<String, Object?>>{},
   });
 
   final List<Map<String, Object?>> conversations;
@@ -261,6 +262,9 @@ class _MessagesMockAdapter implements HttpClientAdapter {
   final Map<String, List<Map<String, Object?>>> mediaByConv;
   final Map<String, Map<String, Object?>> invitesByCode;
   final List<Map<String, Object?>> connections;
+
+  /// `GET /api/posts/:id` (posts.service.ts getPostById), by id.
+  final Map<String, Map<String, Object?>> posts;
   final List<String> calls = <String>[];
   String lastJoinState = 'APPROVAL_REQUIRED';
 
@@ -413,6 +417,12 @@ class _MessagesMockAdapter implements HttpClientAdapter {
     }
     if (method == 'GET' && path == '/api/posts/feed') {
       return _json(200, {'posts': const <Object?>[], 'nextCursor': null});
+    }
+    if (method == 'GET' && path.startsWith('/api/posts/')) {
+      final post = posts[path.substring('/api/posts/'.length)];
+      return post == null
+          ? _json(404, {'message': 'Post not found'})
+          : _json(200, post);
     }
     if (method == 'GET' && path == '/api/notifications/unread-count') {
       return _json(200, {'count': 0});
@@ -936,6 +946,17 @@ void main() {
     final adapter = _MessagesMockAdapter(
       conversations: const [],
       histories: const {},
+      posts: const {
+        'post-99': {
+          'id': 'post-99',
+          'content': 'Hackathon tonight in Lab 3',
+          'authorId': 'u-bob',
+          'author': {'id': 'u-bob', 'username': 'bob', 'displayName': 'Bob Rao', 'avatar': null},
+          'createdAt': '2026-11-23T07:00:00.000Z',
+          'media': <Object?>[],
+          'community': null,
+        },
+      },
     );
     final container = ProviderContainer(
       overrides: [
@@ -1015,17 +1036,14 @@ void main() {
       mentions: const [
         PostMention(userId: 'u-bob', username: 'bob', start: 12, end: 16),
       ],
+      // The server's reply snapshot (reply-preview.util.ts): the quoted post
+      // is `shareId` alone, so the card fetches it.
       replyTo: const MessageReplyTo(
         id: 'orig-post',
         senderId: 'u-bob',
         senderName: 'Bob',
         shareType: 'post',
-        post: {
-          'id': 'post-99',
-          'authorDisplayName': 'Bob Rao',
-          'authorUsername': 'bob',
-          'text': 'Hackathon tonight in Lab 3',
-        },
+        shareId: 'post-99',
       ),
     );
 
@@ -2232,6 +2250,17 @@ void main() {
               adapter: _MessagesMockAdapter(
                 conversations: const [],
                 histories: const {},
+                posts: const {
+                  'post-land-1': {
+                    'id': 'post-land-1',
+                    'content': 'Wide landscape shot',
+                    'authorId': 'u-priya',
+                    'author': {'id': 'u-priya', 'username': 'priya', 'displayName': 'Priya Nair', 'avatar': null},
+                    'createdAt': '2026-11-23T07:30:00.000Z',
+                    'media': <Object?>[],
+                    'community': null,
+                  },
+                },
               ),
             ),
           ),
@@ -2315,13 +2344,8 @@ void main() {
       timestamp: DateTime(2026, 11, 23, 13, 38).millisecondsSinceEpoch,
       replyTo: const MessageReplyTo(
         id: 'm-post-landscape',
-        shareType: 'postShare',
-        post: {
-          'id': 'post-land-1',
-          'authorDisplayName': 'Priya Nair',
-          'authorUsername': 'priya',
-          'text': 'Wide landscape shot',
-        },
+        shareType: 'post',
+        shareId: 'post-land-1',
       ),
     );
 

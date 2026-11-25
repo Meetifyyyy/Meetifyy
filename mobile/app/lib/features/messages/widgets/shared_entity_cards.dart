@@ -2232,9 +2232,33 @@ class PostReplyPreviewCard extends ConsumerWidget {
     final post = replyTo.post ??
         JsonReader.mapOrNull(replyTo.inviteData?['post']) ??
         const <String, Object?>{};
-    final postId = (post['id'] ?? '').toString().trim();
-    final livePost =
+    // A reply loaded from history or pushed by the socket carries the quoted
+    // post as `shareId` alone (no post data); PostReplyPreview.jsx falls back
+    // to it and fetches the post when nothing has it yet.
+    final inlinePostId = (post['id'] ?? '').toString().trim();
+    final postId = inlinePostId.isNotEmpty
+        ? inlinePostId
+        : (replyTo.shareType == 'post' || replyTo.shareType == 'postShare')
+            ? (replyTo.shareId?.trim() ?? '')
+            : '';
+    final cachedPost =
         postId.isNotEmpty ? ref.watch(postEntityProvider(postId)) : null;
+    final hasInlineAuthor = post['author'] != null ||
+        post['authorUsername'] != null ||
+        post['authorDisplayName'] != null;
+    final fetched = postId.isNotEmpty &&
+            cachedPost == null &&
+            !hasInlineAuthor &&
+            !replyTo.isUnsent
+        ? ref.watch(quotedPostProvider(postId))
+        : null;
+    final livePost = cachedPost ?? fetched?.value;
+    // Unavailable only when there is nothing to show and nothing to fetch, or
+    // the fetch failed (a deleted or hidden post): PostReplyPreview.jsx
+    // `isUnavailable`. While the post loads the card shows its frame.
+    final unavailable = livePost == null &&
+        post.isEmpty &&
+        (postId.isEmpty || fetched?.hasError == true);
     final authorObj = JsonReader.mapOrNull(post['author']);
     final rawHandle = (livePost != null &&
             livePost.author.username.isNotEmpty &&
@@ -2329,7 +2353,7 @@ class PostReplyPreviewCard extends ConsumerWidget {
             ),
           ),
         ),
-        if (post.isEmpty)
+        if (unavailable)
           Pressable(
             onTap: onTapFallbackMessage,
             child: SizedBox(

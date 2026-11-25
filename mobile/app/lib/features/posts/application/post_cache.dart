@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../../../core/network/api_provider.dart';
+import '../../../core/query/cache_policy.dart';
 import '../../../core/query/entity_cache.dart';
 import '../../../core/query/query_snapshots.dart';
 import '../../../core/session/session_controller.dart';
@@ -15,6 +17,19 @@ final postEntityProvider =
 class PostEntity extends EntityNotifier<Post> {
   PostEntity(super.id);
 }
+
+/// A post known only by its id. A reply that quotes a shared post comes back
+/// from the server with `shareId` and no post (reply-preview.util.ts
+/// `buildReplyToSnapshot`), so the card above it fetches the post the way
+/// PostReplyPreview.jsx does (`useQuery(['post', postId])`, 5 min fresh) and
+/// writes it to [postEntityProvider] for every other view of that post.
+final quotedPostProvider =
+    FutureProvider.autoDispose.family<Post, String>((ref, postId) async {
+  ref.usePolicy(CachePolicy.list);
+  final post = await ref.read(apiProvider).posts.getPostById(postId);
+  if (!ref.mounted) return post;
+  return ref.read(postCacheControllerProvider).put(post);
+});
 
 /// Tracks post IDs deleted during the current session so every list (Home feed,
 /// Saved, Profile, Community) filters them out immediately.
