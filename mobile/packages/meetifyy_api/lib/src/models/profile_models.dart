@@ -320,7 +320,10 @@ class FollowResult {
     return FollowResult(
       isFollowing: rawFollowing is bool ? rawFollowing : null,
       requested: JsonReader.boolOr(map, 'requested', false),
-      followersCount: JsonReader.intOrNull(map, 'followersCount'),
+      // Follow and unfollow nest the count (users.service.ts: `targetUser:
+      // {followersCount}`); accepting a request sends it at the top level.
+      followersCount: JsonReader.intOrNull(map, 'followersCount') ??
+          JsonReader.intOrNull(JsonReader.mapOrNull(map['targetUser']) ?? const {}, 'followersCount'),
     );
   }
 

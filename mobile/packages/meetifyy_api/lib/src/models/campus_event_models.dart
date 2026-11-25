@@ -3,10 +3,12 @@ import 'package:meta/meta.dart';
 import '../media/media_refs.dart';
 import '../transport/json_reader.dart';
 
+/// Prisma `CampusEventStatus` (schema.prisma): DRAFT, PUBLISHED, EXPIRED.
+/// The server flips a published event to EXPIRED when it ends.
 enum CampusEventStatus {
   draft('DRAFT'),
   published('PUBLISHED'),
-  archived('ARCHIVED');
+  expired('EXPIRED');
 
   const CampusEventStatus(this.wireValue);
   final String wireValue;
@@ -15,8 +17,8 @@ enum CampusEventStatus {
     switch (raw?.toUpperCase()) {
       case 'DRAFT':
         return CampusEventStatus.draft;
-      case 'ARCHIVED':
-        return CampusEventStatus.archived;
+      case 'EXPIRED':
+        return CampusEventStatus.expired;
       default:
         return CampusEventStatus.published;
     }
