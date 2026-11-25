@@ -172,6 +172,24 @@ void main() {
     expect(dir.nextCursor, 'Blocked User|u11');
   });
 
+  test('campus event status follows the Prisma enum, EXPIRED included', () {
+    // schema.prisma `enum CampusEventStatus { DRAFT PUBLISHED EXPIRED }`.
+    expect(
+      CampusEventStatus.values.map((s) => s.wireValue),
+      ['DRAFT', 'PUBLISHED', 'EXPIRED'],
+    );
+    final ended = CampusEvent.fromJson(const {
+      'id': 'ev-old',
+      'title': 'Orientation',
+      'startTime': '2026-08-01T10:00:00.000Z',
+      'endTime': '2026-08-01T12:00:00.000Z',
+      'status': 'EXPIRED',
+    });
+    expect(ended.status, CampusEventStatus.expired);
+    expect(CampusEventStatus.parse('DRAFT'), CampusEventStatus.draft);
+    expect(CampusEventStatus.parse('PUBLISHED'), CampusEventStatus.published);
+  });
+
   test('CampusEventsApi sends bare posterKey and idempotencyKey in body', () async {
     adapter.handler = (options) => switch (options.path) {
           '/api/campus-events' => options.method == 'POST'

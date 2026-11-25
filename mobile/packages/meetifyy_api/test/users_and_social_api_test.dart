@@ -178,11 +178,25 @@ void main() {
 
   test('UsersApi.follow, unfollow, follow requests, and block endpoints hit expected routes', () async {
     final adapter = _StubAdapter((options) {
+      // users.service.ts followUser / unfollowUser: the count is nested in
+      // `targetUser`, never at the top level.
       if (options.path.endsWith('/follow')) {
-        return _json(200, {'isFollowing': false, 'requested': true, 'followersCount': 124});
+        return _json(200, {
+          'success': true,
+          'isFollowing': false,
+          'requested': true,
+          'targetUser': {'id': 'u-meera', 'username': 'meera', 'followersCount': 124, 'followingCount': 89},
+          'currentUserStats': {'followingCount': 12},
+        });
       }
       if (options.path.endsWith('/unfollow')) {
-        return _json(200, {'isFollowing': false, 'requested': false, 'followersCount': 123});
+        return _json(200, {
+          'success': true,
+          'isFollowing': false,
+          'requested': false,
+          'targetUser': {'id': 'u-meera', 'username': 'meera', 'followersCount': 123, 'followingCount': 89},
+          'currentUserStats': {'followingCount': 11},
+        });
       }
       if (options.path == '/api/follow-requests') {
         return _json(200, {
@@ -207,6 +221,7 @@ void main() {
     final followRes = await api.users.follow('meera');
     expect(followRes.requested, isTrue);
     expect(followRes.isFollowing, isFalse);
+    expect(followRes.followersCount, 124);
 
     final unfollowRes = await api.users.unfollow('meera');
     expect(unfollowRes.isFollowing, isFalse);
