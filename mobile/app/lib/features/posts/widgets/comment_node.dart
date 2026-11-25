@@ -763,19 +763,28 @@ class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
           canDelete: canDelete,
         ),
       ),
-      child: GestureDetector(
+      // The long-press recogniser reports onLongPressCancel only when it
+      // gives up itself; when another recogniser wins the arena (the screen's
+      // pull-to-refresh, a scroll) Flutter just rejects it, silently. The raw
+      // pointer events always arrive, so the hold ends with the finger.
+      child: Listener(
         behavior: HitTestBehavior.translucent,
-        onLongPressDown: (_) => _startHoldPreview(),
-        onLongPressCancel: _cancelHoldPreview,
-        onLongPressUp: _cancelHoldPreview,
-        onLongPressStart: (details) => unawaited(
-          _openContextMenu(
-            globalPoint: details.globalPosition,
-            isOwn: isOwn,
-            canDelete: canDelete,
+        onPointerUp: (_) => _cancelHoldPreview(),
+        onPointerCancel: (_) => _cancelHoldPreview(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPressDown: (_) => _startHoldPreview(),
+          onLongPressCancel: _cancelHoldPreview,
+          onLongPressUp: _cancelHoldPreview,
+          onLongPressStart: (details) => unawaited(
+            _openContextMenu(
+              globalPoint: details.globalPosition,
+              isOwn: isOwn,
+              canDelete: canDelete,
+            ),
           ),
+          child: content,
         ),
-        child: content,
       ),
     );
   }

@@ -1224,6 +1224,39 @@ void main() {
     ]);
   });
 
+  testWidgets('a comment held, then pulled down to refresh, loses its hold highlight on release', (tester) async {
+    // Tall, so the whole post is on screen and the list is at its top.
+    final env = await _pumpApp(tester);
+    usePhone(tester, height: 2400);
+    // The hold's shrink is skipped with reduced motion; the app's rig sets it.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    env.router.go('/post/p-1');
+    await tester.pumpAndSettle();
+
+    final comment = find.ancestor(of: find.text('Count me in!'), matching: find.byType(CommentNodeView)).first;
+    // The comment's hold shrinks it to 0.985 (_CommentNodeViewState._holding).
+    bool held() => tester
+        .widgetList<AnimatedScale>(find.descendant(of: comment, matching: find.byType(AnimatedScale)))
+        .any((w) => w.scale == 0.985);
+    expect(held(), isFalse);
+
+    final gesture = await tester.startGesture(tester.getCenter(comment));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(held(), isTrue, reason: 'the hold shows while the finger rests');
+
+    // Drag down past the pull's trigger (72 px) before the long press fires.
+    for (var i = 0; i < 40; i++) {
+      await gesture.moveBy(const Offset(0, 4));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(held(), isFalse, reason: 'the pull took the touch; the hold must not stay');
+    expect(find.text('Delete'), findsNothing);
+  });
+
   testWidgets('CommentNode honors moderator canDelete, PostDetail persists drafts and auto-loads more comments', (tester) async {
     final drafts = _MemoryDraftsStore();
     await drafts.save('u-me', 'comment:p-1', 'Saved draft reply');
