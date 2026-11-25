@@ -50,10 +50,17 @@ class _MemorySessionStore implements SessionStore {
 }
 
 class _MemoryFeedSnapshotStore implements FeedSnapshotStore {
+  /// A saved feed for whoever signs in, fetched at [savedFetchedAt].
+  List<Post>? seed;
+  DateTime? savedFetchedAt;
+
+  @override
+  Future<DateTime?> fetchedAt(String userId) async => savedFetchedAt;
+
   final Map<String, List<Post>> byUser = <String, List<Post>>{};
 
   @override
-  Future<List<Post>> restore(String userId) async => byUser[userId] ?? const <Post>[];
+  Future<List<Post>> restore(String userId) async => byUser[userId] ?? seed ?? const <Post>[];
 
   @override
   Future<void> recordFirstPage(String userId, List<Post> firstPage) async {
@@ -138,6 +145,9 @@ class _MockApiAdapter implements HttpClientAdapter {
 
   final List<Map<String, Object?>> posts;
   final List<Map<String, Object?>> communities;
+
+  /// GET /api/communities/mine answers 403 (the box's load fails).
+  bool failCommunities = false;
   final List<Map<String, Object?>> bookmarks;
   final Map<String, List<Map<String, Object?>>> commentsByPost;
   final Map<String, List<Map<String, Object?>>> extraCommentsByPost;
@@ -166,6 +176,7 @@ class _MockApiAdapter implements HttpClientAdapter {
     calls.add('$method $path');
 
     if (method == 'GET' && path == '/api/communities/mine') {
+      if (failCommunities) return _json(403, {'message': 'Forbidden'});
       return _json(200, communities);
     }
     if (method == 'GET' && path == '/api/posts/feed') {
@@ -457,6 +468,8 @@ Future<
   Map<String, Map<String, Object?>>? publicPostById,
   _MemoryDraftsStore? draftsStore,
   Completer<void>? postDetailGate,
+  _MemoryFeedSnapshotStore? snapshots,
+  bool failCommunities = false,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -474,7 +487,7 @@ Future<
     extraCommentsByPost: extraCommentsByPost ?? const {},
     publicPostById: publicPostById ?? const {},
     postDetailGate: postDetailGate,
-  );
+  )..failCommunities = failCommunities;
   final resolvedSession =
       session ?? SessionState.signedIn(CurrentUser.fromJson(_verifiedUserJson()));
 
@@ -482,7 +495,7 @@ Future<
     overrides: [
       initialSessionProvider.overrideWithValue(resolvedSession),
       sessionStoreProvider.overrideWithValue(store),
-      feedSnapshotStoreProvider.overrideWithValue(_MemoryFeedSnapshotStore()),
+      feedSnapshotStoreProvider.overrideWithValue(snapshots ?? _MemoryFeedSnapshotStore()),
       draftsStoreProvider.overrideWithValue(drafts),
       localFlagsProvider.overrideWithValue(_MemoryFlagsStore()),
       onlineProvider.overrideWith(() => online),
@@ -557,6 +570,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(VerificationBanner), findsOneWidget);
     expect(find.byType(PostComposer), findsNothing);
+  });
+
+  testWidgets('a communities box that fails to load leaves the feed\'s 8 px gap, not 16', (tester) async {
+    // The owner saw more than 8 px between Home's boxes at times. The box
+    // hides on a failed load; Home's padding around it stayed.
+    final env = await _pumpApp(tester, failCommunities: true);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+    expect(find.text('Your communities'), findsNothing);
+    final composerBottom = tester.getRect(find.byType(PostComposer)).bottom;
+    final firstPostTop = tester.getRect(find.byType(PostCard).first).top;
+    expect(firstPostTop - composerBottom, closeTo(8, 0.5));
+  });
+
+  testWidgets('with the communities box shown, every gap on Home is 8 px', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+    final composer = tester.getRect(find.byType(PostComposer));
+    final box = tester.getRect(find.byType(HomeCommunitiesStrip));
+    final cards = tester.widgetList(find.byType(PostCard)).length;
+    expect(cards, greaterThanOrEqualTo(2));
+    final first = tester.getRect(find.byType(PostCard).at(0));
+    final second = tester.getRect(find.byType(PostCard).at(1));
+    expect(box.top - composer.bottom, closeTo(8, 0.5));
+    // The box's own rect includes its 8 px gap below.
+    expect(first.top - box.bottom, closeTo(0, 0.5));
+    expect(second.top - first.bottom, closeTo(8, 0.5));
+  });
+
+  group('the launch fetch over the saved feed (feedQuery.js refreshStaleFeedHead)', () {
+    List<Post> savedOrder() => [
+          for (final json in _fixturePosts().reversed) Post.fromJson(json),
+        ];
+
+    testWidgets('a saved copy fetched under a minute ago keeps its order', (tester) async {
+      final snapshots = _MemoryFeedSnapshotStore()
+        ..seed = savedOrder()
+        ..savedFetchedAt = DateTime.now().subtract(const Duration(seconds: 20));
+      final env = await _pumpApp(tester, snapshots: snapshots);
+      env.router.go('/home');
+      await tester.pumpAndSettle();
+      expect(env.adapter.calls, contains('GET /api/posts/feed'));
+      expect(env.container.read(homeFeedProvider).postIds, [for (final p in savedOrder()) p.id]);
+      expect(env.container.read(homeFeedProvider).fromSnapshot, isFalse);
+    });
+
+    testWidgets('an older saved copy is replaced by the fresh order', (tester) async {
+      final snapshots = _MemoryFeedSnapshotStore()
+        ..seed = savedOrder()
+        ..savedFetchedAt = DateTime.now().subtract(const Duration(minutes: 5));
+      final env = await _pumpApp(tester, snapshots: snapshots);
+      env.router.go('/home');
+      await tester.pumpAndSettle();
+      expect(env.container.read(homeFeedProvider).postIds, [for (final p in _fixturePosts()) p['id']]);
+    });
+
+    // "Scrolled away from the top when it lands" is not tested here: Home
+    // built with a remembered offset (700) grows without bound in a widget
+    // test and the OOM killer took the machine's terminal down twice
+    // (2026-11-25, R-22). The rule is in HomeFeedController.refresh.
   });
 
   testWidgets('Home keeps its posts after being off screen for longer than the cache time', (tester) async {

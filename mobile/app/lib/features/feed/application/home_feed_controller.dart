@@ -9,6 +9,7 @@ import '../../../core/query/query_snapshots.dart';
 import '../../../core/query/entity_cache.dart';
 import '../../../core/session/session_controller.dart';
 import '../../posts/posts.dart';
+import 'feed_scroll_memory.dart';
 
 @immutable
 class HomeFeedState {
@@ -68,6 +69,14 @@ final homeFeedProvider =
 
 class HomeFeedController extends Notifier<HomeFeedState> {
   static const int pageSize = 10;
+
+  /// A saved first page younger than this is not reordered at launch
+  /// (feedQuery.js `FEED_STALE_MS`).
+  static const Duration savedCopyFreshFor = Duration(seconds: 60);
+
+  /// Scrolled further than this when the launch fetch lands, the person keeps
+  /// the order they are reading (`FEED_HEAD_REFRESH_MAX_Y`).
+  static const double keepPlaceBelow = 600;
   int _generation = 0;
 
   MeetifyyApi get _api => ref.read(apiProvider);
@@ -131,14 +140,28 @@ class HomeFeedController extends Notifier<HomeFeedState> {
         );
       }
     }
-    // 2. Fetch fresh head page from network.
-    await refresh();
+    // 2. Fetch fresh head page from network. The feed is ranked, so this is a
+    // new order: over a saved copy fetched under a minute ago it only updates
+    // the posts and the cursor (a relaunch Android made while the app was in
+    // the background otherwise reshuffled a feed the person was reading).
+    var savedCopyFresh = false;
+    if (restoredPosts.isNotEmpty) {
+      final fetchedAt = await _snapshots.fetchedAt(userId);
+      if (!ref.mounted || gen != _generation) return;
+      savedCopyFresh = fetchedAt != null && DateTime.now().difference(fetchedAt) < savedCopyFreshFor;
+    }
+    await refresh(overSavedCopy: true, savedCopyFresh: savedCopyFresh);
   }
 
   /// Head-only refresh (`feedQuery.js` `refreshFeedHead`): fetches page 1
   /// while keeping any currently displayed posts visible until the response
   /// arrives.
-  Future<void> refresh() async {
+  ///
+  /// [overSavedCopy]: the launch's fetch, over the restored snapshot. It keeps
+  /// the order on screen when the snapshot is fresh or the person has already
+  /// scrolled away from the top (`refreshStaleFeedHead`); a pull or the logo
+  /// always takes the new order.
+  Future<void> refresh({bool overSavedCopy = false, bool savedCopyFresh = false}) async {
     final userId = _userId;
     if (userId == null || !ref.mounted) return;
     final gen = _generation;
@@ -154,6 +177,22 @@ class HomeFeedController extends Notifier<HomeFeedState> {
       final page = await _api.posts.getFeed(limit: pageSize);
       if (!ref.mounted || gen != _generation) return;
       final fetchedIds = _cache.putAll(page.posts);
+      final keepOrder = overSavedCopy &&
+          state.fromSnapshot &&
+          state.postIds.isNotEmpty &&
+          (savedCopyFresh || ref.read(feedScrollMemoryProvider).lastOffset > keepPlaceBelow);
+      if (keepOrder) {
+        // The posts on screen were updated by putAll; their order stays.
+        state = state.copyWith(
+          nextCursor: page.nextCursor,
+          clearCursor: page.nextCursor == null,
+          hasMore: page.hasMore,
+          loading: false,
+          refreshing: false,
+          fromSnapshot: false,
+        );
+        return;
+      }
       final createdIds = ref.read(newlyCreatedPostsProvider);
       final deletedIds = ref.read(deletedPostIdsProvider);
 

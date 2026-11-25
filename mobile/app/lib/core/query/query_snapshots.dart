@@ -58,6 +58,10 @@ abstract interface class FeedSnapshotStore {
   /// Records a fresh first page of the Home feed for [userId].
   Future<void> recordFirstPage(String userId, List<Post> firstPage);
 
+  /// When the saved first page was fetched (not when the snapshot was last
+  /// written: a viewed post rewrites it), or null when unknown.
+  Future<DateTime?> fetchedAt(String userId);
+
   /// Records that the user dwelled on [post] in the Home feed (`useViewedPosts.js`).
   Future<void> notePostViewed(String userId, Post post, {int order = 0});
 
@@ -89,6 +93,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
   final Duration maxAge;
 
   String? _owner;
+  int? _fetchedAtMs;
   final _kept = <String, KeptFeedPost>{};
   bool _loadedFromDisk = false;
   int _epoch = 0;
@@ -110,6 +115,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
     if (_loadedFromDisk && _owner == userId) return;
     _owner = userId;
     _kept.clear();
+    _fetchedAtMs = null;
     _loadedFromDisk = true;
     try {
       final file = await _file();
@@ -123,6 +129,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
       final savedAt = JsonReader.numOrNull(map, 'savedAt')?.toInt();
       final nowMs = _clock().millisecondsSinceEpoch;
       if (savedAt == null || nowMs - savedAt > maxAge.inMilliseconds) return;
+      _fetchedAtMs = JsonReader.numOrNull(map, 'fetchedAt')?.toInt();
       final rawKept = map['kept'];
       if (rawKept is List) {
         for (final item in rawKept) {
@@ -138,6 +145,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
       }
     } on Object {
       _kept.clear();
+      _fetchedAtMs = null;
     }
   }
 
@@ -177,6 +185,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
         'version': 2,
         'userId': _owner,
         'savedAt': _clock().millisecondsSinceEpoch,
+        if (_fetchedAtMs != null) 'fetchedAt': _fetchedAtMs,
         'kept': [for (final e in entries) e.toJson()],
       });
       await tmp.writeAsString(payload, flush: true);
@@ -195,10 +204,19 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
       });
 
   @override
+  Future<DateTime?> fetchedAt(String userId) => _serialized(() async {
+        if (userId.isEmpty) return null;
+        await _ensureLoaded(userId);
+        final ms = _fetchedAtMs;
+        return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+      });
+
+  @override
   Future<void> recordFirstPage(String userId, List<Post> firstPage) => _serialized(() async {
         if (userId.isEmpty) return;
         final epoch = _epoch;
         await _ensureLoaded(userId);
+        _fetchedAtMs = _clock().millisecondsSinceEpoch;
         final clipped = firstPage.take(maxPagePosts).toList();
         final onPage = {for (final p in clipped) p.id};
 
@@ -265,6 +283,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
         _epoch++;
         _owner = null;
         _kept.clear();
+        _fetchedAtMs = null;
         _loadedFromDisk = false;
         try {
           final file = await _file();

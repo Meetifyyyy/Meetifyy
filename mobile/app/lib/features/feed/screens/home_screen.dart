@@ -132,10 +132,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       }
       if (index == 1) {
-        return const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: RepaintBoundary(child: HomeCommunitiesStrip()),
-        );
+        // Its 8 px gap is its own, so a hidden box leaves none.
+        return const RepaintBoundary(child: HomeCommunitiesStrip());
       }
 
       final bodyIndex = index - headerSlots;

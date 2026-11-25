@@ -82,12 +82,22 @@ class _HomeCommunitiesStripState extends ConsumerState<HomeCommunitiesStrip> {
 
   @override
   Widget build(BuildContext context) {
+    final card = _card(context);
+    // The feed's 8 px gap belongs to the box (the web's flex `gap`): when the
+    // box is hidden, no gap is left behind. Home's padding used to stay, so a
+    // failed load put 16 px above the first post.
+    if (card == null) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(bottom: 8), child: card);
+  }
+
+  /// The box, or null when it is hidden (a failed load with nothing to show).
+  Widget? _card(BuildContext context) {
     final state = ref.watch(myCommunitiesProvider);
     final colors = context.colors;
     final items = sortCommunitiesForHome(state.communities);
 
     if (state.error != null && items.isEmpty) {
-      return const SizedBox.shrink();
+      return null;
     }
 
     if ((state.loading || !state.hasFetched) && items.isEmpty) {

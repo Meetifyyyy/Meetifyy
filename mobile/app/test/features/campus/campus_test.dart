@@ -50,6 +50,9 @@ class _MemorySessionStore implements SessionStore {
 
 class _MemoryFeedSnapshotStore implements FeedSnapshotStore {
   @override
+  Future<DateTime?> fetchedAt(String userId) async => null;
+
+  @override
   Future<List<Post>> restore(String userId) async => const <Post>[];
   @override
   Future<void> recordFirstPage(String userId, List<Post> firstPage) async {}
