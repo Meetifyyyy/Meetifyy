@@ -15,17 +15,17 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 |---|---|---|
 | Planning (inventory, stack, architecture, structure, roadmap) | Done; owner answered Q-01, Q-04–Q-10 | Owner review of `mobile/docs/` |
 | P0 Toolchain and skeleton | Done | G0 |
-| P1 Core platform and walking skeleton | Built; **waiting for the G1 review** (see below) | G1 |
-| P2 Design system and shared components | Built and verified on the I2208; **waiting for the G2 review** | G2 |
-| P3 Auth | Built and verified on the I2208; **waiting for the G3 review** | G3 |
+| P1 Core platform and walking skeleton | Built; G1 waits: the opening screen and login are being redesigned (owner, 2026-11-25) | G1 |
+| P2 Design system and shared components | Built; G2 kept as it is (owner, 2026-11-25) | G2 |
+| P3 Auth | Built; G3 waits for the same redesign (owner, 2026-11-25) | G3 |
 | P4 Home and posts | **Done (G4 signed off 2026-11-22)** | G4 |
-| P5 Profile and social graph | Built, tested, and installed on the I2208; **waiting for the G5 review** | G5 |
-| P6 Messages | Built, tested, and installed on the I2208; **waiting for the G6a, G6b review** | G6a, G6b |
-| P7 Notifications, search, push, links | Built, tested, and installed on the I2208; **waiting for the G7 review** | G7 |
-| P8 Communities | Built, parity-audited, tested, and verified live on the I2208 (**waiting for the G8 review**) | G8 |
-| P9 Campus | Built, tested, and verified live on the I2208 (**waiting for the G9 review**) | G9 |
-| P10 Crew and Instant Match | Built, tested, and installed on the I2208 (**waiting for the G10 review**) | G10 |
-| P11 Settings | Built, parity-audited, tested, and verified live on the I2208 (**waiting for the G11 review**) | G11 |
+| P5 Profile and social graph | **Signed off (G5, 2026-11-25)** | G5 |
+| P6 Messages | **Signed off (G6a, G6b, 2026-11-25)** | G6a, G6b |
+| P7 Notifications, search, push, links | **Signed off (G7, 2026-11-25; push checked when the Capacitor app's Firebase moves over)** | G7 |
+| P8 Communities | **Signed off (G8, 2026-11-25)** | G8 |
+| P9 Campus | **Signed off (G9, 2026-11-25)** | G9 |
+| P10 Crew and Instant Match | **Signed off (G10, 2026-11-25)** | G10 |
+| P11 Settings | **Signed off (G11, 2026-11-25)** | G11 |
 | P12 Hardening and release | Not started | Release candidate |
 
 ## G1 review (ready 2026-11-18)
