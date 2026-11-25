@@ -121,7 +121,7 @@ const _dm2 = ConversationSummary(
   ),
 );
 
-(int, Object?) _ok(RequestOptions o, {Set<String> failSendTo = const {}}) {
+(int, Object?) _ok(RequestOptions o, {Set<String> failSendTo = const {}, bool Function()? failStatuses}) {
   final path = o.path;
   if (path == '/api/users/connections') {
     return (
@@ -166,6 +166,7 @@ const _dm2 = ConversationSummary(
     return (200, {'code': 'abc123'});
   }
   if (path.endsWith('/invitations/status')) {
+    if (failStatuses?.call() ?? false) return (500, {'message': 'down'});
     return (
       200,
       {
@@ -185,12 +186,13 @@ Future<_Server> _open(
   List<ConversationSummary> conversations = const [],
   Set<String> failSendTo = const {},
   GroupDetails? groupDetails,
+  bool Function()? failStatuses,
 }) async {
   usePhone(tester);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-  final server = _Server((o) => _ok(o, failSendTo: failSendTo));
+  final server = _Server((o) => _ok(o, failSendTo: failSendTo, failStatuses: failStatuses));
   final scope = ProviderScope(
     overrides: [
       initialSessionProvider.overrideWithValue(
@@ -504,6 +506,35 @@ void main() {
             server.requests.where((r) => r.path.endsWith('/invite')),
             isEmpty,
           );
+        },
+      );
+
+      testWidgets(
+        'activity invite: when who is in cannot be checked nobody can be picked until Retry succeeds',
+        (tester) async {
+          // R-23: a failed status load read as "nobody is in", so someone
+          // already in could be invited again.
+          var failing = true;
+          final server = await _open(
+            tester,
+            brightness,
+            (c) => showInviteFriendsSheet(context: c, activityId: 'a1'),
+            failStatuses: () => failing,
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(find.text('Esha'), findsOneWidget);
+          expect(find.textContaining('Couldn’t check who is already in.'), findsOneWidget);
+          await tester.tap(find.text('Esha'));
+          await tester.pump();
+          expect(find.byType(SharePickerSendButton), findsNothing, reason: 'unknown statuses block picking');
+          failing = false;
+          await tester.tap(find.text('Retry'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(find.textContaining('Couldn’t check who is already in.'), findsNothing);
+          expect(find.text('Joined'), findsOneWidget, reason: 'the statuses arrived on Retry');
+          expect(find.text('Invited'), findsOneWidget);
+          expect(server.requests.where((r) => r.path.endsWith('/invite')), isEmpty);
         },
       );
 

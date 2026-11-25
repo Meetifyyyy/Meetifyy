@@ -144,8 +144,9 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
     final term = _search.text.trim();
     // A status can arrive after someone was picked; they drop out of the pick.
     final picked = {
-      for (final id in _selected)
-        if (_statusLabel(state.statuses[id]) == null) id,
+      if (!state.statusesUnknown)
+        for (final id in _selected)
+          if (_statusLabel(state.statuses[id]) == null) id,
     };
 
     final people = [
@@ -155,7 +156,9 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
           label: p.shownName,
           avatar: p.avatar,
           stateLabel: _statusLabel(state.statuses[p.id]),
-          disabled: _statusLabel(state.statuses[p.id]) != null,
+          // Unknown statuses block picking: someone already in could be
+          // picked again (InviteFriendsModal.jsx `statusUnknown`).
+          disabled: state.statusesUnknown || _statusLabel(state.statuses[p.id]) != null,
         ),
     ];
 
@@ -202,12 +205,22 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
               }),
             ),
           ),
-          if (picked.isNotEmpty || _failed)
+          if (picked.isNotEmpty || _failed || state.statusesUnknown)
             SharePickerFooter(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (state.statusesUnknown)
+                    SharePickerNotice(
+                      'Couldn’t check who is already in.',
+                      action: SharePickerLink(
+                        label: 'Retry',
+                        onTap: () => unawaited(
+                          ref.read(invitablePeopleProvider(widget.activityId).notifier).retryStatuses(),
+                        ),
+                      ),
+                    ),
                   if (_failed) const SharePickerNotice('Couldn’t send the invitations. Try again.'),
                   if (picked.isNotEmpty)
                     SharePickerSendButton(

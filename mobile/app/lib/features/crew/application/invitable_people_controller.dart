@@ -31,6 +31,7 @@ class InvitablePeopleState {
     this.statuses = const <String, ActivityInvitationStatusEntry>{},
     this.loading = false,
     this.error,
+    this.statusesUnknown = false,
   });
 
   final List<InvitablePerson> people;
@@ -38,17 +39,24 @@ class InvitablePeopleState {
   final bool loading;
   final Object? error;
 
+  /// The host's invitation statuses failed to load (or are reloading after a
+  /// failure): who is already in is unknown, so nobody can be picked
+  /// (InviteFriendsModal.jsx `statusUnknown`).
+  final bool statusesUnknown;
+
   InvitablePeopleState copyWith({
     List<InvitablePerson>? people,
     Map<String, ActivityInvitationStatusEntry>? statuses,
     bool? loading,
     Object? error = _sentinel,
+    bool? statusesUnknown,
   }) =>
       InvitablePeopleState(
         people: people ?? this.people,
         statuses: statuses ?? this.statuses,
         loading: loading ?? this.loading,
         error: identical(error, _sentinel) ? this.error : error,
+        statusesUnknown: statusesUnknown ?? this.statusesUnknown,
       );
 }
 
@@ -86,11 +94,14 @@ class InvitablePeopleController extends Notifier<InvitablePeopleState> {
         query: query.trim(),
         limit: 50,
       );
+      // A failed status load must not read as "nobody is in yet": it is
+      // reported (null) and picking stays blocked until a retry succeeds.
       final statusesFuture = (activityId != null && activityId!.isNotEmpty)
           ? api.activities
               .getInvitationStatuses(activityId!)
-              .catchError((_) => const <String, ActivityInvitationStatusEntry>{})
-          : Future<Map<String, ActivityInvitationStatusEntry>>.value(
+              .then<Map<String, ActivityInvitationStatusEntry>?>((s) => s)
+              .catchError((_) => null)
+          : Future<Map<String, ActivityInvitationStatusEntry>?>.value(
               const <String, ActivityInvitationStatusEntry>{},
             );
 
@@ -108,14 +119,31 @@ class InvitablePeopleController extends Notifier<InvitablePeopleState> {
       ];
       state = InvitablePeopleState(
         people: List<InvitablePerson>.unmodifiable(list),
-        statuses: statuses,
+        statuses: statuses ?? const <String, ActivityInvitationStatusEntry>{},
         loading: false,
+        statusesUnknown: statuses == null,
       );
     } on Object catch (err) {
       if (!ref.mounted || gen != _gen) return;
       state = state.copyWith(loading: false, error: err);
     }
   }
+
+  /// Loads the host's invitation statuses again after a failure.
+  Future<void> retryStatuses() async {
+    final id = activityId;
+    if (id == null || id.isEmpty) return;
+    final gen = _gen;
+    state = state.copyWith(statusesUnknown: true);
+    try {
+      final statuses = await ref.read(apiProvider).activities.getInvitationStatuses(id);
+      if (!ref.mounted || gen != _gen) return;
+      state = state.copyWith(statuses: statuses, statusesUnknown: false);
+    } on Object {
+      // Still unknown; the notice and its Retry stay.
+    }
+  }
 }
 
 const Object _sentinel = Object();
+
