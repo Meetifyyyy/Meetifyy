@@ -63,10 +63,21 @@ object SessionVault {
         }
     }
 
-    /** The values as read at start-up; waits for [preload] if it is still running. */
+    /**
+     * The values as read at start-up; waits for [preload] if it is still running.
+     *
+     * Used once: the next launch in this process (Dart started again while the
+     * process lives: Back out and reopen, a recreated activity, a hot restart)
+     * reads the vault afresh. Kept for the process, it handed every later launch
+     * the session as it was when the process began, so a refresh token rotated
+     * since was presented in its old form, the server took it for a replay and
+     * revoked the session (seen in the dev API log, 2026-11-25, R-05).
+     */
     fun launchValues(context: Context): Map<String, String?> {
         preload(context)
-        return preloaded!!.get()
+        val values = preloaded!!.get()
+        synchronized(this) { preloaded = null }
+        return values
     }
 
     fun read(context: Context, slot: String): String? =
@@ -78,12 +89,19 @@ object SessionVault {
             val sealed = seal(slot, value)
             check(prefs.edit().putString(slot, sealed).commit()) { "The session could not be written" }
         }.get()
+        forgetPreload()
     }
 
     fun delete(context: Context, slot: String) {
         worker.submit {
             check(prefs(context.applicationContext).edit().remove(slot).commit()) { "The session could not be removed" }
         }.get()
+        forgetPreload()
+    }
+
+    /** A preload read before a write is stale once the write lands. */
+    private fun forgetPreload() {
+        synchronized(this) { preloaded = null }
     }
 
     private fun prefs(context: Context): SharedPreferences =
