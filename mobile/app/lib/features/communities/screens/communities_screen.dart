@@ -496,7 +496,6 @@ class _YoursCommunitiesPaneState extends ConsumerState<_YoursCommunitiesPane>
                   child: CommunityRow(
                     key: ValueKey(item.id),
                     community: item,
-                    showMembership: false,
                   ),
                 );
               },
@@ -594,7 +593,6 @@ class _ExploreCommunitiesPaneState
                     child: CommunityRow(
                       key: ValueKey(item.id),
                       community: item,
-                      showMembership: false,
                     ),
                   );
                 }

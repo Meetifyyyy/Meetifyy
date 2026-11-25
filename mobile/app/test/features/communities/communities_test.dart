@@ -484,12 +484,14 @@ Map<String, Object?> _communityMap({
   String? lastPostAt,
   Map<String, Object?>? moderatorNotice,
   List<Map<String, Object?>>? members,
+  String? coverImage,
 }) =>
     {
       'id': id,
       'name': name,
       'description': description,
       'color': color,
+      'coverImage': ?coverImage,
       'ownerId': ownerId,
       'isPrivate': isPrivate,
       'isUniversity': isUniversity,
@@ -809,6 +811,52 @@ void main() {
         );
         expect(find.text('Discover your people'), findsOneWidget);
         expect(find.text('Robotics Lab'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'community cards are plain: name and a two-line description, no cover background, no member count, one fixed height',
+      (tester) async {
+        final adapter = _MockCommunitiesApiAdapter(
+          myCommunities: const [],
+          exploreCommunities: [
+            _communityMap(
+              id: 'c-2',
+              name: 'Robotics Lab',
+              description: 'Build bots and firmware together. ' * 8,
+              isJoined: false,
+              userRole: null,
+              memberCount: 1200,
+              coverImage: 'https://example.test/cover.jpg',
+            ),
+            _communityMap(id: 'c-3', name: 'Chess', description: 'Short.', isJoined: false, userRole: null),
+          ],
+        );
+        final env = await _pumpApp(tester, adapter: adapter);
+        env.router.go('/communities');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Explore'));
+        await tester.pumpAndSettle();
+
+        final rows = find.byType(CommunityRow);
+        expect(rows, findsNWidgets(2));
+        // Same height for a long and a short description.
+        expect(tester.getSize(rows.at(0)).height, 85.2);
+        expect(tester.getSize(rows.at(1)).height, 85.2);
+        // The cover is not painted behind the card, and the count is gone.
+        expect(find.descendant(of: rows.at(0), matching: find.byType(ImageFiltered)), findsNothing);
+        expect(find.textContaining('members'), findsNothing);
+        expect(find.textContaining('1.2K'), findsNothing);
+        // Bigger text, the description capped at two lines.
+        final name = tester.widget<Text>(find.descendant(of: rows.at(0), matching: find.text('Robotics Lab')));
+        expect(name.style!.fontSize, 17);
+        final desc = tester.widget<Text>(
+          find.descendant(of: rows.at(0), matching: find.textContaining('Build bots')),
+        );
+        expect(desc.style!.fontSize, 13.5);
+        expect(desc.maxLines, 2);
+        expect(desc.overflow, TextOverflow.ellipsis);
+        expect(tester.renderObject<RenderBox>(find.byWidget(desc)).size.height, lessThanOrEqualTo(13.5 * 1.25 * 2 + 1));
       },
     );
 

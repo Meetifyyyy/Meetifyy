@@ -116,7 +116,6 @@ class _CampusCommunitiesScreenState
                               const SizedBox(height: 10),
                           itemBuilder: (context, index) => CommunityRow(
                             community: state.communities[index],
-                            showMembership: false,
                           ),
                         ),
                       ),

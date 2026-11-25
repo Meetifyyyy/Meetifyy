@@ -328,7 +328,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                     const CommunityRowSkeleton(count: 1)
                   else if (discoverCommunities.isNotEmpty) ...[
                     for (final comm in discoverCommunities)
-                      CommunityRow(community: comm, showMembership: false),
+                      CommunityRow(community: comm),
                     const SizedBox(height: 10),
                   ],
                   Pressable(
