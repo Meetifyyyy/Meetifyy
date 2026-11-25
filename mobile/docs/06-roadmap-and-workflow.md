@@ -114,6 +114,10 @@ ships in a release build (a test enforces it at P12).
 
 ## 6. Working constraints on this machine
 
+- **Every `flutter test`, analyzer run and build goes through `tool/capped.sh`**
+  (a memory cap per command, default 1800 MB): an uncapped runaway test made
+  the kernel kill the whole terminal twice on 2026-11-25 (R-22). Agents too.
+
 - ~7 GB RAM: one heavy job at a time (Gradle build, `build_runner`, full test
   suites, the analyzer on the whole workspace); no full suites while a build
   runs; scratch databases on disk, not in `/tmp` (tmpfs).
