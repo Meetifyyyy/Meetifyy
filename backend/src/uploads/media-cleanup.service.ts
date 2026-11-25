@@ -6,7 +6,7 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { StorageProvider } from './providers/storage-provider.interface';
 import { config } from '../config';
@@ -46,10 +46,23 @@ export interface CleanupResult {
   errors: { key: string; error: string }[];
 }
 
+/**
+ * How long a post upload may stay unattached before it is taken for an
+ * abandoned one: the composer holds uploads only while it is open (drafts keep
+ * text and mentions, never media), so a day is far past any real use.
+ */
+export const UNATTACHED_UPLOAD_GRACE_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class MediaCleanupService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MediaCleanupService.name);
   private drainTimer?: NodeJS.Timeout;
+  private unattachedTimer?: NodeJS.Timeout;
+
+  /** How often every replica offers to sweep abandoned uploads; one does it. */
+  private static readonly UNATTACHED_INTERVAL_MS = 60 * 60 * 1000;
+  private static readonly UNATTACHED_LOCK_TTL_MS = 15 * 60 * 1000;
+  private static readonly UNATTACHED_BATCH = 100;
 
   /** How often every replica offers to drain owed deletes; one does it. */
   private static readonly DRAIN_INTERVAL_MS = 10 * 60 * 1000;
@@ -80,10 +93,24 @@ export class MediaCleanupService implements OnModuleInit, OnModuleDestroy {
     boot.unref?.();
     this.drainTimer = setInterval(pass, MediaCleanupService.DRAIN_INTERVAL_MS);
     this.drainTimer.unref?.();
+
+    const sweep = () =>
+      void traceBackground(
+        { name: 'task media.unattached-uploads', op: 'task' },
+        () => this.sweepUnattachedOnOneReplica(),
+      );
+    const firstSweep = setTimeout(sweep, 5 * 60_000);
+    firstSweep.unref?.();
+    this.unattachedTimer = setInterval(
+      sweep,
+      MediaCleanupService.UNATTACHED_INTERVAL_MS,
+    );
+    this.unattachedTimer.unref?.();
   }
 
   onModuleDestroy(): void {
     if (this.drainTimer) clearInterval(this.drainTimer);
+    if (this.unattachedTimer) clearInterval(this.unattachedTimer);
   }
 
   /**
@@ -939,6 +966,104 @@ export class MediaCleanupService implements OnModuleInit, OnModuleDestroy {
       );
     }
     return { done, failed };
+  }
+
+  /**
+   * Deletes post uploads nobody posted: the composer was closed or the app
+   * killed mid-upload, the one case the client cannot clean up after itself.
+   *
+   * Only `posts/`, where "in use" is exact (the row's `postId`). Chat media is
+   * named only inside message payloads, so it is never swept here.
+   *
+   * A candidate is a user's `posts/` row, unattached, older than the grace
+   * period; a thumbnail whose original is in a post is excluded in the query,
+   * so live thumbnails are never revisited. Each one is then checked against
+   * every reference the app knows (`isKeyReferencedInDb`), and its row is
+   * deleted ONLY if still unattached, which is the claim: a post that tries to
+   * attach it afterwards finds no row and fails cleanly ("not found"), instead
+   * of pointing at a deleted file. The object itself goes through the durable
+   * deletion queue, retried until gone.
+   */
+  async sweepUnattachedUploads(
+    now: Date = new Date(),
+  ): Promise<{ swept: string[] }> {
+    const cutoff = new Date(now.getTime() - UNATTACHED_UPLOAD_GRACE_MS);
+    const originals = [
+      'webp',
+      'jpg',
+      'jpeg',
+      'png',
+      'gif',
+      'mp4',
+      'webm',
+      'mov',
+    ];
+    const rows = await this.prisma.$queryRaw<
+      { objectKey: string }[]
+    >(Prisma.sql`
+      SELECT m."objectKey"
+      FROM "Media" m
+      WHERE m."objectKey" LIKE 'posts/%'
+        AND m."postId" IS NULL
+        AND m."ownerId" IS NOT NULL
+        AND m."createdAt" < ${cutoff}
+        AND NOT EXISTS (
+          SELECT 1 FROM "Media" b
+          WHERE b."postId" IS NOT NULL
+            AND m."objectKey" ~ '_thumb\.[A-Za-z0-9]+$'
+            AND b."objectKey" IN (${Prisma.join(
+              originals.map(
+                (ext) =>
+                  Prisma.sql`regexp_replace(m."objectKey", '_thumb\.[A-Za-z0-9]+$', '') || ${'.' + ext}`,
+              ),
+            )})
+        )
+      ORDER BY m."createdAt" ASC
+      LIMIT ${MediaCleanupService.UNATTACHED_BATCH}
+    `);
+
+    const swept: string[] = [];
+    for (const { objectKey } of rows) {
+      try {
+        if (this.isProtectedKey(objectKey)) continue;
+        if (await this.isKeyReferencedInDb(objectKey)) continue;
+        const keys = await this.prisma.$transaction(async (tx) => {
+          const claimed = await tx.media.deleteMany({
+            where: { objectKey, postId: null, createdAt: { lt: cutoff } },
+          });
+          if (claimed.count === 0) return [];
+          return this.recordPendingDeletions([objectKey], tx);
+        });
+        if (keys.length > 0) {
+          swept.push(objectKey);
+          this.drainSoon(keys);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `unattached upload sweep: kept ${objectKey}: ${errorMessage(err)}`,
+        );
+      }
+    }
+    if (swept.length > 0) {
+      this.logger.log(
+        `unattached upload sweep: removed ${swept.length} abandoned post upload(s)`,
+      );
+    }
+    return { swept };
+  }
+
+  /** One abandoned-upload pass, on one replica at a time. Never throws. */
+  private async sweepUnattachedOnOneReplica(): Promise<void> {
+    try {
+      await runOnOneReplica(
+        this.redis,
+        'media:unattached-uploads',
+        MediaCleanupService.UNATTACHED_LOCK_TTL_MS,
+        () => this.sweepUnattachedUploads(),
+      );
+    } catch (err) {
+      this.logger.error(`unattached upload sweep failed: ${errorMessage(err)}`);
+    }
   }
 
   /** One sweep pass, on one replica at a time. Never throws: it runs from a timer. */
