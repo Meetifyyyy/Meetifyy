@@ -21,6 +21,7 @@ import 'package:meetifyy/core/storage/app_directories.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/confessions/confessions.dart';
+import 'package:meetifyy/shared/widgets/floating_glass_card.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -534,6 +535,45 @@ void main() {
       h.realtime.emitted.where((e) => e.$1 == 'confessions:leave').length,
       1,
     );
+  });
+
+  testWidgets('Confession cards and the composer trigger wear the post card surface (FloatingGlassCard, 24 px)',
+      (tester) async {
+    final adapter = _MockConfessionsAdapter(
+      profileHandle: 'lunar.owl22',
+      confessions: [
+        _confessionMap(
+          id: 'cf-1',
+          handle: 'quiet.fox',
+          content: 'Coffee at Nescafe hits different after morning labs.',
+          reactions: const {'love': 0, 'funny': 0, 'sad': 0, 'surprised': 0, 'relatable': 0},
+        ),
+      ],
+    );
+    final h = await _pumpConfessionsApp(tester, adapter: adapter);
+    h.router.go('/campus/confessions');
+    await tester.pumpAndSettle();
+
+    // What the post card is built with (post_card.dart: FloatingGlassCard(child: ...)).
+    const post = FloatingGlassCard(child: SizedBox());
+    for (final host in [find.byType(ConfessionCard), find.byType(ConfessionComposerTrigger)]) {
+      expect(host, findsWidgets);
+      final glass = find.descendant(of: host.first, matching: find.byType(FloatingGlassCard));
+      expect(glass, findsOneWidget, reason: 'the shared card surface');
+      final card = tester.widget<FloatingGlassCard>(glass);
+      expect(card.radius, 24);
+      expect(card.radius, post.radius);
+      expect(card.showShadow, post.showShadow);
+      expect(card.clipChild, post.clipChild);
+      // No second, differently rounded surface of its own under it.
+      final own = find.descendant(
+        of: host.first,
+        matching: find.byWidgetPredicate(
+          (w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).borderRadius == BorderRadius.circular(16),
+        ),
+      );
+      expect(own, findsNothing);
+    }
   });
 
   testWidgets('Confessions reactions: 250 ms coalescing cancels cleanly & ReactionCountsSheet toggles',

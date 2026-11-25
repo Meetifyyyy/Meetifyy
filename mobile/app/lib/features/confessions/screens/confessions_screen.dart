@@ -19,6 +19,7 @@ import '../widgets/confession_card.dart';
 import '../widgets/confessions_deck.dart';
 import '../widgets/handle_mark.dart';
 import '../widgets/handle_setup.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 
 /// Anonymous campus Confessions flow (`/campus/confessions` &
 /// `/campus/confessions/:id`, `ConfessionsPage.jsx`).
@@ -223,13 +224,9 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                           const _ConfessionCardSkeleton(short: false),
                           const SizedBox(height: 8),
                         ] else if (state.focusedMissing) ...[
-                          Container(
+                          FloatingGlassCard(
+                            child: Padding(
                             padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: colors.bgWhite,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: colors.borderLight),
-                            ),
                             child: Text(
                               'This confession is no longer available.',
                               textAlign: TextAlign.center,
@@ -237,6 +234,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                                 size: 13.8,
                                 color: colors.textMuted,
                               ),
+                            ),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -273,15 +271,11 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                           const SizedBox(height: 8),
                           const _ConfessionCardSkeleton(short: false),
                         ] else if (feedItems.isEmpty && focused == null) ...[
-                          Container(
+                          FloatingGlassCard(
+                            child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 20,
                               vertical: 34,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.bgWhite,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: colors.borderLight),
                             ),
                             child: Column(
                               children: [
@@ -304,6 +298,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                                   ),
                                 ),
                               ],
+                            ),
                             ),
                           ),
                         ] else ...[
@@ -452,14 +447,9 @@ class _ConfessionCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
+    return FloatingGlassCard(
+      child: Padding(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.borderLight),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -490,6 +480,7 @@ class _ConfessionCardSkeleton extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

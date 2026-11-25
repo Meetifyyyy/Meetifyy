@@ -7,6 +7,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../domain/confession_rules.dart';
 import 'confession_reactions.dart';
 import 'handle_mark.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 
 /// One confession card (`ConfessionCard.jsx`).
 class ConfessionCard extends StatefulWidget {
@@ -94,33 +95,17 @@ class _ConfessionCardState extends State<ConfessionCard> {
     final bodyStyle = _bodyStyle(colors, sizeBucket);
     const brand = Color(confessionBrandHex);
 
-    return Container(
+    // The post card's own surface (24 px corners, sheen, rim, outline, the
+    // light-mode lift); a focused confession adds the brand ring over it.
+    return FloatingGlassCard(
+      child: Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: widget.highlight
-              ? brand.withValues(alpha: 0.65)
-              : colors.borderLight,
-          width: widget.highlight ? 1.5 : 1,
-        ),
-        boxShadow: colors.isDark
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color.fromRGBO(15, 23, 42, 0.04),
-                  blurRadius: 2,
-                  offset: Offset(0, 1),
-                ),
-                BoxShadow(
-                  color: Color.fromRGBO(15, 23, 42, 0.08),
-                  blurRadius: 24,
-                  spreadRadius: -16,
-                  offset: Offset(0, 8),
-                ),
-              ],
-      ),
+      foregroundDecoration: widget.highlight
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: brand.withValues(alpha: 0.65), width: 1.5),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -268,6 +253,7 @@ class _ConfessionCardState extends State<ConfessionCard> {
             ],
           ),
         ],
+      ),
       ),
     );
   }
