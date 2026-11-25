@@ -1,41 +1,61 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/config/app_config.dart';
-import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../shared/widgets/user_avatar.dart';
+import '../../../core/session/session_controller.dart';
+import '../../../shared/share/share_picker.dart';
+import '../../../shared/share/share_sheet.dart';
+import '../application/conversations_controller.dart';
 import '../application/group_details_controller.dart';
+import '../application/open_direct_message.dart';
 import '../domain/group_membership.dart';
+import 'forward_sheet.dart' show shareSentCloseDelay;
 
-/// Opens the Group Invite modal (`InviteModal.jsx`): copy/share 7-day invite link,
-/// send group invite card via DM (`POST /api/dm/invite`), or add members directly.
+/// Opens the Group Invite sheet (`InviteModal.jsx`): the share sheet's frame
+/// and look. Tap any number of people, then one button; with nobody picked the
+/// footer offers the group's 7-day invite link (Copy link, WhatsApp, ...).
 Future<void> showGroupInviteSheet(
   BuildContext context, {
   required String groupId,
   required GroupDetails details,
 }) {
-  return showDragSheet<void>(
+  return showSharePickerSheet<void>(
     context: context,
     semanticLabel: 'Invite to ${details.name}',
-    style: const DragSheetStyle(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-      bottomPadding: 20,
+    builder: (context) => SharePickerFrame(
+      onClose: () => DragSheet.maybeOf(context)?.close(),
+      child: _InviteSheetBody(groupId: groupId, initialDetails: details),
     ),
-    builder: (ctx) => _InviteSheetBody(groupId: groupId, initialDetails: details),
   );
 }
 
+enum _Delivery { sending, sent, member, failed }
+
+enum _Phase { idle, sending, sent, failed }
+
+/// Refusals no retry can change: the sheet stops and says why.
+String? _stopReason(Object error) {
+  if (error is! HttpFailure) return null;
+  switch ((error.code ?? '').toUpperCase()) {
+    case 'NOT_A_MEMBER':
+      return 'You’re no longer in this group.';
+    case 'GROUP_CLOSED':
+      return 'This group has ended.';
+    case 'GROUP_NOT_FOUND':
+      return 'This group no longer exists.';
+    case 'GROUP_FULL':
+      return groupFullMessage;
+  }
+  return null;
+}
+
 class _InviteSheetBody extends ConsumerStatefulWidget {
-  const _InviteSheetBody({
-    required this.groupId,
-    required this.initialDetails,
-  });
+  const _InviteSheetBody({required this.groupId, required this.initialDetails});
 
   final String groupId;
   final GroupDetails initialDetails;
@@ -47,390 +67,289 @@ class _InviteSheetBody extends ConsumerStatefulWidget {
 class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
   final TextEditingController _search = TextEditingController();
   final FocusNode _focus = FocusNode();
-  List<ConnectionUser> _connections = const <ConnectionUser>[];
-  final Set<String> _sentIds = <String>{};
-  final Set<String> _busyIds = <String>{};
-  bool _loadingUsers = true;
-  bool _creatingLink = false;
-  String? _inviteUrl;
+  final List<String> _selected = <String>[];
+  final Map<String, _Delivery> _delivery = <String, _Delivery>{};
+  late final String _operationId = newForwardOperationId();
+
+  List<ConnectionUser> _people = const <ConnectionUser>[];
+  bool _loading = true;
+  bool _loadFailed = false;
+  String _term = '';
+  int _gen = 0;
+  Timer? _debounce;
+  Timer? _closeTimer;
+
+  _Phase _phase = _Phase.idle;
+  String? _stopped;
+
+  String? _linkCode;
+  bool _linkFailed = false;
+  bool _linkLoading = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadConnections());
+    _focus.addListener(_rebuild);
+    unawaited(_loadPeople());
+    unawaited(_loadLink());
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _closeTimer?.cancel();
+    _focus.removeListener(_rebuild);
     _search.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  Future<void> _loadConnections() async {
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadPeople() async {
+    final gen = ++_gen;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
-      final list = await ref
-          .read(apiProvider)
-          .users
-          .getConnections(audience: 'message', limit: 50);
-      if (mounted) {
-        setState(() {
-          _connections = list;
-          _loadingUsers = false;
-        });
-      }
+      final list = await ref.read(apiProvider).users.getConnections(query: _term, limit: 50);
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _people = list;
+        _loading = false;
+      });
     } on Object {
-      if (mounted) setState(() => _loadingUsers = false);
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
     }
   }
 
-  Future<void> _copyInviteLink() async {
-    if (_creatingLink) return;
-    final toasts = ref.read(toastsProvider);
-    if (_inviteUrl != null) {
-      await Clipboard.setData(ClipboardData(text: _inviteUrl!));
-      if (!mounted) return;
-      toasts.notice('Invite link copied');
-      return;
-    }
-    setState(() => _creatingLink = true);
-    final link = await ref
-        .read(groupDetailsControllerProvider(widget.groupId).notifier)
-        .createInviteLink();
-    if (!mounted) return;
-    setState(() => _creatingLink = false);
-    if (link == null) return;
-
-    String origin = 'https://meetifyy.app';
+  // Fetched on opening: the server hands a member back their own link while it
+  // has a day left, so asking each time makes no new link.
+  Future<void> _loadLink() async {
+    setState(() {
+      _linkLoading = true;
+      _linkFailed = false;
+    });
     try {
-      final raw = ref.read(appConfigProvider).siteUrl.toString();
-      origin = raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
-    } on StateError {
-      // Fallback origin in tests.
-    }
-    final url = '$origin/g/${Uri.encodeComponent(link.code)}';
-    setState(() => _inviteUrl = url);
-    await Clipboard.setData(ClipboardData(text: url));
-    if (!mounted) return;
-    toasts.success('Invite link copied');
-  }
-
-  Future<void> _sendInviteCard(ConnectionUser user) async {
-    if (_busyIds.contains(user.id)) return;
-    setState(() => _busyIds.add(user.id));
-    try {
-      await ref.read(apiProvider).messages.sendGroupInviteCard(
-            targetUserId: user.id,
-            groupId: widget.groupId,
-          );
+      final link = await ref.read(apiProvider).messages.createGroupInviteLink(widget.groupId);
       if (!mounted) return;
       setState(() {
-        _busyIds.remove(user.id);
-        _sentIds.add(user.id);
+        _linkCode = link.code;
+        _linkLoading = false;
       });
-      ref.read(toastsProvider).success('Invite sent to ${user.shownName}');
-    } on ApiFailure catch (err) {
+    } on Object {
       if (!mounted) return;
-      setState(() => _busyIds.remove(user.id));
-      ref.read(toastsProvider).error(
-            err.message.isNotEmpty ? err.message : 'Could not send invite',
-          );
+      setState(() {
+        _linkLoading = false;
+        _linkFailed = true;
+      });
     }
   }
 
-  Future<void> _addDirectMember(ConnectionUser user) async {
-    if (_busyIds.contains(user.id)) return;
-    setState(() => _busyIds.add(user.id));
-    final ok = await ref
-        .read(groupDetailsControllerProvider(widget.groupId).notifier)
-        .addMembers([user.id]);
-    if (!mounted) return;
-    setState(() {
-      _busyIds.remove(user.id);
-      if (ok) _sentIds.add(user.id);
+  void _onQuery(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    // One request per pause in typing (250 ms); the database matches the term
+    // before its limit.
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      final term = value.trim();
+      if (!mounted || term == _term) return;
+      _term = term;
+      unawaited(_loadPeople());
     });
+  }
+
+  Future<_Delivery> _sendOne(String userId) async {
+    final clientId = 'inv_${_operationId}_$userId';
+    try {
+      await ref.read(apiProvider).messages.sendGroupInviteCard(
+            targetUserId: userId,
+            groupId: widget.groupId,
+            clientId: clientId.length > 128 ? clientId.substring(0, 128) : clientId,
+          );
+      return _Delivery.sent;
+    } on HttpFailure catch (err) {
+      if (err.code == 'ALREADY_MEMBER') return _Delivery.member;
+      rethrow;
+    }
+  }
+
+  Future<void> _send() async {
+    if (_stopped != null || _phase == _Phase.sending || _phase == _Phase.sent) return;
+    final targets = [
+      for (final id in _selected)
+        if (_delivery[id] != _Delivery.sent && _delivery[id] != _Delivery.member) id,
+    ];
+    if (targets.isEmpty) return;
+    setState(() {
+      _phase = _Phase.sending;
+      for (final id in targets) {
+        _delivery[id] = _Delivery.sending;
+      }
+    });
+    final results = await Future.wait([
+      for (final id in targets)
+        _sendOne(id).then<(_Delivery, Object?)>((d) => (d, null), onError: (Object e) => (_Delivery.failed, e)),
+    ]);
+    if (!mounted) return;
+    String? stop;
+    var anySent = false;
+    var allOk = true;
+    setState(() {
+      for (var i = 0; i < targets.length; i++) {
+        _delivery[targets[i]] = results[i].$1;
+        if (results[i].$1 == _Delivery.sent) anySent = true;
+        if (results[i].$1 == _Delivery.failed) {
+          allOk = false;
+          final err = results[i].$2;
+          if (err != null) stop ??= _stopReason(err);
+        }
+      }
+      _stopped = stop;
+      _phase = stop != null || !allOk ? _Phase.failed : _Phase.sent;
+    });
+    // A chat may have been opened for someone: the list picks it up.
+    if (anySent) unawaited(ref.read(conversationsProvider.notifier).refresh());
+    if (stop == null && allOk) {
+      _closeTimer = Timer(shareSentCloseDelay, () {
+        if (mounted) DragSheet.maybeOf(context)?.close();
+      });
+    }
+  }
+
+  void _toggle(String id) {
+    setState(() {
+      _phase = _Phase.idle;
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
+
+  String _siteOrigin() {
+    try {
+      final raw = ref.read(appConfigProvider).siteUrl.toString();
+      return raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+    } on StateError {
+      return 'https://meetifyy.app';
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final details = ref.watch(
-          groupDetailsControllerProvider(widget.groupId)
-              .select((s) => s.details),
-        ) ??
+    final details = ref.watch(groupDetailsControllerProvider(widget.groupId).select((s) => s.details)) ??
         widget.initialDetails;
-    final existingIds = <String>{
+    final existing = <String>{
       for (final m in details.memberDetails) m.userId,
       ...details.members,
     };
-    final q = _search.text.trim().toLowerCase();
-    final filtered = [
-      for (final u in _connections)
-        if (!existingIds.contains(u.id) &&
-            (q.isEmpty ||
-                u.shownName.toLowerCase().contains(q) ||
-                u.username.toLowerCase().contains(q)))
-          u,
+    final me = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
+    final recipients = [
+      for (final u in _people)
+        if (u.id != me && !existing.contains(u.id)) u,
     ];
-    final isFull = details.memberCount >= maxGroupMembers;
+    final busy = _phase == _Phase.sending;
+    final pending = _selected.where((id) => _delivery[id] != _Delivery.sent && _delivery[id] != _Delivery.member).length;
+    final failed = _selected.where((id) => _delivery[id] == _Delivery.failed).length;
+    final label = switch (_phase) {
+      _Phase.sending => 'Inviting…',
+      _Phase.sent => 'Invited',
+      _Phase.failed => 'Retry $failed ${failed == 1 ? 'invite' : 'invites'}',
+      _Phase.idle => pending <= 1 ? 'Invite' : 'Invite $pending',
+    };
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Invite to ${details.name}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: MeetifyyFonts.interStyle(
-              size: 18,
-              weight: FontWeight.w700,
-              color: colors.textMain,
-            ),
+    final people = [
+      for (final u in recipients)
+        SharePickerPerson(
+          key: u.id,
+          label: u.shownName,
+          avatar: u.avatar,
+          stateLabel: switch (_delivery[u.id]) {
+            _Delivery.sent => 'Invited',
+            _Delivery.member => 'In group',
+            _Delivery.failed => 'Not sent',
+            _ => null,
+          },
+          stateFailed: _delivery[u.id] == _Delivery.failed,
+        ),
+    ];
+
+    final Widget message;
+    if (_loadFailed) {
+      message = SharePickerMessage(
+        'Couldn’t load people.',
+        action: SharePickerLink(label: 'Retry', onTap: () => unawaited(_loadPeople())),
+      );
+    } else if (_loading) {
+      message = const SharePickerMessage('Searching…');
+    } else {
+      message = SharePickerMessage(_term.isNotEmpty ? 'No matching people.' : 'No one to invite yet.');
+    }
+
+    final stopped = _stopped;
+    final showFooter = _selected.isNotEmpty || !_focus.hasFocus || stopped != null;
+    Widget? footer;
+    if (showFooter) {
+      Widget action;
+      if (stopped != null) {
+        action = const SizedBox.shrink();
+      } else if (_selected.isNotEmpty) {
+        action = SharePickerSendButton(
+          label: label,
+          onTap: busy || _phase == _Phase.sent || pending == 0 ? null : () => unawaited(_send()),
+        );
+      } else if (_linkCode != null) {
+        final name = details.name.trim().isEmpty ? 'this group' : details.name.trim();
+        action = ShareDestinationsRow(
+          destinations: buildShareDestinations(
+            context,
+            link: '${_siteOrigin()}/g/${Uri.encodeComponent(_linkCode!)}',
+            title: '$name on Meetifyy',
+            text: 'Join $name on Meetifyy.',
           ),
-          const SizedBox(height: 12),
-          Pressable(
-            onTap: _creatingLink ? null : () => unawaited(_copyInviteLink()),
-            semanticLabel: 'Copy invite link',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: colors.bgSoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: colors.borderLight),
-              ),
-              child: Row(
-                children: [
-                  MeetifyyIcon(
-                    MeetifyyIcons.link2,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _creatingLink
-                              ? 'Generating link…'
-                              : (_inviteUrl ?? 'Copy 7-day invite link'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MeetifyyFonts.interStyle(
-                            size: 14,
-                            weight: FontWeight.w600,
-                            color: colors.primary,
-                          ),
-                        ),
-                        Text(
-                          'Anyone with the link can view this group',
-                          style: MeetifyyFonts.interStyle(
-                            size: 12,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  MeetifyyIcon(
-                    MeetifyyIcons.copy,
-                    size: 16,
-                    color: colors.textMuted,
-                  ),
-                ],
-              ),
-            ),
+        );
+      } else if (_linkFailed) {
+        action = SharePickerLinkPending(
+          text: 'Couldn’t get an invite link.',
+          action: SharePickerLink(label: 'Retry', onTap: _linkLoading ? null : () => unawaited(_loadLink())),
+        );
+      } else {
+        action = const SharePickerLinkPending(text: 'Getting the invite link…');
+      }
+      footer = SharePickerFooter(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [if (stopped != null) SharePickerNotice(stopped), action],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SharePickerSearch(
+          controller: _search,
+          focusNode: _focus,
+          semanticLabel: 'Search people',
+          onChanged: _onQuery,
+        ),
+        Expanded(
+          child: SharePickerGrid(
+            people: people,
+            selected: _selected.toSet(),
+            busy: busy || stopped != null,
+            onToggle: (p) => _toggle(p.key),
+            message: message,
           ),
-          const SizedBox(height: 12),
-          Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: colors.bgSoft,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: colors.borderLight),
-            ),
-            child: Row(
-              children: [
-                MeetifyyIcon(
-                  MeetifyyIcons.search,
-                  size: 16,
-                  color: colors.textMuted,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      if (_search.text.isEmpty)
-                        Text(
-                          'Search connections…',
-                          style: MeetifyyFonts.interStyle(
-                            size: 13.5,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      EditableText(
-                        controller: _search,
-                        focusNode: _focus,
-                        maxLines: 1,
-                        onChanged: (_) => setState(() {}),
-                        style: MeetifyyFonts.interStyle(
-                          size: 13.5,
-                          color: colors.textMain,
-                        ),
-                        cursorColor: colors.primary,
-                        backgroundCursorColor: colors.primary,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Flexible(
-            child: _loadingUsers
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: MeetifyySpinner(size: 24),
-                    ),
-                  )
-                : filtered.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Center(
-                          child: Text(
-                            isFull
-                                ? groupFullMessage
-                                : 'No connections available to invite',
-                            textAlign: TextAlign.center,
-                            style: MeetifyyFonts.interStyle(
-                              size: 13.5,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: filtered.length,
-                        addAutomaticKeepAlives: false,
-                        itemBuilder: (context, index) {
-                          final u = filtered[index];
-                          final sent = _sentIds.contains(u.id);
-                          final busy = _busyIds.contains(u.id);
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                UserAvatar(
-                                  avatar: u.avatar,
-                                  size: 40,
-                                  name: u.shownName,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        u.shownName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: MeetifyyFonts.interStyle(
-                                          size: 14,
-                                          weight: FontWeight.w600,
-                                          color: colors.textMain,
-                                        ),
-                                      ),
-                                      Text(
-                                        '@${u.username}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: MeetifyyFonts.interStyle(
-                                          size: 12,
-                                          color: colors.textMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (details.isAdmin && !isFull) ...[
-                                  Pressable(
-                                    onTap: (busy || sent)
-                                        ? null
-                                        : () => unawaited(_addDirectMember(u)),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colors.bgSoft,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        border: Border.all(
-                                          color: colors.borderLight,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        sent ? 'Added' : 'Add',
-                                        style: MeetifyyFonts.interStyle(
-                                          size: 12,
-                                          weight: FontWeight.w600,
-                                          color: sent
-                                              ? colors.textMuted
-                                              : colors.textMain,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                Pressable(
-                                  onTap: (busy || sent)
-                                      ? null
-                                      : () => unawaited(_sendInviteCard(u)),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: sent
-                                          ? colors.bgSoft
-                                          : colors.primary,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      busy
-                                          ? '…'
-                                          : (sent ? 'Sent' : 'Invite'),
-                                      style: MeetifyyFonts.interStyle(
-                                        size: 12,
-                                        weight: FontWeight.w600,
-                                        color: sent
-                                            ? colors.textMuted
-                                            : const Color(0xFFFFFFFF),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-          ),
-        ],
-      ),
+        ),
+        ?footer,
+      ],
     );
   }
 }
