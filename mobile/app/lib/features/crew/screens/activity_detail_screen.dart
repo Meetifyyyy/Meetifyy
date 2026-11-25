@@ -26,6 +26,7 @@ import '../domain/crew_tabs.dart';
 import '../sheets/invite_friends_sheet.dart';
 import '../widgets/activity_discussion.dart';
 import '../widgets/rsvp_buttons.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
 
 /// `/crew/:id` — always-dark ambient liquid-glass Activity Detail screen
 /// (`ActivityDetailPage.jsx` + `ActivityDetailPage.module.css`).
@@ -385,10 +386,11 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                   onTap: activity.creator!.profileAvailable &&
                                           activity.creator!.username.isNotEmpty
                                       ? () => unawaited(
-                                            context.push(
+                                            context.openPage(
                                               Routes.userProfile(
                                                 activity.creator!.username,
                                               ),
+                                              effect: PageEffect.none,
                                             ),
                                           )
                                       : null,
@@ -503,7 +505,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                       .loadMoreNotGoing(),
                                 ),
                                 onUserTap: (username) => unawaited(
-                                  context.push(Routes.userProfile(username)),
+                                  context.openPage(Routes.userProfile(username), effect: PageEffect.none),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -520,7 +522,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                         ? 'This activity has ended.'
                                         : 'Join this activity to take part in the discussion.'),
                                 onUserTap: (username) => unawaited(
-                                  context.push(Routes.userProfile(username)),
+                                  context.openPage(Routes.userProfile(username), effect: PageEffect.none),
                                 ),
                               ),
                             ],

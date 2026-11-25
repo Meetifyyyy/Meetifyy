@@ -18,6 +18,7 @@ import '../application/conversations_controller.dart';
 import '../application/open_direct_message.dart';
 import '../domain/conversation_url.dart';
 import '../domain/group_membership.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
 
 const int _recentLimit = 10;
 const int _groupNameMaxLength = 120;
@@ -267,8 +268,9 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
         partner: user.toPartner(),
       );
     } else if (router != null) {
-      await router.push<void>(
+      await router.openPage<void>(
         '${Routes.messages}/new?user=${Uri.encodeQueryComponent(user.id)}',
+        effect: PageEffect.none,
       );
     }
   }
@@ -308,7 +310,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
       DragSheet.maybeOf(context)?.close();
       unawaited(ref.read(conversationsProvider.notifier).refresh());
       if (nav != null && created.canonicalId.isNotEmpty) {
-        unawaited(nav.push<void>(generateConversationUrl(created)));
+        unawaited(nav.openPage<void>(generateConversationUrl(created), effect: PageEffect.none));
       }
     } on ApiFailure catch (err) {
       if (!mounted) return;

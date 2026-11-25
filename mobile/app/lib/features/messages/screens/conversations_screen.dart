@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -13,6 +12,7 @@ import '../application/conversations_controller.dart';
 import '../domain/conversation_url.dart';
 import '../sheets/new_message_sheet.dart';
 import '../widgets/conversation_tile.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
 
 /// Primary `/messages` inbox tab (`MessagesRoute.jsx` + `ConversationList.module.css`).
 class ConversationsScreen extends ConsumerStatefulWidget {
@@ -372,8 +372,9 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                                   onTap: () {
                                     _unfocusSearch();
                                     unawaited(
-                                      context.push<void>(
+                                      context.openPage<void>(
                                         generateConversationUrl(conv),
+                                        effect: PageEffect.none,
                                       ),
                                     );
                                   },

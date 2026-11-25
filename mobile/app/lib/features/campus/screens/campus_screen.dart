@@ -195,16 +195,16 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
             createButtonKey: _createBtnKey,
             onCreatePressed: () => unawaited(_openCreateMenu(isCampusRep)),
             onOpenConfessions: () => unawaited(
-              context.push<void>(Routes.confessions),
+              context.openPage<void>(Routes.confessions, effect: PageEffect.none),
             ),
             onOpenEvents: () => unawaited(
-              context.push<void>(Routes.campusEvents),
+              context.openPage<void>(Routes.campusEvents, effect: PageEffect.none),
             ),
             onOpenDirectory: () => unawaited(
-              context.push<void>(Routes.campusDirectory),
+              context.openPage<void>(Routes.campusDirectory, effect: PageEffect.none),
             ),
             onOpenCommunities: () => unawaited(
-              context.push<void>(Routes.campusCommunities),
+              context.openPage<void>(Routes.campusCommunities, effect: PageEffect.none),
             ),
           ),
           Expanded(
@@ -271,9 +271,8 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                           return _SuggestedPersonCard(
                             user: person,
                             onTap: () => unawaited(
-                              context.push<void>(
+                              context.openPage<void>(
                                 Routes.userProfile(person.username),
-                                extra: const PageOpen(),
                               ),
                             ),
                           );
@@ -283,7 +282,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                   const SizedBox(height: 8),
                   Pressable(
                     onTap: () =>
-                        unawaited(context.push<void>(Routes.campusDirectory)),
+                        unawaited(context.openPage<void>(Routes.campusDirectory, effect: PageEffect.none)),
                     semanticLabel: 'View directory',
                     child: Container(
                       width: double.infinity,
@@ -318,7 +317,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                     title: 'discover communities',
                     onSeeAll: hub.communities.isNotEmpty
                         ? () => unawaited(
-                              context.push<void>(Routes.campusCommunities),
+                              context.openPage<void>(Routes.campusCommunities, effect: PageEffect.none),
                             )
                         : null,
                     seeAllLabel: 'See all campus communities',
@@ -396,7 +395,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                     title: 'campus events',
                     onSeeAll: hasUpcoming
                         ? () => unawaited(
-                              context.push<void>(Routes.campusEvents),
+                              context.openPage<void>(Routes.campusEvents, effect: PageEffect.none),
                             )
                         : null,
                     seeAllLabel: 'See all campus events',
@@ -442,9 +441,8 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                           _CampusActivityPreviewCard(
                             activity: hub.activities[i],
                             onTap: () => unawaited(
-                              context.push<void>(
+                              context.openPage<void>(
                                 Routes.activity(hub.activities[i].id),
-                                extra: const PageOpen(),
                               ),
                             ),
                           ),

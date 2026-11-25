@@ -20,11 +20,56 @@ class PageOpen {
 }
 
 /// Opening pages the way the web's `usePageTransition().open` does.
+///
+/// This is the app's ONLY way to put a page on the stack: `push` on a router
+/// or context is rejected by the workspace rules (conventions.dart), so the
+/// guard below cannot be bypassed.
 extension OpenPage on BuildContext {
   /// Pushes [location] with [effect]; the page closes with the same effect
-  /// from its back button or Android back. Completes when it is popped.
+  /// from its back button or Android back. Completes when it is popped, or at
+  /// once with null when [location] is the page already on top (see
+  /// [RouterOpenPage.openPage]).
   Future<T?> openPage<T extends Object?>(String location, {PageEffect effect = PageEffect.slide, Object? data}) =>
-      GoRouter.of(this).push<T>(location, extra: PageOpen(effect: effect, data: data));
+      GoRouter.of(this).openPage<T>(location, effect: effect, data: data);
+}
+
+/// The same for code that holds the router rather than a context.
+extension RouterOpenPage on GoRouter {
+  /// A page that opens the page it is already on would stack a copy, and Back
+  /// would then have to be pressed once per copy (a profile linking to its own
+  /// profile, a post to itself). It is the same screen, so nothing opens:
+  /// completes with null. A different location (another id, another query)
+  /// is a different screen and stacks as usual.
+  Future<T?> openPage<T extends Object?>(String location, {PageEffect effect = PageEffect.slide, Object? data}) {
+    if (isShowing(location)) return Future<T?>.value();
+    return push<T>(location, extra: PageOpen(effect: effect, data: data));
+  }
+
+  /// Whether [location] is the page on top of the stack: same path and same
+  /// query (the order of query parameters does not matter).
+  bool isShowing(String location) => sameLocation(topUri, Uri.parse(location));
+
+  /// The location of the page on top. `currentConfiguration.uri` stays at the
+  /// location last reached by `go`: a pushed page keeps its own location inside
+  /// its [ImperativeRouteMatch], so a push has to be looked for there.
+  Uri get topUri {
+    final list = routerDelegate.currentConfiguration;
+    if (list.matches.isEmpty) return list.uri;
+    final top = list.last;
+    return top is ImperativeRouteMatch ? top.matches.uri : list.uri;
+  }
+}
+
+/// Two locations name the same screen when path and query match; a trailing
+/// slash, the fragment and the order of query parameters are not part of it.
+bool sameLocation(Uri a, Uri b) {
+  String path(Uri u) => u.path.length > 1 && u.path.endsWith('/') ? u.path.substring(0, u.path.length - 1) : u.path;
+  String query(Uri u) {
+    final keys = u.queryParametersAll.keys.toList()..sort();
+    return [for (final k in keys) '$k=${(u.queryParametersAll[k]!.toList()..sort()).join(',')}'].join('&');
+  }
+
+  return path(a) == path(b) && query(a) == query(b);
 }
 
 /// A page with one of the app's transitions (mobile/docs/01-inventory/

@@ -96,9 +96,16 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     }
   }
 
-  void _openAbout(CommunityDetail comm) {
-    unawaited(
-      Navigator.of(context).push<void>(
+  /// True while the About page is open, so a second tap (or a link on the page
+  /// back to itself) cannot stack another copy: Back would be needed once per
+  /// copy.
+  bool _aboutOpen = false;
+
+  Future<void> _openAbout(CommunityDetail comm) async {
+    if (_aboutOpen) return;
+    _aboutOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
         MeetifyyPage<void>(
           effect: PageEffect.slide,
           name: 'community_about_${comm.id}',
@@ -107,8 +114,10 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             initialCommunity: comm,
           ),
         ).createRoute(context),
-      ),
-    );
+      );
+    } finally {
+      _aboutOpen = false;
+    }
   }
 
   Future<void> _openMuteSheet(CommunityDetailController ctrl) async {

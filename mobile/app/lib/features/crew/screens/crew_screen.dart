@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -190,7 +189,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   }
 
   void _openDetail(CrewActivity activity) {
-    unawaited(context.push(Routes.activity(activity.id)));
+    unawaited(context.openPage(Routes.activity(activity.id), effect: PageEffect.none));
   }
 
   @override
@@ -249,7 +248,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                         ),
                         Pressable(
                           onTap: () => unawaited(
-                            context.push(Routes.crewSearch),
+                            context.openPage(Routes.crewSearch, effect: PageEffect.none),
                           ),
                           pressedScale: 0.94,
                           semanticLabel: 'Search activities',

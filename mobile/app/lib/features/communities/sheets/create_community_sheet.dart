@@ -271,7 +271,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
       final router = GoRouter.of(context);
       widget.onClose();
       unawaited(
-        router.push<void>(Routes.community(created.id), extra: const PageOpen()),
+        router.openPage<void>(Routes.community(created.id)),
       );
     } on ApiFailure catch (f) {
       if (!mounted) return;

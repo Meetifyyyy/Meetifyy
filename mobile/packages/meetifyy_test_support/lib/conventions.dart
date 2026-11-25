@@ -88,6 +88,10 @@ CheckResult checkCodeRules(String mobileRoot) {
   var files = 0;
   final pullCall = RegExp(r'\b(?:RefreshRing|PullToRefresh|AppPullToRefresh)\(');
   final pullOwnSize = RegExp(r'\b(?:size|ringSize|bare|dimension)\s*:');
+  final pushRoute = RegExp(
+    r'\b(?:Navigator\s*\.\s*(?:of|maybeOf)\s*\([^)]*\)|Navigator|GoRouter\s*\.\s*(?:of|maybeOf)\s*\([^)]*\)'
+    r'|context|router|nav|widget\.router)\s*\.\s*(?:push|pushNamed|pushReplacement|pushReplacementNamed|pushAndRemoveUntil)\s*[(<]',
+  );
   final freshKey = RegExp(r'\bnewIdempotencyKey\(');
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
@@ -107,6 +111,18 @@ CheckResult checkCodeRules(String mobileRoot) {
               'a screen never sets its own size or a round backing',
             );
           }
+        }
+      }
+      if (!_mayPushRoutes(path)) {
+        final text = [for (final l in lines) l.split('//').first].join('\n');
+        for (final m in pushRoute.allMatches(text)) {
+          final line = '\n'.allMatches(text.substring(0, m.start)).length + 1;
+          violations.add(
+            '$path:$line: pages open with context.openPage / router.openPage '
+            '(app/router/transitions/meetifyy_page.dart), never push: it is the one entry point that refuses '
+            'to stack a screen on itself, so Back is not needed once per copy. Sheets and dialogs use '
+            'showDragSheet / showPopoverMenu',
+          );
         }
       }
       // "Check your connection" is true only of a connection failure; a file
@@ -134,6 +150,24 @@ CheckResult checkCodeRules(String mobileRoot) {
   }
   return (files: files, violations: violations);
 }
+
+/// Files that may push a route themselves: the one helper, the design
+/// system's own overlay APIs (sheets, menus), and the few screens that put
+/// their own full-screen modal route on the root navigator (not a router
+/// page: no URL, no deep link, nothing a link on the screen can repeat).
+bool _mayPushRoutes(String path) =>
+    path.startsWith('packages/meetifyy_ui/') ||
+    const {
+      'app/lib/app/router/transitions/meetifyy_page.dart',
+      'app/lib/shared/media/media_cropper.dart',
+      'app/lib/shared/media/viewer/media_viewer_sheet.dart',
+      'app/lib/features/campus_events/sheets/event_form_sheet.dart',
+      'app/lib/features/confessions/sheets/confession_composer.dart',
+      'app/lib/features/dev_lab/screens/component_lab_screen.dart',
+      // The community About sub-page: a local page of the community screen,
+      // guarded there against opening twice.
+      'app/lib/features/communities/screens/community_detail_screen.dart',
+    }.contains(path);
 
 /// The calls matching [start] in [lines] as (1-based line, text of the call up
 /// to its closing parenthesis), comments dropped. Only the call's own

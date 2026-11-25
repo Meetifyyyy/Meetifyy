@@ -54,6 +54,28 @@ void main() {
     expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/own_size.dart'});
   });
 
+  test('pages open only through openPage; push is refused outside the helper (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final lib = Directory('${probe.path}/app/lib/features')..createSync(recursive: true);
+    File('${lib.path}/bypass.dart').writeAsStringSync(
+      'void a(BuildContext context) => context.push<void>(Routes.x);\n'
+      'void b(GoRouter router) => router.push(Routes.x);\n'
+      'void c(BuildContext context) => GoRouter.of(context).push(Routes.x);\n'
+      'void d(BuildContext context) => Navigator.of(context, rootNavigator: true)\n    .push<void>(route);\n'
+      'void e(BuildContext context) => Navigator.push(context, route);\n',
+    );
+    File('${lib.path}/fine.dart').writeAsStringSync(
+      'void a(BuildContext context) => context.openPage<void>(Routes.x);\n'
+      'void b(GoRouter router) => router.go(Routes.x);\n'
+      'void c() => _waveform.push(1.0);\n'
+      'void d(BuildContext context) => Navigator.of(context).pop();\n',
+    );
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(5), reason: result.violations.join('\n'));
+    expect(result.violations.every((v) => v.startsWith('app/lib/features/bypass.dart:')), isTrue);
+  });
+
   test('tests set the screen with usePhone()', () {
     final result = checkTestConventions(root);
     expect(result.files, greaterThan(40));

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/feedback/toasts.dart';
@@ -12,6 +11,8 @@ import '../../../core/session/session_controller.dart';
 import '../../../shared/gates/verification_sheet.dart';
 import '../domain/conversation_url.dart';
 import 'conversations_controller.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 const int maxClientIdLength = 128;
 
@@ -72,7 +73,7 @@ Future<void> openDirectMessage(
   final convs = ref.read(conversationsProvider);
   for (final c in convs.items) {
     if (!c.isGroup && c.targetUser?.id == targetUserId) {
-      if (context.mounted) unawaited(context.push<void>(generateConversationUrl(c)));
+      if (context.mounted) unawaited(context.openPage<void>(generateConversationUrl(c), effect: PageEffect.none));
       return;
     }
   }
@@ -98,8 +99,9 @@ Future<void> openDirectMessage(
     if (existing != null && existing.publicId.isNotEmpty) {
       final slug = slugifyConversationName(resolvedPartner?.shownName);
       unawaited(
-        context.push<void>(
+        context.openPage<void>(
           '/messages/$slug/${Uri.encodeComponent(existing.publicId)}',
+          effect: PageEffect.none,
         ),
       );
       return;
@@ -109,7 +111,7 @@ Future<void> openDirectMessage(
   }
 
   if (context.mounted) {
-    unawaited(context.push<void>(generateDraftConversationUrl(targetUserId)));
+    unawaited(context.openPage<void>(generateDraftConversationUrl(targetUserId), effect: PageEffect.none));
   }
 }
 

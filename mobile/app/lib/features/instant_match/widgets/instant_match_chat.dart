@@ -17,6 +17,7 @@ import '../domain/conversation_starters.dart';
 import '../domain/match_constants.dart';
 import '../domain/unread_rules.dart';
 import 'art/im_icons.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
 
 /// Full-screen Instant Match ephemeral chat overlay (`InstantMatchChat.jsx` +
 /// `InstantMatchChatSurface.jsx`).
@@ -69,7 +70,7 @@ class _InstantMatchChatOverlayState
   void _openPartnerProfile(String username) {
     if (username.isEmpty) return;
     // Push profile before closing overlay so Home never flashes between them.
-    unawaited(widget.router.push(Routes.userProfile(username)));
+    unawaited(widget.router.openPage(Routes.userProfile(username), effect: PageEffect.none));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(instantMatchProvider.notifier).closeMatchChat();

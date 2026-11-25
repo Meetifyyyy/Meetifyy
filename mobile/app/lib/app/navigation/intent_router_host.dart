@@ -17,6 +17,8 @@ import '../../features/instant_match/instant_match.dart';
 import '../../features/messages/messages.dart';
 import '../../features/notifications/notifications.dart';
 import '../../shared/island/island_controller.dart';
+import '../router/transitions/meetifyy_page.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 /// App-level coordinator wiring:
 /// - Push notification taps (cold start + warm) and Android App Links (`app.meetifyy/deep_links`)
@@ -282,7 +284,7 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
         isActivityJoinNotification(notif) || notif.type == 'ACTIVITY_INVITE';
     final target = notificationTargetPath(notif);
     void openTarget() {
-      unawaited(widget.router.push<void>(target ?? '/notifications'));
+      unawaited(widget.router.openPage<void>(target ?? '/notifications', effect: PageEffect.none));
     }
 
     if (isJoinOrInvite) {
@@ -484,7 +486,7 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
             body: snippet,
             priority: IslandPriority.message,
             relevantPath: targetPath,
-            onOpen: () => unawaited(widget.router.push<void>(targetPath)),
+            onOpen: () => unawaited(widget.router.openPage<void>(targetPath, effect: PageEffect.none)),
           ),
         );
   }

@@ -16,6 +16,7 @@ import '../application/crew_search_controller.dart';
 import '../domain/crew_tabs.dart';
 import '../widgets/crew_card.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
 
 /// `/crew/search` — full-bleed activity search (`CrewSearchRoute.jsx`).
 class CrewSearchScreen extends ConsumerStatefulWidget {
@@ -402,7 +403,7 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                           CrewCard(
                             activity: items[i],
                             onTap: () => unawaited(
-                              context.push(Routes.activity(items[i].id)),
+                              context.openPage(Routes.activity(items[i].id), effect: PageEffect.none),
                             ),
                           ),
                         ],

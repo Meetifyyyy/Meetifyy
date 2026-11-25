@@ -12,6 +12,7 @@ import '../../../shared/gates/verification_sheet.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/group_invite_controller.dart';
 import '../domain/conversation_url.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
 
 /// Opens the group preview bottom sheet from a group invite card (`GroupPreviewSheet.jsx`).
 Future<void> showGroupPreviewSheet(
@@ -345,7 +346,7 @@ class _GroupPreviewContent extends ConsumerWidget {
           if (replaceOnOpen) {
             router.go(route);
           } else {
-            unawaited(router.push<void>(route));
+            unawaited(router.openPage<void>(route, effect: PageEffect.none));
           }
         }
         onClose?.call();
@@ -374,7 +375,7 @@ class _GroupPreviewContent extends ConsumerWidget {
           if (replaceOnOpen) {
             router.go(route);
           } else {
-            unawaited(router.push<void>(route));
+            unawaited(router.openPage<void>(route, effect: PageEffect.none));
           }
         }
         onClose?.call();

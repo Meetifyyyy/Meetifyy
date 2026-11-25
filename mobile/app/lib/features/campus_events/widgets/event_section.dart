@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -182,9 +181,8 @@ class _CampusEventSectionState extends ConsumerState<CampusEventSection> {
                   event: ev,
                   canManage: widget.canManage,
                   onTap: () => unawaited(
-                    context.push<void>(
+                    context.openPage<void>(
                       Routes.campusEvent(ev.id),
-                      extra: const PageOpen(),
                     ),
                   ),
                   onEdit: widget.canManage

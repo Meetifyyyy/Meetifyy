@@ -188,11 +188,10 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                                       entry.user.username!.isEmpty
                                   ? null
                                   : () => unawaited(
-                                        context.push<void>(
+                                        context.openPage<void>(
                                           Routes.userProfile(
                                             entry.user.username!,
                                           ),
-                                          extra: const PageOpen(),
                                         ),
                                       ),
                             );
