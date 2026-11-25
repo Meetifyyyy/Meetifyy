@@ -37,6 +37,23 @@ void main() {
     expect(result.violations.single, startsWith('app/lib/blind.dart:1:'));
   });
 
+  test('every pull-to-refresh draws the one ring size, without a backing (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final lib = Directory('${probe.path}/app/lib')..createSync(recursive: true);
+    File('${lib.path}/own_size.dart').writeAsStringSync(
+      'Widget a() => RefreshRing(progress: p, size: 40);\n'
+      'Widget b() => AppPullToRefresh(\n  onRefresh: r,\n  bare: true,\n  child: x);\n',
+    );
+    File('${lib.path}/fine.dart').writeAsStringSync(
+      'Widget a() => RefreshRing(progress: p);\n'
+      'Widget b() => AppPullToRefresh(onRefresh: r, child: ListView(padding: const EdgeInsets.all(1), children: [SizedBox(size: 3)]));\n',
+    );
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(2));
+    expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/own_size.dart'});
+  });
+
   test('tests set the screen with usePhone()', () {
     final result = checkTestConventions(root);
     expect(result.files, greaterThan(40));

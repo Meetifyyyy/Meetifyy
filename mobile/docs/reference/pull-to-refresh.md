@@ -34,7 +34,7 @@ colour (Messages, Profile); `canvas` (default) shows the app background.
 44 px box, parked 54 px above the content and moved down with it; scale
 `0.6 + 0.4 · min(1, d / 40)`, opacity `min(1, d / 26)`.
 
-The ring (`RefreshRing`, 34 px, SVG viewBox 36): track r 15, 1.75 stroke in
+The ring (`RefreshRing`, 30 px on every screen (`PullMetrics.ringSize`, owner 2026-11-26; no round backing; the post view lifts it with `ringGap`), SVG viewBox 36): track r 15, 1.75 stroke in
 `--color-border`; the arc in `#00C3FF → #2E7BFF (55 %) → #5C47FA`, round caps,
 drawn from twelve o'clock as `progress` goes to 1 while the dial turns up to
 270°. Armed (72 px): one pulse 1 → 1.14 → 1 over 0.34 s

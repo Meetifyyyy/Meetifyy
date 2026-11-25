@@ -86,6 +86,8 @@ CheckResult checkCodeRules(String mobileRoot) {
   ];
   final violations = <String>[];
   var files = 0;
+  final pullCall = RegExp(r'\b(?:RefreshRing|PullToRefresh|AppPullToRefresh)\(');
+  final pullOwnSize = RegExp(r'\b(?:size|ringSize|bare|dimension)\s*:');
   final freshKey = RegExp(r'\bnewIdempotencyKey\(');
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
@@ -97,6 +99,16 @@ CheckResult checkCodeRules(String mobileRoot) {
       final path = _relative(file.absolute.path);
       final inApi = path.startsWith('packages/meetifyy_api/lib/src/transport/');
       final lines = file.readAsLinesSync();
+      if (path != 'packages/meetifyy_ui/lib/src/components/feedback/pull_to_refresh.dart') {
+        for (final (line, call) in _calls(lines, pullCall)) {
+          if (pullOwnSize.hasMatch(call)) {
+            violations.add(
+              '$path:$line: every pull-to-refresh draws the same ring (PullMetrics.ringSize); '
+              'a screen never sets its own size or a round backing',
+            );
+          }
+        }
+      }
       // "Check your connection" is true only of a connection failure; a file
       // that says it must tell the failures apart (retryHint, isConnectionFailure).
       final tellsFailuresApart = lines.any(connectionAware.hasMatch);
@@ -121,6 +133,41 @@ CheckResult checkCodeRules(String mobileRoot) {
     }
   }
   return (files: files, violations: violations);
+}
+
+/// The calls matching [start] in [lines] as (1-based line, text of the call up
+/// to its closing parenthesis), comments dropped. Only the call's own
+/// arguments count: a nested `PullToRefresh(...)` is a call of its own, but
+/// arguments of a child widget inside the call are part of its text, so
+/// patterns use named arguments the call alone has.
+Iterable<(int, String)> _calls(List<String> lines, RegExp start) sync* {
+  final code = [for (final l in lines) l.split('//').first];
+  final text = code.join('\n');
+  final starts = <int>[];
+  var offset = 0;
+  for (final l in code) {
+    starts.add(offset);
+    offset += l.length + 1;
+  }
+  for (final m in start.allMatches(text)) {
+    var depth = 1;
+    var i = m.end;
+    // Top-level arguments only: skip what is inside nested brackets.
+    final top = StringBuffer();
+    while (i < text.length && depth > 0) {
+      final c = text[i];
+      if (c == '(' || c == '[' || c == '{') {
+        depth++;
+      } else if (c == ')' || c == ']' || c == '}') {
+        depth--;
+      } else if (depth == 1) {
+        top.write(c);
+      }
+      i++;
+    }
+    final line = starts.lastIndexWhere((s) => s <= m.start);
+    yield (line + 1, top.toString());
+  }
 }
 
 /// One import/export directive found in a source file.

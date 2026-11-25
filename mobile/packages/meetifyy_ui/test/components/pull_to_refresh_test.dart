@@ -301,7 +301,7 @@ void main() {
   });
 
   group('where the ring shows (owner, 2026-11-25)', () {
-    Widget screen({required bool bare}) => WidgetsApp(
+    Widget screen({double ringGap = 0}) => WidgetsApp(
           color: const Color(0xFF000000),
           builder: (context, _) => MeetifyyTheme(
             data: MeetifyyThemeData.dark,
@@ -309,7 +309,7 @@ void main() {
               behavior: const MeetifyyScrollBehavior(),
               // The list runs under a 30 px status bar, as Messages does.
               child: PullToRefresh(
-                bare: bare,
+                ringGap: ringGap,
                 onRefresh: () async {},
                 child: ListView.builder(
                   itemCount: 40,
@@ -322,21 +322,35 @@ void main() {
 
     testWidgets('never over the status bar: it comes out from under it', (tester) async {
       usePhone(tester, top: 30, bottom: 0);
-      await tester.pumpWidget(screen(bare: false));
+      await tester.pumpWidget(screen());
       final gesture = await _pull(tester, 30);
       final clip = tester.getRect(find.ancestor(of: find.byType(RefreshRing), matching: find.byType(ClipRect)).first);
       expect(clip.top, 30, reason: 'clipped at the status bar');
-      expect(find.byType(GlassSurface), findsOneWidget, reason: 'the glass disc by default');
       await gesture.up();
       await tester.pumpAndSettle();
     });
 
-    testWidgets('bare: the ring without its round backing', (tester) async {
+    testWidgets('one ring size, and no round backing, on every pull', (tester) async {
       usePhone(tester, top: 30, bottom: 0);
-      await tester.pumpWidget(screen(bare: true));
+      await tester.pumpWidget(screen());
       final gesture = await _pull(tester, 60);
-      expect(find.byType(RefreshRing), findsOneWidget);
+      expect(tester.getSize(find.byType(RefreshRing)), const Size.square(PullMetrics.ringSize));
+      expect(PullMetrics.ringSize, 30);
       expect(find.byType(GlassSurface), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('ringGap lifts the ring away from the content by that much', (tester) async {
+      usePhone(tester, top: 30, bottom: 0);
+      await tester.pumpWidget(screen());
+      var gesture = await _pull(tester, 60);
+      final plain = tester.getRect(find.byType(RefreshRing)).bottom;
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(screen(ringGap: 14));
+      gesture = await _pull(tester, 60);
+      expect(tester.getRect(find.byType(RefreshRing)).bottom, closeTo(plain - 14, 0.5));
       await gesture.up();
       await tester.pumpAndSettle();
     });

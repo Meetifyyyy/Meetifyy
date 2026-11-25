@@ -311,6 +311,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       _maybeScrollToHighlight(detail.comments);
       body = AppPullToRefresh(
         surface: PullSurface.sheet,
+        // The post card starts flush with the top bar: keep the ring clear of it.
+        ringGap: 14,
         onRefresh: notifier.refresh,
         child: ListView(
           controller: _scrollController,

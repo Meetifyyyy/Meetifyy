@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../theme/theme_x.dart';
-import '../glass/glass_surface.dart';
 import '../sheet/sheet_drag_gesture.dart';
 
 /// What a pull reveals above the screen (PullToRefresh.jsx `surface`).
@@ -33,6 +32,14 @@ abstract final class PullMetrics {
 
   /// The refreshing state is held at least this long (`MIN_REFRESH_MS`).
   static const minRefresh = Duration(milliseconds: 450);
+
+  /// The ring's diameter: the one size every pull-to-refresh draws (Home's,
+  /// owner 2026-11-26). Screens never choose their own; the workspace rule
+  /// check (conventions.dart) rejects a `size:` on the ring or the pull.
+  static const double ringSize = 30;
+
+  /// The ring's slot: the ring centred in a square this big.
+  static const double slotSize = 44;
 
   /// Movement before a touch is judged vertical or sideways (`AXIS_SLOP_PX`).
   static const double axisSlop = 8;
@@ -113,7 +120,7 @@ class PullToRefresh extends StatefulWidget {
     this.isOnline,
     this.onOffline,
     this.topOffset = 0,
-    this.bare = false,
+    this.ringGap = 0,
   });
 
   final Future<void> Function() onRefresh;
@@ -132,9 +139,9 @@ class PullToRefresh extends StatefulWidget {
   /// [PullToRefresh] sits behind an overlaid header such as `HomeHeader`.
   final double topOffset;
 
-  /// The ring alone, without its round glass backing (Home and Messages,
-  /// owner 2026-11-25).
-  final bool bare;
+  /// Extra room (logical px) between the ring and the content's top edge, for
+  /// screens whose first row starts flush with the pull (the post view).
+  final double ringGap;
 
   @override
   State<PullToRefresh> createState() => _PullToRefreshState();
@@ -367,14 +374,8 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
       progress: _progress,
       armed: _phase == PullPhase.ready,
       refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
-      size: 26,
     );
-    final Widget ring = SizedBox.square(
-      dimension: 44,
-      child: widget.bare
-          ? Center(child: dial)
-          : GlassSurface(shape: GlassShape.circle, tone: GlassTone.neutral, child: Center(child: dial)),
-    );
+    final Widget ring = SizedBox.square(dimension: PullMetrics.slotSize, child: Center(child: dial));
     final content = AnimatedBuilder(
       animation: _distance,
       child: RepaintBoundary(child: widget.child),
@@ -440,12 +441,12 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                         return Align(
                           alignment: Alignment.topCenter,
                           child: SizedBox(
-                            height: 44,
+                            height: PullMetrics.slotSize,
                             child: Opacity(
                               opacity: opacity,
                               child: Transform(
                                 alignment: Alignment.center,
-                                transform: Matrix4.translationValues(0, d - 54, 0)..scaleByDouble(scale, scale, 1, 1),
+                                transform: Matrix4.translationValues(0, d - 54 - widget.ringGap, 0)..scaleByDouble(scale, scale, 1, 1),
                                 child: ring,
                               ),
                             ),
@@ -464,7 +465,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   }
 }
 
-/// The pull's ring (PullToRefresh.module.css `.dial`): a 34 px ring, a muted
+/// The pull's ring (PullToRefresh.module.css `.dial`): a [PullMetrics.ringSize] ring, a muted
 /// track under an arc in the wordmark's cyan-to-blue-to-violet.
 ///
 /// While pulling it draws itself from twelve o'clock as [progress] goes to 1
@@ -478,16 +479,12 @@ class RefreshRing extends StatefulWidget {
     required this.progress,
     this.armed = false,
     this.refreshing = false,
-    this.size = defaultSize,
   });
 
   /// 0 to 1: how much of the ring is drawn while pulling.
   final ValueListenable<double> progress;
   final bool armed;
   final bool refreshing;
-  final double size;
-
-  static const double defaultSize = 34;
 
   @override
   State<RefreshRing> createState() => _RefreshRingState();
@@ -550,7 +547,7 @@ class _RefreshRingState extends State<RefreshRing> with TickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
-      dimension: widget.size,
+      dimension: PullMetrics.ringSize,
       child: CustomPaint(
         painter: _RingPainter(
           progress: widget.progress,
