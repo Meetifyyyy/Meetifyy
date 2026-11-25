@@ -314,6 +314,10 @@ class GlassPainter extends CustomPainter {
   @visibleForTesting
   static bool cacheEnabled = true;
 
+  /// How many blurred-shade images are baked and kept (for tests).
+  @visibleForTesting
+  static int get bakedImages => _GlassImages.instance._images.length;
+
   @override
   void paint(Canvas canvas, Size size) {
     final dpr = devicePixelRatio;
@@ -336,6 +340,27 @@ class GlassPainter extends CustomPainter {
           );
           return;
         }
+      }
+      // A pill (a stadium) is the same in every column of its straight middle,
+      // so one tile per height serves every width: its middle column is
+      // stretched (exact, not an approximation). Like counts change a pill's
+      // width all the time; baking per width cost a blur pass each time and
+      // showed late.
+      if (shape == GlassShape.pill && radius == null && size.width >= size.height + _GlassImages.stretchMargin) {
+        final tile = _GlassImages.instance.lookupStretch(this, size.height, dpr);
+        // drawImageNine draws the ends one image pixel per canvas unit, so the
+        // tile is drawn in device pixels.
+        canvas
+          ..save()
+          ..scale(1 / dpr)
+          ..drawImageNine(
+            tile.image,
+            tile.center,
+            Rect.fromLTWH(0, 0, (size.width * dpr).ceilToDouble(), tile.image.height.toDouble()),
+            Paint()..filterQuality = FilterQuality.low,
+          )
+          ..restore();
+        return;
       }
       final image = _GlassImages.instance.lookup(this, size, dpr);
       if (image == null) return;
@@ -456,6 +481,35 @@ class _GlassImages {
     final image = picture.toImageSync(width, height);
     picture.dispose();
     return _store(key, image);
+  }
+
+  /// How much wider than tall a pill must be to use the stretched tile: each
+  /// round end plus the reach of the widest blurred shade stays inside it.
+  static const double stretchMargin = 48;
+
+  /// One tile for every pill of this height: [stretchMargin] wider than tall,
+  /// with a 2 px middle column that the draw stretches horizontally.
+  ({ui.Image image, Rect center}) lookupStretch(GlassPainter painter, double height, double dpr) {
+    // Whole device pixels wide, so the right end sits exactly on the edge it
+    // is drawn against (a half pixel showed as a 3-level difference).
+    final widthPx = math.max(1, ((height + stretchMargin) * dpr).ceil());
+    final tileLogical = Size(widthPx / dpr, height);
+    final heightPx = math.max(1, (height * dpr).ceil());
+    final key = _GlassKey(painter.spec, painter.shape, -1, widthPx, heightPx, dpr, nineSlice: true);
+    final mid = (widthPx / 2).floorToDouble();
+    final center = Rect.fromLTRB(mid - 1, 0, mid + 1, heightPx.toDouble());
+    final hit = _images.remove(key);
+    if (hit != null) {
+      _images[key] = hit;
+      return (image: hit, center: center);
+    }
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(dpr);
+    painter._paintBlurred(canvas, tileLogical);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(widthPx, heightPx);
+    picture.dispose();
+    return (image: _store(key, image), center: center);
   }
 
   ({ui.Image image, Rect center}) lookupNineSlice(GlassPainter painter, double corner, double dpr) {

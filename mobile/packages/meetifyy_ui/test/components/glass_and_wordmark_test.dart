@@ -104,6 +104,29 @@ void main() {
     expect(image.width, 60);
   });
 
+  testWidgets('pills of one height share one baked tile whatever their width', (tester) async {
+    // Like counts change a pill's width all the time; one blur pass per width
+    // made pills appear late. Ten widths, one bake.
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final before = GlassPainter.bakedImages;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MeetifyyTheme(
+          data: MeetifyyThemeData.light,
+          child: Column(
+            children: [
+              for (var w = 100.0; w < 200; w += 10)
+                SizedBox(width: w, height: 37, child: const GlassSurface(child: SizedBox())),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(GlassPainter.bakedImages - before, 1);
+  });
+
   group('the cached glass (R-17)', () {
     Future<Uint8List> pills(WidgetTester tester, Brightness brightness, {required bool cached}) async {
       GlassPainter.cacheEnabled = cached;
