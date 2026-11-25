@@ -718,7 +718,9 @@ void main() {
     // Navigating to another profile with ?tab=following resets _openedInitialList and opens sheet again
     env.router.go('/profile/meera?tab=following');
     await tester.pumpAndSettle();
-    expect(find.text('@meera'), findsOneWidget);
+    // Meera's profile stays built under the list sheet's shade (no frozen
+    // backdrop since 2026-11-25), so her handle shows there too.
+    expect(find.text('@meera'), findsWidgets);
     expect(find.text('Meera Nair', skipOffstage: false), findsWidgets);
 
     // Popping the second sheet restores Meera's ProfileScreen onstage cleanly

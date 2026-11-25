@@ -1347,8 +1347,9 @@ void main() {
       findsOneWidget,
     );
 
-    // Pick 1 person -> "Chat with Alice".
-    await tester.tap(find.text('Alice Verma'));
+    // Pick 1 person -> "Chat with Alice". The chat list stays built under the
+    // sheet's shade (no frozen backdrop since 2026-11-25): the sheet's is last.
+    await tester.tap(find.text('Alice Verma').last);
     await tester.pumpAndSettle();
     expect(find.text('Chat with Alice'), findsOneWidget);
     // The picked avatar's ring is the same as the share sheet's: a 4 px gap, then a 2 px ring.

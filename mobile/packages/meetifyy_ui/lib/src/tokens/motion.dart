@@ -62,13 +62,16 @@ abstract final class Motion {
 
   // -- Sheets -------------------------------------------------------------------
 
-  /// DragSheet.module.css --ds-enter / --ds-exit.
-  static const sheetEnter = Duration(milliseconds: 380);
-  static const sheetExit = Duration(milliseconds: 240);
+  /// How long a sheet's entrance and exit take (the entrance includes its
+  /// small settle past rest).
+  static const sheetEnter = Duration(milliseconds: 420);
+  static const sheetExit = Duration(milliseconds: 270);
 
-  /// DragSheet.module.css --ds-ease-in / --ds-ease-out.
-  static const sheetEnterCurve = Cubic(0.32, 0.72, 0, 1);
-  static const sheetExitCurve = Cubic(0.4, 0, 1, 1);
+  /// A slight bump both ways (owner, 2026-11-25, then reduced): the sheet
+  /// rises about 1.2 % of its height past rest and settles; leaving, it lifts
+  /// about 0.7 % first.
+  static const sheetEnterCurve = BackOutCurve(0.6);
+  static const sheetExitCurve = BackInCurve(0.5);
 
   /// dsBlurOut: the backdrop blur is gone after this share of the exit
   /// (linear), ahead of the dim; dragging, after this share of the way down.
@@ -137,3 +140,29 @@ abstract final class Motion {
   static const splashBackgroundDelay = Duration(milliseconds: 55);
   static const splashBackgroundExit = Duration(milliseconds: 170);
 }
+
+/// Ease-out that runs past 1 and settles back (`easeOutBack` with tension
+/// [s]: 1.0 overshoots by 3.7 %).
+class BackOutCurve extends Curve {
+  const BackOutCurve(this.s);
+
+  final double s;
+
+  @override
+  double transformInternal(double t) {
+    final u = t - 1;
+    return u * u * ((s + 1) * u + s) + 1;
+  }
+}
+
+/// Ease-in that dips below 0 before it goes (`easeInBack` with tension [s]:
+/// 0.8 dips by 2.3 %).
+class BackInCurve extends Curve {
+  const BackInCurve(this.s);
+
+  final double s;
+
+  @override
+  double transformInternal(double t) => t * t * ((s + 1) * t - s);
+}
+

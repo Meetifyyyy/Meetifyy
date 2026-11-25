@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -127,6 +130,43 @@ void main() {
       expect(bar.size, const Size(40, 4));
       expect(bar.top, closeTo(sheetTop + 14, 0.01));
       expect(bar.center.dx, closeTo(_width / 2, 0.01));
+    });
+
+    testWidgets('no blur behind it, only the dark shade (owner, 2026-11-25)', (tester) async {
+      _phone(tester);
+      await _app(tester);
+      await _open<void>(tester);
+      expect(tester.layers.whereType<BackdropFilterLayer>(), isEmpty);
+    });
+
+    testWidgets('opening rises a little past rest and settles; closing lifts a little first', (tester) async {
+      _phone(tester);
+      await _app(tester);
+      final result = _Result<void>();
+      showDragSheet<void>(context: _home, builder: (context) => const SizedBox(key: _content, height: 100))
+          .then((_) => result.done = true)
+          .ignore();
+      await tester.pump();
+      var highest = double.infinity;
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        highest = math.min(highest, _contentRect(tester).top);
+      }
+      await tester.pumpAndSettle();
+      final rest = _contentRect(tester).top;
+      expect(rest - highest, greaterThan(0.5), reason: 'it went past rest on the way in');
+      expect(rest - highest, lessThan(4), reason: 'only slightly');
+
+      DragSheet.of(tester.element(find.byKey(_content))).close();
+      await tester.pump();
+      var lifted = rest;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        lifted = math.min(lifted, _contentRect(tester).top);
+      }
+      expect(lifted, lessThan(rest), reason: 'a small lift before it drops');
+      await tester.pumpAndSettle();
+      expect(result.done, isTrue);
     });
 
     testWidgets('is never taller than the screen below the status bar; long content scrolls', (tester) async {

@@ -446,12 +446,15 @@ void main() {
     await tester.tap(find.text('Add your campus'));
     await tester.pumpAndSettle();
 
+    // The sheet's four fields are the last four: the page under the sheet's
+    // shade stays built (no frozen backdrop since 2026-11-25).
     final fields = find.byType(EditableText);
     expect(fields, findsAtLeastNWidgets(4));
-    await tester.enterText(fields.at(0), 'Aarav Sharma');
-    await tester.enterText(fields.at(1), 'Stanford University');
-    await tester.enterText(fields.at(2), 'aarav@stanford.edu');
-    await tester.enterText(fields.at(3), 'aarav@gmail.com');
+    final first = fields.evaluate().length - 4;
+    await tester.enterText(fields.at(first), 'Aarav Sharma');
+    await tester.enterText(fields.at(first + 1), 'Stanford University');
+    await tester.enterText(fields.at(first + 2), 'aarav@stanford.edu');
+    await tester.enterText(fields.at(first + 3), 'aarav@gmail.com');
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Send request'));

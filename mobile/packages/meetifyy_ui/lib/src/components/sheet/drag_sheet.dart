@@ -11,7 +11,6 @@ import '../../motion/keyboard_inset.dart';
 import '../../theme/meetifyy_theme.dart';
 import '../../theme/system_overlay.dart';
 import '../../theme/theme_x.dart';
-import '../../tokens/css.dart';
 import '../../tokens/layout.dart';
 import '../../tokens/motion.dart';
 import '../../tokens/shape.dart';
@@ -221,7 +220,7 @@ Future<T?> showDragSheet<T>({
   bool useRootNavigator = true,
 }) {
   final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-  final captureScope = useRootNavigator
+  final captureScope = useRootNavigator && _blurSigma > 0
       ? context.getInheritedWidgetOfExactType<_BackdropCaptureInherited>()?.state
       : null;
   final backdrop = captureScope?.capture(context, blurSigma: _blurSigma);
@@ -551,8 +550,10 @@ class _HandleTag {
 /// The dim behind every sheet, both themes.
 const _dim = Color.fromRGBO(0, 0, 0, 0.55);
 
-/// `backdrop-filter: blur(3px)`.
-final double _blurSigma = cssFilterSigma(3);
+/// No blur behind a sheet, only the dark shade (owner, 2026-11-25). With no
+/// blur there is nothing to freeze either, so no screen capture is taken as a
+/// sheet opens (that capture was the opening frame's largest cost).
+const double _blurSigma = 0;
 
 /// useSheetDrag's constants.
 const double _dismissFraction = 0.25;
@@ -616,8 +617,15 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
 
   DragSheetRoute<T> get _route => widget.route;
 
+  /// A phone sheet only moves (it no longer fades), so its exit needs no
+  /// texture: capturing one cost the exit's first frame. A dialog still fades
+  /// and scales on the way out, from a texture.
   bool get _shouldSnapshotSurface =>
-      _dragging || _drag.isAnimating || _routeAnim?.status == AnimationStatus.reverse;
+      _dragging ||
+      _drag.isAnimating ||
+      (_routeAnim?.status == AnimationStatus.reverse && _isDialog);
+
+  bool _isDialog = false;
 
   void _syncSurfaceSnapshot() {
     final next = _shouldSnapshotSurface;
@@ -836,6 +844,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     final style = route.style;
     final color = style.color ?? colors.bgWhite;
     final dialog = route.centered || size.width >= LayoutTokens.compactMaxWidth;
+    _isDialog = dialog;
 
     final frozen = route._backdrop;
     if (frozen != null && !frozen.matches(size, dpr, brightness) && !_backdropInvalidated) {
@@ -951,7 +960,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
         if (route._canDismissNow) route._closeWith(null);
       },
     );
-    if (activeBackdrop != null && route._canDismissNow) {
+    if (route._canDismissNow) {
       barrierTap = Semantics(
         button: true,
         label: route.barrierLabel,
@@ -1124,7 +1133,10 @@ class _RenderSheetMotion extends RenderProxyBox {
     }
     final y = math.max(_canLift ? -_stretch : 0.0, _drag.value);
     final dy = y + motion.travel * size.height;
-    final alpha = Color.getAlphaFromOpacity(motion.overlay.clamp(0.0, 1.0));
+    // Moves only, never fades: a translated layer costs nothing to composite,
+    // an opacity layer re-renders the sheet offscreen every frame. Hidden
+    // once wholly gone.
+    final alpha = motion.leaving && motion.travel >= 1 ? 0 : 255;
     final isId = dy.abs() < 1e-4;
     if (!isId) {
       _matrix.translateByDouble(0, dy, 0, 1);
@@ -1242,7 +1254,7 @@ class _SheetSnapshotPainter extends SnapshotPainter {
       final own = 1 - motion.travel;
       return (motion.overlay * own).clamp(0.0, 1.0);
     }
-    return motion.overlay.clamp(0.0, 1.0);
+    return 1;
   }
 
   @override

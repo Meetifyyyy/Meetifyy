@@ -1197,11 +1197,14 @@ void main() {
         env.container.read(toastsProvider).dismiss();
         await tester.pump();
 
+        // The page stays built under the sheet's shade (no frozen backdrop
+        // since 2026-11-25): the name field is the first one Details adds.
+        final fieldsBefore = find.byType(EditableText).evaluate().length;
         await tester.ensureVisible(find.text('Details'));
         await tester.tap(find.text('Details'));
         await tester.pumpAndSettle();
         await tester.enterText(
-          find.byType(EditableText).first,
+          find.byType(EditableText).at(fieldsBefore),
           'Campus Studio',
         );
         await tester.pumpAndSettle();
