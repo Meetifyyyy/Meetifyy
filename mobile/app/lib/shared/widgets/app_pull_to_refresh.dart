@@ -24,6 +24,7 @@ class AppPullToRefresh extends ConsumerWidget {
     this.controller,
     this.quietOffline = false,
     this.topOffset = 0,
+    this.bare = false,
   });
 
   final Future<void> Function() onRefresh;
@@ -34,6 +35,9 @@ class AppPullToRefresh extends ConsumerWidget {
   final bool quietOffline;
   final double topOffset;
 
+  /// The ring without its round glass backing.
+  final bool bare;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return PullToRefresh(
@@ -42,6 +46,7 @@ class AppPullToRefresh extends ConsumerWidget {
       surface: surface,
       controller: controller,
       topOffset: topOffset,
+      bare: bare,
       isOnline: () => ref.read(onlineProvider),
       onOffline: quietOffline ? null : () => ref.read(toastsProvider).notice(offlineMessage),
       child: child,

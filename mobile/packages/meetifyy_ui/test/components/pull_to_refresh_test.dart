@@ -300,6 +300,48 @@ void main() {
     });
   });
 
+  group('where the ring shows (owner, 2026-11-25)', () {
+    Widget screen({required bool bare}) => WidgetsApp(
+          color: const Color(0xFF000000),
+          builder: (context, _) => MeetifyyTheme(
+            data: MeetifyyThemeData.dark,
+            child: ScrollConfiguration(
+              behavior: const MeetifyyScrollBehavior(),
+              // The list runs under a 30 px status bar, as Messages does.
+              child: PullToRefresh(
+                bare: bare,
+                onRefresh: () async {},
+                child: ListView.builder(
+                  itemCount: 40,
+                  itemBuilder: (context, i) => SizedBox(height: 60, child: Text('Row $i')),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    testWidgets('never over the status bar: it comes out from under it', (tester) async {
+      usePhone(tester, top: 30, bottom: 0);
+      await tester.pumpWidget(screen(bare: false));
+      final gesture = await _pull(tester, 30);
+      final clip = tester.getRect(find.ancestor(of: find.byType(RefreshRing), matching: find.byType(ClipRect)).first);
+      expect(clip.top, 30, reason: 'clipped at the status bar');
+      expect(find.byType(GlassSurface), findsOneWidget, reason: 'the glass disc by default');
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('bare: the ring without its round backing', (tester) async {
+      usePhone(tester, top: 30, bottom: 0);
+      await tester.pumpWidget(screen(bare: true));
+      final gesture = await _pull(tester, 60);
+      expect(find.byType(RefreshRing), findsOneWidget);
+      expect(find.byType(GlassSurface), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+  });
+
   group('spinner', () {
     test('sizes follow the window as global.css does', () {
       expect(MeetifyySpinner.sizeFor(1024), 32);

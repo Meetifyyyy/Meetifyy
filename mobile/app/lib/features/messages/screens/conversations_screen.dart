@@ -170,6 +170,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
           AppPullToRefresh(
             surface: PullSurface.sheet,
             topOffset: padding.top,
+            bare: true,
             onRefresh: notifier.refresh,
             child: NotificationListener<ScrollStartNotification>(
               onNotification: (n) {

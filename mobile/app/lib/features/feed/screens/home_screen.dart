@@ -226,6 +226,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: AppPullToRefresh(
                 controller: _pullController,
                 topOffset: headerBottom,
+                bare: true,
                 quietOffline: hasPosts,
                 onRefresh: feedNotifier.refresh,
                 child: ListView.builder(

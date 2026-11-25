@@ -113,6 +113,7 @@ class PullToRefresh extends StatefulWidget {
     this.isOnline,
     this.onOffline,
     this.topOffset = 0,
+    this.bare = false,
   });
 
   final Future<void> Function() onRefresh;
@@ -130,6 +131,10 @@ class PullToRefresh extends StatefulWidget {
   /// Top inset (logical px) below which the pull ring emerges, used when
   /// [PullToRefresh] sits behind an overlaid header such as `HomeHeader`.
   final double topOffset;
+
+  /// The ring alone, without its round glass backing (Home and Messages,
+  /// owner 2026-11-25).
+  final bool bare;
 
   @override
   State<PullToRefresh> createState() => _PullToRefreshState();
@@ -357,6 +362,19 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   Widget build(BuildContext context) {
     final colors = context.colors;
     final width = MediaQuery.sizeOf(context).width;
+    final edge = math.max(widget.topOffset, MediaQuery.paddingOf(context).top);
+    final dial = RefreshRing(
+      progress: _progress,
+      armed: _phase == PullPhase.ready,
+      refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
+      size: 26,
+    );
+    final Widget ring = SizedBox.square(
+      dimension: 44,
+      child: widget.bare
+          ? Center(child: dial)
+          : GlassSurface(shape: GlassShape.circle, tone: GlassTone.neutral, child: Center(child: dial)),
+    );
     final content = AnimatedBuilder(
       animation: _distance,
       child: RepaintBoundary(child: widget.child),
@@ -401,43 +419,36 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                   ),
                 ),
               content,
+              // The ring comes out from under the content's top edge (or the
+              // status bar, when the content runs beneath it) and is clipped
+              // there: it never shows over the status bar or a header.
               Positioned(
-                top: widget.topOffset - 54,
+                top: edge,
                 left: 0,
                 right: 0,
-                height: 44,
+                height: PullMetrics.maxPull + 10,
                 child: IgnorePointer(
-                  child: Center(
+                  child: ClipRect(
                     child: AnimatedBuilder(
                       animation: Listenable.merge([_distance, _fade]),
-                      child: RepaintBoundary(
-                        child: SizedBox.square(
-                          dimension: 44,
-                          child: GlassSurface(
-                            shape: GlassShape.circle,
-                            tone: GlassTone.neutral,
-                            child: Center(
-                              child: RefreshRing(
-                                progress: _progress,
-                                armed: _phase == PullPhase.ready,
-                                refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
-                                size: 26,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: RepaintBoundary(child: Center(child: ring)),
                       builder: (context, ring) {
                         final d = math.max(0.0, _distance.value);
                         final opacity = _fade.value.clamp(0.0, 1.0);
-                        if (opacity == 0) return const SizedBox.square(dimension: 44);
+                        if (opacity == 0 || d == 0 && _phase == PullPhase.idle) return const SizedBox.shrink();
                         final scale = 0.6 + 0.4 * math.min(1.0, d / 40);
-                        return Opacity(
-                          opacity: opacity,
-                          child: Transform(
-                            alignment: Alignment.center,
-                            transform: Matrix4.translationValues(0, d, 0)..scaleByDouble(scale, scale, 1, 1),
-                            child: ring,
+                        return Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            height: 44,
+                            child: Opacity(
+                              opacity: opacity,
+                              child: Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.translationValues(0, d - 54, 0)..scaleByDouble(scale, scale, 1, 1),
+                                child: ring,
+                              ),
+                            ),
                           ),
                         );
                       },
