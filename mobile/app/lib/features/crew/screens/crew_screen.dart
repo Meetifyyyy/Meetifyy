@@ -14,12 +14,22 @@ import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/gates/verification_sheet.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../instant_match/instant_match.dart';
 import '../application/crew_controller.dart';
 import '../application/saved_activities_controller.dart';
 import '../domain/crew_tabs.dart';
 import '../widgets/create_activity_card.dart';
 import '../widgets/crew_card.dart';
+
+/// The page's side gutter, on every component.
+const double crewGutter = 16;
+
+/// Between components of the same kind (card to card, a heading to its list).
+const double crewGap = 8;
+
+/// Between different kinds of components (header, tabs, banners, sections).
+const double crewKindGap = 16;
 
 /// `/crew` — Find Your Crew screen (`FindYourCrewPage.jsx`).
 class CrewScreen extends ConsumerStatefulWidget {
@@ -203,10 +213,9 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
 
     final topPad = MediaQuery.viewPaddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
-    final screenBg = colors.surfaceScreen(MediaQuery.sizeOf(context).width);
+    final stripColor = PageGradient.stripColor(colors, MediaQuery.sizeOf(context), topPad);
 
-    return ColoredBox(
-      color: screenBg,
+    return PageGradient(
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -219,7 +228,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
             // Header ("Crew" Changa One + circular Search button + pill tabs).
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 8),
+                padding: EdgeInsets.fromLTRB(crewGutter, topPad + crewGap, crewGutter, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -268,13 +277,13 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: crewKindGap),
                     SizedBox(
                       height: 36,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: tabs.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        separatorBuilder: (_, _) => const SizedBox(width: crewGap),
                         itemBuilder: (context, index) {
                           final t = tabs[index];
                           final active = effectiveTab == t;
@@ -333,20 +342,19 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
             ),
 
             // Top cards: InstantMatchCard (verified, every tab) + CreateActivityCard (All tab).
+            // 16 below the tabs, 8 between the two cards, 16 before the body.
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              padding: const EdgeInsets.fromLTRB(crewGutter, crewKindGap, crewGutter, 0),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (user?.isVerified == true) ...[
-                      const InstantMatchCard(),
-                      const SizedBox(height: 12),
-                    ],
-                    if (effectiveTab == CrewTab.all) ...[
-                      CreateActivityCard(onCreateTap: _onCreateTap),
-                      const SizedBox(height: 14),
-                    ],
+                    if (user?.isVerified == true) const InstantMatchCard(),
+                    if (user?.isVerified == true && effectiveTab == CrewTab.all)
+                      const SizedBox(height: crewGap),
+                    if (effectiveTab == CrewTab.all) CreateActivityCard(onCreateTap: _onCreateTap),
+                    if (user?.isVerified == true || effectiveTab == CrewTab.all)
+                      const SizedBox(height: crewKindGap),
                   ],
                 ),
               ),
@@ -354,7 +362,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
 
             // Active tab body.
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad + 24),
+              padding: EdgeInsets.fromLTRB(crewGutter, 0, crewGutter, bottomPad + 24),
               sliver: SliverToBoxAdapter(
                 child: _buildTabBody(
                   context,
@@ -373,7 +381,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
               left: 0,
               right: 0,
               height: topPad,
-              child: IgnorePointer(child: ColoredBox(color: screenBg)),
+              child: IgnorePointer(child: ColoredBox(color: stripColor)),
             ),
         ],
       ),
@@ -420,7 +428,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                 items: data.forYou.items,
                 onOpen: _openDetail,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: crewKindGap),
             ],
             if (data.college.items.isNotEmpty) ...[
               _SectionBlock(
@@ -431,7 +439,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                 items: data.college.items,
                 onOpen: _openDetail,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: crewKindGap),
             ],
             if (data.oneOnOne.items.isNotEmpty)
               _SectionBlock(
@@ -486,7 +494,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
               items: buckets.ongoing,
               onOpen: _openDetail,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: crewKindGap),
             _MyBucketSection(
               title: 'Upcoming Activities',
               count: buckets.upcoming.length,
@@ -494,7 +502,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
               items: buckets.upcoming,
               onOpen: _openDetail,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: crewKindGap),
             _MyBucketSection(
               title: 'Past Activities',
               count: buckets.past.length,
@@ -525,14 +533,14 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                 color: context.colors.textMain,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: crewGap),
             if (items.isEmpty)
               const _DashedEmptyCard(
                 message: 'Nothing saved yet. Bookmark an activity to find it here.',
               )
             else ...[
               for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
+                if (i > 0) const SizedBox(height: crewGap),
                 CrewCard(
                   activity: items[i],
                   onTap: () => _openDetail(items[i]),
@@ -607,9 +615,9 @@ class _SectionBlock extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: crewGap),
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
+          if (i > 0) const SizedBox(height: crewGap),
           CrewCard(activity: items[i], onTap: () => onOpen(items[i])),
         ],
       ],
@@ -654,7 +662,7 @@ class _ForYouFullView extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: crewGap),
             Text(
               'For You',
               style: MeetifyyFonts.interStyle(
@@ -665,14 +673,14 @@ class _ForYouFullView extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: crewGap),
         if (feed.loading && !feed.loaded)
           const _CrewSkeletonList()
         else if (feed.items.isEmpty)
           const _DashedEmptyCard(message: 'Nothing to recommend just yet.', kind: _EmptyKind.all)
         else ...[
           for (var i = 0; i < feed.items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
+            if (i > 0) const SizedBox(height: crewGap),
             CrewCard(
               activity: feed.items[i],
               onTap: () => onOpen(feed.items[i]),
@@ -715,7 +723,7 @@ class _ScopedFeedBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < feed.items.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
+          if (i > 0) const SizedBox(height: crewGap),
           CrewCard(
             activity: feed.items[i],
             onTap: () => onOpen(feed.items[i]),
@@ -786,12 +794,12 @@ class _MyBucketSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: crewGap),
         if (items.isEmpty)
           _DashedEmptyCard(message: emptyMessage, kind: _EmptyKind.card)
         else
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
+            if (i > 0) const SizedBox(height: crewGap),
             CrewCard(activity: items[i], onTap: () => onOpen(items[i])),
           ],
       ],
@@ -855,9 +863,9 @@ class _CrewSkeletonList extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
         children: [
           CrewCardSkeleton(),
-          SizedBox(height: 12),
+          SizedBox(height: crewGap),
           CrewCardSkeleton(),
-          SizedBox(height: 12),
+          SizedBox(height: crewGap),
           CrewCardSkeleton(),
         ],
       );

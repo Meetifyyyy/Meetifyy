@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../shared/chrome/chrome_controller.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../notifications/notifications.dart';
 
 /// Home's header on a phone (layout/Header.jsx with `homeHeader`): 51 px below
@@ -43,15 +44,8 @@ class HomeHeader extends StatelessWidget {
 
   /// The gradient's colour at the header's top centre (installSystemBars
   /// samples the header's top edge).
-  static Color stripColor(MeetifyyColors colors, Size screen, double inset) {
-    if (colors.isDark) return colors.pageGradientMid;
-    final centre = Offset(screen.width / 2, screen.height / 2);
-    final farthest = Offset(screen.width / 2, screen.height / 2).distance;
-    final t = (Offset(screen.width / 2, inset) - centre).distance / farthest;
-    final stops = [colors.pageGradientCenter, colors.pageGradientMid, colors.pageGradientEdge];
-    if (t <= 0.45) return Color.lerp(stops[0], stops[1], t / 0.45)!;
-    return Color.lerp(stops[1], stops[2], ((t - 0.45) / 0.55).clamp(0.0, 1.0))!;
-  }
+  static Color stripColor(MeetifyyColors colors, Size screen, double inset) =>
+      PageGradient.stripColor(colors, screen, inset);
 
   @override
   Widget build(BuildContext context) {

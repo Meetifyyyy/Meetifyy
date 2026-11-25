@@ -22,6 +22,7 @@ import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/crew/crew.dart';
 import 'package:meetifyy/features/instant_match/instant_match.dart';
+import 'package:meetifyy/shared/widgets/page_gradient.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -775,6 +776,36 @@ void main() {
         ).first,
       );
       expect(opacity.opacity, 0.85);
+    });
+
+    testWidgets('Crew sits on the Home page gradient with 16 px gutters, 8 px between like components, 16 px between kinds', (tester) async {
+      final adapter = _MockCrewAdapter(verified: true);
+      await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
+
+      expect(find.descendant(of: find.byType(CrewScreen), matching: find.byType(PageGradient)), findsOneWidget);
+
+      final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      final instant = tester.getRect(find.byType(InstantMatchCard));
+      final create = tester.getRect(find.byType(CreateActivityCard));
+      expect(instant.left, 16);
+      expect(width - instant.right, 16);
+      expect(create.left, 16);
+      expect(width - create.right, 16);
+      // The two banners are the same kind: 8 px apart.
+      expect(create.top - instant.bottom, 8);
+      // The tabs are a different kind from the banners: 16 px.
+      final tabs = tester.getRect(find.text('All').first);
+      final tabPill = tester.getRect(find.ancestor(of: find.text('All').first, matching: find.byType(Container)).first);
+      expect(tabs.isEmpty, isFalse);
+      expect(instant.top - tabPill.bottom, 16);
+      // Cards in a section are 8 px apart.
+      final cards = find.byType(CrewCard);
+      if (cards.evaluate().length >= 2) {
+        final a = tester.getRect(cards.at(0));
+        final b = tester.getRect(cards.at(1));
+        if (b.top > a.bottom && b.top - a.bottom < 16) expect(b.top - a.bottom, 8);
+        expect(a.left, 16);
+      }
     });
 
     testWidgets('CrewScreen hides InstantMatchCard for unverified users', (tester) async {

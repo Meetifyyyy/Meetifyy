@@ -14,6 +14,7 @@ import '../../../core/session/session_controller.dart';
 import '../../../shared/chrome/chrome_controller.dart';
 import '../../../shared/gates/verification_gate.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../posts/posts.dart';
 import '../application/feed_scroll_memory.dart';
 import '../application/feed_top.dart';
@@ -23,7 +24,7 @@ import '../widgets/home_header.dart';
 import '../widgets/home_skeleton.dart';
 
 /// The Home tab (`features/feed/pages/FeedRoute.jsx` + `components/Feed.jsx`):
-/// - Fixed `--page-gradient` background (`_PageGradient`).
+/// - Fixed `--page-gradient` background ([PageGradient]).
 /// - Auto-hiding [HomeHeader] (`51 px + safeTop`).
 /// - [AppPullToRefresh] wrapping the feed list:
 ///   - [VerificationGate] banner when unverified, or [PostComposer] when verified.
@@ -120,10 +121,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _fillIfShort();
       }
     });
-    final screenSize = MediaQuery.sizeOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final padding = MediaQuery.paddingOf(context);
-    final colors = context.colors;
     final headerBottom = viewPadding.top + HomeHeader.height;
     final bottomPadding = (padding.bottom > 0 ? padding.bottom : viewPadding.bottom) + 24;
     final feed = ref.watch(homeFeedProvider);
@@ -219,8 +218,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    return CustomPaint(
-      painter: _PageGradient(colors: colors, screen: screenSize),
+    return PageGradient(
       child: Stack(
         children: [
           Positioned.fill(
@@ -343,24 +341,4 @@ class FeedTopClipper extends CustomClipper<RRect> {
 
   @override
   bool shouldReclip(FeedTopClipper old) => old.headerBottom != headerBottom || old.progress != progress;
-}
-
-/// `--page-gradient`, fixed to the screen (`background-attachment: fixed`).
-class _PageGradient extends CustomPainter {
-  const _PageGradient({required this.colors, required this.screen});
-
-  final MeetifyyColors colors;
-  final Size screen;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..shader = Gradients.page(colors, screen).createShader(Offset.zero & screen),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PageGradient old) =>
-      old.colors != colors || old.screen != screen;
 }
