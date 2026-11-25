@@ -99,6 +99,10 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
   const [isExpanded, setIsExpanded] = useState(false);
   const [limitNotice, setLimitNotice] = useState(null);
   const { outerRef: mediaOuterRef, innerRef: mediaInnerRef } = useSmoothHeight();
+  // The poll glides in and out the same way: it used to mount at full height
+  // in one frame (the snap on adding a poll), and each added or removed option
+  // jumped the card by a row.
+  const { outerRef: pollOuterRef, innerRef: pollInnerRef } = useSmoothHeight();
   /*
    * The attachment count as of the latest pick, updated synchronously. `media`
    * is a render behind: two picks in quick succession (or a second picker
@@ -121,6 +125,7 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
   const composerRef = useRef(null);
   const cardRef = useRef(null);
   const shadowRef = useRef(null);
+  const windowRef = useRef(null);
   const inputRef = useRef(null);
   const imageFileRef = useRef(null);
   const videoFileRef = useRef(null);
@@ -145,18 +150,26 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
   const uploadAbortRefs = useRef(new Map());
   const uploadPromiseRefs = useRef(new Map());
 
-  // Abort any in-flight upload on unmount + revoke preview URLs
+  // On unmount: abort in-flight uploads, discard finished ones that were never
+  // posted (attached media is not kept with the draft, so nothing would ever
+  // use them), and revoke the preview URLs. Not while a post is being sent:
+  // its media is about to be attached.
+  const mediaRef = useRef(media);
+  mediaRef.current = media;
+  const submittingRef = useRef(false);
   useEffect(() => {
     const abortControllers = uploadAbortRefs.current;
     return () => {
       abortControllers.forEach(controller => controller.abort());
-      media.forEach(m => {
+      mediaRef.current.forEach(m => {
+        if (!submittingRef.current && m.status === 'ready' && m.mediaKey) {
+          uploadsApi.discard(m.mediaKey).catch(() => {});
+        }
         if (m.previewUrl) {
           try { URL.revokeObjectURL(m.previewUrl); } catch (_) {}
         }
       });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const hasContent = Boolean(
@@ -252,6 +265,7 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
     if (blockIfOffline('post')) return;
 
     setIsPosting(true);
+    submittingRef.current = true;
     let finalMedia = [];
 
     try {
@@ -307,6 +321,9 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
       // retry is safe, the post carries an idempotency key (see Feed).
       showToast(submitErrorMessage(err, 'Post failed'), 'error');
     } finally {
+      // The server keeps attached media whatever the client asks, so a discard
+      // racing a finished post is refused there.
+      submittingRef.current = false;
       setIsPosting(false);
     }
   };
@@ -327,6 +344,14 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
         }, controller.signal);
 
     const promise = uploader.then((res) => {
+      // Removed in the instant the upload finished: nothing will post it, so
+      // what it stored is discarded rather than left unattached.
+      if (controller.signal.aborted) {
+        for (const key of [res?.key, res?.thumbnailKey, res?.posterKey]) {
+          if (key) uploadsApi.discard(key).catch(() => {});
+        }
+        throw new DOMException('Upload removed', 'AbortError');
+      }
       const descriptor = {
         mediaKey: res?.key,
         url: res?.publicUrl,
@@ -467,7 +492,7 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
   const expandedState = isExpanded || hasContent;
   // The expand area's SIZE follows this, which lags expandedState while the
   // collapse animates; its content fades with expandedState itself.
-  const layoutExpanded = useExpandFlip({ expanded: expandedState, cardRef, anchorRef: composerRef, shadowRef });
+  const layoutExpanded = useExpandFlip({ expanded: expandedState, cardRef, anchorRef: composerRef, shadowRef, windowRef });
 
   // The keyboard is raised by the tap itself, while the composer expands.
   // It used to be held back (inputmode="none", then a blur and re-focus once
@@ -499,6 +524,9 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
       )}
 
       <span className={styles.composerShadow} ref={shadowRef} aria-hidden="true" />
+      {/* The card's moving edge while it expands or collapses: useExpandFlip
+          slides this box's rounded clip against the card inside it. */}
+      <div className={styles.composerWindow} ref={windowRef}>
       <div
         ref={cardRef}
         className={`${styles.postComposer}${expandedState ? ` ${styles.expanded}` : ''}`}
@@ -575,18 +603,22 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
         >
           <div className={styles.composerExpandClip}>
           <div className={styles.composerExpandInner}>
-          {showPoll && (
-            <PollEditor
-              options={pollOptions}
-              maxOptions={POLL_MAX_OPTIONS}
-              maxLength={POLL_OPTION_MAX_LENGTH}
-              problem={pollProblem}
-              onChange={updatePollOption}
-              onAdd={addPollOption}
-              onRemove={removePollOption}
-              onDiscard={togglePoll}
-            />
-          )}
+          <div ref={pollOuterRef} data-testid="composer-poll-slot">
+            <div ref={pollInnerRef}>
+              {showPoll && (
+                <PollEditor
+                  options={pollOptions}
+                  maxOptions={POLL_MAX_OPTIONS}
+                  maxLength={POLL_OPTION_MAX_LENGTH}
+                  problem={pollProblem}
+                  onChange={updatePollOption}
+                  onAdd={addPollOption}
+                  onRemove={removePollOption}
+                  onDiscard={togglePoll}
+                />
+              )}
+            </div>
+          </div>
 
           {/* Always mounted, so adding the first attachment and removing the
               last one animate too; see useSmoothHeight. */}
@@ -767,6 +799,7 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
         </div>
       </div>
     </div>
+      </div>
   </div>
   );
 });

@@ -81,6 +81,9 @@ const InlineVideoPlayer = memo(function InlineVideoPlayer({
   handleVideoLoaded,
   handleItemClick,
   index,
+  // False in the composer's preview: there is no viewer to open, so a tap
+  // plays and pauses in place and there is no expand control.
+  canOpen = true,
 }) {
   const uid = useId(); // Stable unique id for registry
   // Shown until the first frame is decoded, so the element is never empty
@@ -321,10 +324,14 @@ const InlineVideoPlayer = memo(function InlineVideoPlayer({
 
   const handleContainerClick = useCallback((e) => {
     e.stopPropagation();
+    if (!canOpen) {
+      togglePlay(e);
+      return;
+    }
     const v = videoRef.current;
     if (v && !v.paused) v.pause();
     handleItemClick(e, index);
-  }, [handleItemClick, index]);
+  }, [canOpen, togglePlay, handleItemClick, index]);
 
   return (
     <div
@@ -411,14 +418,16 @@ const InlineVideoPlayer = memo(function InlineVideoPlayer({
                   : <VolumeHigh size={14} strokeWidth={1.75} />}
               </button>
 
-              <button
-                type="button"
-                className={styles.inlineCtrlBtn}
-                onClick={handleExpandClick}
-                aria-label="Expand media viewer"
-              >
-                <Maximize size={14} strokeWidth={1.75} />
-              </button>
+              {canOpen && (
+                <button
+                  type="button"
+                  className={styles.inlineCtrlBtn}
+                  onClick={handleExpandClick}
+                  aria-label="Expand media viewer"
+                >
+                  <Maximize size={14} strokeWidth={1.75} />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -958,6 +967,7 @@ export function MediaGrid({ media, onMediaClick, onRemove, authorName, ownMedia 
             handleVideoLoaded={handleVideoLoaded}
             handleItemClick={handleItemClick}
             index={0}
+            canOpen={Boolean(onMediaClick)}
           />
         );
       }

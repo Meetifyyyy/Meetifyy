@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { cubicBezier, playFlip } from '../useExpandFlip';
+import { cubicBezier, makeLayerKeeper, playFlip } from '../useExpandFlip';
 
 /**
  * The composer's expand/collapse draws the card's edge (a clip) and the content
@@ -110,6 +110,122 @@ describe('the composer expand', () => {
     expect(card.style.clipPath).toBeFalsy();
     moved.forEach((el) => expect(el.style.translate).toBeFalsy());
     await expect(flip.finished).resolves.toBe(true);
+  });
+});
+
+describe('the composer edge as a sliding window', () => {
+  it('slides the window up and the card down by what is closed, and moves the content with it', async () => {
+    const { card, anchor, shadow, moved } = feed();
+    const win = document.createElement('div');
+    anchor.appendChild(win);
+    win.appendChild(card);
+    const flip = playFlip(card, anchor, 52, false, shadow, win);
+    expect(win.style.overflow).toBe('clip');
+    expect(card.style.clipPath).toBeFalsy();
+    expect(slideOf(win)).toBe(-52);
+    expect(slideOf(card)).toBe(52);
+    step(0);
+    step(140);
+    const midway = slideOf(card);
+    expect(midway).toBeGreaterThan(0);
+    expect(midway).toBeLessThan(52);
+    expect(slideOf(win)).toBeCloseTo(-midway, 5);
+    moved.forEach((el) => expect(slideOf(el)).toBeCloseTo(-midway, 5));
+    step(280);
+    expect(win.style.overflow).toBeFalsy();
+    expect(win.style.translate).toBeFalsy();
+    expect(card.style.translate).toBeFalsy();
+    await expect(flip.finished).resolves.toBe(true);
+  });
+});
+
+describe('the composer edge on the compositor', () => {
+  it('starts one translate animation per moving part on the same timing, and holds a collapse until cancelled', async () => {
+    const { card, anchor, shadow, moved } = feed();
+    const win = document.createElement('div');
+    anchor.appendChild(win);
+    win.appendChild(card);
+    const made = [];
+    const animate = function animate(keyframes, timing) {
+      let resolve;
+      const a = { el: this, keyframes, timing, finished: new Promise((r) => { resolve = r; }), cancel: vi.fn() };
+      a.finish = () => resolve(a);
+      made.push(a);
+      return a;
+    };
+    [win, card, ...moved].forEach((el) => { el.animate = animate; });
+    const flip = playFlip(card, anchor, 52, true, shadow, win);
+    expect(made.map((a) => a.el)).toEqual([win, card, ...moved]);
+    expect(new Set(made.map((a) => JSON.stringify(a.timing))).size).toBe(1);
+    expect(made[0].keyframes.at(-1).translate).toBe('0px -52px');
+    expect(made[1].keyframes.at(-1).translate).toBe('0px 52px');
+    made.forEach((a) => a.finish());
+    await expect(flip.finished).resolves.toBe(true);
+    // Held: nothing cancelled until the collapsed layout commits.
+    made.forEach((a) => expect(a.cancel).not.toHaveBeenCalled());
+    flip.cancel();
+    made.forEach((a) => expect(a.cancel).toHaveBeenCalled());
+    expect(win.style.overflow).toBeFalsy();
+  });
+});
+
+describe('zoomed boxes', () => {
+  // The composer, the post cards and Your communities are drawn at zoom 0.97,
+  // and a translate is in the element's own (zoomed) pixels. Moved by the
+  // on-screen delta alone, a zoomed box fell 3% short and snapped into place
+  // when the collapsed layout landed.
+  it('moves every element by the on-screen delta divided by its own zoom', () => {
+    const { card, anchor, shadow, moved } = feed();
+    const win = document.createElement('div');
+    anchor.appendChild(win);
+    win.appendChild(card);
+    anchor.style.zoom = '0.97';
+    moved[0].style.zoom = '0.97';
+    const zoomOf = (el) => (el.style.zoom ? Number(el.style.zoom) : 1);
+    const real = window.getComputedStyle;
+    vi.stubGlobal('getComputedStyle', (el) => ({ ...real(el), zoom: String(zoomOf(el)), borderTopLeftRadius: '24px', position: real(el).position }));
+    playFlip(card, anchor, 48.5, false, shadow, win);
+    const onScreen = (el) => {
+      let z = 1;
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) z *= zoomOf(n);
+      return slideOf(el) * z;
+    };
+    [win, ...moved].forEach((el) => expect(onScreen(el)).toBeCloseTo(-48.5, 1));
+    expect(onScreen(card)).toBeCloseTo(48.5, 1);
+  });
+});
+
+describe('the layer keeper', () => {
+  // Layers made when an animation started and dropped when it ended
+  // re-rasterised the feed inside the expand (the lag) and shifted the boxes
+  // under the composer by a subpixel each time (the snap, including one a
+  // moment after every close). They are kept for as long as the composer is
+  // on screen, and only the caller (leaving the screen) lets them go.
+  it('promotes the card, window, shadow and the content after it, and picks up content rendered later', () => {
+    vi.stubGlobal('CSS', { supports: () => true });
+    const { card, anchor, shadow, moved } = feed();
+    const win = document.createElement('div');
+    anchor.appendChild(win);
+    win.appendChild(card);
+    moved[1].style.willChange = 'opacity';
+    const keeper = makeLayerKeeper({ current: card }, { current: anchor }, { current: shadow }, { current: win });
+    keeper.warm();
+    [card, win, shadow, moved[0], moved[1]].forEach((el) => expect(el.style.willChange).toBe('transform'));
+    const late = document.createElement('section');
+    document.getElementById('feed').appendChild(late);
+    late.getBoundingClientRect = () => ({ top: 900, bottom: 1000 });
+    keeper.warm();
+    expect(late.style.willChange).toBe('transform');
+    // A collapse playing to its end leaves them promoted.
+    const flip = playFlip(card, anchor, 52, true, shadow);
+    step(0);
+    step(400);
+    flip.cancel();
+    [card, win, shadow, moved[0], late].forEach((el) => expect(el.style.willChange).toBe('transform'));
+    keeper.cool();
+    expect(moved[0].style.willChange).toBeFalsy();
+    expect(moved[1].style.willChange).toBe('opacity');
+    expect(card.style.willChange).toBeFalsy();
   });
 });
 

@@ -424,11 +424,14 @@ export const uploadFileDirect = async (file, folder = 'general', onProgress = nu
     const normalizedName = `${baseName}.${ext}`;
 
     // 1. Try Direct Upload via Presigned URL
+    // The presign already records the upload (a Media row), so a cancel after
+    // it must discard that key even though no byte may have been stored.
+    let presignedKey = null;
     try {
       if (directUploadBlocked) {
         throw new Error('Direct upload unavailable on this network this session');
       }
-      const { uploadUrl, publicUrl, key, mediaId, headers: signedHeaders } = await apiClient.post('/api/media/presigned-url', {
+      const presigned = await apiClient.post('/api/media/presigned-url', {
         filename: normalizedName,
         contentType: file.type || 'application/octet-stream',
         folder,
@@ -440,6 +443,9 @@ export const uploadFileDirect = async (file, folder = 'general', onProgress = nu
         // Blur-up placeholder; an API that predates it ignores the field.
         ...(meta?.placeholder ? { placeholder: meta.placeholder } : {}),
       });
+      const { uploadUrl, publicUrl, key, mediaId, headers: signedHeaders } = presigned;
+      presignedKey = key || null;
+      if (signal?.aborted) throw new DOMException('Upload aborted', 'AbortError');
 
       await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -533,6 +539,9 @@ export const uploadFileDirect = async (file, folder = 'general', onProgress = nu
       // and neither may a file the server measured and refused: the pass-through
       // would only refuse it again, after uploading every byte a second time.
       if (directUploadError?.name === 'AbortError' || signal?.aborted || directUploadError?.status === 413) {
+        if ((directUploadError?.name === 'AbortError' || signal?.aborted) && presignedKey) {
+          discardStored([presignedKey]);
+        }
         throw directUploadError;
       }
       console.warn('Direct presigned upload failed/blocked (e.g. CORS). Retrying with backend pass-through upload:', directUploadError);

@@ -134,4 +134,19 @@ describe('processAndUploadVideo', () => {
     expect(err.name).toBe('AbortError');
     expect(api.discard).toHaveBeenCalledWith('chat/k1.mp4');
   });
+
+  it('takes back the presigned clip when cancelled mid-upload, before any byte is stored', async () => {
+    // The presign already recorded the upload on the server (a Media row);
+    // cancelling during the PUT used to leave that record behind.
+    presignResponder();
+    FakeXHR.hangFrom = 1; // the clip's PUT never finishes
+    const controller = new AbortController();
+    const pending = processAndUploadVideo(clip(), 'posts', null, controller.signal, { meta: meta() });
+    await vi.waitFor(() => expect(FakeXHR.sent).toHaveLength(1));
+    controller.abort();
+    const err = await pending.catch((e) => e);
+    expect(err.name).toBe('AbortError');
+    expect(api.discard).toHaveBeenCalledWith('chat/k1.mp4');
+    expect(api.post.mock.calls.some(([p]) => p === '/api/media/confirm')).toBe(false);
+  });
 });

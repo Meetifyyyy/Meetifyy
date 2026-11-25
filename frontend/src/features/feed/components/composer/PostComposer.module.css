@@ -6,11 +6,18 @@
 
 .postComposer {
   /* The post card's glass shell: hairline edge, top sheen, inner rim. Its
-     lift is drawn by .composerShadow below. */
+     lift is drawn by .composerShadow below.
+     The sheen fades out over a fixed 22px (30% of the collapsed card), never a
+     percentage: the card's height jumps in one step when it expands
+     (useExpandFlip), and a percentage stop stretched the sheen with it, so the
+     top of the box visibly changed shade at the start of every expand and the
+     end of every collapse. */
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 30%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0px, rgba(255, 255, 255, 0) 22px),
     var(--color-bg-white);
-  border: 1px solid rgba(41, 37, 36, 0.06);
+  /* The hairline is drawn by .composerShadow, above the card: see there. The
+     width stays here so the card's size does not change. */
+  border: 1px solid transparent;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
   border-radius: 24px;
   padding: 0.75rem 1rem;
@@ -18,6 +25,13 @@
   flex-direction: column;
   align-items: stretch;
   gap: 0;
+}
+
+/* Holds the card. Only while the card animates does useExpandFlip give it a
+   rounded `overflow: clip` and slide it (its moving edge); at rest it is a
+   plain box, so nothing in the card (mention suggestions) is clipped. */
+.composerWindow {
+  position: relative;
 }
 
 /* The confession card's lift, drawn by a layer of its own rather than the card:
@@ -28,6 +42,15 @@
 .composerShadow {
   position: absolute;
   inset: 0;
+  /* Above the card, so it also draws the card's hairline edge. The card's own
+     border is cut by the sliding clip while it animates (useExpandFlip): the
+     bottom line vanished at the start of every expand and came back at the
+     end, a flicker that is most visible in dark mode, where the line is the
+     only edge the card has. This layer travels with the moving edge, so the
+     line stays drawn the whole way. Transparent inside, so only the line and
+     the shadow outside the box show. */
+  z-index: 1;
+  border: 1px solid rgba(41, 37, 36, 0.06);
   border-radius: 24px;
   box-shadow: 0 1px 2px rgba(41, 37, 36, 0.04), 0 10px 28px -18px rgba(41, 37, 36, 0.22);
   pointer-events: none;
@@ -35,6 +58,7 @@
 
 [data-theme='dark'] .composerShadow {
   box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 .composerTopRow {
@@ -549,8 +573,8 @@
 
 :global(html[data-theme='dark']) .postComposer {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 30%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0px, rgba(255, 255, 255, 0) 22px),
     var(--color-bg-white);
-  border-color: rgba(255, 255, 255, 0.07);
+  border-color: transparent;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
