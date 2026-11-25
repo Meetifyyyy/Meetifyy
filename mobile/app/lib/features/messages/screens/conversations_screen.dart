@@ -183,7 +183,8 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                       16 + padding.left,
                       padding.top + 8,
                       16 + padding.right,
-                      8,
+                      // Room between the title and the search box.
+                      14,
                     ),
                     child: Align(
                       alignment: Alignment.centerLeft,

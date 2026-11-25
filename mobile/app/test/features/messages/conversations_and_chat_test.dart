@@ -1322,6 +1322,11 @@ void main() {
     // Navigate back to /messages and open the 2-step NewMessageSheet.
     env.router.go('/messages');
     await tester.pumpAndSettle();
+    // The search box is 14 px (the title's padding) plus the box's inset below the title.
+    final searchBox = tester.getRect(find.byType(EditableText).first);
+    final titleBottom = tester.getRect(find.text('Messages').first).bottom;
+    final searchTop = searchBox.top - (40 - searchBox.height) / 2;
+    expect(searchTop - titleBottom, closeTo(14, 0.5));
     await tester.tap(find.bySemanticsLabel('New message'));
     await tester.pumpAndSettle();
 
