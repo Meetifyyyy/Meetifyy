@@ -116,6 +116,7 @@ class _MockCampusAdapter implements HttpClientAdapter {
   Map<String, Object?>? lastSendOtpBody;
   Map<String, Object?>? lastVerifyOtpBody;
   final List<Map<String, Object?>> directoryQueries = <Map<String, Object?>>[];
+  bool failNextDirectoryPage = false;
   final List<String> communitySearches = <String>[];
 
   static List<Map<String, Object?>> _defaultColleges() => [
@@ -274,7 +275,18 @@ class _MockCampusAdapter implements HttpClientAdapter {
               (year == null || '${u['passingYear'] ?? ''}' == year))
             u,
       ];
-      return _json(200, {'users': filtered, 'nextCursor': null});
+      // Cursor paging (an offset as the cursor), as /users/directory pages.
+      final limit = int.tryParse(qp['limit']?.toString() ?? '') ?? filtered.length;
+      final from = int.tryParse(qp['cursor']?.toString() ?? '') ?? 0;
+      if (from > 0 && failNextDirectoryPage) {
+        failNextDirectoryPage = false;
+        return _json(503, {'message': 'down'});
+      }
+      final to = (from + limit).clamp(0, filtered.length);
+      return _json(200, {
+        'users': filtered.sublist(from.clamp(0, filtered.length), to),
+        'nextCursor': to < filtered.length ? '$to' : null,
+      });
     }
     if (method == 'GET' && path == '/api/communities/campus') {
       final search = (qp['search']?.toString() ?? '').trim();
@@ -558,6 +570,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(adapter.directoryQueries.last['search'], 'Diya');
+  });
+
+  testWidgets('the directory pages by cursor, skips repeats, and keeps its rows when a page fails', (tester) async {
+    final many = [
+      for (var i = 0; i < 70; i++)
+        {
+          'id': 'd-$i',
+          'username': 'student$i',
+          'displayName': 'Student $i',
+          'course': 'B.Tech',
+          'passingYear': 2027,
+        },
+    ];
+    final adapter = _MockCampusAdapter(affiliationActive: true, directoryUsers: many);
+    final h = await _pumpCampusApp(tester, userJson: _verifiedUser(), adapter: adapter);
+    h.router.go('/campus/directory');
+    await tester.pumpAndSettle();
+    DirectoryState read() => h.container.read(directoryProvider);
+    expect(read().users, hasLength(30));
+    expect(read().hasNextPage, isTrue);
+
+    adapter.failNextDirectoryPage = true;
+    unawaited(h.container.read(directoryProvider.notifier).loadMore());
+    await tester.pumpAndSettle();
+    expect(read().users, hasLength(30), reason: 'a failed page keeps what is shown');
+    expect(read().loadingMore, isFalse);
+    expect(read().hasNextPage, isTrue, reason: 'and can be tried again');
+
+    unawaited(h.container.read(directoryProvider.notifier).loadMore());
+    await tester.pumpAndSettle();
+    unawaited(h.container.read(directoryProvider.notifier).loadMore());
+    await tester.pumpAndSettle();
+    expect(read().users, hasLength(70));
+    expect(read().users.map((u) => u.id).toSet(), hasLength(70));
+    expect(read().hasNextPage, isFalse);
+    final requests = adapter.directoryQueries.length;
+    unawaited(h.container.read(directoryProvider.notifier).loadMore());
+    await tester.pumpAndSettle();
+    expect(adapter.directoryQueries.length, requests, reason: 'nothing is asked past the end');
   });
 
   testWidgets('CampusCommunitiesScreen: list, debounced search & empty match state',
