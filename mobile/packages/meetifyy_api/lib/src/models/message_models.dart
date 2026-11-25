@@ -841,6 +841,10 @@ class MessageReplyTo {
     this.thumbnailUrl,
     this.inviteData,
     this.shareType,
+    this.shareId,
+    this.shareTitle,
+    this.shareAvatar,
+    this.shareColor,
     this.post,
     this.isUnsent = false,
   });
@@ -863,6 +867,12 @@ class MessageReplyTo {
       thumbnailUrl: _nonEmptyString(map, 'thumbnailUrl'),
       inviteData: inviteRaw != null ? Map.unmodifiable(inviteRaw) : null,
       shareType: shareType,
+      // The server's snapshot (reply-preview.util.ts buildReplyToSnapshot)
+      // flattens a shared entity to these; it sends no inviteData or post.
+      shareId: _nonEmptyString(map, 'shareId'),
+      shareTitle: _nonEmptyString(map, 'shareTitle'),
+      shareAvatar: _nonEmptyString(map, 'shareAvatar'),
+      shareColor: _nonEmptyString(map, 'shareColor'),
       post: postRaw != null ? Map.unmodifiable(postRaw) : null,
       isUnsent: JsonReader.boolOr(map, 'isUnsent', false),
     );
@@ -878,6 +888,10 @@ class MessageReplyTo {
   final String? thumbnailUrl;
   final Map<String, Object?>? inviteData;
   final String? shareType;
+  final String? shareId;
+  final String? shareTitle;
+  final String? shareAvatar;
+  final String? shareColor;
   final Map<String, Object?>? post;
   final bool isUnsent;
 
@@ -899,6 +913,10 @@ class MessageReplyTo {
         if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
         if (inviteData != null) 'inviteData': inviteData,
         if (shareType != null) 'shareType': shareType,
+        if (shareId != null) 'shareId': shareId,
+        if (shareTitle != null) 'shareTitle': shareTitle,
+        if (shareAvatar != null) 'shareAvatar': shareAvatar,
+        if (shareColor != null) 'shareColor': shareColor,
         if (post != null) 'post': post,
         'isUnsent': isUnsent,
       };
@@ -914,6 +932,9 @@ class MessageReplyTo {
       other.mediaUrl == mediaUrl &&
       other.mediaType == mediaType &&
       other.thumbnailUrl == thumbnailUrl &&
+      other.shareType == shareType &&
+      other.shareTitle == shareTitle &&
+      other.shareAvatar == shareAvatar &&
       other.isUnsent == isUnsent;
 
   @override
@@ -926,6 +947,9 @@ class MessageReplyTo {
         mediaUrl,
         mediaType,
         thumbnailUrl,
+        shareType,
+        shareTitle,
+        shareAvatar,
         isUnsent,
       );
 }

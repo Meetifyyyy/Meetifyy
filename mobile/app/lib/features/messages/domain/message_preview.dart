@@ -33,13 +33,48 @@ class ReplyPreviewDescription {
     required this.text,
     this.thumbRef,
     this.isMutedItalic = false,
+    this.avatarRef,
+    this.entityColor,
+    this.entityId,
   });
 
   final ReplyPreviewKind kind;
   final String text;
   final String? thumbRef;
   final bool isMutedItalic;
+
+  /// A shared profile's, community's or group's picture (`avatarKey`).
+  final String? avatarRef;
+
+  /// A community without a picture: its colour (`entityColor`).
+  final String? entityColor;
+  final String? entityId;
 }
+
+/// A server share type (reply-preview.util.ts `describeShare`) or an invite
+/// type, as a preview kind; null for a type the app does not know.
+ReplyPreviewKind? _shareKind(String? type) => switch (type) {
+      'post' || 'postShare' => ReplyPreviewKind.sharedPost,
+      'profile' || 'profileShare' => ReplyPreviewKind.sharedProfile,
+      'community' || 'communityShare' => ReplyPreviewKind.sharedCommunity,
+      'activity' || 'activityShare' => ReplyPreviewKind.sharedActivity,
+      'event' || 'eventShare' => ReplyPreviewKind.sharedEvent,
+      'confession' || 'confessionShare' => ReplyPreviewKind.sharedConfession,
+      'group_invite' => ReplyPreviewKind.groupInvite,
+      _ => null,
+    };
+
+/// `KIND_LABEL` (replyPreview.js) for a shared entity with no title.
+String _shareLabel(ReplyPreviewKind kind) => switch (kind) {
+      ReplyPreviewKind.sharedPost => 'Shared post',
+      ReplyPreviewKind.sharedProfile => 'Shared profile',
+      ReplyPreviewKind.sharedCommunity => 'Shared community',
+      ReplyPreviewKind.sharedActivity => 'Shared activity',
+      ReplyPreviewKind.sharedEvent => 'Shared event',
+      ReplyPreviewKind.sharedConfession => 'Shared confession',
+      ReplyPreviewKind.groupInvite => 'Group invite',
+      _ => 'Message',
+    };
 
 String clampReplySnippet(String raw, {int maxChars = 120}) {
   final clean = raw.replaceAll(_whitespaceRe, ' ').trim();
@@ -147,6 +182,20 @@ ReplyPreviewDescription describeReplyPreview(MessageReplyTo? reply) {
     );
   }
   final invite = reply.inviteData;
+  // The server's snapshot of a quoted share (a reply loaded from history or
+  // pushed by the socket): shareType and shareTitle, no inviteData. Without
+  // this the quote read "Message" (replyPreview.js `resolveShare`).
+  if ((invite == null || invite.isEmpty) && reply.shareType != null) {
+    final kind = _shareKind(reply.shareType);
+    final title = reply.shareTitle?.trim() ?? '';
+    return ReplyPreviewDescription(
+      kind: kind ?? ReplyPreviewKind.text,
+      text: title.isNotEmpty ? clampReplySnippet(title) : _shareLabel(kind ?? ReplyPreviewKind.text),
+      avatarRef: reply.shareAvatar,
+      entityColor: reply.shareColor,
+      entityId: reply.shareId,
+    );
+  }
   if (invite != null && invite.isNotEmpty) {
     final shareType = invite['type']?.toString();
     String firstNonEmpty(List<Object?> candidates, String fallback) {
@@ -161,6 +210,14 @@ ReplyPreviewDescription describeReplyPreview(MessageReplyTo? reply) {
     final profile = invite['profile'] is Map ? invite['profile'] as Map : null;
     final community = invite['community'] is Map ? invite['community'] as Map : null;
     final activity = invite['activity'] is Map ? invite['activity'] as Map : null;
+    final event = invite['event'] is Map ? invite['event'] as Map : null;
+    String? picture(Map<Object?, Object?>? entity, List<String> keys) {
+      for (final k in keys) {
+        final v = entity?[k];
+        if (v is String && v.trim().isNotEmpty) return v.trim();
+      }
+      return null;
+    }
 
     return switch (shareType) {
       'postShare' || 'post' => ReplyPreviewDescription(
@@ -182,10 +239,19 @@ ReplyPreviewDescription describeReplyPreview(MessageReplyTo? reply) {
             [profile?['displayName'], profile?['name'], profile?['username']],
             'Shared profile',
           ),
+          avatarRef: picture(profile, const ['avatar', 'avatarUrl']),
+          entityId: profile?['id']?.toString(),
         ),
       'communityShare' || 'community' => ReplyPreviewDescription(
           kind: ReplyPreviewKind.sharedCommunity,
           text: firstNonEmpty([community?['name']], 'Shared community'),
+          avatarRef: picture(community, const ['avatarKey', 'avatar']),
+          entityColor: community?['color']?.toString(),
+          entityId: community?['id']?.toString(),
+        ),
+      'eventShare' || 'event' => ReplyPreviewDescription(
+          kind: ReplyPreviewKind.sharedEvent,
+          text: firstNonEmpty([event?['title'], event?['name']], 'Shared event'),
         ),
       'activityShare' || 'activity' => ReplyPreviewDescription(
           kind: ReplyPreviewKind.sharedActivity,
@@ -200,6 +266,8 @@ ReplyPreviewDescription describeReplyPreview(MessageReplyTo? reply) {
           text: (invite['groupName']?.toString().trim().isNotEmpty ?? false)
               ? invite['groupName'].toString().trim()
               : 'Group invite',
+          avatarRef: picture(invite, const ['groupAvatar', 'avatarKey', 'avatar']),
+          entityId: (invite['groupId'] ?? invite['conversationId'])?.toString(),
         ),
       _ => ReplyPreviewDescription(
           kind: ReplyPreviewKind.text,

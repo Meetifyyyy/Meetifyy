@@ -5,6 +5,8 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
+import '../../../shared/widgets/user_avatar.dart';
+import '../../communities/communities.dart';
 import '../domain/message_preview.dart';
 
 /// Quoted reply preview rendered inside a [MessageBubble] (`ReplyPreviewContent.jsx`).
@@ -43,6 +45,23 @@ class ReplyPreviewContent extends ConsumerWidget {
     );
 
     final thumbRef = desc.thumbRef;
+    // A shared person, community or group shows its own picture, 26 px, as
+    // the web's ReplyEntityAvatar does (a circle for a profile, the
+    // community shape for a community); without one, the avatar's fallback.
+    final Widget? entityAvatar = switch (desc.kind) {
+      ReplyPreviewKind.sharedProfile => UserAvatar(avatar: desc.avatarRef, size: 26, name: desc.text),
+      ReplyPreviewKind.groupInvite => UserAvatar(avatar: desc.avatarRef, size: 26, name: desc.text, group: true),
+      ReplyPreviewKind.sharedCommunity => CommunityAvatar(
+          community: CommunitySummary.fromJson({
+            'id': (desc.entityId?.isNotEmpty ?? false) ? desc.entityId : 'shared-community',
+            'name': desc.text,
+            'avatarKey': ?desc.avatarRef,
+            'color': ?desc.entityColor,
+          }),
+          size: 26,
+        ),
+      _ => null,
+    };
     final IconPathData? kindIcon = switch (desc.kind) {
       ReplyPreviewKind.photo || ReplyPreviewKind.gif => MeetifyyIcons.imageIcon,
       ReplyPreviewKind.video => MeetifyyIcons.video,
@@ -99,7 +118,10 @@ class ReplyPreviewContent extends ConsumerWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (thumbRef != null && thumbRef.isNotEmpty) ...[
+                    if (entityAvatar != null) ...[
+                      entityAvatar,
+                      const SizedBox(width: 8),
+                    ] else if (thumbRef != null && thumbRef.isNotEmpty) ...[
                       ClipRRect(
                         borderRadius: BorderRadius.circular(6),
                         child: SizedBox(
