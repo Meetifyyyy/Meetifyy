@@ -241,7 +241,7 @@ Map<String, Map<String, Object?>> _fixtureProfiles() => {
         'isCampusRep': true,
         'collegeId': 'col-1',
         'collegeName': 'IIT Campus',
-        'campusAffiliation': {'status': 'ACTIVE', 'collegeName': 'IIT Campus'},
+        'campusAffiliation': {'collegeId': 'col-1', 'collegeName': 'IIT Campus', 'active': true},
         'course': 'btech',
         'interests': ['Coding & Tech', 'Photography', 'Coffee Brewing'],
         'cover': coverGradients.first.css,

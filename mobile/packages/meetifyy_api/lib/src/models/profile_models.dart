@@ -103,11 +103,12 @@ class UserProfile {
 
     final collegeId = _nonEmpty(JsonReader.stringOrNull(map, 'collegeId')) ??
         _nonEmpty(JsonReader.stringOrNull(college ?? const {}, 'id'));
-    final affiliationStatus =
-        JsonReader.stringOrNull(affiliation ?? const {}, 'status')?.toUpperCase();
+    // The server's AffiliationView (campus-affiliation.util.ts) says whether it
+    // grants Campus with `active`; it has no status field. Another user's
+    // profile carries only `collegeId`, which exists while the affiliation does.
     final hasAffiliationField = map.containsKey('campusAffiliation');
     final hasVerifiedCollege = hasAffiliationField
-        ? (affiliationStatus == 'ACTIVE' || affiliationStatus == 'VERIFIED')
+        ? JsonReader.boolOr(affiliation ?? const {}, 'active', false)
         : collegeId != null;
 
     final showCollege = settings != null && settings.containsKey('showCollegeOnProfile')

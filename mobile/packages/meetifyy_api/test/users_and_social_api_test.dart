@@ -71,7 +71,16 @@ void main() {
         'isCampusRep': true,
         'collegeId': 'col-1',
         'collegeName': 'IIT Campus',
-        'campusAffiliation': {'status': 'ACTIVE', 'collegeName': 'IIT Campus'},
+        // The server's AffiliationView shape (campus-affiliation.util.ts).
+        'campusAffiliation': {
+          'collegeId': 'col-1',
+          'collegeName': 'IIT Campus',
+          'logoUrl': null,
+          'email': 'a***@iit.ac.in',
+          'method': 'EMAIL_OTP',
+          'verifiedAt': '2026-11-01T10:00:00.000Z',
+          'active': true,
+        },
         'course': 'btech',
         'interests': ['Photography', 'Coding & Tech'],
         'settings': {'privateProfile': true, 'showCollegeOnProfile': true},
@@ -97,6 +106,33 @@ void main() {
     expect(profile.stats?.posts, 7);
     expect(profile.stats?.followers, 124);
     expect(profile.stats?.following, 89);
+  });
+
+  test('the college tag follows the affiliation\'s `active`, as the server sends it', () {
+    Map<String, Object?> body(Object? affiliation) => {
+          'id': 'u-1',
+          'username': 'me',
+          'name': 'Me',
+          'collegeId': 'col-1',
+          'collegeName': 'IIT Campus',
+          'campusAffiliation': affiliation,
+        };
+    Map<String, Object?> view({required bool active}) => {
+          'collegeId': 'col-1',
+          'collegeName': 'IIT Campus',
+          'logoUrl': null,
+          'email': 'a***@iit.ac.in',
+          'method': 'EMAIL_OTP',
+          'verifiedAt': '2026-11-01T10:00:00.000Z',
+          'active': active,
+        };
+    expect(UserProfile.fromJson(body(view(active: true))).hasVerifiedCollege, isTrue);
+    // Revoked, or its college closed: no tag, though collegeId is still set.
+    expect(UserProfile.fromJson(body(view(active: false))).hasVerifiedCollege, isFalse);
+    // No affiliation at all.
+    expect(UserProfile.fromJson(body(null)).hasVerifiedCollege, isFalse);
+    // Another user's profile has no affiliation field: collegeId decides.
+    expect(UserProfile.fromJson({...body(null)}..remove('campusAffiliation')).hasVerifiedCollege, isTrue);
   });
 
   test('UsersApi.getFollowers & getFollowing preserve tri-state isFollowing and query params', () async {

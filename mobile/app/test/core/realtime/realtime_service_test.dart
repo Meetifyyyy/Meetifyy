@@ -323,7 +323,7 @@ void main() {
           'user': {
             ..._user,
             'verificationStatus': 'VERIFIED',
-            'campusAffiliation': {'collegeId': 'c-1', 'status': 'ACTIVE'},
+            'campusAffiliation': {'collegeId': 'c-1', 'active': true},
           },
         });
 
@@ -350,7 +350,7 @@ void main() {
     expect(container.read(sessionControllerProvider).user?.verificationStatus, 'VERIFIED');
 
     socket.push('user:campus_changed', {
-      'campusAffiliation': {'collegeId': 'c-1', 'status': 'ACTIVE'},
+      'campusAffiliation': {'collegeId': 'c-1', 'active': true},
     });
     await settle(tester);
     expect(adapter.paths, contains('GET /api/auth/session'));
