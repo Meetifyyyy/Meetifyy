@@ -432,7 +432,8 @@ class _PostMenuChip extends StatelessWidget {
           child: MeetifyyIcon(
             PostCard.twoLineMenuIcon,
             size: 16.5,
-            color: colors.textMuted,
+            // White in dark mode, like the action counts (owner, 2026-11-25).
+            color: colors.isDark ? const Color(0xFFFFFFFF) : colors.textMuted,
           ),
         ),
       ),

@@ -203,27 +203,29 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
                       color: colors.primary,
                     ),
                   ),
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: isEnded
-                        ? colors.bgWhite
-                        : (isInitializing
-                            ? colors.primary.withValues(alpha: 0.65)
-                            : colors.primary),
+                // The glass button of the app (primary tone, a circle), as the
+                // post actions' share button is drawn (owner, 2026-11-25).
+                DecoratedBox(
+                  decoration: const BoxDecoration(
                     shape: BoxShape.circle,
-                    border: isEnded ? Border.all(color: colors.border) : null,
-                    boxShadow: const [
+                    boxShadow: [
                       BoxShadow(
-                        color: Color.fromRGBO(37, 99, 235, 0.34),
+                        color: Color.fromRGBO(37, 99, 235, 0.30),
                         blurRadius: 16,
                         offset: Offset(0, 6),
                       ),
                     ],
                   ),
-                  alignment: Alignment.center,
-                  child: isMatched
+                  child: Opacity(
+                    opacity: isInitializing ? 0.65 : 1,
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: GlassSurface(
+                        tone: isEnded ? GlassTone.neutral : GlassTone.primary,
+                        shape: GlassShape.circle,
+                        child: Center(
+                          child: isMatched
                       ? const MeetifyyIcon(
                           MeetifyyIcons.messageCircle,
                           size: 24,
@@ -235,6 +237,10 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
                               ? colors.textMuted
                               : const Color(0xFFFFFFFF),
                         ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 if (isMatched && im.unreadCount > 0)
                   Positioned(

@@ -156,9 +156,10 @@ class _PostActionsState extends State<PostActions>
     final isDark = colors.isDark;
     final activeLikeIcon =
         isDark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
-    final activeLikeText =
-        isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
-    final idleColor = colors.textMuted;
+    // Dark mode: counts and icons are white (owner, 2026-11-25); only the
+    // liked thumb keeps its blue, so a like still reads.
+    final activeLikeText = isDark ? const Color(0xFFFFFFFF) : const Color(0xFF2563EB);
+    final idleColor = isDark ? const Color(0xFFFFFFFF) : colors.textMuted;
 
     return FadeEarly(
       child: SizedBox(
