@@ -86,16 +86,17 @@ class _FloatingGlassCardPainter extends CustomPainter {
         canvas,
         outer,
         const [
+          // A very subtle lift (owner, 2026-11-25), was 0 10 28 -18 at 22%.
           BoxShadow(
             offset: Offset(0, 1),
             blurRadius: 2,
-            color: Color.fromRGBO(41, 37, 36, 0.04),
+            color: Color.fromRGBO(41, 37, 36, 0.03),
           ),
           BoxShadow(
-            offset: Offset(0, 10),
-            blurRadius: 28,
-            spreadRadius: -18,
-            color: Color.fromRGBO(41, 37, 36, 0.22),
+            offset: Offset(0, 4),
+            blurRadius: 14,
+            spreadRadius: -8,
+            color: Color.fromRGBO(41, 37, 36, 0.08),
           ),
         ],
         cutOut: false,

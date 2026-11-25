@@ -42,6 +42,30 @@ class HomeHeader extends StatelessWidget {
   static const double bottomInset = 4;
   static const double height = topInset + buttonSize + bottomInset;
 
+  /// The rounded edge under the header (HeaderScrollEdge.module.css
+  /// `--edge-radius`, `--radius-lg`).
+  static const double edgeRadius = 16;
+
+  /// Where the feed's cards start from the screen edge (Home's list padding).
+  static const double edgeInset = 8;
+
+  /// The two corner wedges just below a header block [width] wide and [top]
+  /// tall: inside each 16 px square, the area a 16 px corner radius would cut
+  /// away from a card whose side is [edgeInset] from the screen edge.
+  static Path scrollEdge(double width, double top) {
+    const r = edgeRadius;
+    Path wedge(double left, {required bool leftCorner}) {
+      final square = Path()..addRect(Rect.fromLTWH(left, top, r, r));
+      final cx = leftCorner ? left + r : left;
+      final circle = Path()..addOval(Rect.fromCircle(center: Offset(cx, top + r), radius: r));
+      return Path.combine(PathOperation.difference, square, circle);
+    }
+
+    return Path()
+      ..addPath(wedge(edgeInset, leftCorner: true), Offset.zero)
+      ..addPath(wedge(width - edgeInset - r, leftCorner: false), Offset.zero);
+  }
+
   /// The gradient's colour at the header's top centre (installSystemBars
   /// samples the header's top edge).
   static Color stripColor(MeetifyyColors colors, Size screen, double inset) =>
@@ -128,10 +152,13 @@ class _HeaderBackdrop extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final gradient = Gradients.page(colors, screen);
     final screenRect = Rect.fromLTWH(0, -shift, screen.width, screen.height);
-    canvas.drawRect(
-      Rect.fromLTWH(0, inset, size.width, size.height - inset),
-      Paint()..shader = gradient.createShader(screenRect),
-    );
+    final page = Paint()..shader = gradient.createShader(screenRect);
+    canvas.drawRect(Rect.fromLTWH(0, inset, size.width, size.height - inset), page);
+    // HeaderScrollEdge: the page background painted back over the two corner
+    // squares just below the header, so a card scrolling up under it meets a
+    // rounded edge instead of a square cut. Painted with the header (it slides
+    // away with it), outside the header's own box; no clip on the list.
+    canvas.drawPath(HomeHeader.scrollEdge(size.width, size.height), page);
     if (inset > 0) {
       canvas.drawRect(Rect.fromLTWH(0, 0, size.width, inset), Paint()..color = HomeHeader.stripColor(colors, screen, inset));
     }
