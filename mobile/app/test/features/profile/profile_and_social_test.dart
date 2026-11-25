@@ -22,6 +22,7 @@ import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/posts/posts.dart';
 import 'package:meetifyy/features/profile/profile.dart';
 import 'package:meetifyy/shared/covers/profile_covers.dart';
+import 'package:meetifyy/shared/share/share_picker.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -436,10 +437,14 @@ void main() {
 
     await tester.tap(find.text('Share Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Share Profile'), findsWidgets);
+    expect(find.byType(SharePickerFrame), findsOneWidget);
     await tester.tap(find.text('Copy link'));
     await tester.pumpAndSettle();
     expect(copiedText, 'https://meetifyy.example.test/profile/aarav');
+    expect(find.text('Copied!'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SharePickerFrame), findsNothing);
   });
 
   testWidgets('Other public & private profiles support Follow, Unfollow confirm, Requested withdraw, and private lock notice', (tester) async {

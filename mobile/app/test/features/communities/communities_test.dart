@@ -25,6 +25,7 @@ import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/campus/campus.dart';
 import 'package:meetifyy/features/communities/communities.dart';
 import 'package:meetifyy/features/feed/widgets/home_communities_strip.dart';
+import 'package:meetifyy/shared/share/share_picker.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -1614,8 +1615,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Share'));
         await tester.pumpAndSettle();
-        expect(find.text('Share Community'), findsOneWidget);
-        expect(find.text('42 members'), findsOneWidget);
+        // The website's share sheet: the picker, no title or preview card.
+        expect(find.byType(SharePickerFrame), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
 

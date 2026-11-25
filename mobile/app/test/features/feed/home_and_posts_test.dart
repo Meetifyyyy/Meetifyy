@@ -23,6 +23,7 @@ import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/feed/feed.dart';
 import 'package:meetifyy/features/posts/posts.dart';
 import 'package:meetifyy/shared/gates/verification_gate.dart';
+import 'package:meetifyy/shared/share/share_picker.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -811,7 +812,8 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Share post').first);
     await tester.pumpAndSettle();
-    expect(find.text('Share Post'), findsOneWidget);
+    // The website's share sheet: no visible title, the picker frame.
+    expect(find.byType(SharePickerFrame), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('X'), findsOneWidget);
     expect(find.text('LinkedIn'), findsOneWidget);
@@ -819,6 +821,11 @@ void main() {
     await tester.tap(find.text('Copy link'));
     await tester.pumpAndSettle();
     expect(copiedText, 'https://meetifyy.example.test/post/p-1');
+    // The tile confirms and the sheet stays open, as on the website.
+    expect(find.text('Copied!'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SharePickerFrame), findsNothing);
 
     // Open menu on Meera's post (2nd post) and file a report
     await tester.ensureVisible(find.bySemanticsLabel('More options').last);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show TextInputAction;
@@ -867,21 +868,30 @@ class _ShareDestinationsRowState extends State<ShareDestinationsRow> {
 
   String? _activeId;
   ShareFeedback? _feedback;
-  int _serial = 0;
+
+  /// Clears the feedback; cancelled when the sheet closes first.
+  Timer? _clear;
+
+  @override
+  void dispose() {
+    _clear?.cancel();
+    super.dispose();
+  }
 
   Future<void> _press(ShareDestination destination) async {
     final outcome = await destination.onTap();
     if (!mounted || outcome == null) return;
-    final serial = ++_serial;
     setState(() {
       _activeId = destination.id;
       _feedback = outcome;
     });
-    await Future<void>.delayed(feedbackFor);
-    if (!mounted || serial != _serial) return;
-    setState(() {
-      _activeId = null;
-      _feedback = null;
+    _clear?.cancel();
+    _clear = Timer(feedbackFor, () {
+      if (!mounted) return;
+      setState(() {
+        _activeId = null;
+        _feedback = null;
+      });
     });
   }
 

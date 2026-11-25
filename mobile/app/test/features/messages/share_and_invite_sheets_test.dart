@@ -148,8 +148,9 @@ const _dm2 = ConversationSummary(
   }
   if (path == '/api/dm/invite') {
     final body = o.data as Map;
-    if (body['targetUserId'] == 'u8')
+    if (body['targetUserId'] == 'u8') {
       return (409, {'message': 'Already in group', 'code': 'ALREADY_MEMBER'});
+    }
     return (
       200,
       {
