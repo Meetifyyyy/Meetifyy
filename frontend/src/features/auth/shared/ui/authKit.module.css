@@ -1618,6 +1618,1765 @@
   .avatarModalHeader {
     padding: 0.65rem 1.2rem 0.9rem;
   }
+
+  .avatarModalTabs {
+    padding: 0.6rem 1.2rem;
+  }
+
+  .avatarModalBody {
+    padding: 1rem 1.2rem;
+  }
+
+  .avatarModalGrid {
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .avatarGridItem {
+    width: 62px;
+    height: 62px;
+  }
+
+  .avatarModalFooter {
+    padding: 0.8rem 1.2rem calc(0.8rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* OTP meta: one fixed-height row whether it shows the countdown or the button. */
+.otpMeta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+}
+
+.otpMetaLead {
+  color: var(--color-text-light);
+}
+
+.otpTimer {
+  color: var(--color-text-light);
+}
+
+.otpTimerNum {
+  display: inline-block;
+  min-width: 2.2ch;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.resendBtn {
+  background: none;
+  border: none;
+  padding: 0.5rem 0.25rem;
+  margin: -0.5rem -0.25rem;
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.resendBtn:hover:not(:disabled) {
+  color: var(--color-highlight);
+  text-decoration: underline;
+}
+
+.resendBtn:disabled {
+  color: var(--color-text-light);
+  cursor: not-allowed;
+}
+
+/* ── Animations ─────────────────────────────────────────────────────────── */
+@keyframes kitFadeIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes kitPanelExpand {
+  0% {
+    opacity: 0;
+    transform: scale(0.93) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes kitShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+@keyframes kitPop {
+  0% { transform: scale(0.5); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@keyframes kitSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Responsive ─────────────────────────────────────────────────────────── */
+
+/*
+ * On mobile and portrait devices, preserve the artwork's natural aspect ratio
+ * with cover so it is never squashed horizontally across narrow viewports.
+ */
+@media (max-width: 860px), (max-aspect-ratio: 1/1) {
+  :global(html.auth-canvas-active) {
+    background-size: cover !important;
+    background-position: center center !important;
+    background-attachment: scroll !important;
+  }
+
+  .ambient {
+    background-size: cover !important;
+    background-position: center center !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .panelGrid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .story {
+    display: none;
+  }
+
+  .stage {
+    justify-content: center;
+    padding-top: 1.5rem;
+  }
+
+  .panelWrap {
+    margin-left: 0;
+    width: min(452px, 100%);
+  }
+}
+
+@media (max-width: 560px) {
+  .topBar {
+    padding: 0.8rem 16px 0;
+  }
+
+  .exitLink {
+    padding: 0.45rem 0.65rem;
+  }
+
+  .exitLink span {
+    display: none;
+  }
+
+  .stage {
+    padding: 0.8rem 16px;
+    gap: 1rem;
+  }
+
+  .panel {
+    border-radius: 22px;
+  }
+
+  .panelInner {
+    padding: 1.6rem 1.25rem;
+  }
+
+  .heading {
+    margin-bottom: 0.85rem;
+  }
+
+  .title {
+    font-size: 1.4rem;
+    margin-bottom: 0.2rem;
+  }
+
+  .subtitle {
+    font-size: 0.85rem;
+  }
+
+  .footer {
+    margin-top: 1rem;
+  }
+
+  .actionsRow {
+    margin: 0 0 0.3rem;
+  }
+
+  .progress {
+    margin-bottom: 1rem;
+  }
+
+  .standaloneBack {
+    margin-bottom: 0.6rem;
+  }
+
+  .statusPanel {
+    gap: 0.4rem;
+    padding: 0.25rem 0 0.1rem;
+  }
+
+  .statusIconWrap {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 0.2rem;
+  }
+
+  .statusTitle {
+    font-size: 1.25rem;
+  }
+
+  .statusDesc {
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+
+  .statusActions {
+    margin-top: 0.8rem;
+    gap: 0.5rem;
+  }
+
+  .otpInput {
+    font-size: 1.2rem;
+  }
+}
+
+/* ── Legal consent checkbox ─────────────────────────────────────────────────
+   Signup's agreement to the Terms and Privacy Policy. A checkbox rather than
+   the fine print it replaced: the person has to make the agreement themselves
+   rather than be told, after the fact, that clicking a button was one. It sits
+   on the first step so nobody reaches the end of the flow and discovers a
+   condition they will not accept. */
+.consentRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--color-text-main);
+  cursor: pointer;
+}
+
+.consentBox {
+  margin-top: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--color-primary);
+}
+
+.consentBox:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.consentLink {
+  color: var(--color-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.consentLink:hover {
+  text-decoration: underline;
+}
+
+
+/* ============================================================================
+   Layout layer — card composition, step rail, alerts, actions, responsive.
+   Kept together at the end so it reads as one system and wins the cascade
+   over the older per-component rules above.
+   ============================================================================ */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Safe areas: notches, home indicators, landscape side insets ───────── */
+.topBar {
+  padding-top: calc(0.85rem + max(env(safe-area-inset-top, 0px), var(--status-bar-inset, 0px)));
+  padding-left: calc(clamp(1rem, 5vw, 3.25rem) + env(safe-area-inset-left, 0px));
+  padding-right: calc(clamp(1rem, 5vw, 3.25rem) + env(safe-area-inset-right, 0px));
+}
+
+.stage {
+  padding-bottom: calc(clamp(1rem, 3vh, 2rem) + env(safe-area-inset-bottom, 0px));
+  /* Centre when there is room; when the card is taller than the viewport
+     (short landscape phones, keyboard open) start at the top instead of
+     overflowing above the fold where it can't be scrolled to. */
+  align-items: safe center;
+}
+
+/* ── Card composition ──────────────────────────────────────────────────── */
+.panelWrap {
+  width: min(940px, 100%);
+}
+
+.shellSignup .panelWrap {
+  width: min(900px, 100%);
+}
+
+.panel {
+  border-radius: 24px;
+  border: 1px solid var(--color-border);
+}
+
+/* With an aside the card becomes a frame: a thin padding around a tinted
+   inset on the left and the form on the right. */
+.panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+  padding: 0.75rem;
+}
+
+.panelGrid:not(.panelGridNoStory) {
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr);
+  gap: 0;
+}
+
+.shellSignup .panelGrid:not(.panelGridNoStory) {
+  grid-template-columns: 272px minmax(0, 1fr);
+}
+
+.panelGrid:not(.panelGridNoStory) > .panelSwap {
+  align-self: center;
+  min-width: 0;
+  padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1.25rem, 3.2vw, 2.75rem);
+}
+
+/* The story column's headline carries the page's personality; the form
+   heading is the plainer instruction beside it. */
+.storyHeadline {
+  font-size: clamp(1.9rem, 2.6vw, 2.4rem);
+}
+
+/* ── Signup step rail ──────────────────────────────────────────────────── */
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.75rem 1.5rem;
+  border-radius: 18px;
+  background: var(--auth-inset);
+  border: 1px solid var(--auth-inset-border);
+}
+
+.railEyebrow {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-light);
+}
+
+.railTitle {
+  margin: 0 0 1.75rem;
+  font-family: 'Changa One', var(--font-family-display), sans-serif;
+  font-weight: 400;
+  font-size: 1.7rem;
+  line-height: 1.1;
+  color: var(--color-text-main);
+}
+
+.railTitle em {
+  font-style: normal;
+  color: var(--color-brand-primary);
+}
+
+.railList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.railItem {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 0.8rem;
+  padding-bottom: 1.2rem;
+}
+
+.railItem:last-child {
+  padding-bottom: 0;
+}
+
+/* Connector between markers; fills with brand colour once a step is done. */
+.railItem:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 30px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+
+.railItem_done:not(:last-child)::before {
+  background: var(--color-brand-primary);
+}
+
+.railDot {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-light);
+  background: var(--color-bg-white);
+  border: 1.5px solid var(--color-border-dark);
+  transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.railItem_done .railDot {
+  color: #fff;
+  background: var(--color-brand-primary);
+  border-color: var(--color-brand-primary);
+}
+
+.railItem_current .railDot {
+  color: #fff;
+  background: var(--color-brand-primary);
+  border-color: var(--color-brand-primary);
+  box-shadow: 0 0 0 4px rgba(92, 71, 250, 0.18);
+}
+
+.railText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding-top: 0.2rem;
+  min-width: 0;
+}
+
+.railStepTitle {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-text-muted);
+  transition: color 0.25s ease;
+}
+
+.railItem_current .railStepTitle {
+  color: var(--color-text-main);
+}
+
+.railStepCaption {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--color-text-light);
+}
+
+.railFoot {
+  margin: auto 0 0;
+  padding-top: 1.75rem;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--color-text-light);
+}
+
+/* With the rail visible it already shows the track, so the header above the
+   form drops to back + step name. */
+.shellSignup .progressTrack {
+  display: none;
+}
+
+/* ── Headings ──────────────────────────────────────────────────────────── */
+.heading {
+  margin-bottom: 1.35rem;
+}
+
+.title {
+  font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.65rem);
+  text-wrap: balance;
+}
+
+.subtitle {
+  font-size: 0.9rem;
+  text-wrap: pretty;
+}
+
+.subtitle strong {
+  overflow-wrap: anywhere;
+}
+
+/* ── Form rhythm ───────────────────────────────────────────────────────── */
+/* Each field = label + input + reserved message line, so the gap between
+   fields is small: the message slot already provides the breathing room. */
+.form {
+  gap: var(--auth-gap);
+}
+
+.primaryAction {
+  margin-top: 0.5rem;
+}
+
+.fieldRowSplit {
+  gap: var(--auth-gap);
+}
+
+@media (min-width: 640px) {
+  .fieldRowSplit {
+    column-gap: 0.85rem;
+    row-gap: var(--auth-gap);
+  }
+}
+
+/* ── Focus: visible on every interactive auth element ──────────────────── */
+.button:focus-visible,
+.back:focus-visible,
+.standaloneBack:focus-visible,
+.exitLink:focus-visible,
+.brandRow:focus-visible,
+.link:focus-visible,
+.consentLink:focus-visible,
+.resendBtn:focus-visible,
+.inlineAction:focus-visible,
+.presetBtn:focus-visible,
+.presetMoreBtn:focus-visible,
+.avatarUpload:focus-within {
+  outline: none;
+  box-shadow: var(--auth-focus);
+}
+
+.link:focus-visible,
+.consentLink:focus-visible,
+.resendBtn:focus-visible,
+.inlineAction:focus-visible {
+  border-radius: 4px;
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────── */
+.button {
+  border-radius: 14px;
+  letter-spacing: 0.005em;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Disabled should read as "not yet", not as broken: keep the brand colour
+   but flatten it, instead of a washed-out grey-purple. */
+.button:disabled {
+  opacity: 0.5;
+}
+
+.buttonGhost:disabled {
+  opacity: 0.6;
+}
+
+/* ── Inline action inside a message (e.g. "Request to add it") ─────────── */
+.inlineAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-brand-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inlineAction:hover {
+  color: var(--color-highlight);
+}
+
+/* ── Form-level alert (AuthAlert) ──────────────────────────────────────── */
+/* Collapsed by a 0fr grid row, opened to 1fr: it grows at the same pace as
+   the panel instead of appearing at full height in one frame. */
+.alertSlot {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.32, 0.72, 0, 1), margin 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.alertSlotOpen {
+  grid-template-rows: 1fr;
+  margin: 0.15rem 0 0.35rem;
+}
+
+.alertClip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.45;
+  border: 1px solid transparent;
+  overflow-wrap: anywhere;
+}
+
+.alertSlot:not(.alertSlotOpen) .alert {
+  padding-block: 0;
+  border-width: 0;
+}
+
+.alertIcon {
+  flex-shrink: 0;
+  margin-top: 0.12em;
+}
+
+.alertBody {
+  min-width: 0;
+}
+
+.alertError {
+  color: var(--color-danger);
+  background: rgba(var(--color-danger-rgb), 0.07);
+  border-color: rgba(var(--color-danger-rgb), 0.22);
+}
+
+.alertWarning {
+  color: #9a5b00;
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.alertSuccess {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.09);
+  border-color: rgba(16, 185, 129, 0.26);
+}
+
+.alertInfo {
+  color: var(--color-text-main);
+  background: rgba(92, 71, 250, 0.07);
+  border-color: rgba(92, 71, 250, 0.2);
+}
+
+:global([data-theme='dark']) .alertError { color: #fca5a5; }
+:global([data-theme='dark']) .alertWarning { color: #fcd34d; }
+:global([data-theme='dark']) .alertSuccess { color: #6ee7b7; }
+:global([data-theme='dark']) .messageError { color: #f87171; }
+
+/* Old banner, still used by nothing in the kit but kept for any caller. */
+.banner {
+  animation: kitFadeIn 0.18s ease both;
+}
+
+/* ── Consent checkbox ──────────────────────────────────────────────────── */
+.consentRow {
+  margin-top: 0.25rem;
+  color: var(--color-text-muted);
+  /* The whole row is the hit area; this keeps it at least a thumb tall. */
+  min-height: 24px;
+}
+
+.consentBox {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.1rem 0 0;
+  border-radius: 5px;
+  border: 1.5px solid var(--color-border-dark);
+  background: var(--color-bg-white);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.consentBox::after {
+  content: '';
+  width: 0.6rem;
+  height: 0.35rem;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform 0.15s ease;
+}
+
+.consentBox:checked {
+  background: var(--color-brand-primary);
+  border-color: var(--color-brand-primary);
+}
+
+.consentBox:checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+.consentBox[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.consentBox:focus-visible {
+  outline: none;
+  box-shadow: var(--auth-focus);
+}
+
+.consentLink {
+  color: var(--color-brand-primary);
+}
+
+/* ── Status screens ────────────────────────────────────────────────────── */
+.statusPanel {
+  padding: 1rem 0 0.25rem;
+}
+
+.statusDesc strong {
+  color: var(--color-text-main);
+  overflow-wrap: anywhere;
+}
+
+/* ── Avatar step ───────────────────────────────────────────────────────── */
+.avatarStage {
+  gap: 1.5rem;
+}
+
+.avatarStage > .button {
+  margin-top: 0.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alertSlot,
+  .progressSegment::after,
+  .railDot,
+  .message {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ── Tablet & small laptop: story/rail collapse ───────────────────────── */
+@media (max-width: 860px) {
+  .panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+    padding: 2rem 2rem 1.75rem;
+  }
+
+  .panelGrid:not(.panelGridNoStory),
+  .shellSignup .panelGrid:not(.panelGridNoStory) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panelGrid:not(.panelGridNoStory) > .panelSwap {
+    padding: 0;
+  }
+
+  .rail {
+    display: none;
+  }
+
+  .shellSignup .progressTrack {
+    display: flex;
+  }
+
+  .panelWrap,
+  .shellSignup .panelWrap {
+    width: min(480px, 100%);
+    margin-inline: auto;
+  }
+}
+
+/* ── Phones ────────────────────────────────────────────────────────────── */
+@media (max-width: 560px) {
+  .stage {
+    padding: 0.75rem 8px calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .topBar {
+    padding-left: calc(14px + env(safe-area-inset-left, 0px));
+    padding-right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+
+  .panel {
+    border-radius: 22px;
+  }
+
+  .panelInner,
+  .panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+    padding: 1.5rem 0.95rem 1.35rem;
+  }
+
+  .heading {
+    margin-bottom: 1.1rem;
+  }
+
+  .progress {
+    margin-bottom: 1rem;
+    gap: 0.65rem;
+  }
+}
+
+/* Small phones (iPhone SE, 360-wide Androids). */
+@media (max-width: 380px) {
+  .stage {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .panelInner,
+  .panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+    padding: 1.25rem 0.8rem 1.15rem;
+  }
+
+  .selectRow {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 0.45rem;
+  }
+
+  .otpInput {
+    height: 50px;
+  }
+}
+
+/* Short viewports: landscape phones, split-screen, browser chrome eating
+   height. Tighten vertical rhythm rather than let the action fall off-screen. */
+@media (max-height: 560px) {
+  .topBar {
+    padding-top: calc(0.5rem + max(env(safe-area-inset-top, 0px), var(--status-bar-inset, 0px)));
+  }
+
+  .stage {
+    padding-top: 0.5rem;
+  }
+
+  .heading {
+    margin-bottom: 0.75rem;
+  }
+
+  .subtitle {
+    font-size: 0.84rem;
+  }
+
+  .progress {
+    margin-bottom: 0.75rem;
+  }
+
+  .input,
+  .button {
+    height: 48px;
+    min-height: 48px;
+  }
+
+  .statusIconWrap {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* Large desktops: a touch more presence, not a wider form. */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .panelWrap {
+    width: min(1000px, 100%);
+  }
+
+  .shellSignup .panelWrap {
+    width: min(940px, 100%);
+  }
+}
+
+/* The proof-cards image reserves its box before it decodes (intrinsic
+   1100×779), so the story column and the card never grow when it arrives.
+   On short screens it yields height to the form instead of setting it. */
+.proofCards {
+  aspect-ratio: 1100 / 779;
+  max-height: min(260px, 34vh);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+
+/* A loading button is busy, not unavailable: it keeps its full colour and
+   shadow, so pressing Log in does not flash it pale and back. */
+.button[aria-busy='true']:disabled {
+  opacity: 1;
+  cursor: progress;
+  box-shadow: 0 10px 22px -12px rgba(92, 71, 250, 0.5);
+}
+
+/* ── The auth page scrolls inside the shell, not the document ─────────────
+   The document's own scrollbar is drawn by the browser with a solid track in
+   the root's gutter, which showed as a strip down the right edge. The shell
+   is transparent over the fixed artwork, so its scrollbar and gutter show
+   the background through them. */
+:global(html.auth-canvas-active),
+:global(body.auth-canvas-active) {
+  height: 100%;
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
+.shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  /* The keyboard too. In the app it overlays the page (--kb-inset,
+     useKeyboardInset) instead of shrinking this full-height scroller, so the
+     shell gives its content the same space the old resize did: the form lays
+     out in the area above the keyboard, and the last field and the submit
+     button can be scrolled clear of it. One layout change per keyboard
+     transition; it covers the navigation bar, so the largest, never a sum. */
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-inset, 0px), var(--kb-inset, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.shell::-webkit-scrollbar {
+  width: 8px;
+  background: transparent;
+}
+
+.shell::-webkit-scrollbar-track,
+.shell::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+.shell::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.25) !important;
+  border-radius: 999px;
+}
+
+.shell > .topBar,
+.shell > .stage {
+  flex-shrink: 0;
+}
+
+
+/* The installed Android app: the keyboard overlays the page. Padding the shell
+   by --kb-inset (above) re-centred the whole screen in a single frame at the
+   start of the keyboard's slide, and again at the end, so here the room is
+   scroll room only: `--kb-room`, published by useKeyboardRoom, is occupied by a
+   box that extends what can scroll and takes no space in the layout (equal
+   negative bottom margin). Nothing moves when the keyboard does; a covered
+   field is brought into view by the app-wide smooth scroll. */
+.shell[data-keyboard-overlay] {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-inset, 0px));
+}
+
+.shell[data-keyboard-overlay]::after {
+  content: '';
+  flex: none;
+  height: var(--kb-room, 0px);
+  margin-bottom: calc(-1 * var(--kb-room, 0px));
+  pointer-events: none;
+}
+
+/* ── Page switching: quick and quiet ──────────────────────────────────────
+   Login ⇄ signup ⇄ forgot-password swap the panel's contents in place. The
+   incoming page fades and settles 6px in 0.22s, and the card's height follows
+   in 0.34s, so the change reads as one short movement rather than a page
+   load. Opacity/transform only on the content, so nothing re-lays-out. */
+.panel {
+  transition: height 0.34s cubic-bezier(0.32, 0.72, 0, 1), border-radius 0.2s ease;
+}
+
+.panelSwap {
+  animation: kitPanelSwapIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes kitPanelSwapIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .panelSwap { animation: none; }
+}
+
+/* ── Mobile: the card becomes a bottom sheet ──────────────────────────────
+   Edge to edge, flush with the bottom of the screen, rounded only on top,
+   a small gap under the header. It always fills to the bottom (min-height),
+   so a short page never leaves a strip of background under it and a height
+   change between pages happens below the fold instead of at a visible edge. */
+@media (max-width: 560px) {
+  .stage,
+  .shellSignup .stage {
+    align-items: stretch;
+    padding: 0.75rem 0 0;
+    max-width: none;
+  }
+
+  .panelWrap,
+  .shellSignup .panelWrap {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 0;
+  }
+
+  .panel {
+    flex: 1 0 auto;
+    min-height: 100%;
+    border-radius: 24px 24px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: 0 -12px 40px -16px rgba(0, 0, 0, 0.5);
+  }
+
+  .panelInner,
+  .panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+    padding: 1.5rem calc(1rem + env(safe-area-inset-right, 0px))
+      calc(1.5rem + env(safe-area-inset-bottom, 0px))
+      calc(1rem + env(safe-area-inset-left, 0px));
+  }
+
+  .panelInitial {
+    animation-name: kitSheetUp;
+  }
+}
+
+@media (max-width: 380px) {
+  .panelInner,
+  .panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+    padding-left: calc(0.85rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(0.85rem + env(safe-area-inset-right, 0px));
+  }
+}
+
+@keyframes kitSheetUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Form-level notice, docked outside the card ────────────────────────────
+   Fixed under the top bar and portalled to <body>, so it floats over the
+   artwork and can never resize the card. Opaque surface (it sits on the
+   background image, not on the white card), tinted by tone. Opacity and
+   transform only, so showing or hiding it lays nothing out. */
+.alertDock {
+  position: fixed;
+  z-index: 60;
+  top: calc(3.6rem + env(safe-area-inset-top, 0px));
+  left: 50%;
+  width: min(440px, calc(100vw - 24px));
+  transform: translate3d(-50%, -10px, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s linear 0.24s;
+}
+
+.alertDockOpen {
+  transform: translate3d(-50%, 0, 0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.2s ease,
+    transform 0.24s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s;
+}
+
+.alertDock .alert {
+  align-items: center;
+  padding: 0.7rem 0.55rem 0.7rem 0.95rem;
+  border-radius: 14px;
+  font-size: 0.88rem;
+  background: #ffffff;
+  color: var(--color-text-main, #0f172a);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-left-width: 4px;
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.alertDock .alertIcon {
+  margin-top: 0;
+}
+
+.alertDock .alertBody {
+  flex: 1;
+}
+
+.alertDock .alertError { border-left-color: var(--color-danger); }
+.alertDock .alertError .alertIcon { color: var(--color-danger); }
+.alertDock .alertWarning { border-left-color: #f59e0b; }
+.alertDock .alertWarning .alertIcon { color: #d97706; }
+.alertDock .alertSuccess { border-left-color: #10b981; }
+.alertDock .alertSuccess .alertIcon { color: #059669; }
+.alertDock .alertInfo { border-left-color: var(--color-brand-primary); }
+.alertDock .alertInfo .alertIcon { color: var(--color-brand-primary); }
+
+:global([data-theme='dark']) .alertDock .alert {
+  background: #1c1b22;
+  color: #f4f3f8;
+  border-color: #33303f;
+}
+
+:global([data-theme='dark']) .alertDock .alertError { border-left-color: #f87171; }
+:global([data-theme='dark']) .alertDock .alertError .alertIcon { color: #f87171; }
+
+.alertClose {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.alertClose:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.alertClose:focus-visible {
+  outline: none;
+  opacity: 1;
+  box-shadow: var(--auth-focus, 0 0 0 3px rgba(92, 71, 250, 0.35));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alertDock,
+  .alertDockOpen {
+    transition: opacity 0.12s linear, visibility 0s;
+  }
+}
+
+/* On phones the sheet starts right under the header, so the notice sits over
+   the header bar instead of on top of the form's heading. */
+@media (max-width: 560px) {
+  .alertDock {
+    top: calc(0.5rem + env(safe-area-inset-top, 0px));
+    width: calc(100vw - 16px);
+  }
+}
+
+/* ── Notice placement: bottom-right on large screens, bottom on phones ──── */
+.alertDock {
+  top: auto;
+  left: auto;
+  right: calc(24px + env(safe-area-inset-right, 0px));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  width: min(380px, calc(100vw - 48px));
+  transform: translate3d(24px, 0, 0);
+}
+
+.alertDockOpen {
+  transform: translate3d(0, 0, 0);
+}
+
+@media (max-width: 560px) {
+  .alertDock {
+    top: auto;
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    transform: translate3d(0, 16px, 0);
+  }
+
+  .alertDockOpen {
+    transform: translate3d(0, 0, 0);
+  }
+
+  /* No dismiss button on phones: the notice clears itself when the user
+     edits the form or retries, and a 32px target in the thumb zone next to
+     the primary button invites mis-taps. */
+  .alertClose {
+    display: none;
+  }
+
+  .alertDock .alert {
+    padding-right: 0.95rem;
+  }
+}
+
+/* ============================================================================
+   Signup flow v2 — per-step pieces and the finishing screen.
+   ============================================================================ */
+
+/* Each step fades in on its own; the panel's height transition carries the
+   size change, so the two read as one movement. */
+.stepSwap {
+  animation: kitPanelSwapIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* College, read from the email domain and shown as a fact, not a field. */
+.collegeChip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  margin: -0.35rem 0 1.1rem;
+  border-radius: 14px;
+  background: var(--color-bg-alt);
+  border: 1px solid var(--color-border);
+}
+
+.collegeChipIcon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--color-brand-primary);
+  background: rgba(92, 71, 250, 0.1);
+}
+
+.collegeChipText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.collegeChipLabel {
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-light);
+}
+
+.collegeChipName {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text-main);
+  overflow-wrap: anywhere;
+}
+
+/* Verify step: "Wrong address? Change email" under the resend row. */
+.otpChangeEmail {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--color-text-light);
+}
+
+/* Photo step: primary + a quiet skip, stacked, same width. */
+.photoActions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.skipBtn {
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.skipBtn:hover:not(:disabled) {
+  color: var(--color-text-main);
+  background: var(--color-bg-alt);
+}
+
+.skipBtn:focus-visible {
+  outline: none;
+  box-shadow: var(--auth-focus);
+}
+
+.skipBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Finishing screen ─────────────────────────────────────────────────── */
+.finish {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 1.75rem 0 1.25rem;
+  animation: kitPanelSwapIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.finishOrb {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 1.5rem;
+}
+
+/* A conic arc orbiting the avatar: reads as progress, not a generic spinner. */
+.finishRing {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 55%, var(--color-brand-primary) 85%, var(--color-brand-accent) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  animation: kitSpin 1s linear infinite;
+}
+
+.finishRing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 4px solid var(--color-border-light);
+  z-index: -1;
+}
+
+.finishAvatar {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-alt);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+.finishOrbDone .finishRing {
+  animation: none;
+  background: var(--color-success);
+  transition: background 0.3s ease;
+}
+
+.finishOrbDone .finishAvatar {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--color-success);
+  animation: kitPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* One fixed line: messages swap inside it without moving anything. */
+.finishTitle {
+  display: flex;
+  justify-content: center;
+  height: 2rem;
+  margin: 0 0 0.35rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 2rem;
+  color: var(--color-text-main);
+}
+
+.finishTitleText {
+  display: inline-flex;
+  align-items: baseline;
+  animation: kitFadeIn 0.28s ease both;
+}
+
+.finishDots {
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+}
+
+.finishDots::after {
+  content: '';
+  animation: kitDots 1.2s steps(4, end) infinite;
+}
+
+@keyframes kitDots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75%, 100% { content: '...'; }
+}
+
+.finishSub {
+  min-height: 2.8em;
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.finishSteps {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 1.25rem;
+}
+
+.finishPip {
+  width: 28px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-border-light);
+  transition: background 0.3s ease;
+}
+
+.finishPipDone {
+  background: var(--color-brand-primary);
+}
+
+.finishPipActive {
+  background: linear-gradient(90deg, var(--color-brand-primary) 0 50%, var(--color-border-light) 50% 100%);
+  background-size: 200% 100%;
+  animation: kitPip 1.1s linear infinite;
+}
+
+@keyframes kitPip {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finishRing { animation-duration: 3s; }
+  .finishPipActive,
+  .finishDots::after,
+  .stepSwap { animation: none; }
+}
+
+/* ── Step progress v3: track only, narrow screens only ────────────────── */
+.shellSignup .progressTrack {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .shellSignup .progressTrack {
+    display: flex;
+    margin-bottom: 1.25rem;
+  }
+}
+
+/* ── Step transition: old step fades out, new one settles in ─────────────
+   Two phases driven by SignupFlow. Out: 120ms fade with a small lift. In:
+   heading, then fields, then actions, each 40ms apart, so the eye follows
+   the form top to bottom instead of seeing it appear in one block. The card's
+   height moves during the out phase, while the content is invisible. */
+.stepSwap {
+  animation: none;
+}
+
+.stepOut {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.stepIn > * > * {
+  animation: kitStepRise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.stepIn > * > *:nth-child(2) { animation-delay: 0.04s; }
+.stepIn > * > *:nth-child(3) { animation-delay: 0.08s; }
+.stepIn > * > *:nth-child(n + 4) { animation-delay: 0.12s; }
+
+/* Fields inside the form follow the same cascade. */
+.stepIn form > * {
+  animation: kitStepRise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.stepIn form > *:nth-child(1) { animation-delay: 0.06s; }
+.stepIn form > *:nth-child(2) { animation-delay: 0.1s; }
+.stepIn form > *:nth-child(3) { animation-delay: 0.14s; }
+.stepIn form > *:nth-child(n + 4) { animation-delay: 0.18s; }
+
+@keyframes kitStepRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepOut { transition: none; }
+  .stepIn > * > *,
+  .stepIn form > * { animation: none; }
+}
+
+/* ============================================================================
+   Mobile v3 — full-screen auth pages.
+   The card IS the screen: header and form share one surface, edge to edge,
+   top to bottom, no rounded sheet, no gap, no floating shadow. The artwork
+   stays on larger screens only. Motion is reduced to one quick content fade;
+   the card itself no longer animates its size or its entrance.
+   ============================================================================ */
+@media (max-width: 560px) {
+  .shell {
+    background: var(--color-bg-white);
+  }
+
+  .ambient {
+    display: none;
+  }
+
+  .topBar {
+    background: var(--color-bg-white);
+    padding-bottom: 0.25rem;
+  }
+
+  /* The header now sits on the card's surface, so it needs the wordmark and
+     back link drawn for that surface rather than for the dark artwork. */
+  .brandWordmarkLight { display: block; }
+  .brandWordmarkDark { display: none; }
+  :global([data-theme='dark']) .brandWordmarkLight { display: none; }
+  :global([data-theme='dark']) .brandWordmarkDark { display: block; }
+
+  .exitLink {
+    color: var(--color-text-muted);
+    background: var(--color-bg-alt);
+    border-color: var(--color-border);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .exitLink:hover {
+    color: var(--color-text-main);
+    background: var(--color-bg-alt);
+    border-color: var(--color-border-dark);
+    transform: none;
+  }
+
+  .stage,
+  .shellSignup .stage {
+    padding: 0;
+  }
+
+  .panel {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    /* Full height already; animating it only moved content around. */
+    transition: none;
+  }
+
+  .panelInner,
+  .panelInner:has(> .panelGrid:not(.panelGridNoStory)) {
+    padding-top: 1rem;
+  }
+
+  .panelInitial {
+    animation: none;
+    will-change: auto;
+  }
+
+  /* Route switch (login ⇄ signup ⇄ forgot ⇄ reset): one short fade with a
+     4px rise. Opacity/transform only, on a surface that never changes colour,
+     so there is nothing to flash. */
+  .panelSwap {
+    animation: kitMobileSwap 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes kitMobileSwap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Behind the page on mobile (overscroll, the gap before first paint), the
+   surface colour, not the dark artwork, so edges never flash dark. */
+@media (max-width: 560px) {
+  :global(html.auth-canvas-active) {
+    background-image: none !important;
+    background-color: #ffffff !important;
+  }
+
+  :global([data-theme='dark'].auth-canvas-active) {
+    background-color: #1c1b22 !important;
+  }
+}
+
+/* ── Inputs: filled, borderless ───────────────────────────────────────────
+   No visible outline at rest: a soft filled surface. The 1.5px border stays
+   (transparent) so no state change can move a pixel. Hover deepens the fill,
+   focus lifts it to the card colour with a soft brand ring, invalid tints it
+   red — the label and message beside it carry the meaning too. */
+.input,
+.otpInput {
+  border-color: transparent;
+}
+
+.input:hover:not(:focus):not(:disabled),
+.otpInput:hover:not(:focus):not(:disabled) {
+  border-color: transparent;
+  filter: brightness(0.985);
+}
+
+.input:focus,
+.input.valid:focus,
+.otpInput:focus {
+  border-color: transparent;
+  background: var(--color-bg-white);
+  box-shadow: 0 0 0 3px rgba(92, 71, 250, 0.22), 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.input.valid {
+  border-color: transparent;
+}
+
+.input.invalid,
+.otpInput.invalid {
+  border-color: transparent;
+  background: rgba(239, 68, 68, 0.07);
+}
+
+.input.invalid:focus {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+:global([data-theme='dark']) .input:focus,
+:global([data-theme='dark']) .otpInput:focus {
+  box-shadow: 0 0 0 3px rgba(139, 123, 255, 0.35);
+}
+
+/* ── Field fill ────────────────────────────────────────────────────────────
+   One token for every input surface (text inputs, OTP boxes, dropdown
+   triggers). Light: a smooth neutral light grey instead of the lavender tint.
+   Dark: a step lighter than the card (#1c1b22), so a field reads as a field
+   without needing a border. */
+.shell {
+  --auth-field: #f1f2f5;
+  --auth-field-hover: #eaebef;
+}
+
+:global([data-theme='dark']) .shell {
+  --auth-field: #2c2a37;
+  --auth-field-hover: #33313f;
+}
+
+.input,
+.otpInput {
+  background: var(--auth-field);
+}
+
+.input:hover:not(:focus):not(:disabled),
+.otpInput:hover:not(:focus):not(:disabled) {
+  filter: none;
+  background: var(--auth-field-hover);
+}
+
+:global([data-theme='dark']) .input::placeholder {
+  color: #8f8b9e;
+}
+
+/* ── Focus ring: thin ──────────────────────────────────────────────────────
+   1.5px instead of 3px, same brand hue. At that thickness the old 22% alpha
+   would all but vanish, so the ring is drawn at 55% (dark: 70%) to stay as
+   visible as before while weighing half as much. Also covers the OTP boxes;
+   buttons, links and the checkbox get a 2px ring via --auth-focus. */
+.shell {
+  --auth-focus: 0 0 0 2px rgba(92, 71, 250, 0.45);
+}
+
+:global([data-theme='dark']) .shell {
+  --auth-focus: 0 0 0 2px rgba(139, 123, 255, 0.6);
+}
+
+.input:focus,
+.input.valid:focus,
+.otpInput:focus {
+  box-shadow: 0 0 0 1.5px rgba(92, 71, 250, 0.55);
+}
+
+:global([data-theme='dark']) .input:focus,
+:global([data-theme='dark']) .otpInput:focus {
+  box-shadow: 0 0 0 1.5px rgba(139, 123, 255, 0.7);
+}
+
+.input.invalid:focus {
+  box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.6);
+}
+
+/* ── Buttons inside a field (the password eye) stay still when pressed ────
+   global.css scales every pressed button to 0.96 and dims it. On a 32px round
+   control sitting inside an input that reads as the eye jumping. The global
+   rule is (0,3,0); this is (0,4,1), so it wins without !important. The press
+   is still acknowledged by the icon swapping and the hover fill. */
+.fieldInner button:active:not(:disabled):not([aria-disabled='true']) {
+  transform: none;
+  opacity: 1;
+  transition: none;
+}
+
+/* Finishing screen: the card keeps its step-1 size (min-height set inline by
+   AuthShell) and the content sits in its centre, both ways. */
+.panelInnerHold {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.panelInnerHold > .panelGrid {
+  width: 100%;
+}
+
+/* The rail fades with the last step when signup moves to the finishing
+   screen, instead of vanishing on the click. Same 120ms as the step fade. */
+.rail {
+  transition: opacity 0.12s ease;
+}
+
+.railLeaving {
+  opacity: 0;
 }
 
 /* Avatar picker: use the same dark surfaces and accent as the share sheet.
