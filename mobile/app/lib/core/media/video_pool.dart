@@ -82,20 +82,6 @@ class FeedVideoRegistry extends ChangeNotifier {
     }
   }
 
-  /// Pauses every registered player with `priority < belowPriority`.
-  void pauseAll({int belowPriority = 999999}) {
-    var changed = false;
-    for (final entry in _entries.entries.toList()) {
-      if (entry.value.priority < belowPriority) {
-        if (entry.value.isPlaying()) entry.value.pause();
-        if (_activeId == entry.key) {
-          _activeId = null;
-          changed = true;
-        }
-      }
-    }
-    if (changed) notifyListeners();
-  }
 }
 
 final feedVideoRegistryProvider = Provider<FeedVideoRegistry>((ref) {

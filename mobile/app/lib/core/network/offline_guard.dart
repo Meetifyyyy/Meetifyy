@@ -67,12 +67,6 @@ class OfflineGuard {
     return true;
   }
 
-  /// Throws [OfflineFailure] without a toast, for code that reports its own
-  /// failures.
-  void assertOnline([OfflineKind kind = OfflineKind.action]) {
-    if (!onlineNow()) throw OfflineFailure(kind);
-  }
-
   /// Runs [action] online; offline, shows why and throws [OfflineFailure]
   /// without calling it (useGuardedMutation).
   Future<T> guard<T>(OfflineKind kind, Future<T> Function() action) {

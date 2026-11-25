@@ -36,8 +36,6 @@ class CommunityJoinController extends Notifier<Set<String>> {
     return const <String>{};
   }
 
-  bool isRequesting(String communityId) => state.contains(communityId);
-
   bool _isOwner(CommunitySummary community) {
     final meId = ref.read(sessionControllerProvider).user?.id;
     return community.userRole == 'OWNER' ||

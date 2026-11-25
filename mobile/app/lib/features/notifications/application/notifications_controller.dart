@@ -455,27 +455,6 @@ class NotificationsController extends Notifier<NotificationsState> {
     }
   }
 
-  Future<void> dismissNotification(String notificationId) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
-      return;
-    }
-    final prev = state.items;
-    state = state.copyWith(
-      items: List.unmodifiable([
-        for (final n in prev)
-          if (n.id != notificationId) n,
-      ]),
-    );
-    try {
-      await _api.notifications.dismiss(notificationId);
-    } on ApiFailure {
-      if (!ref.mounted) return;
-      state = state.copyWith(items: prev);
-      ref.read(toastsProvider).error('Something went wrong. Please try again.');
-    }
-  }
-
   /// Accepts [inv] optimistically and returns `activityId` on success so the
   /// caller can navigate into the activity (`InvitationList.jsx`).
   Future<String?> acceptInvitation(ActivityInvitation inv) async {

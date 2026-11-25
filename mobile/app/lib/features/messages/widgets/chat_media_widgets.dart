@@ -58,30 +58,6 @@ String formatCompactCount(num n) {
   return '${n.round()}';
 }
 
-String formatShortDateTime(String? isoOrRaw) {
-  if (isoOrRaw == null || isoOrRaw.trim().isEmpty) return '';
-  final dt = DateTime.tryParse(isoOrRaw.trim())?.toLocal();
-  if (dt == null) return '';
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-  final min = dt.minute.toString().padLeft(2, '0');
-  final suffix = dt.hour >= 12 ? 'PM' : 'AM';
-  return '${months[dt.month - 1]} ${dt.day}, ${dt.year} • $hour12:$min $suffix';
-}
-
 String formatRelativeShort(String? isoOrRaw) {
   if (isoOrRaw == null || isoOrRaw.trim().isEmpty) return '';
   final dt = DateTime.tryParse(isoOrRaw.trim())?.toLocal();

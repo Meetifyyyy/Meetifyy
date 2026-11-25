@@ -165,20 +165,4 @@ class CampusAffiliationController extends Notifier<CampusAffiliationState> {
     });
   }
 
-  void clearPending() {
-    final current = state.status;
-    if (current == null || current.pending == null) return;
-    state = CampusAffiliationState(
-      status: CampusAffiliationStatus(
-        affiliation: current.affiliation,
-        pending: null,
-        joinedCommunitiesCount: current.joinedCommunitiesCount,
-        ownedCommunities: current.ownedCommunities,
-      ),
-      loading: state.loading,
-      hasFetched: state.hasFetched,
-      isLegacyFallback: state.isLegacyFallback,
-      error: state.error,
-    );
-  }
 }

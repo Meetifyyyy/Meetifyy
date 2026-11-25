@@ -237,40 +237,6 @@ class GroupDetailsController extends Notifier<GroupDetailsState> {
     }
   }
 
-  Future<bool> addMembers(List<String> userIds) async {
-    if (ref.read(offlineGuardProvider).refuseOffline()) return false;
-    final current = state.details;
-    if (current != null &&
-        current.memberCount + userIds.length > maxGroupMembers) {
-      ref.read(toastsProvider).error(groupFullMessage);
-      return false;
-    }
-    state = state.copyWith(busy: true);
-    try {
-      for (final uid in userIds) {
-        await _api.messages.addGroupMember(groupId, uid);
-      }
-      if (!ref.mounted) return true;
-      await refresh();
-      unawaited(ref.read(conversationsProvider.notifier).refresh());
-      if (!ref.mounted) return true;
-      state = state.copyWith(busy: false);
-      ref.read(toastsProvider).success(
-            userIds.length == 1 ? 'Member added' : 'Members added',
-          );
-      return true;
-    } on ApiFailure catch (err) {
-      if (!ref.mounted) return false;
-      state = state.copyWith(busy: false);
-      ref.read(toastsProvider).error(
-            err is HttpFailure && err.code?.toUpperCase() == groupFullCode
-                ? groupFullMessage
-                : (err.message.isNotEmpty ? err.message : 'Could not add member'),
-          );
-      return false;
-    }
-  }
-
   Future<bool> removeMember(String targetUserId) async {
     if (ref.read(offlineGuardProvider).refuseOffline()) return false;
     try {
@@ -389,23 +355,6 @@ class GroupDetailsController extends Notifier<GroupDetailsState> {
             err.message.isNotEmpty ? err.message : 'Could not decline request',
           );
       return false;
-    }
-  }
-
-  Future<GroupInviteLink?> createInviteLink() async {
-    if (ref.read(offlineGuardProvider).refuseOffline()) return null;
-    try {
-      final link = await _api.messages.createGroupInviteLink(groupId);
-      return link;
-    } on ApiFailure catch (err) {
-      if (ref.mounted) {
-        ref.read(toastsProvider).error(
-              err.message.isNotEmpty
-                  ? err.message
-                  : 'Could not create invite link',
-            );
-      }
-      return null;
     }
   }
 

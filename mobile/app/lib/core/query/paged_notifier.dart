@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 /// One page of a list: its items and the cursor of the next page (null at
 /// the end).
@@ -99,7 +98,4 @@ abstract class PagedNotifier<T> extends AsyncNotifier<PagedState<T>> {
     }
   }
 
-  /// Keeps [entity] alive as long as this list is (the ids it holds point at
-  /// entities their cards read).
-  void retain(ProviderListenable<Object?> entity) => ref.listen(entity, (_, _) {});
 }

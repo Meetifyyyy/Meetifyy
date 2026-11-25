@@ -721,41 +721,6 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
     );
   }
 
-  Future<bool> updateMedia({String? avatarUrl, String? coverUrl}) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
-      return false;
-    }
-    state = state.copyWith(updatingDetails: true);
-    try {
-      final patch = await _api.communities.update(
-        communityId,
-        avatarKey: avatarUrl,
-        coverKey: coverUrl,
-      );
-      if (!ref.mounted) return true;
-      final merged = state.community?.mergePatch(patch);
-      state = state.copyWith(community: merged, updatingDetails: false);
-      ref
-          .read(myCommunitiesProvider.notifier)
-          .patchCommunity(communityId, patch);
-      ref
-          .read(exploreCommunitiesProvider.notifier)
-          .patchCommunity(communityId, patch);
-      ref
-          .read(toastsProvider)
-          .success(avatarUrl != null ? 'Icon updated' : 'Cover updated');
-      return true;
-    } on ApiFailure catch (f) {
-      if (!ref.mounted) return false;
-      state = state.copyWith(updatingDetails: false);
-      ref.read(toastsProvider).error(
-            f.message.isNotEmpty ? f.message : 'Upload failed',
-          );
-      return false;
-    }
-  }
-
   Future<bool> updateDetails({
     required String name,
     required String description,
