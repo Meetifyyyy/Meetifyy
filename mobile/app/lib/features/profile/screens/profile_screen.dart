@@ -984,7 +984,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   opacity:
                                       (1.0 - editCoverExit).clamp(0.0, 1.0),
                                   child: MeetifyyTheme(
-                                    data: MeetifyyThemeData.dark,
+                                    data: MeetifyyTheme.of(context),
                                     child: Pressable(
                                       onTap: () => unawaited(
                                         _openCoverEditor(
@@ -1005,7 +1005,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               MeetifyyIcons.pencil,
                                               size: 15.5,
                                               strokeWidth: 2.2,
-                                              color: Color(0xFFFFFFFF),
                                             ),
                                           ),
                                         ),
@@ -1090,7 +1089,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             right: 0,
                             bottom: 0,
                             child: MeetifyyTheme(
-                              data: MeetifyyThemeData.dark,
+                              data: MeetifyyTheme.of(context),
                               child: Pressable(
                                 enabled: !state.savingAvatar,
                                 onTap: () => unawaited(
@@ -1113,7 +1112,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               MeetifyyIcons.pencil,
                                               size: 13.5,
                                               strokeWidth: 2.3,
-                                              color: Color(0xFFFFFFFF),
                                             ),
                                     ),
                                   ),
@@ -1159,7 +1157,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         child: Row(
                           children: [
                             MeetifyyTheme(
-                              data: MeetifyyThemeData.dark,
+                              data: MeetifyyTheme.of(context),
                               child: Pressable(
                                 onTap: _goBack,
                                 semanticLabel: 'Go back',
@@ -1173,7 +1171,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       child: MeetifyyIcon(
                                         MeetifyyIcons.chevronLeft,
                                         size: 20,
-                                        color: Color(0xFFFFFFFF),
                                       ),
                                     ),
                                   ),
@@ -1296,7 +1293,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ],
                               ],
                               builder: (context, menu) => MeetifyyTheme(
-                                data: MeetifyyThemeData.dark,
+                                data: MeetifyyTheme.of(context),
                                 child: Pressable(
                                   onTap: menu.toggle,
                                   semanticLabel: 'More options',
@@ -1310,7 +1307,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         child: MeetifyyIcon(
                                           MeetifyyIcons.moreVertical,
                                           size: 19,
-                                          color: Color(0xFFFFFFFF),
                                         ),
                                       ),
                                     ),

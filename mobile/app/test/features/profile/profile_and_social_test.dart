@@ -772,8 +772,8 @@ void main() {
     expect(find.byKey(const ValueKey('profile-cover-blur')), findsNothing);
     expect(find.byKey(const ValueKey('profile-default-header-hairline')), findsNothing);
 
-    // Reset to top and check the 4 circular overlay buttons force dark theme
-    // even in light mode while card action buttons remain in light theme.
+    // Reset to top: the 4 circular overlay buttons follow the app's theme
+    // (owner, 2026-11-25: they used to be forced dark), light here.
     scrollView.controller!.jumpTo(0);
     await tester.pump();
 
@@ -784,7 +784,7 @@ void main() {
       );
       expect(surface, findsOneWidget, reason: 'Expected GlassSurface for $label');
       final theme = MeetifyyTheme.of(tester.element(surface));
-      expect(theme.isDark, isTrue, reason: '$label GlassSurface must always use dark theme');
+      expect(theme.isDark, isFalse, reason: '$label GlassSurface follows the app theme');
     }
     final profileMenuSurface = find.descendant(
       of: find.byWidgetPredicate(
@@ -793,7 +793,7 @@ void main() {
       matching: find.byType(GlassSurface),
     );
     expect(profileMenuSurface, findsOneWidget);
-    expect(MeetifyyTheme.of(tester.element(profileMenuSurface)).isDark, isTrue);
+    expect(MeetifyyTheme.of(tester.element(profileMenuSurface)).isDark, isFalse);
 
     // PostCard's own menu button & action buttons stay in light theme.
     final postMenuButton = find.descendant(
@@ -805,7 +805,7 @@ void main() {
     expect(postMenuButton, findsWidgets);
     expect(MeetifyyTheme.of(tester.element(postMenuButton.first)).isDark, isFalse);
 
-    // Action button below stats stays in light theme (only the 4 overlay buttons are dark).
+    // The action button below the stats is in the app theme too.
     final shareSurface = find.ancestor(
       of: find.text('Share Profile'),
       matching: find.byType(GlassSurface),
