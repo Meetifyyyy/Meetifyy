@@ -499,6 +499,7 @@ Future<
   bool failCommunities = false,
   Map<String, Map<String, Object?>>? feedPages,
   Map<String, Completer<void>>? feedGates,
+  double rememberedOffset = 0,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -557,6 +558,9 @@ Future<
     ],
   );
   addTearDown(container.dispose);
+  // Where Home was last left (Home is rebuilt there after a page outside the
+  // tabs, or after the session's providers restart).
+  container.read(feedScrollMemoryProvider).record(rememberedOffset);
 
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const MeetifyyApp()),
@@ -659,10 +663,52 @@ void main() {
       expect(env.container.read(homeFeedProvider).postIds, [for (final p in _fixturePosts()) p['id']]);
     });
 
-    // "Scrolled away from the top when it lands" is not tested here: Home
-    // built with a remembered offset (700) grows without bound in a widget
-    // test and the OOM killer took the machine's terminal down twice
-    // (2026-11-25, R-22). The rule is in HomeFeedController.refresh.
+    testWidgets('scrolled away when an older saved copy lands: the order on screen stays', (tester) async {
+      // R-22: Home built at a remembered offset used to spin the scheduler
+      // forever here (app_idle's idle task while the scroll settled).
+      final saved = [for (var i = 20; i >= 1; i--) Post.fromJson(_textPost('k-$i'))];
+      final snapshots = _MemoryFeedSnapshotStore()
+        ..seed = saved
+        ..savedFetchedAt = DateTime.now().subtract(const Duration(minutes: 5));
+      final gate = Completer<void>();
+      final env = await _pumpApp(
+        tester,
+        snapshots: snapshots,
+        feedGates: {'': gate},
+        feedPages: {
+          '': {
+            'posts': [for (var i = 1; i <= 20; i++) _textPost('k-$i')],
+            'nextCursor': null,
+          },
+        },
+      );
+      env.router.go('/home');
+      await tester.pump();
+      await tester.pump();
+      expect(env.container.read(homeFeedProvider).postIds, [for (final p in saved) p.id]);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+      await tester.pump();
+      expect(env.container.read(feedScrollMemoryProvider).lastOffset, greaterThan(HomeFeedController.keepPlaceBelow));
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(env.container.read(homeFeedProvider).postIds, [for (final p in saved) p.id]);
+    });
+  });
+
+  testWidgets('Home built at a remembered offset while the feed loads settles there (R-22)', (tester) async {
+    final env = await _pumpApp(
+      tester,
+      rememberedOffset: 700,
+      feedPages: {
+        '': {
+          'posts': [for (var i = 1; i <= 20; i++) _textPost('r-$i')],
+          'nextCursor': null,
+        },
+      },
+    );
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+    expect(env.container.read(homeFeedProvider).postIds, hasLength(20), reason: 'it settled instead of spinning');
   });
 
   group('a short first page (the ranked feed\'s head, 2026-11-25)', () {

@@ -14,12 +14,27 @@ final appIdleProvider = FutureProvider<void>((ref) {
   }
 
   final timeout = Timer(const Duration(seconds: 3), finish);
-  ref.onDispose(timeout.cancel);
-  final scheduler = SchedulerBinding.instance;
-  unawaited(
-    scheduler.endOfFrame.then((_) => scheduler.scheduleTask<void>(finish, Priority.idle)).catchError((Object _) {
-      finish();
-    }),
-  );
+  var disposed = false;
+  ref.onDispose(() {
+    disposed = true;
+    timeout.cancel();
+  });
+
+  // Idle is the end of a frame with nothing animating. Not
+  // `scheduleTask(Priority.idle)`: the scheduler refuses an idle task while
+  // any animation ticks and re-posts it on every event-loop turn, spinning the
+  // CPU for the whole animation; under a test's fake clock time never moves,
+  // so it spun forever and the memory ran away (R-22, Home launched at a
+  // remembered offset, whose scroll settles with an animation). Frames are
+  // drawn anyway while something animates, so waiting for them costs nothing.
+  Future<void> waitForIdleFrame() async {
+    final scheduler = SchedulerBinding.instance;
+    while (!disposed && !done.isCompleted) {
+      await scheduler.endOfFrame;
+      if (scheduler.transientCallbackCount == 0) finish();
+    }
+  }
+
+  unawaited(waitForIdleFrame().catchError((Object _) => finish()));
   return done.future;
 });
