@@ -2,18 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart'
-    show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
-import '../../../shared/widgets/user_avatar.dart';
+import '../../../shared/share/share_picker.dart';
 import '../application/invitable_people_controller.dart';
 
-/// Host invite modal (`InviteFriendsModal.jsx` + `ActivityCreatedModal`).
+/// Host invite modal (`InviteFriendsModal.jsx` + `ActivityCreatedModal`): the
+/// share sheet's frame with a title, pick people, then one Invite button.
 ///
 /// Works both for an existing [activityId] and during optimistic post-publish
 /// creation (by awaiting [pendingActivityFuture] before calling `invite`).
@@ -21,17 +20,14 @@ Future<bool> showInviteFriendsSheet({
   required BuildContext context,
   String? activityId,
   Future<CrewActivity?>? pendingActivityFuture,
-  String title = 'Invite Friends',
+  String title = 'Invite friends',
 }) async {
   var sending = false;
-  final result = await showDragSheet<bool>(
+  final result = await showSharePickerSheet<bool>(
     context: context,
     semanticLabel: title,
+    // Closing while the invitations go out would drop the result.
     canDismiss: () => !sending,
-    style: const DragSheetStyle(
-      padding: EdgeInsets.fromLTRB(18, 12, 18, 0),
-      bottomPadding: 18,
-    ),
     builder: (ctx) => _InviteFriendsBody(
       activityId: activityId,
       pendingActivityFuture: pendingActivityFuture,
@@ -65,6 +61,7 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
   final Set<String> _selected = <String>{};
   Timer? _debounce;
   bool _sending = false;
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -75,6 +72,7 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
   }
 
   void _onQueryChanged(String value) {
+    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 220), () {
       if (!mounted) return;
@@ -86,6 +84,7 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
     });
   }
 
+  /// What shows under someone who cannot be picked, by invitation status.
   String? _statusLabel(ActivityInvitationStatusEntry? entry) {
     if (entry == null) return null;
     return switch (entry.status) {
@@ -102,7 +101,10 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
       ref.read(toastsProvider).notice(offlineMessage);
       return;
     }
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _failed = false;
+    });
     widget.onSendingChanged(true);
     try {
       var targetId = widget.activityId;
@@ -112,9 +114,7 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
         targetId = created?.id;
       }
       if (targetId == null || targetId.isEmpty) {
-        if (mounted) {
-          ref.read(toastsProvider).error("Couldn't send invites.");
-        }
+        if (mounted) setState(() => _failed = true);
         return;
       }
       await ref
@@ -130,16 +130,8 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
             );
       }
       DragSheet.of(context).close(true);
-    } on HttpFailure catch (err) {
-      if (mounted) {
-        ref.read(toastsProvider).error(
-              err.message.isNotEmpty ? err.message : "Couldn't send invites.",
-            );
-      }
     } on Object {
-      if (mounted) {
-        ref.read(toastsProvider).error("Couldn't send invites.");
-      }
+      if (mounted) setState(() => _failed = true);
     } finally {
       widget.onSendingChanged(false);
       if (mounted) setState(() => _sending = false);
@@ -148,227 +140,83 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final state = ref.watch(invitablePeopleProvider(widget.activityId));
+    final term = _search.text.trim();
+    // A status can arrive after someone was picked; they drop out of the pick.
+    final picked = {
+      for (final id in _selected)
+        if (_statusLabel(state.statuses[id]) == null) id,
+    };
 
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.64,
+    final people = [
+      for (final p in state.people)
+        SharePickerPerson(
+          key: p.id,
+          label: p.shownName,
+          avatar: p.avatar,
+          stateLabel: _statusLabel(state.statuses[p.id]),
+          disabled: _statusLabel(state.statuses[p.id]) != null,
+        ),
+    ];
+
+    final Widget message;
+    if (state.loading && state.people.isEmpty) {
+      message = const SharePickerMessage('Loading…');
+    } else if (state.error != null && state.people.isEmpty) {
+      message = SharePickerMessage(
+        'Couldn’t load people.',
+        action: SharePickerLink(
+          label: 'Retry',
+          onTap: () => unawaited(
+            ref.read(invitablePeopleProvider(widget.activityId).notifier).load(query: term),
+          ),
+        ),
+      );
+    } else {
+      message = SharePickerMessage(
+        term.isNotEmpty ? 'No matching people.' : 'People you follow or chat with appear here.',
+      );
+    }
+
+    return SharePickerFrame(
+      title: widget.title,
+      onClose: _sending ? null : () => DragSheet.of(context).close(false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.title,
-                  style: MeetifyyFonts.interStyle(
-                    size: 18,
-                    weight: FontWeight.w700,
-                    color: colors.textMain,
-                  ),
-                ),
-              ),
-              Pressable(
-                onTap: _sending ? null : () => DragSheet.of(context).close(false),
-                semanticLabel: 'Close',
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: colors.bgSoft,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: MeetifyyIcon(
-                    MeetifyyIcons.x,
-                    size: 16,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            ],
+          SharePickerSearch(
+            controller: _search,
+            focusNode: _focus,
+            semanticLabel: 'Search people',
+            onChanged: _onQueryChanged,
           ),
-          const SizedBox(height: 12),
-          Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: colors.bgSoft,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colors.borderLight),
-            ),
-            child: Row(
-              children: [
-                MeetifyyIcon(
-                  MeetifyyIcons.search,
-                  size: 16,
-                  color: colors.textMuted,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      if (_search.text.isEmpty)
-                        IgnorePointer(
-                          child: Text(
-                            'Search friends…',
-                            style: MeetifyyFonts.interStyle(
-                              size: 14,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ),
-                      EditableText(
-                        controller: _search,
-                        focusNode: _focus,
-                        style: MeetifyyFonts.interStyle(
-                          size: 14,
-                          color: colors.textMain,
-                        ),
-                        cursorColor: colors.primary,
-                        backgroundCursorColor: colors.bgSoft,
-                        selectionControls: materialTextSelectionHandleControls,
-                        contextMenuBuilder: (ctx, editable) =>
-                            AdaptiveTextSelectionToolbar.editableText(
-                          editableTextState: editable,
-                        ),
-                        onChanged: (v) {
-                          setState(() {});
-                          _onQueryChanged(v);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
           Expanded(
-            child: state.loading && state.people.isEmpty
-                ? const Center(child: MeetifyySpinner(size: 24))
-                : state.people.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No friends found to invite.',
-                          style: MeetifyyFonts.interStyle(
-                            size: 14,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      )
-                    : GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 14,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 0.85,
-                        ),
-                        itemCount: state.people.length,
-                        itemBuilder: (context, index) {
-                          final p = state.people[index];
-                          final lockLabel = _statusLabel(state.statuses[p.id]);
-                          final disabled = lockLabel != null || _sending;
-                          final picked = _selected.contains(p.id);
-                          return Opacity(
-                            opacity: lockLabel != null ? 0.52 : 1.0,
-                            child: Pressable(
-                              onTap: disabled
-                                  ? null
-                                  : () => setState(() {
-                                        if (picked) {
-                                          _selected.remove(p.id);
-                                        } else {
-                                          _selected.add(p.id);
-                                        }
-                                      }),
-                              semanticLabel: p.shownName,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(2),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: picked
-                                                ? colors.primary
-                                                : const Color(0x00000000),
-                                            width: 2.5,
-                                          ),
-                                        ),
-                                        child: UserAvatar(
-                                          avatar: p.avatar,
-                                          name: p.shownName,
-                                          size: 56,
-                                        ),
-                                      ),
-                                      if (picked)
-                                        Positioned(
-                                          right: 0,
-                                          bottom: 0,
-                                          child: Container(
-                                            width: 22,
-                                            height: 22,
-                                            decoration: BoxDecoration(
-                                              color: colors.primary,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: colors.bgWhite,
-                                                width: 2,
-                                              ),
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: const MeetifyyIcon(
-                                              MeetifyyIcons.check,
-                                              size: 12,
-                                              color: Color(0xFFFFFFFF),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    p.shownName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 12.5,
-                                      weight: FontWeight.w600,
-                                      color: colors.textMain,
-                                    ),
-                                  ),
-                                  if (lockLabel != null)
-                                    Text(
-                                      lockLabel,
-                                      maxLines: 1,
-                                      style: MeetifyyFonts.interStyle(
-                                        size: 11,
-                                        color: colors.textMuted,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+            child: SharePickerGrid(
+              people: people,
+              selected: picked,
+              busy: _sending,
+              message: message,
+              onToggle: (p) => setState(() {
+                _failed = false;
+                if (!_selected.remove(p.key)) _selected.add(p.key);
+              }),
+            ),
           ),
-          const SizedBox(height: 12),
-          ActionButton(
-            label: _sending
-                ? 'Sending…'
-                : (_selected.isEmpty ? 'Invite' : 'Invite ${_selected.length}'),
-            tone: ActionButtonTone.primary,
-            onPressed: _selected.isEmpty || _sending ? null : _sendInvites,
-          ),
+          if (picked.isNotEmpty || _failed)
+            SharePickerFooter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_failed) const SharePickerNotice('Couldn’t send the invitations. Try again.'),
+                  if (picked.isNotEmpty)
+                    SharePickerSendButton(
+                      label: _sending ? 'Inviting…' : (picked.length == 1 ? 'Invite' : 'Invite ${picked.length}'),
+                      onTap: _sending ? null : () => unawaited(_sendInvites()),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
