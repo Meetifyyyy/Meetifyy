@@ -9,12 +9,10 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 /// - Faint top glass sheen (`0% → 30%`, or fixed [fixedSheenHeight] px for
 ///   expandable surfaces like `PostComposer` so the sheen never stretches during
 ///   height animations)
-/// - Crisp `1 px` inner top rim (`inset 0 1px 0`)
-/// - `1 px` translucent outline
-/// - No outer shadow in either mode. The same three inner layers are drawn in
-///   both modes: dark uses white (a glow on the dark card), light uses the warm
-///   ink `rgb(41,37,36)` (a shade on the white card), because white on white
-///   would be invisible.
+/// - Crisp `1 px` luminous inner top rim (`inset 0 1px 0`)
+/// - Soft warm translucent `1 px` outline (`rgba(41,37,36,0.06)` light /
+///   `rgba(255,255,255,0.07)` dark)
+/// - Soft wide floating shadow in light mode; flat with luminous rim in dark.
 class FloatingGlassCard extends StatelessWidget {
   const FloatingGlassCard({
     super.key,
@@ -22,6 +20,7 @@ class FloatingGlassCard extends StatelessWidget {
     this.radius = 24.0,
     this.fixedSheenHeight,
     this.clipChild = true,
+    this.showShadow = true,
   });
 
   final Widget child;
@@ -34,6 +33,9 @@ class FloatingGlassCard extends StatelessWidget {
   /// Whether to clip [child] to [radius].
   final bool clipChild;
 
+  /// Whether to paint the soft floating outer drop shadow in light mode.
+  final bool showShadow;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -43,6 +45,7 @@ class FloatingGlassCard extends StatelessWidget {
         isDark: colors.isDark,
         radius: radius,
         fixedSheenHeight: fixedSheenHeight,
+        showShadow: showShadow,
       ),
       child: clipChild
           ? ClipRRect(
@@ -60,12 +63,14 @@ class _FloatingGlassCardPainter extends CustomPainter {
     required this.isDark,
     required this.radius,
     required this.fixedSheenHeight,
+    required this.showShadow,
   });
 
   final Color bgWhite;
   final bool isDark;
   final double radius;
   final double? fixedSheenHeight;
+  final bool showShadow;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -76,11 +81,28 @@ class _FloatingGlassCardPainter extends CustomPainter {
       Radius.circular((radius - 0.5).clamp(0.0, radius)),
     );
 
+    if (showShadow && !isDark) {
+      paintOuterShadows(
+        canvas,
+        outer,
+        const [
+          BoxShadow(
+            offset: Offset(0, 1),
+            blurRadius: 2,
+            color: Color.fromRGBO(41, 37, 36, 0.04),
+          ),
+          BoxShadow(
+            offset: Offset(0, 10),
+            blurRadius: 28,
+            spreadRadius: -18,
+            color: Color.fromRGBO(41, 37, 36, 0.22),
+          ),
+        ],
+        cutOut: false,
+      );
+    }
+
     canvas.drawRRect(outer, Paint()..color = bgWhite);
-    // Light mode is the plain card: no inner shade, no rim, no outline, no
-    // shadow (owner, 2026-11-25: "smooth"); the page gradient around it is
-    // the edge. Dark keeps its inner glow.
-    if (!isDark) return;
 
     final sheenStop = fixedSheenHeight != null && size.height > 0
         ? (fixedSheenHeight! / size.height).clamp(0.05, 1.0)
@@ -96,8 +118,8 @@ class _FloatingGlassCardPainter extends CustomPainter {
                 Color.fromRGBO(255, 255, 255, 0.0),
               ]
             : const [
-                Color.fromRGBO(41, 37, 36, 0.045),
-                Color.fromRGBO(41, 37, 36, 0.0),
+                Color.fromRGBO(255, 255, 255, 0.90),
+                Color.fromRGBO(255, 255, 255, 0.0),
               ],
       ).createShader(rect);
     canvas.drawRRect(outer, sheenPaint);
@@ -112,7 +134,7 @@ class _FloatingGlassCardPainter extends CustomPainter {
           0,
           isDark
               ? const Color.fromRGBO(255, 255, 255, 0.08)
-              : const Color.fromRGBO(41, 37, 36, 0.08),
+              : const Color.fromRGBO(255, 255, 255, 0.95),
         ),
       ],
     );
@@ -124,7 +146,7 @@ class _FloatingGlassCardPainter extends CustomPainter {
         ..strokeWidth = 1.0
         ..color = isDark
             ? const Color.fromRGBO(255, 255, 255, 0.07)
-            : const Color.fromRGBO(41, 37, 36, 0.10),
+            : const Color.fromRGBO(41, 37, 36, 0.06),
     );
   }
 
@@ -133,5 +155,6 @@ class _FloatingGlassCardPainter extends CustomPainter {
       old.bgWhite != bgWhite ||
       old.isDark != isDark ||
       old.radius != radius ||
-      old.fixedSheenHeight != fixedSheenHeight;
+      old.fixedSheenHeight != fixedSheenHeight ||
+      old.showShadow != showShadow;
 }

@@ -630,6 +630,7 @@ class _SharedPostCard extends ConsumerWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: minCardW, maxWidth: maxCardW),
         child: FloatingGlassCard(
+          showShadow: false,
           child: Padding(
             padding: const EdgeInsets.all(13.5),
             child: Column(
@@ -2402,7 +2403,8 @@ class PostReplyPreviewCard extends ConsumerWidget {
               width: math.min(256.0, maxCardW),
               child: FloatingGlassCard(
                 radius: 20,
-                      child: Padding(
+                showShadow: false,
+                child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
