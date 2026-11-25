@@ -94,7 +94,7 @@ void main() {
       );
 
       testWidgets(
-        'a picked person has the 4 px gap / 2 px ring (4 / 6 spread) and a 22 px check badge; a group ring follows its square',
+        'a picked person has the 2.5 px gap / 2 px ring (ring 4.5 under gap 2.5) and a 22 px check badge; a group ring follows its square',
         (tester) async {
           usePhone(tester);
           await tester.pumpWidget(
@@ -119,9 +119,10 @@ void main() {
           final round = _decorationOf(tester, rings.at(0));
           expect(round.shape, BoxShape.circle);
           expect(round.boxShadow!.map((s) => s.spreadRadius), [4.5, 2.5]);
+          // Ring first, gap painted over it (Flutter paints in list order).
           expect(round.boxShadow!.map((s) => s.color), [
-            colors.bgWhite,
             colors.primary,
+            colors.bgWhite,
           ]);
           final group = _decorationOf(tester, rings.at(1));
           expect(group.borderRadius, BorderRadius.circular(60 * 0.24));
