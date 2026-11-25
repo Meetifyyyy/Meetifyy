@@ -85,7 +85,7 @@ void main() {
           expect(a4.dy - a0.dy, closeTo(60 + 7 + 12.48 * 1.25 + 18, 0.5));
           expect(a4.dx, a0.dx);
           // 4 px above the first row.
-          expect(tester.getTopLeft(avatars.first).dy, 6);
+          expect(tester.getTopLeft(avatars.first).dy, 5);
           final name = tester.widget<Text>(find.text('Person 0'));
           expect(name.style!.fontSize, 12.48);
           expect(name.style!.color, colors.textMain);
@@ -118,7 +118,7 @@ void main() {
           );
           final round = _decorationOf(tester, rings.at(0));
           expect(round.shape, BoxShape.circle);
-          expect(round.boxShadow!.map((s) => s.spreadRadius), [4, 6]);
+          expect(round.boxShadow!.map((s) => s.spreadRadius), [4.5, 2.5]);
           expect(round.boxShadow!.map((s) => s.color), [
             colors.bgWhite,
             colors.primary,
@@ -252,7 +252,7 @@ void main() {
           expect(text.textSpan!.style!.fontSize, 14.4);
           expect(text.textSpan!.style!.color, colors.textMuted);
           // 4 px grid padding, then 24 px above the sentence.
-          expect(tester.getTopLeft(find.byType(SharePickerMessage)).dy, 6);
+          expect(tester.getTopLeft(find.byType(SharePickerMessage)).dy, 5);
           expect(
             tester.getSize(find.byType(SharePickerMessage)).height,
             closeTo(24 + 14.4 * 1.21 + 24, 2),

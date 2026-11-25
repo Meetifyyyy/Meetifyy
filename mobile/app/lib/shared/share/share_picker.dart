@@ -23,13 +23,18 @@ const double sharePickerAvatar = 60;
 /// The picked ring around an avatar: a [selectionRingGap] of page colour
 /// between the avatar and a [selectionRingWidth] primary ring. Shared by the
 /// share, invite and new-message pickers so all three read the same.
-const double selectionRingGap = 4;
+const double selectionRingGap = 2.5;
 const double selectionRingWidth = 2;
 
-/// The picked ring as box shadows (`0 0 0 gap bg-white, 0 0 0 gap+width primary`).
+/// The picked ring as box shadows: ShareSheet.module.css `0 0 0 2.5px bg-white,
+/// 0 0 0 4.5px primary` (CSS paints its first shadow on top).
+///
+/// Shadows paint in list order, so the ring goes first and the gap is painted
+/// over its inner part; the other way round the ring covered the gap and
+/// touched the avatar (seen on the I2208, 2026-11-25).
 List<BoxShadow> selectionRingShadows(MeetifyyColors colors) => [
-  BoxShadow(color: colors.bgWhite, spreadRadius: selectionRingGap),
   BoxShadow(color: colors.primary, spreadRadius: selectionRingGap + selectionRingWidth),
+  BoxShadow(color: colors.bgWhite, spreadRadius: selectionRingGap),
 ];
 
 /// One person or chat in the grid.
@@ -430,8 +435,8 @@ class SharePickerGrid extends StatelessWidget {
     return CustomScrollView(
       physics: const ClampingScrollPhysics(),
       slivers: [
-        // Room for the picked ring (6 px) above the first row.
-        const SliverToBoxAdapter(child: SizedBox(height: 6)),
+        // Room for the picked ring (4.5 px) above the first row.
+        const SliverToBoxAdapter(child: SizedBox(height: 5)),
         if (people.isEmpty && message != null)
           SliverToBoxAdapter(child: message)
         else

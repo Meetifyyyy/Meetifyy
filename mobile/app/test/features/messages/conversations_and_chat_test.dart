@@ -1356,7 +1356,7 @@ void main() {
       (w) =>
           w is DecoratedBox &&
           w.decoration is BoxDecoration &&
-          ((w.decoration as BoxDecoration).boxShadow?.map((s) => s.spreadRadius).toList() ?? const []).join(',') == '4.0,6.0',
+          ((w.decoration as BoxDecoration).boxShadow?.map((s) => s.spreadRadius).toList() ?? const []).join(',') == '4.5,2.5',
     );
     expect(rings, findsOneWidget);
     final actionPillRect = tester.getRect(find.text('Chat with Alice'));
