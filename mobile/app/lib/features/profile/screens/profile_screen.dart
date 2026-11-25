@@ -340,6 +340,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             avatar: authUser.avatar ?? fetchedProfile.avatar,
             cover: authUser.cover ?? fetchedProfile.cover,
             isCampusRep: fetchedProfile.isCampusRep || authUser.isCampusRep,
+            // The web merges the signed-in user under the profile
+            // (`{...authUser, ...profileUser}`): an affiliation in the
+            // profile decides, else the session's (the profile endpoint
+            // sends none), else a collegeId on either.
+            hasVerifiedCollege: fetchedProfile.hasAffiliationField
+                ? fetchedProfile.hasVerifiedCollege
+                : authUser.hasCampusAffiliationField
+                    ? authUser.campusAffiliation?.isActive == true
+                    : (fetchedProfile.collegeId ?? authUser.collegeId) != null,
+            collegeName: fetchedProfile.collegeName ?? authUser.collegeName,
           )
         : fetchedProfile;
 

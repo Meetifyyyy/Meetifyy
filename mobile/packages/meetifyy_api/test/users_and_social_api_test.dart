@@ -135,6 +135,25 @@ void main() {
     expect(UserProfile.fromJson({...body(null)}..remove('campusAffiliation')).hasVerifiedCollege, isTrue);
   });
 
+  test('the profile endpoint\'s college (a string, with collegeId) is the tag, as getCollegeName reads it', () {
+    // GET /api/users/:username (users.service.ts) sends this shape.
+    final profile = UserProfile.fromJson({
+      'id': 'u-2',
+      'username': 'priya',
+      'college': 'Test College',
+      'collegeId': 'col-9',
+    });
+    expect(profile.collegeName, 'Test College');
+    expect(profile.hasAffiliationField, isFalse);
+    expect(profile.hasVerifiedCollege, isTrue);
+    // getCollegeName's order: college.name, collegeName, college_name, college.
+    expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college': {'name': 'A'}, 'collegeName': 'B'}).collegeName, 'A');
+    expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college_name': 'C'}).collegeName, 'C');
+    // "College" is the web's placeholder, not a college; no college, no tag.
+    expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college': 'College'}).collegeName, isNull);
+    expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college': null, 'collegeId': null}).hasVerifiedCollege, isFalse);
+  });
+
   test('UsersApi.getFollowers & getFollowing preserve tri-state isFollowing and query params', () async {
     final adapter = _StubAdapter((options) {
       return _json(200, [

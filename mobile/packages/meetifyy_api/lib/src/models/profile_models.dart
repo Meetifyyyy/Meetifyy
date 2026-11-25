@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../transport/json_reader.dart';
+import 'college_name.dart';
 
 /// Aggregated counts on a user's profile (`stats` in `GET /api/users/:username`).
 @immutable
@@ -74,6 +75,7 @@ class UserProfile {
     this.collegeId,
     this.collegeName,
     this.hasVerifiedCollege = false,
+    this.hasAffiliationField = false,
     this.showCollegeOnProfile = true,
     this.course,
     this.branch,
@@ -93,13 +95,9 @@ class UserProfile {
     final affiliation = JsonReader.mapOrNull(map['campusAffiliation']);
     final college = JsonReader.mapOrNull(map['college']);
 
-    final rawCollegeName = _nonEmpty(JsonReader.stringOrNull(map, 'collegeName')) ??
-        _nonEmpty(JsonReader.stringOrNull(affiliation ?? const {}, 'collegeName')) ??
-        _nonEmpty(JsonReader.stringOrNull(college ?? const {}, 'name'));
-    final cleanCollegeName =
-        rawCollegeName != null && rawCollegeName.toLowerCase() != 'college'
-            ? rawCollegeName
-            : null;
+    // The web's getCollegeName order; the affiliation's name last.
+    final cleanCollegeName = collegeNameOf(map) ??
+        collegeNameOf({'collegeName': JsonReader.stringOrNull(affiliation ?? const {}, 'collegeName')});
 
     final collegeId = _nonEmpty(JsonReader.stringOrNull(map, 'collegeId')) ??
         _nonEmpty(JsonReader.stringOrNull(college ?? const {}, 'id'));
@@ -145,6 +143,7 @@ class UserProfile {
       collegeId: collegeId,
       collegeName: cleanCollegeName,
       hasVerifiedCollege: hasVerifiedCollege,
+      hasAffiliationField: hasAffiliationField,
       showCollegeOnProfile: showCollege,
       course: _nonEmpty(JsonReader.stringOrNull(map, 'course')),
       branch: _nonEmpty(JsonReader.stringOrNull(map, 'branch')),
@@ -167,6 +166,10 @@ class UserProfile {
   final String? collegeId;
   final String? collegeName;
   final bool hasVerifiedCollege;
+
+  /// Whether the payload carried `campusAffiliation` (the profile endpoint
+  /// does not; the session does). The web's own-profile merge needs to know.
+  final bool hasAffiliationField;
   final bool showCollegeOnProfile;
   final String? course;
   final String? branch;
@@ -199,6 +202,7 @@ class UserProfile {
     String? collegeId,
     String? collegeName,
     bool? hasVerifiedCollege,
+    bool? hasAffiliationField,
     bool? showCollegeOnProfile,
     String? course,
     String? branch,
@@ -220,6 +224,7 @@ class UserProfile {
         collegeId: collegeId ?? this.collegeId,
         collegeName: collegeName ?? this.collegeName,
         hasVerifiedCollege: hasVerifiedCollege ?? this.hasVerifiedCollege,
+        hasAffiliationField: hasAffiliationField ?? this.hasAffiliationField,
         showCollegeOnProfile: showCollegeOnProfile ?? this.showCollegeOnProfile,
         course: course ?? this.course,
         branch: branch ?? this.branch,

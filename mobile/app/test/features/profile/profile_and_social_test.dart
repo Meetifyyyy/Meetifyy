@@ -239,9 +239,10 @@ Map<String, Map<String, Object?>> _fixtureProfiles() => {
         'displayName': 'Aarav Sharma',
         'bio': 'Building campus apps & drinking filter coffee.',
         'isCampusRep': true,
+        // GET /api/users/:username (users.service.ts): the college's name
+        // as a string and its id; never a campusAffiliation.
+        'college': 'IIT Campus',
         'collegeId': 'col-1',
-        'collegeName': 'IIT Campus',
-        'campusAffiliation': {'collegeId': 'col-1', 'collegeName': 'IIT Campus', 'active': true},
         'course': 'btech',
         'interests': ['Coding & Tech', 'Photography', 'Coffee Brewing'],
         'cover': coverGradients.first.css,

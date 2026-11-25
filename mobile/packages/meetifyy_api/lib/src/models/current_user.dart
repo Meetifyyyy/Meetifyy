@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../transport/json_reader.dart';
 import 'campus_models.dart';
+import 'college_name.dart';
 
 /// Profile-completion prompts the server attaches to `/api/auth/session` and
 /// `/api/auth/login` (`user.profileCompletion`).
@@ -120,10 +121,7 @@ class CurrentUser {
   String? get collegeName {
     final fromAff = campusAffiliation?.collegeName;
     if (fromAff != null && fromAff.isNotEmpty) return fromAff;
-    final direct = _nonEmpty(JsonReader.stringOrNull(json, 'collegeName'));
-    if (direct != null) return direct;
-    final college = JsonReader.mapOrNull(json['college']);
-    return _nonEmpty(JsonReader.stringOrNull(college ?? const {}, 'name'));
+    return collegeNameOf(json);
   }
 
   String? get collegeEmail =>
