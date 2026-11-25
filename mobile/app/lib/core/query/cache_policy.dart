@@ -14,6 +14,7 @@ class CachePolicy {
     this.cacheTime = const Duration(minutes: 30),
     this.refetchOnResume = true,
     this.refetchOnReconnect = true,
+    this.refetchOnListen = true,
   });
 
   /// `staleTime: 5 min`, `gcTime: 30 min`, refetched on focus and reconnect.
@@ -35,6 +36,11 @@ class CachePolicy {
 
   /// Refetched, when stale, when the network comes back.
   final bool refetchOnReconnect;
+
+  /// Refetched, when stale, when a screen starts using it again. False for
+  /// what has no fetch of its own (an entity cache): rebuilding it would only
+  /// empty it.
+  final bool refetchOnListen;
 }
 
 /// Why queries look again (the web's focus and online managers).
@@ -103,7 +109,7 @@ extension QueryRef on Ref {
       release?.cancel();
       // A life-cycle callback may not invalidate (Riverpod asserts): look
       // once it has returned.
-      scheduleMicrotask(refetchIfStale);
+      if (policy.refetchOnListen) scheduleMicrotask(refetchIfStale);
     });
     onDispose(() => release?.cancel());
 

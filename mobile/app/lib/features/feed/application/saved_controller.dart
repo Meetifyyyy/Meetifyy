@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/network/api_provider.dart';
+import '../../../core/query/entity_cache.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/storage/local_flags.dart';
 import '../../posts/posts.dart';
@@ -105,6 +106,9 @@ class SavedPostsController extends Notifier<SavedPostsState> {
   SavedPostsState build() {
     final userId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     _generation++;
+    // Every saved post listed stays in the cache while it is listed.
+    final retained = EntityRetainer<String>(ref, postEntityProvider.call);
+    listenSelf((_, next) => retained.hold(next.postIds));
 
     ref.listen<({String postId, bool isBookmarked, int tick})?>(
       bookmarkChangeProvider,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy/core/query/cache_policy.dart';
 import 'package:meetifyy/core/query/entity_cache.dart';
 import 'package:meetifyy/core/query/optimistic.dart';
 import 'package:meetifyy/core/query/paged_notifier.dart';
@@ -13,6 +14,47 @@ class _Post extends EntityNotifier<({String id, bool liked, int likes})> {
 final _postProvider = NotifierProvider.autoDispose.family<_Post, ({String id, bool liked, int likes})?, String>(
   _Post.new,
 );
+
+/// Stale at once and dropped at once without a listener: the worst case of
+/// the real policy (5 min stale, 30 min kept), without waiting for it.
+class _EagerPost extends EntityNotifier<({String id, bool liked, int likes})> {
+  _EagerPost(super.id);
+
+  @override
+  CachePolicy get policy => const CachePolicy(staleTime: Duration.zero, cacheTime: Duration.zero);
+}
+
+final _eagerPostProvider =
+    NotifierProvider.autoDispose.family<_EagerPost, ({String id, bool liked, int likes})?, String>(
+  _EagerPost.new,
+);
+
+/// Stale at once, kept an hour: a post used again after its stale time.
+class _StalePost extends EntityNotifier<({String id, bool liked, int likes})> {
+  _StalePost(super.id);
+
+  @override
+  CachePolicy get policy => const CachePolicy(staleTime: Duration.zero, cacheTime: Duration(hours: 1));
+}
+
+final _stalePostProvider =
+    NotifierProvider.autoDispose.family<_StalePost, ({String id, bool liked, int likes})?, String>(
+  _StalePost.new,
+);
+
+/// A list of post ids that keeps its posts alive (Home, Saved).
+class _IdList extends Notifier<List<String>> {
+  @override
+  List<String> build() {
+    final retained = EntityRetainer<String>(ref, _eagerPostProvider.call);
+    listenSelf((_, next) => retained.hold(next));
+    return const [];
+  }
+
+  void set(List<String> ids) => state = ids;
+}
+
+final _idListProvider = NotifierProvider<_IdList, List<String>>(_IdList.new);
 
 /// Pages of ints, 3 per page, ending after 7; [gate] holds a page.
 class _Numbers extends PagedNotifier<int> {
@@ -53,6 +95,40 @@ void main() {
       undoAgain();
       expect(container.read(_postProvider('a'))!.likes, 9);
       expect(container.read(_postProvider('b')), isNull);
+    });
+
+    test('a post used again after it went stale keeps its value (it is never rebuilt empty)', () async {
+      // Home's cards stop watching their posts when Home leaves the screen;
+      // back after the stale time, the posts must still be there. They were
+      // rebuilt to null instead, and Home drew nothing (2026-11-25).
+      final container = ProviderContainer.test();
+      final card = container.listen(_stalePostProvider('a'), (_, _) {});
+      container.read(_stalePostProvider('a').notifier).put((id: 'a', liked: false, likes: 3));
+      card.close(); // Home left the screen
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+
+      container.listen(_stalePostProvider('a'), (_, _) {}); // and came back
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(container.read(_stalePostProvider('a'))?.likes, 3);
+    });
+
+    test('a list keeps the posts it lists alive, and lets go of the ones it drops', () async {
+      final container = ProviderContainer.test();
+      container.listen(_idListProvider, (_, _) {});
+      for (final id in ['a', 'b']) {
+        final card = container.listen(_eagerPostProvider(id), (_, _) {});
+        container.read(_eagerPostProvider(id).notifier).put((id: id, liked: false, likes: 1));
+        container.read(_idListProvider.notifier).set(['a', 'b']);
+        card.close(); // the card scrolled away
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(container.read(_eagerPostProvider('a'))?.likes, 1);
+      expect(container.read(_eagerPostProvider('b'))?.likes, 1);
+
+      container.read(_idListProvider.notifier).set(['a']);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(container.read(_eagerPostProvider('a'))?.likes, 1);
+      expect(container.read(_eagerPostProvider('b').exists), isFalse);
     });
 
     test('optimistic: kept on success, rolled back on failure (rethrown)', () async {

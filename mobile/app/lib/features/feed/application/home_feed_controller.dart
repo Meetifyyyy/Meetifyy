@@ -6,6 +6,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/network/api_provider.dart';
 import '../../../core/query/query_snapshots.dart';
+import '../../../core/query/entity_cache.dart';
 import '../../../core/session/session_controller.dart';
 import '../../posts/posts.dart';
 
@@ -78,6 +79,9 @@ class HomeFeedController extends Notifier<HomeFeedState> {
   HomeFeedState build() {
     final userId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     _generation++;
+    // Every post the feed lists stays in the cache while it is listed.
+    final retained = EntityRetainer<String>(ref, postEntityProvider.call);
+    listenSelf((_, next) => retained.hold(next.postIds));
 
     ref.listen<List<String>>(newlyCreatedPostsProvider, (_, createdIds) {
       if (createdIds.isEmpty) return;

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import 'cache_policy.dart';
 
@@ -17,8 +18,10 @@ import 'cache_policy.dart';
 ///     }
 ///
 /// Lists [put] what they fetch and keep the ids they hold alive while they are
-/// alive (`PagedNotifier.retain`); a screen showing one entity watches it. It is
-/// kept [policy]'s cache time after the last of them goes.
+/// alive ([EntityRetainer]); a screen showing one entity watches it. It is
+/// kept [policy]'s cache time after the last of them goes, and is never
+/// rebuilt when it is used again: an entity has no fetch of its own, so a
+/// rebuild would only empty it (Home's posts vanished that way, 2026-11-25).
 abstract class EntityNotifier<V> extends Notifier<V?> {
   EntityNotifier(this.id);
 
@@ -52,6 +55,48 @@ abstract class EntityNotifier<V> extends Notifier<V?> {
 
 extension on CachePolicy {
   /// Entities are written by lists and sockets, not fetched on their own.
-  CachePolicy get withoutRefetch =>
-      CachePolicy(staleTime: staleTime, cacheTime: cacheTime, refetchOnResume: false, refetchOnReconnect: false);
+  CachePolicy get withoutRefetch => CachePolicy(
+        staleTime: staleTime,
+        cacheTime: cacheTime,
+        refetchOnResume: false,
+        refetchOnReconnect: false,
+        refetchOnListen: false,
+      );
+}
+
+/// Keeps alive the entities a list holds, for as long as the list holds them
+/// (the web's post cache keeps every post a feed lists). Without it, a post the
+/// list still shows but no card has drawn for [CachePolicy.cacheTime] (far down
+/// the feed, or the feed off screen) is dropped and its card draws nothing.
+///
+///     late EntityRetainer<String> _retained;
+///     HomeFeedState build() {
+///       _retained = EntityRetainer(ref, postEntityProvider.call);
+///       listenSelf((_, next) => _retained.hold(next.postIds));
+///       ...
+///
+/// Its subscriptions belong to [ref]: they end when the list's provider is
+/// rebuilt or disposed.
+class EntityRetainer<K> {
+  EntityRetainer(this._ref, this._entity);
+
+  final Ref _ref;
+  final ProviderListenable<Object?> Function(K id) _entity;
+  final _held = <K, ProviderSubscription<Object?>>{};
+
+  /// The ids the list holds now: new ones are kept alive, dropped ones let go.
+  void hold(Iterable<K> ids) {
+    if (!_ref.mounted) return;
+    final wanted = ids.toSet();
+    for (final id in _held.keys.where((id) => !wanted.contains(id)).toList()) {
+      _held.remove(id)!.close();
+    }
+    for (final id in wanted) {
+      _held.putIfAbsent(id, () => _ref.listen<Object?>(_entity(id), (_, _) {}));
+    }
+  }
+
+  /// The ids currently kept alive (tests).
+  @visibleForTesting
+  Set<K> get held => _held.keys.toSet();
 }

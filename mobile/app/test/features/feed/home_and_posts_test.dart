@@ -559,6 +559,27 @@ void main() {
     expect(find.byType(PostComposer), findsNothing);
   });
 
+  testWidgets('Home keeps its posts after being off screen for longer than the cache time', (tester) async {
+    // On the I2208 (2026-11-25) Home came back blank after several minutes on
+    // other screens: no card was watching its posts, so they were dropped.
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+    expect(find.byType(PostCard), findsNWidgets(2));
+
+    env.router.go('/settings');
+    await tester.pumpAndSettle();
+    expect(find.byType(PostCard), findsNothing);
+    await tester.pump(const Duration(minutes: 31));
+
+    env.router.go('/home');
+    await tester.pump();
+    // The first frame back, before any refetch could answer.
+    expect(find.byType(PostCard), findsNWidgets(2));
+    await tester.pumpAndSettle();
+    expect(find.byType(PostCard), findsNWidgets(2));
+  });
+
   testWidgets('PostComposer expands, edits poll options, and prepends new post to Home feed', (tester) async {
     final env = await _pumpApp(tester);
     env.router.go('/home');
