@@ -138,12 +138,14 @@ class _ThemedApp extends ConsumerWidget {
 Widget _buildShareChatsSection({
   String? customText,
   Map<String, Object?>? customInviteData,
+  Widget? idleFooter,
   String? emptySelectionNote,
   VoidCallback? onSent,
 }) =>
     ShareSheetChatsSection(
       customText: customText,
       customInviteData: customInviteData,
+      idleFooter: idleFooter,
       emptySelectionNote: emptySelectionNote,
       onSent: onSent,
     );

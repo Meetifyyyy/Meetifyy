@@ -266,7 +266,15 @@ class DragSheetStyle {
     this.dialogMaxWidthFactor,
     this.dialogPadding = const EdgeInsets.all(24),
     this.dialogMargin,
+    this.topRadius = Radii.xl,
+    this.dialogRadius = Radii.lg,
   });
+
+  /// The phone sheet's top corners (`20px`; the share sheet's own are `28px`).
+  final double topRadius;
+
+  /// The dialog's corners (`--radius-lg`, 16 px).
+  final double dialogRadius;
 
   /// The phone sheet's top, left and right padding (`1.5rem`); its bottom is
   /// [bottomPadding].
@@ -847,7 +855,12 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
         final standsOnKeyboard = route.keyboardDock ? 0.0 : keyboard;
         _canLift = !dialog && standsOnKeyboard == 0 && color.a >= 0.999;
         final shadows = Shadows.lg(colors);
-        _snapshotPainter.configure(dialog: dialog, color: color, shadows: shadows);
+        _snapshotPainter.configure(
+          dialog: dialog,
+          color: color,
+          shadows: shadows,
+          radius: dialog ? style.dialogRadius : style.topRadius,
+        );
 
         // Every vertical scrollable in the sheet, its own included, reports here.
         final surface = RepaintBoundary(
@@ -862,6 +875,8 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
                 painter: _snapshotPainter,
                 child: _SheetSurface(
                   dialog: dialog,
+                  topRadius: style.topRadius,
+                  dialogRadius: style.dialogRadius,
                   color: color,
                   shadows: shadows,
                   semanticLabel: route.semanticLabel,
@@ -1200,6 +1215,7 @@ class _SheetSnapshotPainter extends SnapshotPainter {
   bool _dialog = false;
   Color _color = const Color(0xFFFFFFFF);
   List<BoxShadow> _shadows = const [];
+  double _radius = Radii.xl;
 
   void updateAnimation(Animation<double> next) {
     if (identical(_animation, next)) return;
@@ -1212,7 +1228,9 @@ class _SheetSnapshotPainter extends SnapshotPainter {
     required bool dialog,
     required Color color,
     required List<BoxShadow> shadows,
+    required double radius,
   }) {
+    _radius = radius;
     _dialog = dialog;
     _color = color;
     _shadows = shadows;
@@ -1247,7 +1265,7 @@ class _SheetSnapshotPainter extends SnapshotPainter {
     final dst = offset & size;
 
     // Analytic shadow behind the frozen sheet texture.
-    _paintSheetShadows(canvas, dst, dialog: _dialog, shadows: _shadows, opacity: opacity);
+    _paintSheetShadows(canvas, dst, dialog: _dialog, shadows: _shadows, radius: _radius, opacity: opacity);
 
     // Phone skirt below the sheet when pulled upward past rest.
     if (!_dialog && drag.value < 0) {
@@ -1288,10 +1306,11 @@ void _paintSheetShadows(
   Rect rect, {
   required bool dialog,
   required List<BoxShadow> shadows,
+  required double radius,
   double opacity = 1.0,
 }) {
   if (shadows.isEmpty || opacity <= 0.002) return;
-  final r = dialog ? Radii.lg : Radii.xl;
+  final r = radius;
   final shadowRect = dialog
       ? rect
       : Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height + r);
@@ -1519,6 +1538,8 @@ class _RenderSheetBackdrop extends RenderBox implements DragSheetBackdropMetrics
 class _SheetSurface extends StatelessWidget {
   const _SheetSurface({
     required this.dialog,
+    required this.topRadius,
+    required this.dialogRadius,
     required this.color,
     required this.shadows,
     required this.semanticLabel,
@@ -1526,6 +1547,8 @@ class _SheetSurface extends StatelessWidget {
   });
 
   final bool dialog;
+  final double topRadius;
+  final double dialogRadius;
   final Color color;
   final List<BoxShadow> shadows;
   final String? semanticLabel;
@@ -1534,10 +1557,16 @@ class _SheetSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = dialog
-        ? const BorderRadius.all(Radius.circular(Radii.lg))
-        : const BorderRadius.vertical(top: Radius.circular(Radii.xl));
+        ? BorderRadius.all(Radius.circular(dialogRadius))
+        : BorderRadius.vertical(top: Radius.circular(topRadius));
     Widget surface = CustomPaint(
-      painter: _SheetSurfacePainter(dialog: dialog, color: color, shadows: shadows),
+      painter: _SheetSurfacePainter(
+        dialog: dialog,
+        topRadius: topRadius,
+        dialogRadius: dialogRadius,
+        color: color,
+        shadows: shadows,
+      ),
       child: ClipRRect(borderRadius: radius, child: child),
     );
     if (!dialog) {
@@ -1556,27 +1585,31 @@ class _SheetSurface extends StatelessWidget {
 class _SheetSurfacePainter extends CustomPainter {
   const _SheetSurfacePainter({
     required this.dialog,
+    required this.topRadius,
+    required this.dialogRadius,
     required this.color,
     required this.shadows,
   });
 
   final bool dialog;
+  final double topRadius;
+  final double dialogRadius;
   final Color color;
   final List<BoxShadow> shadows;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    _paintSheetShadows(canvas, rect, dialog: dialog, shadows: shadows);
+    _paintSheetShadows(canvas, rect, dialog: dialog, shadows: shadows, radius: dialog ? dialogRadius : topRadius);
     final fillPaint = Paint()..color = color;
     if (dialog) {
-      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(Radii.lg)), fillPaint);
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(dialogRadius)), fillPaint);
     } else {
       canvas.drawRRect(
         RRect.fromRectAndCorners(
           rect,
-          topLeft: const Radius.circular(Radii.xl),
-          topRight: const Radius.circular(Radii.xl),
+          topLeft: Radius.circular(topRadius),
+          topRight: Radius.circular(topRadius),
         ),
         fillPaint,
       );
@@ -1587,7 +1620,11 @@ class _SheetSurfacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SheetSurfacePainter old) =>
-      old.dialog != dialog || old.color != color || old.shadows != shadows;
+      old.dialog != dialog ||
+      old.topRadius != topRadius ||
+      old.dialogRadius != dialogRadius ||
+      old.color != color ||
+      old.shadows != shadows;
 }
 
 /// The surface's padding and, on a phone, the grab handle above the content;

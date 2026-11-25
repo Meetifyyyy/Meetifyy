@@ -127,7 +127,8 @@ class ForwardRecipient {
 }
 
 /// Forwards [message] (or custom [inviteData]) to [recipients], skipping
-/// `group_invite` cards and deduplicating via `forwardClientId`.
+/// `group_invite` cards and deduplicating via `forwardClientId`. With [toast]
+/// false nothing is announced: the caller (the share sheet) shows the outcome.
 Future<({int succeeded, List<String> failedIds})> forwardMessageToChats(
   WidgetRef ref, {
   required List<ForwardRecipient> recipients,
@@ -135,6 +136,7 @@ Future<({int succeeded, List<String> failedIds})> forwardMessageToChats(
   String? customText,
   Map<String, Object?>? customInviteData,
   String? operationId,
+  bool toast = true,
 }) async {
   if (recipients.isEmpty) return (succeeded: 0, failedIds: const <String>[]);
   final opId = operationId ?? newForwardOperationId();
@@ -196,12 +198,14 @@ Future<({int succeeded, List<String> failedIds})> forwardMessageToChats(
 
   if (succeeded > 0) {
     unawaited(convNotifier.refresh());
-    if (failedIds.isEmpty) {
+    if (!toast) {
+      // The sheet says so itself (a "Sent" button, "Not sent" under a name).
+    } else if (failedIds.isEmpty) {
       toasts.success(succeeded == 1 ? 'Sent' : 'Sent to $succeeded chats');
     } else {
       toasts.notice('Sent to $succeeded, ${failedIds.length} failed');
     }
-  } else if (failedIds.isNotEmpty) {
+  } else if (failedIds.isNotEmpty && toast) {
     toasts.error('Could not forward message');
   }
   return (succeeded: succeeded, failedIds: failedIds);

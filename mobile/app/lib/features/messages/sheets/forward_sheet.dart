@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,112 +6,101 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/network/api_provider.dart';
-import '../../../shared/widgets/user_avatar.dart';
+import '../../../shared/share/share_picker.dart';
 import '../application/conversations_controller.dart';
 import '../application/open_direct_message.dart';
 
-/// Opens the standalone 4-column Forward / Send-to-chat sheet (`ForwardModal.jsx`).
+/// Opens the Forward sheet (`ShareSheet.jsx` with `forward`): the share
+/// sheet's picker with no row of destinations outside the app, since a chat
+/// attachment has no public link to hand to another app.
 Future<void> showForwardSheet(
   BuildContext context, {
   required ChatMessage message,
 }) {
-  return showDragSheet<void>(
+  return showSharePickerSheet<void>(
     context: context,
     semanticLabel: 'Forward message',
-    style: const DragSheetStyle(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-      bottomPadding: 16,
+    builder: (context) => SharePickerFrame(
+      onClose: () => DragSheet.maybeOf(context)?.close(),
+      child: ShareSheetChatsSection(
+        message: message,
+        onSent: () => DragSheet.maybeOf(context)?.close(),
+      ),
     ),
-    builder: (_) => _ForwardSheetBody(message: message),
   );
 }
 
-class _ForwardSheetBody extends StatefulWidget {
-  const _ForwardSheetBody({required this.message});
+/// How long "Sent" shows on the button before the sheet closes itself
+/// (`SENT_CLOSE_MS`).
+const Duration shareSentCloseDelay = Duration(milliseconds: 900);
 
-  final ChatMessage message;
-
-  @override
-  State<_ForwardSheetBody> createState() => _ForwardSheetBodyState();
-}
-
-class _ForwardSheetBodyState extends State<_ForwardSheetBody> {
-  final Set<String> _selectedIds = <String>{};
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Forward to',
-          style: MeetifyyFonts.interStyle(
-            size: 18,
-            weight: FontWeight.w700,
-            color: colors.textMain,
-          ),
-        ),
-        const SizedBox(height: 12),
-        ShareSheetChatsSection(
-          message: widget.message,
-          onSelectionChanged: (count) => setState(() {}),
-          onSent: () => DragSheet.maybeOf(context)?.close(),
-          selectedKeysSink: _selectedIds,
-        ),
-      ],
-    );
-  }
-}
-
-/// Reusable 4-column multi-select chat picker (`ShareSheet.jsx` & `ForwardModal.jsx`).
+/// The chat picker of the share and Forward sheets (`ShareSheet.jsx`): a
+/// search, a 4-column grid of chats (and of the people one follows who have no
+/// chat yet), and a footer that is the Send button once someone is picked, the
+/// [idleFooter] (the share destinations) or [emptySelectionNote] otherwise.
 class ShareSheetChatsSection extends ConsumerStatefulWidget {
   const ShareSheetChatsSection({
     super.key,
     this.message,
     this.customText,
     this.customInviteData,
+    this.idleFooter,
     this.emptySelectionNote,
-    this.onSelectionChanged,
     this.onSent,
-    this.selectedKeysSink,
   });
 
   final ChatMessage? message;
   final String? customText;
   final Map<String, Object?>? customInviteData;
+  final Widget? idleFooter;
   final String? emptySelectionNote;
-  final ValueChanged<int>? onSelectionChanged;
   final VoidCallback? onSent;
-  final Set<String>? selectedKeysSink;
 
   @override
   ConsumerState<ShareSheetChatsSection> createState() =>
       _ShareSheetChatsSectionState();
 }
 
+enum _Delivery { sending, sent, failed }
+
+enum _Phase { idle, sending, sent, failed }
+
 class _ShareSheetChatsSectionState
     extends ConsumerState<ShareSheetChatsSection> {
   final TextEditingController _search = TextEditingController();
   final FocusNode _focus = FocusNode();
+
+  /// In the order they were picked.
   final Map<String, ForwardRecipient> _selected = <String, ForwardRecipient>{};
+  final Map<String, _Delivery> _delivery = <String, _Delivery>{};
 
   List<ConnectionUser> _connections = const <ConnectionUser>[];
-  bool _sending = false;
-  late String _operationId = newForwardOperationId();
+  _Phase _phase = _Phase.idle;
+  Timer? _closeTimer;
+
+  /// One id per opening: a retry of the same chat is recognised as a repeat.
+  late final String _operationId = newForwardOperationId();
 
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_onFocus);
     unawaited(_loadConnections());
   }
 
   @override
   void dispose() {
+    _closeTimer?.cancel();
+    _focus.removeListener(_onFocus);
     _search.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  // While the search has focus the keyboard is up; the row of destinations
+  // would ride up above it and take the room the results need.
+  void _onFocus() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadConnections() async {
@@ -127,50 +115,70 @@ class _ShareSheetChatsSectionState
     }
   }
 
-  void _toggle(_ShareTarget target) {
+  void _toggle(SharePickerPerson person, _ShareTarget target) {
     setState(() {
-      if (_selected.containsKey(target.key)) {
-        _selected.remove(target.key);
+      _phase = _Phase.idle;
+      if (_selected.containsKey(person.key)) {
+        _selected.remove(person.key);
       } else {
-        _selected[target.key] = ForwardRecipient(
+        _selected[person.key] = ForwardRecipient(
           id: target.recipientId,
           isExistingConversation: target.isExistingConversation,
         );
       }
-      widget.selectedKeysSink
-        ?..clear()
-        ..addAll(_selected.keys);
     });
-    widget.onSelectionChanged?.call(_selected.length);
   }
 
   Future<void> _send() async {
-    if (_selected.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    if (_phase == _Phase.sending || _phase == _Phase.sent) return;
+    final pending = [
+      for (final e in _selected.entries)
+        if (_delivery[e.key] != _Delivery.sent) e,
+    ];
+    if (pending.isEmpty) return;
+    setState(() {
+      _phase = _Phase.sending;
+      for (final e in pending) {
+        _delivery[e.key] = _Delivery.sending;
+      }
+    });
     final res = await forwardMessageToChats(
       ref,
-      recipients: _selected.values.toList(),
+      recipients: [for (final e in pending) e.value],
       message: widget.message,
       customText: widget.customText,
       customInviteData: widget.customInviteData,
       operationId: _operationId,
+      toast: false,
     );
     if (!mounted) return;
-    if (res.failedIds.isEmpty) {
-      widget.onSent?.call();
-      return;
-    }
     setState(() {
-      _sending = false;
-      _selected.removeWhere((_, rec) => !res.failedIds.contains(rec.id));
+      for (final e in pending) {
+        _delivery[e.key] = res.failedIds.contains(e.value.id) ? _Delivery.failed : _Delivery.sent;
+      }
+      _phase = res.failedIds.isEmpty ? _Phase.sent : _Phase.failed;
     });
-    widget.onSelectionChanged?.call(_selected.length);
-    _operationId = _operationId;
+    if (res.failedIds.isEmpty) {
+      _closeTimer = Timer(shareSentCloseDelay, () => widget.onSent?.call());
+    }
+  }
+
+  String get _sendLabel {
+    switch (_phase) {
+      case _Phase.sending:
+        return 'Sending…';
+      case _Phase.sent:
+        return 'Sent';
+      case _Phase.failed:
+        final failed = _selected.keys.where((k) => _delivery[k] == _Delivery.failed).length;
+        return 'Retry $failed ${failed == 1 ? 'chat' : 'chats'}';
+      case _Phase.idle:
+        return _selected.length == 1 ? 'Send' : 'Send to ${_selected.length}';
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final convs = ref.watch(conversationsProvider.select((s) => s.items));
     final q = _search.text.trim().toLowerCase();
 
@@ -215,190 +223,61 @@ class _ShareSheetChatsSectionState
       );
     }
 
+    final byKey = <String, _ShareTarget>{for (final t in targets) t.key: t};
+    final people = [
+      for (final t in targets)
+        SharePickerPerson(
+          key: t.key,
+          label: t.label,
+          avatar: t.avatar,
+          group: t.isGroup,
+          stateLabel: switch (_delivery[t.key]) {
+            _Delivery.sent => 'Sent',
+            _Delivery.failed => 'Not sent',
+            _ => null,
+          },
+          stateFailed: _delivery[t.key] == _Delivery.failed,
+        ),
+    ];
+
+    final searching = _focus.hasFocus;
+    final note = widget.emptySelectionNote;
+    Widget? footer;
+    if (_selected.isNotEmpty) {
+      footer = SharePickerSendButton(
+        label: _sendLabel,
+        onTap: _phase == _Phase.sending || _phase == _Phase.sent ? null : () => unawaited(_send()),
+      );
+    } else if (!searching) {
+      if (note != null && note.isNotEmpty) {
+        footer = SharePickerNote(note);
+      } else {
+        footer = widget.idleFooter;
+      }
+    }
+
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: colors.bgSoft,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: colors.borderLight),
-          ),
-          child: Row(
-            children: [
-              MeetifyyIcon(
-                MeetifyyIcons.search,
-                size: 16,
-                color: colors.textMuted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    if (_search.text.isEmpty)
-                      Text(
-                        'Search chats or people…',
-                        style: MeetifyyFonts.interStyle(
-                          size: 13.5,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    EditableText(
-                      controller: _search,
-                      focusNode: _focus,
-                      maxLines: 1,
-                      onChanged: (_) => setState(() {}),
-                      style: MeetifyyFonts.interStyle(
-                        size: 13.5,
-                        color: colors.textMain,
-                      ),
-                      cursorColor: colors.primary,
-                      backgroundCursorColor: colors.primary,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        SharePickerSearch(
+          controller: _search,
+          focusNode: _focus,
+          semanticLabel: 'Search chats',
+          onChanged: (_) => setState(() {}),
+        ),
+        Expanded(
+          child: SharePickerGrid(
+            people: people,
+            selected: _selected.keys.toSet(),
+            busy: _phase == _Phase.sending,
+            onToggle: (p) {
+              final target = byKey[p.key];
+              if (target != null) _toggle(p, target);
+            },
+            message: SharePickerMessage(q.isNotEmpty ? 'No matching chats.' : 'No chats yet.'),
           ),
         ),
-        const SizedBox(height: 12),
-        if (targets.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Center(
-              child: Text(
-                'No recipients found',
-                style: MeetifyyFonts.interStyle(
-                  size: 13.5,
-                  color: colors.textMuted,
-                ),
-              ),
-            ),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final tileWidth = math.max(1.0, (constraints.maxWidth - 24) / 4);
-              final rowHeight = tileWidth / 0.78;
-              final rows = (targets.length + 3) ~/ 4;
-              final gridHeight = math.min(
-                240.0,
-                rows * rowHeight + math.max(0, rows - 1) * 12.0,
-              );
-              return SizedBox(
-                height: gridHeight,
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.78,
-                  ),
-                  itemCount: targets.length,
-                  addAutomaticKeepAlives: false,
-                  itemBuilder: (context, index) {
-                final t = targets[index];
-                final isSelected = _selected.containsKey(t.key);
-                return Pressable(
-                  onTap: () => _toggle(t),
-                  semanticLabel: t.label,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: t.isGroup
-                                  ? BoxShape.rectangle
-                                  : BoxShape.circle,
-                              borderRadius: t.isGroup
-                                  ? BorderRadius.circular(58 * 0.24)
-                                  : null,
-                              border: Border.all(
-                                color: isSelected
-                                    ? colors.primary
-                                    : const Color(0x00000000),
-                                width: 2,
-                              ),
-                            ),
-                            child: UserAvatar(
-                              avatar: t.avatar,
-                              size: 50,
-                              name: t.label,
-                              group: t.isGroup,
-                            ),
-                          ),
-                          if (isSelected)
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: colors.primary,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: colors.bgWhite,
-                                    width: 2,
-                                  ),
-                                ),
-                                child: const Center(
-                                  child: MeetifyyIcon(
-                                    MeetifyyIcons.check,
-                                    size: 11,
-                                    color: Color(0xFFFFFFFF),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        t.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: MeetifyyFonts.interStyle(
-                          size: 12,
-                          weight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                          color: isSelected ? colors.primary : colors.textMain,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          );
-            },
-          ),
-        if (_selected.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          ActionButton(
-            label: _sending ? 'Sending…' : 'Send (${_selected.length})',
-            onPressed: _sending ? null : () => unawaited(_send()),
-          ),
-        ] else if (widget.emptySelectionNote != null &&
-            widget.emptySelectionNote!.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text(
-            widget.emptySelectionNote!,
-            textAlign: TextAlign.center,
-            style: MeetifyyFonts.interStyle(
-              size: 12.2,
-              color: colors.textMuted,
-            ),
-          ),
-        ],
+        if (footer != null) SharePickerFooter(child: footer),
       ],
     );
   }
