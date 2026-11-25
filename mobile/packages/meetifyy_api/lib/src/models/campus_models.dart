@@ -14,16 +14,11 @@ class CampusAffiliationView {
     this.collegeEmail,
     this.method,
     this.verifiedAt,
-    this.status,
     this.active = true,
   });
 
   factory CampusAffiliationView.fromJson(Object? value) {
     final json = JsonReader.map(value, 'campusAffiliation');
-    final rawStatus = _nonEmpty(JsonReader.stringOrNull(json, 'status'));
-    final explicitActive = json['active'] is bool ? json['active']! as bool : null;
-    final active = explicitActive ??
-        (rawStatus == null || rawStatus.toUpperCase() == 'ACTIVE');
     return CampusAffiliationView(
       collegeId: JsonReader.requireString(json, 'collegeId'),
       collegeName: JsonReader.stringOrNull(json, 'collegeName') ?? '',
@@ -35,8 +30,10 @@ class CampusAffiliationView {
       verifiedAt: DateTime.tryParse(
         JsonReader.stringOrNull(json, 'verifiedAt') ?? '',
       ),
-      status: rawStatus,
-      active: active,
+      // AffiliationView (campus-affiliation.util.ts) always sends `active`
+      // and has no `status`. A payload without it is not proof of an active
+      // affiliation, so it counts as inactive (campus features stay locked).
+      active: JsonReader.boolOr(json, 'active', false),
     );
   }
 
@@ -47,7 +44,6 @@ class CampusAffiliationView {
   final String? collegeEmail;
   final String? method;
   final DateTime? verifiedAt;
-  final String? status;
   final bool active;
 
   bool get isActive => active && collegeId.isNotEmpty;
@@ -60,7 +56,6 @@ class CampusAffiliationView {
         if (collegeEmail != null) 'email': collegeEmail,
         if (method != null) 'method': method,
         if (verifiedAt != null) 'verifiedAt': verifiedAt!.toIso8601String(),
-        if (status != null) 'status': status,
         'active': active,
       };
 }

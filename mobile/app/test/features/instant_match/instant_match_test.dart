@@ -271,9 +271,15 @@ Future<(ProviderContainer, GoRouter)> _pumpMatchApp(
     'email': 'aarav@iitd.ac.in',
     'verificationStatus': verified ? 'VERIFIED' : 'UNVERIFIED',
     'collegeName': 'IIT Delhi',
+    // AffiliationView (campus-affiliation.util.ts presentAffiliation).
     'campusAffiliation': {
-      'status': 'ACTIVE',
+      'collegeId': 'col-1',
       'collegeName': 'IIT Delhi',
+      'logoUrl': null,
+      'email': 'aa***@iitd.ac.in',
+      'method': 'CAMPUS_OTP',
+      'verifiedAt': '2026-09-01T10:00:00.000Z',
+      'active': true,
     },
   };
 

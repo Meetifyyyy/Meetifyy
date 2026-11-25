@@ -63,6 +63,37 @@ void main() {
     });
     expect(legacy.hasCampusAffiliationField, isFalse);
     expect(legacy.hasActiveCampusAffiliation, isTrue);
+
+    final inactive = CurrentUser.fromJson(const {
+      'id': 'u4',
+      'username': 'nisha',
+      'verificationStatus': 'VERIFIED',
+      'campusAffiliation': {
+        'collegeId': 'c1',
+        'collegeName': 'IIT Delhi',
+        'active': false,
+      },
+    });
+    expect(inactive.hasActiveCampusAffiliation, isFalse);
+    expect(inactive.collegeName, 'IIT Delhi');
+  });
+
+  test('an affiliation without `active` does not unlock campus features', () {
+    // AffiliationView always sends `active` and has no `status`; a payload
+    // missing it must not read as an active affiliation.
+    final user = CurrentUser.fromJson(const {
+      'id': 'u5',
+      'username': 'kabir',
+      'verificationStatus': 'VERIFIED',
+      'campusAffiliation': {
+        'collegeId': 'c1',
+        'collegeName': 'IIT Delhi',
+        'status': 'ACTIVE',
+      },
+    });
+    expect(user.hasCampusAffiliationField, isTrue);
+    expect(user.hasActiveCampusAffiliation, isFalse);
+    expect(user.collegeId, 'c1');
   });
 
   test('CampusApi parses affiliation, colleges, request-college and directory blocked rows', () async {

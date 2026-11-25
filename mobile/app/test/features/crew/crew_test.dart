@@ -332,7 +332,7 @@ class _MockCrewAdapter implements HttpClientAdapter {
           'collegeName': collegeName,
           'campusAffiliation': collegeName == null
               ? null
-              : {'status': 'ACTIVE', 'collegeName': collegeName},
+              : {'collegeId': 'col-1', 'collegeName': collegeName, 'logoUrl': null, 'email': 'aa***@iitd.ac.in', 'method': 'CAMPUS_OTP', 'verifiedAt': '2026-09-01T10:00:00.000Z', 'active': true},
         },
       });
     }
@@ -340,7 +340,7 @@ class _MockCrewAdapter implements HttpClientAdapter {
       return _json({
         'affiliation': collegeName == null
             ? null
-            : {'status': 'ACTIVE', 'collegeName': collegeName},
+            : {'collegeId': 'col-1', 'collegeName': collegeName, 'logoUrl': null, 'email': 'aa***@iitd.ac.in', 'method': 'CAMPUS_OTP', 'verifiedAt': '2026-09-01T10:00:00.000Z', 'active': true},
       });
     }
     if (path == '/api/instant-match/state') {
@@ -527,9 +527,15 @@ Future<(ProviderContainer, GoRouter)> _pumpCrewApp(
     'verificationStatus': adapter.verified ? 'VERIFIED' : 'UNVERIFIED',
     'collegeName': adapter.collegeName,
     if (adapter.collegeName != null)
+      // AffiliationView (campus-affiliation.util.ts presentAffiliation).
       'campusAffiliation': {
-        'status': 'ACTIVE',
+        'collegeId': 'col-1',
         'collegeName': adapter.collegeName,
+        'logoUrl': null,
+        'email': 'aa***@iitd.ac.in',
+        'method': 'CAMPUS_OTP',
+        'verifiedAt': '2026-09-01T10:00:00.000Z',
+        'active': true,
       },
   };
 
