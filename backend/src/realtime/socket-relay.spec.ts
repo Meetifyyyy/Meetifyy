@@ -1,4 +1,4 @@
-import type Redis from 'ioredis';
+import { FakeRedisServer } from './testing/fake-redis';
 import { stub } from '../common/testing/stub';
 import {
   SOCKET_RELAY_CHANNEL,
@@ -7,93 +7,12 @@ import {
   type RelayOp,
 } from './socket-relay';
 import { buildGateway } from './testing/gateway.fixture';
+import { PROCESS_ORIGIN_ID } from '../common/utils/pubsub-dedupe.util';
 import type { RealtimeGateway } from './realtime.gateway';
 
-type Listener = (channel: string, message: string) => void;
-type Handler = (...args: string[]) => void;
-
-/**
- * An in-memory stand-in for one Redis server: every connection subscribed to
- * a channel hears every publish on it, the publisher's own included, and
- * delivery is asynchronous — as with real pub/sub. A connection can drop and
- * come back (`close`/`ready`), and its SUBSCRIBE acknowledgements can be held
- * back to reproduce the reconnect race.
- */
-class FakeRedisServer {
-  private readonly subscribers = new Map<string, Set<Listener>>();
-  published = 0;
-
-  connection(status: Redis['status'] = 'ready') {
-    const handlers = new Map<string, Set<Handler>>();
-    let current = status;
-    let holdAcks = false;
-    const heldAcks: Array<() => void> = [];
-    const fire = (event: string, ...args: string[]) =>
-      handlers.get(event)?.forEach((h) => h(...args));
-    const dispatch: Listener = (ch, msg) => fire('message', ch, msg);
-    const redis: Redis = stub<Redis>({
-      get status() {
-        return current;
-      },
-      on: jest.fn((event: string, handler: Handler): Redis => {
-        const set = handlers.get(event) ?? new Set<Handler>();
-        set.add(handler);
-        handlers.set(event, set);
-        return redis;
-      }),
-      off: jest.fn((event: string, handler: Handler): Redis => {
-        handlers.get(event)?.delete(handler);
-        return redis;
-      }),
-      subscribe: jest.fn((channel: string) => {
-        const ack = () => {
-          const set = this.subscribers.get(channel) ?? new Set<Listener>();
-          set.add(dispatch);
-          this.subscribers.set(channel, set);
-        };
-        if (!holdAcks) {
-          ack();
-          return Promise.resolve(1);
-        }
-        return new Promise<number>((resolve) =>
-          heldAcks.push(() => {
-            ack();
-            resolve(1);
-          }),
-        );
-      }),
-      publish: jest.fn((channel: string, message: string) => {
-        this.published += 1;
-        const set = this.subscribers.get(channel) ?? new Set<Listener>();
-        setTimeout(() => set.forEach((l) => l(channel, message)), 0);
-        return Promise.resolve(set.size);
-      }),
-    });
-    return {
-      redis,
-      setStatus: (s: Redis['status']) => (current = s),
-      /** The connection drops: the server forgets its subscriptions. */
-      drop: () => {
-        current = 'reconnecting';
-        this.subscribers.forEach((set) => set.delete(dispatch));
-        fire('close');
-      },
-      /** Reconnected; SUBSCRIBE acks are held until `releaseAcks`. */
-      reconnect: () => {
-        holdAcks = true;
-        current = 'ready';
-        fire('ready');
-      },
-      releaseAcks: () => {
-        holdAcks = false;
-        heldAcks.splice(0).forEach((ack) => ack());
-      },
-      listenerCount: (event: string) => handlers.get(event)?.size ?? 0,
-    };
-  }
-}
-
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+let replicaSeq = 0;
 
 function replica(server: FakeRedisServer) {
   const delivered: RelayOp[][] = [];
@@ -105,6 +24,7 @@ function replica(server: FakeRedisServer) {
     getPubClient: () => pub.redis,
     getSubClient: () => sub.redis,
     logger,
+    origin: `replica-${++replicaSeq}`,
   });
   return { relay, delivered, pub, sub, logger };
 }
@@ -148,27 +68,50 @@ describe('SocketRelay across replicas', () => {
     expect(b.delivered).toEqual([[join, op]]);
   });
 
-  it('delivers locally, without publishing, until its own subscription is confirmed', () => {
-    const redis = new FakeRedisServer();
-    const a = replica(redis);
-    // start() not called: this replica could not hear its own publish yet.
-    a.relay.send([op]);
-
-    expect(redis.published).toBe(0);
-    expect(a.delivered).toEqual([[op]]);
-  });
-
-  it('delivers locally when the subscriber connection is not ready', async () => {
+  it('delivers to its own sockets at once, before and without the Redis echo', () => {
     const redis = new FakeRedisServer();
     const a = replica(redis);
     a.relay.start();
+    a.relay.send([op]);
+    // Synchronous: no pub/sub round trip stands between a send and its
+    // delivery to this replica's sockets.
+    expect(a.delivered).toEqual([[op]]);
+  });
+
+  it('still delivers locally when its subscriber is silently dead (status ready, nothing arrives)', async () => {
+    const redis = new FakeRedisServer();
+    const a = replica(redis);
+    const b = replica(redis);
+    a.relay.start();
+    b.relay.start();
+    await flush();
+    // The server dropped A's subscription, but A's client has not noticed:
+    // the idle-cut TCP case. Before, every relayed event for A's users was
+    // published, "succeeded", and never delivered.
+    a.sub.silentDrop();
+
+    a.relay.send([op]);
+    await flush();
+
+    expect(a.delivered).toEqual([[op]]);
+    expect(b.delivered).toEqual([[op]]);
+  });
+
+  it('publishes for the other replicas even while its own subscriber is reconnecting', async () => {
+    const redis = new FakeRedisServer();
+    const a = replica(redis);
+    const b = replica(redis);
+    a.relay.start();
+    b.relay.start();
     await flush();
     a.sub.setStatus('reconnecting');
 
     a.relay.send([op]);
+    await flush();
 
-    expect(redis.published).toBe(0);
+    expect(redis.published).toBe(1);
     expect(a.delivered).toEqual([[op]]);
+    expect(b.delivered).toEqual([[op]]);
   });
 
   it('delivers locally, once, when the publish fails', async () => {
@@ -200,7 +143,7 @@ describe('SocketRelay across replicas', () => {
     expect(delivered).toEqual([[op]]);
   });
 
-  it('does not publish after a reconnect until its resubscribe is acknowledged', async () => {
+  it('never delivers its own publish twice across a subscriber reconnect', async () => {
     const redis = new FakeRedisServer();
     const a = replica(redis);
     const b = replica(redis);
@@ -209,19 +152,13 @@ describe('SocketRelay across replicas', () => {
     await flush();
 
     a.sub.drop();
-    a.sub.reconnect(); // "ready", but SUBSCRIBE not yet acknowledged
-    a.relay.send([op]);
-    await flush();
-    // Delivered on A directly; not published, so nothing is lost for A.
-    expect(redis.published).toBe(0);
-    expect(a.delivered).toEqual([[op]]);
-
+    a.sub.reconnect();
     a.sub.releaseAcks();
     await flush();
     a.relay.send([op]);
     await flush();
-    expect(redis.published).toBe(1);
-    expect(a.delivered).toEqual([[op], [op]]);
+
+    expect(a.delivered).toEqual([[op]]);
     expect(b.delivered).toEqual([[op]]);
   });
 
@@ -236,7 +173,6 @@ describe('SocketRelay across replicas', () => {
     expect(a.sub.listenerCount('message')).toBe(0);
     expect(a.sub.listenerCount('ready')).toBe(0);
     a.relay.send([op]);
-    expect(redis.published).toBe(0);
     expect(a.delivered).toEqual([[op]]);
   });
 
@@ -301,6 +237,7 @@ describe('SocketRelay across replicas', () => {
     const a = replica(redis);
     a.relay.start();
     await flush();
+    // No id and no origin: an older replica's publish.
     const wire = JSON.stringify({ ops: [op] });
     await a.pub.redis.publish(SOCKET_RELAY_CHANNEL, wire);
     await a.pub.redis.publish(SOCKET_RELAY_CHANNEL, wire);
@@ -356,8 +293,16 @@ describe('parseRelayMessage', () => {
   });
 
   it('yields nothing for non-JSON or a missing ops list', () => {
-    expect(parseRelayMessage('not json')).toEqual({ id: null, ops: [] });
-    expect(parseRelayMessage('{"op":[]}')).toEqual({ id: null, ops: [] });
+    expect(parseRelayMessage('not json')).toEqual({
+      id: null,
+      origin: null,
+      ops: [],
+    });
+    expect(parseRelayMessage('{"op":[]}')).toEqual({
+      id: null,
+      origin: null,
+      ops: [],
+    });
   });
 
   it('reads the message id, and treats a missing or empty one as none', () => {
@@ -514,5 +459,41 @@ describe('RealtimeGateway domain-event subscriber', () => {
       timestamp: 't',
       data: {},
     });
+  });
+
+  it("skips this process's own echo, which was delivered locally when emitted", async () => {
+    const redis = new FakeRedisServer();
+    const sub = redis.connection();
+    const pub = redis.connection();
+    const gateway = buildGateway({
+      redis: { getSubClient: () => sub.redis, getPubClient: () => pub.redis },
+    });
+    const handled = jest.fn<void, [unknown]>();
+    gateway['handleDomainEvent'] = handled;
+    gateway['setupDomainEventSubscriber']();
+
+    const own = { type: 'message:new', timestamp: 't', data: { id: 'm1' } };
+    await pub.redis.publish(
+      'meetifyy:domain_events',
+      JSON.stringify({ ...own, eventId: 'e-own', origin: PROCESS_ORIGIN_ID }),
+    );
+    await pub.redis.publish(
+      'meetifyy:domain_events',
+      JSON.stringify({ ...own, eventId: 'e-other', origin: 'another-replica' }),
+    );
+    await flush();
+
+    // Only the other replica's copy, and without the transport fields.
+    expect(handled).toHaveBeenCalledTimes(1);
+    expect(handled).toHaveBeenCalledWith(own);
+  });
+
+  it('delivers a locally emitted domain event at once, Redis or not', () => {
+    const gateway = buildGateway({});
+    const handled = jest.fn<void, [unknown]>();
+    gateway['handleDomainEvent'] = handled;
+    const event = { type: 'message:new', timestamp: 't', data: { id: 'm1' } };
+    gateway.handleLocalDomainEvent(event);
+    expect(handled).toHaveBeenCalledWith(event);
   });
 });

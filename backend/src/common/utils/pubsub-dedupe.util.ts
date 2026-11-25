@@ -30,3 +30,15 @@ export class SeenMessageIds {
 export function newMessageId(): string {
   return randomUUID();
 }
+
+/**
+ * This process's id on the pub/sub buses.
+ *
+ * A publisher delivers to its own sockets directly and stamps what it
+ * publishes with this id, so its own subscriber can skip the echo. Local
+ * delivery then never depends on a Redis round trip: a subscriber connection
+ * that is silently dead (ACA cuts idle TCP; the PING heartbeat notices it only
+ * on its next tick) used to swallow every event for this replica's own users
+ * while publishes still "succeeded".
+ */
+export const PROCESS_ORIGIN_ID = randomUUID();

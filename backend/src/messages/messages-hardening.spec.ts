@@ -53,6 +53,7 @@ describe('MessagesService — hardening', () => {
   const ME = 'user-b';
   const THEM = 'user-a';
   let service: MessagesService;
+  let blocks: BlocksService;
   let withLock: jest.Mock;
   let lockedKeys: string[];
   let participants: {
@@ -102,7 +103,59 @@ describe('MessagesService — hardening', () => {
       providers: [MessagesService, ...baseProviders(prisma, withLock)],
     }).compile();
     service = module.get(MessagesService);
+    blocks = module.get(BlocksService);
     jest.spyOn(service, 'resolveConversationId').mockResolvedValue('conv-1');
+  });
+
+  describe('sendMessage — a retry of a stored send', () => {
+    const stored = {
+      id: 'm-1',
+      conversationId: 'conv-1',
+      senderId: ME,
+      createdAt: new Date('2026-11-18T10:00:00Z'),
+      payload: { text: 'hi', clientId: 'c-1' },
+      state: 'SENT',
+      type: 'CHAT',
+      replyTo: null,
+      sender: {
+        id: ME,
+        username: 'me',
+        displayName: 'Me',
+        avatar: null,
+        accountStatus: 'ACTIVE',
+        deletedAt: null,
+      },
+    };
+
+    it('is delivered again to the recipients, without alerting anyone', async () => {
+      // The first fan-out may have been lost with the ack the sender never
+      // got. Before, the replay went to nobody and the recipient saw nothing
+      // until their next reconnect.
+      prisma.message.findFirst.mockResolvedValue(stored);
+      const res = await service.sendMessage(ME, 'conv-1', {
+        text: 'hi',
+        clientId: 'c-1',
+      });
+      expect(res.id).toBe('m-1');
+      expect(prisma.message.create).not.toHaveBeenCalled();
+      expect(res.recipientIds).toEqual([THEM]);
+      expect(res.unmutedRecipientIds).toEqual([]);
+    });
+
+    it('is not delivered across a block, or to an unavailable member', async () => {
+      prisma.message.findFirst.mockResolvedValue(stored);
+      participants.push({
+        userId: 'user-c',
+        isMuted: false,
+        user: { accountStatus: 'DELETED', deletedAt: new Date() },
+      });
+      jest.mocked(blocks.getExcludedUserIds).mockResolvedValue([THEM]);
+      const res = await service.sendMessage(ME, 'conv-1', {
+        text: 'hi',
+        clientId: 'c-1',
+      });
+      expect(res.recipientIds).toEqual([]);
+    });
   });
 
   describe('sendMessage — unavailable recipient', () => {

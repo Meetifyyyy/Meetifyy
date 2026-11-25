@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { defer, from, lastValueFrom, Observable } from 'rxjs';
 import { traceBackground } from '../observability/background-trace';
+import { connectionSettled } from './connection-ready';
 
 /**
  * Socket events whose trace rate is capped, because a connected client sends
@@ -41,14 +42,33 @@ export const SOCKET_TRACE_RATES: Readonly<Record<string, number>> = {
 export class SocketTraceInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'ws') return next.handle();
-    const event = context.switchToWs().getPattern();
+    const ws = context.switchToWs();
+    const event = ws.getPattern();
     const traceRate = SOCKET_TRACE_RATES[event];
-    if (traceRate === 0) return next.handle();
+    // Every event waits until its socket's connect has finished, so a
+    // catch-up or send fired on `connect` is not refused as unauthenticated
+    // while the handshake lookups are still running (connection-ready.ts).
+    const client: unknown = ws.getClient();
+    const settled =
+      typeof client === 'object' && client !== null
+        ? connectionSettled(client)
+        : Promise.resolve();
+    if (traceRate === 0) {
+      return defer(() =>
+        from(
+          settled.then(() =>
+            lastValueFrom(next.handle(), { defaultValue: undefined }),
+          ),
+        ),
+      );
+    }
     return defer(() =>
       from(
-        traceBackground(
-          { name: `ws ${event}`, op: 'websocket.server', traceRate },
-          () => lastValueFrom(next.handle(), { defaultValue: undefined }),
+        settled.then(() =>
+          traceBackground(
+            { name: `ws ${event}`, op: 'websocket.server', traceRate },
+            () => lastValueFrom(next.handle(), { defaultValue: undefined }),
+          ),
         ),
       ),
     );

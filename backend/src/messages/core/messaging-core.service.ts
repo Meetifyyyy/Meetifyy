@@ -848,10 +848,14 @@ export class MessagingCoreService {
       inviteData: outputInviteData,
       replyTo: isUnsent ? null : replyToObj,
       status: 'sent',
-      // Empty for a retry of a send that already landed: the controllers fan
-      // a send out to these (socket events and push notifications), and the
-      // original send already did, so a retry must reach no one again.
-      recipientIds: existing ? [] : recipientIds,
+      // A retry of a send that already landed is delivered again, silently.
+      // The retry usually means the sender never saw the first answer, and
+      // the first fan-out may have been lost with it (a restart between the
+      // commit and the emit, a dropped pub/sub publish). Clients dedupe by
+      // id, so a second copy costs nothing; a lost one left the recipient
+      // without the message until their next reconnect. The alert list stays
+      // empty, so no second push, notification or toast.
+      recipientIds,
       unmutedRecipientIds: existing ? [] : unmutedRecipientIds,
       conversationName: conv.name || '',
     };

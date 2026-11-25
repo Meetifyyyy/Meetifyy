@@ -17,11 +17,16 @@ import {
   SOCKET_TRACE_RATES,
   SocketTraceInterceptor,
 } from './socket-trace.interceptor';
+import { trackConnection } from './connection-ready';
 
-function wsContext(event: string, type = 'ws'): ExecutionContext {
+function wsContext(
+  event: string,
+  type = 'ws',
+  client: object = {},
+): ExecutionContext {
   return stub<ExecutionContext>({
     getType: <T extends string>() => type as T,
-    switchToWs: () => ({ getPattern: () => event }),
+    switchToWs: () => ({ getPattern: () => event, getClient: () => client }),
   });
 }
 
@@ -92,5 +97,41 @@ describe('SocketTraceInterceptor', () => {
       interceptor.intercept(wsContext('x', 'http'), handler(1)),
     );
     expect(units).toEqual([]);
+  });
+
+  it('holds an event until its socket has finished connecting', async () => {
+    // Nest runs handlers without awaiting handleConnection; a catch-up sent
+    // on `connect` used to find no user and be refused.
+    const socket = {};
+    let finishConnect = () => {};
+    trackConnection(
+      socket,
+      new Promise<void>((resolve) => (finishConnect = resolve)),
+    );
+    const order: string[] = [];
+    const run = lastValueFrom(
+      interceptor.intercept(wsContext('message:catchup', 'ws', socket), {
+        handle: () => {
+          order.push('handler');
+          return of('ack');
+        },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 5));
+    expect(order).toEqual([]);
+    order.push('connected');
+    finishConnect();
+    await expect(run).resolves.toBe('ack');
+    expect(order).toEqual(['connected', 'handler']);
+  });
+
+  it('still runs the handler when the connect failed', async () => {
+    const socket = {};
+    trackConnection(socket, Promise.reject(new Error('lookup failed')));
+    await expect(
+      lastValueFrom(
+        interceptor.intercept(wsContext('ping', 'ws', socket), handler('pong')),
+      ),
+    ).resolves.toBe('pong');
   });
 });

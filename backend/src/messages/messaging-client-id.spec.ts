@@ -137,8 +137,9 @@ describe('MessagingCoreService — one message per client id', () => {
     expect(res.id).toBe('first-msg');
     expect(transaction).not.toHaveBeenCalled();
     expect(persistAndNotify).not.toHaveBeenCalled();
-    // Nobody is notified a second time by the controller's fan-out.
-    expect(res.recipientIds).toEqual([]);
+    // Delivered again (the first fan-out may have been lost with the ack;
+    // clients dedupe by id), but nobody is alerted or pushed a second time.
+    expect(res.recipientIds).toEqual(['them']);
     expect(res.unmutedRecipientIds).toEqual([]);
   });
 

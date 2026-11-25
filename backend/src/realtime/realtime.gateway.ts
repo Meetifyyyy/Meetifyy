@@ -97,7 +97,13 @@ import { SESSIONS_REVOKED_EVENT } from '../auth/session/user-session.service';
 import { canViewCommunity } from '../posts/community-visibility';
 import { authorVisibilityWhere } from '../posts/author-visibility';
 import { SocketRelay, type RelayOp } from './socket-relay';
-import { SeenMessageIds } from '../common/utils/pubsub-dedupe.util';
+import { messagingMetrics } from './messaging-metrics';
+import { trackConnection } from './connection-ready';
+import {
+  PROCESS_ORIGIN_ID,
+  SeenMessageIds,
+} from '../common/utils/pubsub-dedupe.util';
+import { DOMAIN_EVENT_LOCAL_BROADCAST } from '../events/domain-event.service';
 
 /**
  * The client address behind a socket.
@@ -340,6 +346,7 @@ export class RealtimeGateway
 
     this.setupDomainEventSubscriber();
     this.relay.start();
+    messagingMetrics.startReporting();
 
     /**
      * Disconnect sockets whose session has since been revoked.
@@ -469,7 +476,9 @@ export class RealtimeGateway
             // id so clients get the payload exactly as published. Events
             // without one (an older build mid-deploy) pass through.
             if (isRecord(payload) && typeof payload.eventId === 'string') {
-              const { eventId, ...event } = payload;
+              const { eventId, origin, ...event } = payload;
+              // This process's own event: delivered locally when emitted.
+              if (origin === PROCESS_ORIGIN_ID) return;
               if (!this.seenDomainEvents.firstSighting(eventId)) return;
               this.handleDomainEvent(event);
               return;
@@ -483,13 +492,15 @@ export class RealtimeGateway
     }
   }
 
-  @OnEvent('**')
+  /**
+   * Domain events emitted in THIS process, delivered to this replica's sockets
+   * at once (see DOMAIN_EVENT_LOCAL_BROADCAST). Other replicas get them over
+   * Redis, and this replica skips its own echo there.
+   */
+  @OnEvent(DOMAIN_EVENT_LOCAL_BROADCAST)
   handleLocalDomainEvent(payload: unknown) {
     if (isRecord(payload) && payload.type) {
-      // Fallback for single instance or local dev without Redis Pub/Sub
-      if (!this.redisService.getSubClient()) {
-        this.handleDomainEvent(payload);
-      }
+      this.handleDomainEvent(payload);
     }
   }
 
@@ -950,15 +961,20 @@ export class RealtimeGateway
    */
   onModuleDestroy(): void {
     this.relay.stop();
+    messagingMetrics.stopReporting();
     if (this.sessionSweepTimer) clearInterval(this.sessionSweepTimer);
     if (this.cacheEvictionTimer) clearInterval(this.cacheEvictionTimer);
   }
 
   /** Each connection is traced as one unit (observability/background-trace). */
   handleConnection(client: AppSocket): Promise<void> {
-    return traceBackground({ name: 'ws connect', op: 'websocket.server' }, () =>
-      this.connect(client),
+    const work = traceBackground(
+      { name: 'ws connect', op: 'websocket.server' },
+      () => this.connect(client),
     );
+    // Events this socket sends meanwhile wait for it (connection-ready.ts).
+    trackConnection(client, work);
+    return work;
   }
 
   private async connect(client: AppSocket): Promise<void> {
@@ -1282,6 +1298,7 @@ export class RealtimeGateway
 
     await this.presenceService.setOnline(userId, client.id);
 
+    messagingMetrics.increment('socket.connect');
     this.logger.log(`Connected user=${userId} socket=${client.id}`);
   }
 
@@ -1296,6 +1313,7 @@ export class RealtimeGateway
     const userId = client.data.userId;
 
     if (userId) {
+      messagingMetrics.increment('socket.disconnect');
       // Use the conv IDs cached at connection time — avoids a DB query on every
       // disconnect (tab close, network drop, mobile background, etc.).
       const userConvIds: string[] = client.data.userConvIds || [];
@@ -1347,12 +1365,15 @@ export class RealtimeGateway
         code: 'REJECTED',
       };
     }
+    const startedAt = Date.now();
     try {
       const message = await this.messagesService.sendMessage(
         senderId,
         conversationId,
         parsed.value,
       );
+      // Commit time as the sender waits for it: the ack goes out right after.
+      messagingMetrics.observe('send.persist_ms', Date.now() - startedAt);
       // Never the recipient and mute lists (message-alert.util.ts publicMessage).
       const payload = {
         ...publicMessage(message),
@@ -1414,6 +1435,11 @@ export class RealtimeGateway
         payload: { ...payload, alert: false },
       });
       this.relay.send(deliveries);
+      messagingMetrics.increment('send.ok');
+      messagingMetrics.increment(
+        'send.recipients',
+        alerted.length + silent.length,
+      );
 
       // Device push, after the message committed, to the same unmuted set the
       // alert flag above uses. Instant Match chats are never pushed.
@@ -1435,6 +1461,17 @@ export class RealtimeGateway
         message: payload,
       };
     } catch (err) {
+      const code = sendFailureCode(err);
+      messagingMetrics.increment(
+        code === 'REJECTED' ? 'send.rejected' : 'send.error',
+      );
+      if (code !== 'REJECTED') {
+        // The client's message id is the correlation id: the sender's outbox
+        // logs it too. Never the text.
+        this.logger.warn(
+          `message:send failed code=${code} clientId=${clientKey ?? '-'} after=${Date.now() - startedAt}ms: ${errorMessage(err)}`,
+        );
+      }
       return {
         status: 'error',
         tempId: clientKey,
@@ -1444,7 +1481,7 @@ export class RealtimeGateway
         // the server refused (blocked, closed chat, not a member, invalid) is
         // REJECTED and must not be retried; RATE_LIMITED and ERROR may be.
         // Builds that predate it ignore the field.
-        code: sendFailureCode(err),
+        code,
         // Why, when the server said (NOT_A_MEMBER, RECIPIENT_UNAVAILABLE, ...),
         // so the bubble can say "You're no longer in this group" rather than
         // a bare "Not delivered". Additive; older builds ignore it.
@@ -1471,6 +1508,7 @@ export class RealtimeGateway
     ]);
     if (limited) return limited;
 
+    const startedAt = Date.now();
     try {
       // `messages` keeps its name and shape for builds that predate paging;
       // they ignore the rest and behave exactly as before.
@@ -1479,8 +1517,12 @@ export class RealtimeGateway
         since,
         after,
       );
+      messagingMetrics.observe('catchup.ms', Date.now() - startedAt);
+      messagingMetrics.increment('catchup.ok');
+      messagingMetrics.increment('catchup.messages', page.messages.length);
       return { status: 'ok', ...page };
     } catch (err) {
+      messagingMetrics.increment('catchup.error');
       return {
         status: 'error',
         error: errorMessage(err) || 'Failed to fetch catchup messages',

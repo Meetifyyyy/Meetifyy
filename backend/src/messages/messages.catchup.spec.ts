@@ -51,7 +51,11 @@ type Membership = {
   conversationId: string;
   clearedAt: Date | null;
   leftAt: Date | null;
-  conversation: { type: string; isInstantMatch: boolean };
+  conversation: {
+    type: string;
+    isInstantMatch: boolean;
+    publicId?: string | null;
+  };
 };
 
 const at = (s: number) => new Date(Date.UTC(2026, 9, 1, 12, 0, s));
@@ -168,6 +172,31 @@ describe('MessagesService — reconnect catch-up', () => {
     }
     throw new Error('did not finish paging');
   }
+
+  it('names each chat by its public id, as a live message:new does', async () => {
+    // Clients key an open chat's history by the public id in its URL. The
+    // internal id in both fields put caught-up messages in a cache nothing
+    // reads, while the refetched list showed them in the preview.
+    memberships[0].conversation.publicId = 'pub-1';
+    table.push(row('m1', 'c1', 1));
+    const page = await service.getCatchupMessages('alice', at(0).toISOString());
+    expect(page.messages[0]).toMatchObject({
+      id: 'm1',
+      conversationId: 'pub-1',
+      publicId: 'pub-1',
+      internalId: 'c1',
+    });
+  });
+
+  it('falls back to the internal id for a chat without a public one', async () => {
+    memberships[0].conversation.publicId = null;
+    table.push(row('m1', 'c1', 1));
+    const page = await service.getCatchupMessages('alice', at(0).toISOString());
+    expect(page.messages[0]).toMatchObject({
+      conversationId: 'c1',
+      internalId: 'c1',
+    });
+  });
 
   it('delivers far more than one page, each message once, in order', async () => {
     const total = MessagesService.CATCHUP_PAGE_SIZE * 2 + 37;

@@ -8,6 +8,7 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common';
+import { messagingMetrics } from '../realtime/messaging-metrics';
 import { storableInviteData, withInviteExpiry } from './core/invite-data';
 import {
   arrayOrEmpty,
@@ -517,6 +518,28 @@ export class MessagesService
     );
   }
 
+  /**
+   * Who a replayed send is delivered to again: the current members other than
+   * the sender, minus anyone unavailable and anyone with a block either way
+   * with the sender, the same exclusions a fresh send applies to its fan-out.
+   */
+  private async replayRecipientIds(
+    senderId: string,
+    participants: {
+      userId: string;
+      user: Parameters<typeof isUnavailableUser>[0];
+    }[],
+  ): Promise<string[]> {
+    const others = participants.filter(
+      (p) => p.userId !== senderId && !isUnavailableUser(p.user),
+    );
+    if (others.length === 0) return [];
+    const excluded = new Set(
+      await this.blocksService.getExcludedUserIds(senderId),
+    );
+    return others.map((p) => p.userId).filter((id) => !excluded.has(id));
+  }
+
   private async sendViaSocketPath(
     senderId: string,
     conversationId: string,
@@ -604,15 +627,20 @@ export class MessagesService
         throw new BadRequestException('Message id already used');
       }
       if (existing) {
-        // No recipients: the gateway fans a send out to these (events and
-        // push), and the original send already reached them.
+        messagingMetrics.increment('send.replayed');
+        // Delivered again, never alerted again. A retry usually means the
+        // sender never saw the first answer, and the first fan-out may have
+        // been lost with it (a restart between commit and emit, a dropped
+        // publish); clients dedupe by id, so a second copy is harmless while
+        // a lost one stayed lost until the recipient reconnected. The alert
+        // list is empty: no second push, notification or toast.
         return this.formatMessageResponse(
           existing,
           realConvId,
           conversationId,
           senderId,
           clientMsgId,
-          [],
+          await this.replayRecipientIds(senderId, conv.participants),
           [],
           conv.name || undefined,
           conv.type === 'INSTANT_MATCH' || conv.isInstantMatch
@@ -1143,9 +1171,22 @@ export class MessagesService
         conversationId: true,
         clearedAt: true,
         leftAt: true,
-        conversation: { select: { type: true, isInstantMatch: true } },
+        conversation: {
+          select: { type: true, isInstantMatch: true, publicId: true },
+        },
       },
     });
+    // Each message names its chat by the PUBLIC id, as a live `message:new`
+    // does, with the internal id alongside. Clients key a chat's history by
+    // the id in its URL, which is the public one: catch-up used to send the
+    // internal id in both fields, so missed messages were written to a cache
+    // no screen reads, while the list (refetched) showed them in its preview.
+    const publicIdOf = new Map(
+      memberships.map((m) => [
+        m.conversationId,
+        m.conversation.publicId || m.conversationId,
+      ]),
+    );
 
     // An instant-match chat is readable only while its session allows it,
     // the same gate history applies. Checked a few at a time: one lookup per
@@ -1252,7 +1293,7 @@ export class MessagesService
         this.formatMessageResponse(
           m,
           m.conversationId,
-          m.conversationId,
+          publicIdOf.get(m.conversationId) || m.conversationId,
           userId,
         ),
       ),

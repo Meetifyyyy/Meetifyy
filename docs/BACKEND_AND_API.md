@@ -148,9 +148,74 @@ receipts, Instant Match and post/community rooms.
   `{ campusAffiliation }` to the user.
 - Clients connect polling-first (`['polling','websocket']`) on purpose:
   intercepting campus proxies hang WebSocket attempts for the full timeout.
-- One emit sent immediately on connect can still get a single transient
-  `Unauthenticated` (the gateway authenticates after it acks the namespace);
-  the client recovers on its own.
+- Every socket event waits until that socket's connect (token, session,
+  profile and consent lookups, room joins) has finished
+  (`realtime/connection-ready.ts`, applied in `SocketTraceInterceptor`). Nest
+  binds handlers without awaiting `handleConnection`, so the catch-up, queued
+  sends and room joins a client fires on `connect` used to be refused as
+  `Unauthenticated` and waited out a 5 s retry.
+
+### Message delivery model
+
+The database is the source of truth; socket events are a fast path that may
+be lost. Socket.IO preserves order but delivers **at most once**, keeps no
+server-side buffer for a disconnected client, and its connection state
+recovery is best-effort, time-limited and unsupported by the classic Redis
+adapter, so it cannot replace a database catch-up.
+
+- **Send:** the ack (`message:send` reply, or the REST response) is returned
+  only after the row is committed. Every send carries a client id;
+  `(senderId, clientMessageId)` is unique, and a repeat returns the stored row.
+  A repeat is **delivered again** to the recipients with `alert: false` and no
+  push (it usually means the first answer, and maybe the first fan-out, was
+  lost); clients dedupe by id.
+- **Fan-out:** local first. `SocketRelay` and the domain-event bus deliver to
+  this replica's own sockets directly and publish to Redis only for the other
+  replicas, which skip their own echo by `origin`. Waiting for the Redis echo
+  meant a subscriber connection that was dead without knowing it (an
+  idle-cut TCP connection still `ready`) dropped every event for this
+  replica's users. The old `@OnEvent('**')` fallback never fired at all
+  (`EventEmitterModule.forRoot()` has no wildcards).
+- **Recovery:** `message:catchup` pages the user's chats by
+  `(createdAt, id)` from the client's last server `syncedAt` minus a 10 s
+  overlap. The client runs it on every connect, on returning to the
+  foreground and on `online` (throttled to one per 15 s), and messages carry
+  the chat's **public** id plus `internalId`, so they land in the cache the
+  open chat reads (`features/messages/shared/utils/messageSync.js`). An open
+  chat whose list preview is newer than its history refetches the history.
+- **Before raising `--max-replicas` above 1** (both environments run one):
+  enable Container Apps session affinity (sticky sessions) on the API's
+  ingress. Clients connect polling-first, and Socket.IO's long-polling
+  requests must reach the replica that holds the session or they fail with
+  HTTP 400 and the client reconnects in a loop. Not configured anywhere today.
+- **Metrics:** `realtime/messaging-metrics.ts` logs one `messaging {...}` line
+  every 5 minutes: send outcomes, replays, persist latency, catch-up counts and
+  latency, connects/disconnects, relay and domain publish failures. No message
+  content, no user ids; a failed send is logged with its client id only.
+- **Tests:** `realtime/messaging-delivery.e2e.spec.ts` drives real Socket.IO
+  servers and clients through the scenarios above (multi-device, simultaneous
+  sends, ack timeout and retry, crash after commit, reconnect windows, restart,
+  several replicas, Redis outage). `MESSAGING_BENCH=1` runs
+  `messaging-latency.bench.spec.ts`.
+
+Sources: Socket.IO [delivery guarantees](https://socket.io/docs/v4/delivery-guarantees),
+[connection state recovery](https://socket.io/docs/v4/connection-state-recovery),
+[Redis adapter](https://socket.io/docs/v4/redis-adapter/) and
+[multiple nodes](https://socket.io/docs/v4/using-multiple-nodes/) (sticky
+sessions are required while long-polling is enabled); Telegram's
+[updates and gap recovery](https://core.telegram.org/api/updates) (per-box
+sequence numbers, `getDifference` on a gap, `random_id` dedupe of sends);
+WhatsApp's [multi-device design](https://engineering.fb.com/2021/07/14/security/whatsapp-multi-device/);
+Redis [Pub/Sub](https://redis.io/docs/latest/develop/pubsub/) (at-most-once:
+a message a subscriber misses is gone; Streams for stronger guarantees);
+Meta's [Messenger mobile infrastructure](https://engineering.fb.com/production-engineering/building-mobile-first-infrastructure-for-messenger/)
+(2014: an ordered update log with a per-device pointer the client catches up
+from, the same shape as this server-time catch-up); Instagram's
+[desktop messaging launch](https://engineering.fb.com/2022/07/26/web/launching-instagram-messaging-on-desktop/)
+(MQTT for realtime). Instagram's "Making Direct Messages Reliable and Fast"
+article refused automated access and is not relied on;
+TanStack Query on [updates from mutation responses](https://tanstack.com/query/latest/docs/framework/react/guides/updates-from-mutation-responses)
+and [invalidation](https://tanstack.com/query/latest/docs/framework/react/guides/query-invalidation).
 
 ## 5. Uploads and media
 

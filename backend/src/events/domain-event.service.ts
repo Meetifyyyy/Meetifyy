@@ -1,8 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RedisService } from '../redis/redis.service';
+import { messagingMetrics } from '../realtime/messaging-metrics';
 import { isRecord } from '../common/utils/type-guards.util';
-import { newMessageId } from '../common/utils/pubsub-dedupe.util';
+import {
+  PROCESS_ORIGIN_ID,
+  newMessageId,
+} from '../common/utils/pubsub-dedupe.util';
+
+/**
+ * The local event the realtime gateway delivers this process's domain events
+ * from. Local first: the gateway hands an event to its own sockets as it is
+ * emitted, and the Redis copy (stamped with this process's origin) only
+ * carries it to the other replicas. Waiting for the echo meant a subscriber
+ * connection that was silently dead dropped every `message:new` sent over
+ * REST for this replica's users while each publish reported success.
+ */
+export const DOMAIN_EVENT_LOCAL_BROADCAST = 'realtime.domain_broadcast';
 
 export interface DomainEventPayload {
   type: string; // e.g., 'follow.created'
@@ -69,6 +83,11 @@ export class DomainEventService {
     } catch (err) {
       this.logger.error(`Local listener for domain event ${type} threw`, err);
     }
+    try {
+      this.eventEmitter.emit(DOMAIN_EVENT_LOCAL_BROADCAST, payload);
+    } catch (err) {
+      this.logger.error(`Local delivery of domain event ${type} threw`, err);
+    }
 
     // 2. Publish to Redis Pub/Sub for RealtimeGateway to broadcast to clients
     const pubClient = this.redisService.getPubClient();
@@ -80,9 +99,14 @@ export class DomainEventService {
         // as before, and local listeners above never see it.
         await pubClient.publish(
           this.CHANNEL_NAME,
-          JSON.stringify({ ...payload, eventId: newMessageId() }),
+          JSON.stringify({
+            ...payload,
+            eventId: newMessageId(),
+            origin: PROCESS_ORIGIN_ID,
+          }),
         );
       } catch (err) {
+        messagingMetrics.increment('domain.publish_failed');
         this.logger.error(
           `Failed to publish domain event ${type} to Redis`,
           err,
