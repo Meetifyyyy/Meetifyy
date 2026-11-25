@@ -4,7 +4,7 @@
   min-height: 100dvh;
   width: 100%;
   position: relative;
-  background: radial-gradient(circle at center, var(--bg-gradient-center, #ffffff) 0%, var(--bg-gradient-mid, #f0f5fc) 45%, var(--bg-gradient-edge, #e2edfd) 100%);
+  background: var(--page-gradient, radial-gradient(circle at center, #ffffff 0%, #f0f5fc 45%, #e2edfd 100%));
   overflow-x: clip;
 }
 

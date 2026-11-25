@@ -5,6 +5,7 @@ import NavIcon from '@layout/NavIcon';
 import { useUnreadNotificationCount } from '../../../shared/hooks/useNotifications';
 import styles from './NotificationBell.module.css';
 import { usePageTransition } from '@shared/hooks/usePageTransition';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 export default function NotificationBell() {
   // The count alone. `useNotifications()` also mounts the infinite feed query,
@@ -21,7 +22,8 @@ export default function NotificationBell() {
     <Link
       to="/notifications"
       onClick={(e) => openFromLink(e, '/notifications')}
-      className={`${styles.bellWrapper} ${isActive ? styles.active : ''}`}
+      className={`${styles.bellWrapper} ${GLASS_CIRCLE} ${isActive ? styles.active : ''}`}
+      data-glass=""
       aria-label={unreadCount > 0 ? 'Notifications, new' : 'Notifications'}
     >
       <div className={styles.iconContainer}>

@@ -3,6 +3,7 @@ import Menu, { MenuItem, useMenu } from '@shared/components/ui/Menu';
 import { useAuth } from '@shared/context/AuthContext';
 import Avatar from '@shared/components/avatar/Avatar';
 import styles from '../../../shared/components/chat/ChatHeader.module.css';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 export default function GroupChatHeader({ 
   conversation, 
@@ -49,7 +50,7 @@ export default function GroupChatHeader({
 
   return (
     <div className={styles.msgChatHeader} onClick={onOpenDetails}>
-      <button className={styles.msgBackBtn} onClick={(e) => { e.stopPropagation(); onBack(); }} aria-label="Back">
+      <button className={`${styles.msgBackBtn} ${GLASS_CIRCLE}`} data-glass="" onClick={(e) => { e.stopPropagation(); onBack(); }} aria-label="Back">
         <ChevronLeft size={20} />
       </button>
 
@@ -83,7 +84,8 @@ export default function GroupChatHeader({
         <div style={{ position: 'relative' }}>
           <button 
             {...moreMenu.triggerProps}
-            className={`${styles.msgChatActionBtn} ${moreMenu.open ? styles.msgChatActionBtnActive : ''}`}
+            className={`${styles.msgChatActionBtn} ${GLASS_CIRCLE} ${moreMenu.open ? styles.msgChatActionBtnActive : ''}`}
+            data-glass=""
             title="More options"
             aria-label="Group chat options"
           >

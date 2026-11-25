@@ -26,3 +26,10 @@ const GlassPill = forwardRef(function GlassPill(
 });
 
 export default GlassPill;
+
+/**
+ * The round glass surface as plain classes, for a control that keeps its own
+ * element (a <Link>, a button with its own sizing). Spread with the attribute:
+ *   className={`${styles.myBtn} ${GLASS_CIRCLE}`} data-glass=""
+ */
+export const GLASS_CIRCLE = `${styles.glass} ${styles.circle}`;

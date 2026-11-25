@@ -32,6 +32,7 @@ import { commitDraftImage } from '@shared/utils/draftImageCache';
 import { sortGroupMembers } from '@shared/utils/memberSort';
 import { useQuery } from '@tanstack/react-query';
 import { groupApi } from '@shared/api/apiClient';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 export default function ChatDetailsPanel({
   conversation, onBack, onBlockUser, onClearChat, onSearch, initialPage = null,
@@ -448,7 +449,7 @@ export default function ChatDetailsPanel({
     <div className={styles.container}>
       {/* Header */}
       <div className={styles.header}>
-        <button className={styles.backBtn} onClick={onBack} title="Back to Chat">
+        <button className={`${styles.backBtn} ${GLASS_CIRCLE}`} data-glass="" onClick={onBack} title="Back to Chat">
           <ChevronLeft size={20} />
         </button>
         <h2 className={styles.headerTitle}>
@@ -460,7 +461,8 @@ export default function ChatDetailsPanel({
               <button
                 type="button"
                 {...menu.triggerProps}
-                className={styles.moreBtn}
+                className={`${styles.moreBtn} ${GLASS_CIRCLE}`}
+                data-glass=""
                 title="Options"
                 aria-label="Group options"
               >

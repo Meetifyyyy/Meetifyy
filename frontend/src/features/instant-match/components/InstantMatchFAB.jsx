@@ -6,6 +6,7 @@ import { MatchMark } from './decor/Decor';
 import { ChatIcon } from './art/icons';
 import '../styles/instant-match.css';
 import '../styles/instant-match-fab.css';
+import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
 
 /**
  * The Instant Match launcher.
@@ -150,7 +151,8 @@ export default function InstantMatchFAB() {
       >
         <span className="im-fab-wrap">
           <span
-            className="im-fab im-fab-initializing"
+            className={`im-fab im-fab-initializing ${glassStyles.glass} ${glassStyles.circle} ${glassStyles.primary}`}
+            data-glass=""
             role="status"
             aria-label={config.label}
             aria-busy="true"
@@ -202,7 +204,8 @@ export default function InstantMatchFAB() {
 
         <button
           type="button"
-          className={`im-fab im-fab-${state}`}
+          className={`im-fab im-fab-${state} ${glassStyles.glass} ${glassStyles.circle}${state === 'ended' ? '' : ` ${glassStyles.primary}`}`}
+          data-glass=""
           onClick={openSheet}
           aria-label={config.label}
           data-state={state}

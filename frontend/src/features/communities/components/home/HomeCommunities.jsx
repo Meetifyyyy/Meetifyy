@@ -67,7 +67,7 @@ function HomeCommunities() {
                 title={c.name}
                 onClick={(e) => openFromLink(e, `/communities/${c.id}`, { state: { from: '/home' } })}
               >
-                <CommunityAvatar community={c} size={47.5} />
+                <CommunityAvatar community={c} size={52} />
                 <span className={styles.name}>{c.name}</span>
               </Link>
             </li>

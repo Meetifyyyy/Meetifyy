@@ -28,6 +28,15 @@
   padding-right: 0.75rem;
 }
 
+/* A little air after the round back button, so the avatar does not sit
+   against its glass. Only where the back button shows (it is hidden in the
+   two-pane layout, see below). */
+@container messages (max-width: 768px) {
+  .msgChatUser {
+    margin-left: 6px;
+  }
+}
+
 .msgChatUserClickable {
   border-radius: var(--radius-md);
 }

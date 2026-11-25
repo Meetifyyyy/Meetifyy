@@ -13,6 +13,7 @@ import VoiceMessagePlayer from './VoiceMessagePlayer';
 import { MAX_MESSAGE_TEXT_LENGTH, MESSAGE_LENGTH_WARN_AT } from '@shared/constants/messageLimits';
 import { countChars } from '@shared/utils/textLimit';
 import { useComposerDraft } from '@shared/hooks/useComposerDraft';
+import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
 
 /**
  * The persistent-draft scope for a chat: one draft per conversation. A thread
@@ -476,7 +477,8 @@ export default function ChatInputArea({
                 </button>
                 <button 
                   type="button" 
-                  className={styles.msgRecordingSendBtn} 
+                  className={`${styles.msgRecordingSendBtn} ${glassStyles.glass} ${glassStyles.circle} ${glassStyles.primary}`}
+                  data-glass=""
                   onClick={handleSendRecording}
                   disabled={isUploadingVoice}
                   title="Send Voice Message"
@@ -611,7 +613,8 @@ export default function ChatInputArea({
               {hasText ? (
                 <button 
                   type="button"
-                  className={styles.msgSendBtn} 
+                  className={`${styles.msgSendBtn} ${glassStyles.glass} ${glassStyles.circle} ${glassStyles.primary}`}
+                  data-glass=""
                   onClick={handleSend}
                   onMouseDown={(e) => e.preventDefault()}
                   title="Send"
@@ -623,7 +626,8 @@ export default function ChatInputArea({
               ) : (
                 <button 
                   type="button"
-                  className={styles.msgMicBtn} 
+                  className={`${styles.msgMicBtn} ${glassStyles.glass} ${glassStyles.circle} ${glassStyles.primary}`}
+                  data-glass="" 
                   onClick={handleStartRecording}
                   title="Record Voice"
                 >

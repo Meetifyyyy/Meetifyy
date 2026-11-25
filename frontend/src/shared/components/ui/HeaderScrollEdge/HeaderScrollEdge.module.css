@@ -33,12 +33,7 @@
   /* Above the cards, below the header (z-index 500), so the header still wins. */
   z-index: 400;
   pointer-events: none;
-  background: radial-gradient(
-    circle at center,
-    var(--bg-gradient-center) 0%,
-    var(--bg-gradient-mid) 45%,
-    var(--bg-gradient-edge) 100%
-  );
+  background: var(--page-gradient);
   background-attachment: fixed;
   /* One tile in each top corner. Inside each, the quarter circle is transparent
      and the wedge outside it is painted — precisely the area a border-radius

@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useSmartBack } from '@shared/hooks/useSmartBack';
 import styles from './SettingsSkeleton.module.css';
 import { ChevronLeft } from '@shared/components/icons';
+import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
 
 /**
  * Shown only while the Settings chunk loads.
@@ -29,7 +30,8 @@ export default function SettingsSkeleton() {
         <header className={styles.topBar}>
           <button
             type="button"
-            className={styles.backBtn}
+            className={`${styles.backBtn} ${glassStyles.glass} ${glassStyles.circle}`}
+            data-glass=""
             aria-label="Go back"
             onClick={() => goBack(panel ? '/settings' : '/home')}
           >

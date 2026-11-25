@@ -466,7 +466,6 @@
     width: 36px !important;
     height: 36px !important;
     padding: 0 !important;
-    box-shadow: 0 2px 8px rgba(var(--color-primary-rgb, 37, 99, 235), 0.2) !important;
   }
 
   .msgConvList {
@@ -861,7 +860,6 @@
   .msgNewBtn {
     width: 40px !important;
     height: 40px !important;
-    box-shadow: 0 4px 10px rgba(var(--color-primary-rgb, 37, 99, 235), 0.25) !important;
   }
 
   .msgNewBtn > svg {

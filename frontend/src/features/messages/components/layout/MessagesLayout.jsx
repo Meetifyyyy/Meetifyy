@@ -39,6 +39,7 @@ import { useOnlineStatus } from '@shared/lib/networkStatus';
 
 import styles from './MessagesLayout.module.css';
 import sidebarStyles from '../../shared/components/sidebar/ConversationList.module.css';
+import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
 
 // One canonical prefix for every conversation URL. /inbox/* still resolves —
 // the router redirects it here — so old links keep working without the module
@@ -482,7 +483,8 @@ export default function MessagesLayout() {
                 />
               </div>
               <button 
-                className={sidebarStyles.msgNewBtn} 
+                className={`${sidebarStyles.msgNewBtn} ${glassStyles.glass} ${glassStyles.circle} ${glassStyles.primary}`}
+                data-glass=""
                 title="New Message" 
                 onClick={() => setIsModalOpen(true)}
                 aria-label="New Message"

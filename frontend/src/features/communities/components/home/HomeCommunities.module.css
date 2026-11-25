@@ -83,8 +83,8 @@
 }
 
 .item {
-  /* Wider than the 47.5px avatar plus the tile's 6px
-     inset, so a name keeps a readable number of letters. */
+  /* The 52px avatar plus the tile's 6px inset on each side; the name
+     reaches past it (see .name), so it keeps a readable number of letters. */
   flex: 0 0 64px;
   /* Without this a flex item grows to fit its unbreakable name. */
   min-width: 0;
@@ -105,8 +105,9 @@
   gap: 0.3rem;
   /* Even inset all round, so the hover pill wraps avatar and name alike. */
   padding: 6px 6px 5px;
-  /* Concentric with the 47.5px avatar's rounded square. */
-  border-radius: 16px;
+  /* Concentric with the 52px avatar's rounded square (28% = ~14.5px, plus
+     the 6px inset). */
+  border-radius: 20px;
   text-decoration: none;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
@@ -165,6 +166,12 @@
   text-overflow: ellipsis;
 }
 
+/* Dark mode: names in full white, not the muted grey, so they read against
+   the card as clearly as the title does. */
+:global(html[data-theme='dark']) .name {
+  color: #FFFFFF;
+}
+
 /* Loading tiles occupy exactly the space the real ones will. */
 .ghostAvatar,
 .ghostName {
@@ -174,8 +181,8 @@
 }
 
 .ghostAvatar {
-  width: 47.5px;
-  height: 47.5px;
+  width: 52px;
+  height: 52px;
   margin-top: 6px;
   border-radius: var(--community-avatar-radius);
 }

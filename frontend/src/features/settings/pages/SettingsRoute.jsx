@@ -52,6 +52,7 @@ import ConfirmModal from '@shared/components/modals/ConfirmModal';
 import { overlayManager } from '@shared/services/OverlayManager';
 import { viewFromParams } from '@features/info/help/hub/helpHub';
 import { VIEW_TITLES as HELP_VIEW_TITLES } from '@features/info/help/hub/HelpView';
+import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
 
 // Large-device split layout only kicks in at this width — tablets and phones
 // keep the existing single-pane list/detail swap untouched.
@@ -1322,7 +1323,7 @@ export default function SettingsRoute() {
           )}
         </div>
       </div>
-      <button className={styles.saveBtn} onClick={handleSave} disabled={savingPanel === 'profile'}>
+      <button className={`${styles.saveBtn} ${glassStyles.glass} ${glassStyles.pill} ${glassStyles.primary}`} data-glass="" onClick={handleSave} disabled={savingPanel === 'profile'}>
         {savingPanel === 'profile' ? 'Saving…' : 'Save Changes'}
       </button>
     </div>
@@ -1380,7 +1381,7 @@ export default function SettingsRoute() {
           }}
         />
       </div>
-      <button className={styles.saveBtn} onClick={handleSave} disabled={savingPanel === 'academic'}>
+      <button className={`${styles.saveBtn} ${glassStyles.glass} ${glassStyles.pill} ${glassStyles.primary}`} data-glass="" onClick={handleSave} disabled={savingPanel === 'academic'}>
         {savingPanel === 'academic' ? 'Saving…' : 'Save Academic Info'}
       </button>
     </div>
@@ -1501,7 +1502,8 @@ export default function SettingsRoute() {
         </div>
       </div>
       <button
-        className={styles.saveBtn}
+        className={`${styles.saveBtn} ${glassStyles.glass} ${glassStyles.pill} ${glassStyles.primary}`}
+        data-glass=""
         onClick={handleSave}
         disabled={isSavingPassword}
       >
@@ -1651,7 +1653,8 @@ export default function SettingsRoute() {
       <div className={styles.floatingSaveWrapper}>
         <button 
           type="button"
-          className={styles.floatingSaveBtn}
+          className={`${styles.floatingSaveBtn} ${glassStyles.glass} ${glassStyles.pill} ${glassStyles.primary}`}
+          data-glass=""
           onClick={handleSave}
           disabled={savingPanel === 'interests'}
         >
@@ -1679,7 +1682,8 @@ export default function SettingsRoute() {
         {/* ── Sticky header ── */}
       <header className={styles.topBar}>
         <button
-          className={styles.backBtn}
+          className={`${styles.backBtn} ${glassStyles.glass} ${glassStyles.circle}`}
+          data-glass=""
           aria-label="Go back"
           onClick={() => requestLeave(goUp)}
         >

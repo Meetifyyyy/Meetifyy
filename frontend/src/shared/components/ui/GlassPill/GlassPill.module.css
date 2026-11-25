@@ -6,12 +6,15 @@
    its rim. All paint (gradients and inset shadows): no backdrop-filter, which
    would re-sample the page under it on every scroll frame.
 
-   Selectors are doubled (.glass.glass) so the surface wins over a caller's
-   own button reset (`background: none; border: …`) whichever stylesheet
-   loads last. Layout (size, padding, gap) is the caller's.
+   Selectors are tripled (.glass.glass.glass, and every tone one class more)
+   so the surface wins over a caller's own button styling whichever
+   stylesheet loads last: its reset (`background: none; border: …`) and its
+   `:hover` / `:active` states too, which on a phone stick after a tap. The
+   tones keep the same lead over the base, so their order is unchanged.
+   Layout (size, padding, gap) is the caller's.
    ========================================================================= */
 
-.glass.glass {
+.glass.glass.glass {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 38%),
     #FFFFFF;
@@ -26,7 +29,7 @@
     var(--glass-drop, 0 1px 3px rgba(41, 37, 36, 0.06));
 }
 
-:global([data-theme='dark']) .glass.glass {
+:global([data-theme='dark']) .glass.glass.glass {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
     var(--color-bg-alt);
@@ -61,7 +64,7 @@
      depth  — the fill deepens slightly toward the bottom
      light  — a soft blurred glow inside the top edge, not a 1px rim
      glow   — a low, diffuse coloured shadow                                 */
-.glass.primary.primary {
+.glass.glass.primary.primary {
   color: #fff;
   border: 1px solid transparent;
   background:
@@ -80,7 +83,7 @@
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
 }
 
-:global([data-theme='dark']) .glass.primary.primary {
+:global([data-theme='dark']) .glass.glass.primary.primary {
   background:
     linear-gradient(180deg,
       rgba(255, 255, 255, 0.16) 0%,
@@ -101,7 +104,7 @@
    buttons), 55% fill: white glass and a dark icon in light mode, dark glass and a
    white icon in dark mode, with the cover showing through. Paint only, no
    backdrop-filter. */
-.glass.translucent.translucent {
+.glass.glass.translucent.translucent {
   color: var(--color-text-main);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 45%),
@@ -113,7 +116,7 @@
     0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
-:global([data-theme='dark']) .glass.translucent.translucent {
+:global([data-theme='dark']) .glass.glass.translucent.translucent {
   color: #fff;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 45%),

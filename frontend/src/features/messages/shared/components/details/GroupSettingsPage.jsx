@@ -28,6 +28,7 @@ import ConfirmModal from '@shared/components/modals/ConfirmModal';
 import sharedStyles from './ChatDetailsPanel.module.css';
 import styles from './GroupSettingsPage.module.css';
 import { EDIT_PERMISSION, WHO_CAN_JOIN } from '../../utils/groupSettings';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 // Each option carries its own hint, and every hint has the same reserved
 // height (GroupSettingsPage.module.css .choiceHint): switching never moves the
@@ -133,7 +134,7 @@ export default function GroupSettingsPage({
   return (
     <div className={sharedStyles.container}>
       <div className={sharedStyles.header}>
-        <button type="button" className={sharedStyles.backBtn} onClick={onBack} aria-label="Back">
+        <button type="button" className={`${sharedStyles.backBtn} ${GLASS_CIRCLE}`} data-glass="" onClick={onBack} aria-label="Back">
           <ChevronLeft size={20} />
         </button>
         <h2 className={sharedStyles.headerTitle}>Group settings</h2>

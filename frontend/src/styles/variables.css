@@ -87,6 +87,10 @@
   --bg-gradient-center: #ffffff;
   --bg-gradient-mid: #f0f5fc;
   --bg-gradient-edge: #d1e3f8;
+  /* The page background, painted by body, html, the app shell, the header's
+     scroll edge and the not-found page: a centred wash built from the three
+     stops above (the dark theme sets its own stops). */
+  --page-gradient: radial-gradient(circle at center, var(--bg-gradient-center) 0%, var(--bg-gradient-mid) 45%, var(--bg-gradient-edge) 100%);
 
   /* Landing page brand tokens */
   --color-brand-primary: #5C47FA;
@@ -212,8 +216,9 @@
   --color-border-dark: #4D4D4D;
   --sheet-handle-color: #737373;
 
-  --bg-gradient-center: #1E1E1E;
-  --bg-gradient-mid: #121212;
+  /* The dark page is pure black: no gradient, by design. */
+  --bg-gradient-center: #000000;
+  --bg-gradient-mid: #000000;
   --bg-gradient-edge: #000000;
 
   /* === Empty cover state (dark mode) === */

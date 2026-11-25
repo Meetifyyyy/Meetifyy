@@ -25,6 +25,7 @@ import styles from './Header.module.css';
 import wordmark from '@assets/images/meetifyy_wordmark.svg';
 import dashboardStyles from './DashboardLayout.module.css';
 import { ownFollowCounts } from '@shared/utils/followCounts';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 /** Match the .mobileDrawer transform transitions in Header.module.css. */
 const DRAWER_ENTER_MS = 340;
@@ -227,7 +228,8 @@ export default function Header({ variant = 'dashboard', wide = false }) {
     <header className={`${styles.header} ${isHomePage ? styles.homeHeader : ''} ${activeTab === 'messages' ? styles.headerMessages : ''} ${!isHomePage ? styles.hideOnMobile : ''}`}>
       {/* Mobile Header Left: Sidebar / Menu Button */}
       <button 
-        className={styles.hamburgerBtn}
+        className={`${styles.hamburgerBtn} ${GLASS_CIRCLE}`}
+        data-glass=""
         onClick={() => setDrawerOpen(true)}
         aria-label="Open sidebar"
       >
@@ -399,7 +401,8 @@ export default function Header({ variant = 'dashboard', wide = false }) {
           {/* Mobile Search Button */}
           <button
             type="button"
-            className={styles.mobileSearchBtn}
+            className={`${styles.mobileSearchBtn} ${GLASS_CIRCLE}`}
+            data-glass=""
             onClick={() => openPage('/search', { state: { autoFocus: true } })}
             aria-label="Search"
           >

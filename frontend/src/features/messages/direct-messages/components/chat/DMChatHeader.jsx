@@ -5,6 +5,7 @@ import Avatar from '@shared/components/avatar/Avatar';
 import Skeleton from '@shared/components/skeletons/Skeleton';
 import { useCanSeeOthersPresence } from '@shared/hooks/usePresenceVisibility';
 import styles from '../../../shared/components/chat/ChatHeader.module.css';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 export default function DMChatHeader({ 
   conversation, 
@@ -44,7 +45,7 @@ export default function DMChatHeader({
 
   return (
     <div className={styles.msgChatHeader} onClick={onOpenDetails}>
-      <button className={styles.msgBackBtn} onClick={(e) => { e.stopPropagation(); onBack(); }} aria-label="Back">
+      <button className={`${styles.msgBackBtn} ${GLASS_CIRCLE}`} data-glass="" onClick={(e) => { e.stopPropagation(); onBack(); }} aria-label="Back">
         <ChevronLeft size={20} />
       </button>
 
@@ -79,7 +80,8 @@ export default function DMChatHeader({
         <div style={{ position: 'relative' }}>
           <button 
             {...moreMenu.triggerProps}
-            className={`${styles.msgChatActionBtn} ${moreMenu.open ? styles.msgChatActionBtnActive : ''}`}
+            className={`${styles.msgChatActionBtn} ${GLASS_CIRCLE} ${moreMenu.open ? styles.msgChatActionBtnActive : ''}`}
+            data-glass=""
             title="More options"
           >
             <MoreVertical size={20} strokeWidth={2.25} />
