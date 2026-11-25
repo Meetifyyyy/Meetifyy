@@ -7,6 +7,7 @@ import type { MentionsService } from '../mentions/mentions.service';
 import type { BlocksService } from '../users/blocks.service';
 import type { VerificationAccessService } from '../common/verification/verification-access.service';
 import { MessagesService } from './messages.service';
+import { MessagingCoreService } from './core/messaging-core.service';
 
 /**
  * The delivery guarantees of the messaging-reliability work, against a real
@@ -93,6 +94,9 @@ describeDb('message delivery guarantees (database)', () => {
         filterBlockedUsers: (_viewer: string, ids: string[]) =>
           Promise.resolve(ids),
         getExcludedUserIds: (id: string) =>
+          Promise.resolve(blocked.get(id) ?? []),
+        // The DM/group path asks which users the sender blocked.
+        getBlockedByUserIds: (id: string) =>
           Promise.resolve(blocked.get(id) ?? []),
       }),
       stub<VerificationAccessService>({
@@ -210,5 +214,57 @@ describeDb('message delivery guarantees (database)', () => {
     }
 
     expect(seen).toEqual(sent);
+  });
+
+  it('every send path links the upload it carries, and forwards link it too', async () => {
+    const [alice, bob] = [await user('alice'), await user('bob')];
+    const c = await chat([alice, bob]);
+    const d = await chat([alice, bob]);
+    const key = `chat/${uuid().replace(/-/g, '')}.webp`;
+    const media = await prisma.media.create({
+      data: { objectKey: key, storageKey: key, ownerId: alice },
+    });
+    const linkOf = async (id: string) =>
+      (await prisma.message.findUnique({ where: { id } }))?.attachmentMediaId;
+
+    // The socket path (MessagesService), with the relative API form.
+    const viaSocket = await service.sendMessage(alice, c.publicId, {
+      text: '',
+      mediaUrl: `/api/media/${key}`,
+      mediaType: 'image',
+      clientId: 'c-link-1',
+    });
+    expect(await linkOf(viaSocket.id)).toBe(media.id);
+
+    // The DM/group REST path (MessagingCoreService), with the bare key.
+    const viaCore = await MessagingCoreService.prototype.sendMessage.call(
+      service,
+      alice,
+      c.publicId,
+      { text: '', mediaUrl: key, mediaType: 'image', clientId: 'c-link-2' },
+    );
+    expect(await linkOf(viaCore.id)).toBe(media.id);
+
+    // A forward is a send of its own, linking the same upload.
+    const forwarded = await service.forwardMessage(
+      viaSocket.id,
+      [d.publicId],
+      alice,
+    );
+    const copy = await prisma.message.findFirst({
+      where: { conversationId: d.id },
+      select: { id: true },
+    });
+    expect(forwarded.count).toBe(1);
+    expect(await linkOf(copy!.id)).toBe(media.id);
+
+    // A URL that names nothing stored here links nothing.
+    const gif = await service.sendMessage(alice, c.publicId, {
+      text: '',
+      mediaUrl: 'https://media.giphy.com/x/giphy.gif',
+      mediaType: 'gif',
+      clientId: 'c-link-3',
+    });
+    expect(await linkOf(gif.id)).toBeNull();
   });
 });

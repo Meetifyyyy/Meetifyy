@@ -63,6 +63,8 @@ export class MediaCleanupService implements OnModuleInit, OnModuleDestroy {
   private static readonly UNATTACHED_INTERVAL_MS = 60 * 60 * 1000;
   private static readonly UNATTACHED_LOCK_TTL_MS = 15 * 60 * 1000;
   private static readonly UNATTACHED_BATCH = 100;
+  /** At most this many pages a pass; the next pass carries on. */
+  private static readonly UNATTACHED_PAGES = 5;
 
   /** How often every replica offers to drain owed deletes; one does it. */
   private static readonly DRAIN_INTERVAL_MS = 10 * 60 * 1000;
@@ -969,24 +971,33 @@ export class MediaCleanupService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Deletes post uploads nobody posted: the composer was closed or the app
-   * killed mid-upload, the one case the client cannot clean up after itself.
+   * Deletes uploads nobody used: a post composer or a chat closed, or the app
+   * killed, mid-upload or before sending. The one case a client cannot clean
+   * up after itself.
    *
-   * Only `posts/`, where "in use" is exact (the row's `postId`). Chat media is
-   * named only inside message payloads, so it is never swept here.
+   * Covers `posts/` and the conversation folders (`chat/`, `messages/`,
+   * `voice/`). "In use" is exact for both: a post sets the row's `postId`, and
+   * a message links the row it carries (`Message.attachmentMediaId`, set on
+   * every send and filled in for older messages by migration 48).
    *
-   * A candidate is a user's `posts/` row, unattached, older than the grace
-   * period; a thumbnail whose original is in a post is excluded in the query,
-   * so live thumbnails are never revisited. Each one is then checked against
-   * every reference the app knows (`isKeyReferencedInDb`), and its row is
-   * deleted ONLY if still unattached, which is the claim: a post that tries to
-   * attach it afterwards finds no row and fails cleanly ("not found"), instead
-   * of pointing at a deleted file. The object itself goes through the durable
-   * deletion queue, retried until gone.
+   * A candidate is a user's row in those folders, older than the grace
+   * period, that no post and no message links; a thumbnail whose original is
+   * linked is excluded in the query, so live thumbnails are never revisited.
+   * Each candidate is then checked against every reference the app knows
+   * (`isKeyReferencedInDb`), and a chat file also against message text, which
+   * catches a message written by an older server that did not link it: such
+   * a message is linked on the spot (so it is never a candidate again), and
+   * the file kept. Its row is deleted ONLY while still unlinked, which is the
+   * claim: a post or send that reaches it afterwards finds no row and fails
+   * cleanly instead of pointing at a deleted file. The object goes through
+   * the durable deletion queue, retried until gone.
+   *
+   * Walks candidates oldest first by (createdAt, id), so one that must be
+   * kept never holds the others back.
    */
   async sweepUnattachedUploads(
     now: Date = new Date(),
-  ): Promise<{ swept: string[] }> {
+  ): Promise<{ swept: string[]; linked: number }> {
     const cutoff = new Date(now.getTime() - UNATTACHED_UPLOAD_GRACE_MS);
     const originals = [
       'webp',
@@ -998,58 +1009,138 @@ export class MediaCleanupService implements OnModuleInit, OnModuleDestroy {
       'webm',
       'mov',
     ];
-    const rows = await this.prisma.$queryRaw<
-      { objectKey: string }[]
-    >(Prisma.sql`
-      SELECT m."objectKey"
-      FROM "Media" m
-      WHERE m."objectKey" LIKE 'posts/%'
-        AND m."postId" IS NULL
-        AND m."ownerId" IS NOT NULL
-        AND m."createdAt" < ${cutoff}
-        AND NOT EXISTS (
-          SELECT 1 FROM "Media" b
-          WHERE b."postId" IS NOT NULL
-            AND m."objectKey" ~ '_thumb\.[A-Za-z0-9]+$'
-            AND b."objectKey" IN (${Prisma.join(
-              originals.map(
-                (ext) =>
-                  Prisma.sql`regexp_replace(m."objectKey", '_thumb\.[A-Za-z0-9]+$', '') || ${'.' + ext}`,
-              ),
-            )})
-        )
-      ORDER BY m."createdAt" ASC
-      LIMIT ${MediaCleanupService.UNATTACHED_BATCH}
-    `);
-
     const swept: string[] = [];
-    for (const { objectKey } of rows) {
-      try {
-        if (this.isProtectedKey(objectKey)) continue;
-        if (await this.isKeyReferencedInDb(objectKey)) continue;
-        const keys = await this.prisma.$transaction(async (tx) => {
-          const claimed = await tx.media.deleteMany({
-            where: { objectKey, postId: null, createdAt: { lt: cutoff } },
-          });
-          if (claimed.count === 0) return [];
-          return this.recordPendingDeletions([objectKey], tx);
-        });
-        if (keys.length > 0) {
-          swept.push(objectKey);
-          this.drainSoon(keys);
+    let linked = 0;
+    let after: { createdAt: Date; id: string } | null = null;
+
+    for (let page = 0; page < MediaCleanupService.UNATTACHED_PAGES; page++) {
+      const cursor: { createdAt: Date; id: string } | null = after;
+      const rows: { id: string; objectKey: string; createdAt: Date }[] =
+        await this.prisma.$queryRaw(Prisma.sql`
+        SELECT m."id", m."objectKey", m."createdAt"
+        FROM "Media" m
+        WHERE (m."objectKey" LIKE 'posts/%'
+            OR m."objectKey" LIKE 'chat/%'
+            OR m."objectKey" LIKE 'messages/%'
+            OR m."objectKey" LIKE 'voice/%')
+          AND m."postId" IS NULL
+          AND m."ownerId" IS NOT NULL
+          AND m."createdAt" < ${cutoff}
+          AND NOT EXISTS (
+            SELECT 1 FROM "Message" x WHERE x."attachmentMediaId" = m."id"
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM "Media" b
+            WHERE m."objectKey" ~ '_thumb\.[A-Za-z0-9]+$'
+              AND b."objectKey" IN (${Prisma.join(
+                originals.map(
+                  (ext) =>
+                    Prisma.sql`regexp_replace(m."objectKey", '_thumb\.[A-Za-z0-9]+$', '') || ${'.' + ext}`,
+                ),
+              )})
+              AND (
+                b."postId" IS NOT NULL
+                OR EXISTS (
+                  SELECT 1 FROM "Message" y WHERE y."attachmentMediaId" = b."id"
+                )
+              )
+          )
+          ${
+            cursor
+              ? Prisma.sql`AND (m."createdAt", m."id") > (${cursor.createdAt}, ${cursor.id})`
+              : Prisma.empty
+          }
+        ORDER BY m."createdAt" ASC, m."id" ASC
+        LIMIT ${MediaCleanupService.UNATTACHED_BATCH}
+      `);
+      if (rows.length === 0) break;
+      const last = rows[rows.length - 1];
+      after = { createdAt: last.createdAt, id: last.id };
+
+      for (const row of rows) {
+        try {
+          const outcome = await this.sweepOneUnattached(row, cutoff);
+          if (outcome === 'swept') swept.push(row.objectKey);
+          if (outcome === 'linked') linked += 1;
+        } catch (err) {
+          this.logger.warn(
+            `unattached upload sweep: kept ${row.objectKey}: ${errorMessage(err)}`,
+          );
         }
-      } catch (err) {
-        this.logger.warn(
-          `unattached upload sweep: kept ${objectKey}: ${errorMessage(err)}`,
-        );
       }
+      if (rows.length < MediaCleanupService.UNATTACHED_BATCH) break;
     }
-    if (swept.length > 0) {
+
+    if (swept.length > 0 || linked > 0) {
       this.logger.log(
-        `unattached upload sweep: removed ${swept.length} abandoned post upload(s)`,
+        `unattached upload sweep: removed ${swept.length} abandoned upload(s), linked ${linked} older message(s)`,
       );
     }
-    return { swept };
+    return { swept, linked };
+  }
+
+  /** One candidate: kept, linked to the message that names it, or swept. */
+  private async sweepOneUnattached(
+    row: { id: string; objectKey: string },
+    cutoff: Date,
+  ): Promise<'kept' | 'linked' | 'swept'> {
+    const { id, objectKey } = row;
+    if (this.isProtectedKey(objectKey)) return 'kept';
+    if (await this.isKeyReferencedInDb(objectKey)) return 'kept';
+
+    if (!objectKey.startsWith('posts/')) {
+      const named = await this.messagesNaming(objectKey);
+      if (named.length > 0) {
+        const isThumb = /_thumb\.[A-Za-z0-9]+$/i.test(objectKey);
+        if (!isThumb) {
+          const healed = await this.prisma.message.updateMany({
+            where: { id: { in: named }, attachmentMediaId: null },
+            data: { attachmentMediaId: id },
+          });
+          if (healed.count > 0) return 'linked';
+        }
+        return 'kept';
+      }
+    }
+
+    const keys = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.media.deleteMany({
+        where: {
+          id,
+          postId: null,
+          createdAt: { lt: cutoff },
+          messageAttachments: { none: {} },
+        },
+      });
+      if (claimed.count === 0) return [];
+      return this.recordPendingDeletions([objectKey], tx);
+    });
+    if (keys.length === 0) return 'kept';
+    this.drainSoon(keys);
+    return 'swept';
+  }
+
+  /**
+   * Messages whose text names this file: as their attachment (`mediaUrl`, by
+   * the key without its extension, so a video's `_thumb.webp` matches its
+   * `.mp4`) or as their thumbnail (`thumbnailUrl`). The trailing dot keeps
+   * the match from running past the id into another key.
+   */
+  private async messagesNaming(objectKey: string): Promise<string[]> {
+    const base = objectKey
+      .replace(/_thumb\.[A-Za-z0-9]+$/i, '.')
+      .replace(/\.[A-Za-z0-9]+$/, '.');
+    const rows = await this.prisma.message.findMany({
+      where: {
+        OR: [
+          { payload: { path: ['mediaUrl'], string_contains: base } },
+          { payload: { path: ['thumbnailUrl'], string_contains: objectKey } },
+        ],
+      },
+      select: { id: true },
+      take: 50,
+    });
+    return rows.map((r) => r.id);
   }
 
   /** One abandoned-upload pass, on one replica at a time. Never throws. */

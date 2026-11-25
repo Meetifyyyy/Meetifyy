@@ -845,6 +845,9 @@ export class MessagesService
       storableInviteData(payload.inviteData),
     );
 
+    // The upload this message carries, linked (see attachmentMediaIdFor).
+    const attachmentMediaId = await this.attachmentMediaIdFor(payload.mediaUrl);
+
     // 3. Transactional Write
     const message = await this.prisma.$transaction(async (tx) => {
       const msg = await tx.message.create({
@@ -854,6 +857,7 @@ export class MessagesService
           senderId,
           type,
           replyToId: validatedReplyToId,
+          attachmentMediaId,
           payload: {
             // Coerced, not `|| ''`: `payload` is unvalidated client JSON, so a
             // non-string here would be written straight into the Json column

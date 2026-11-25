@@ -5,6 +5,10 @@ import {
   BadRequestException,
   PayloadTooLargeException,
 } from '@nestjs/common';
+import {
+  isSafeStorageKey,
+  storedMediaKeyFromUrl,
+} from './stored-media-key.util';
 import type { StorageProvider } from './providers/storage-provider.interface';
 import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
@@ -83,9 +87,7 @@ export class StorageService {
   }
 
   isSafeStorageKey(key: string): boolean {
-    return (
-      typeof key === 'string' && /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+$/.test(key)
-    );
+    return isSafeStorageKey(key);
   }
 
   /**
@@ -421,19 +423,7 @@ export class StorageService {
    * storage host), or null when it names nothing this server stores.
    */
   storedKeyFromUrl(value: unknown): string | null {
-    if (typeof value !== 'string' || !value) return null;
-    const path = value.split(/[?#]/)[0];
-    const viaApi = /\/api\/media\/([a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+)$/.exec(
-      path,
-    );
-    if (viaApi) return viaApi[1];
-    if (this.isSafeStorageKey(path)) return path;
-    const base = config.storage.publicUrl?.replace(/\/+$/, '');
-    if (base && path.startsWith(`${base}/`)) {
-      const key = path.slice(base.length + 1);
-      return this.isSafeStorageKey(key) ? key : null;
-    }
-    return null;
+    return storedMediaKeyFromUrl(value);
   }
 
   /**
@@ -1175,6 +1165,12 @@ export class StorageService {
     if (!media || media.ownerId !== userId || media.postId) {
       return { discarded: false };
     }
+    // Linked by a message (Message.attachmentMediaId): it was sent, so it stays.
+    const linked = await this.prisma.message.findFirst({
+      where: { attachmentMediaId: media.id },
+      select: { id: true },
+    });
+    if (linked) return { discarded: false };
     /*
      * A chat attachment has no `postId` to say it is in use: it is attached by
      * a message payload naming it. The client discards what a cancelled upload

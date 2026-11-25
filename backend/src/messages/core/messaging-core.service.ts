@@ -28,6 +28,7 @@ import { BlocksService } from '../../users/blocks.service';
 import { PresenceService } from '../../presence/presence.service';
 import { DomainEventService } from '../../events/domain-event.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { storedMediaKeyFromUrl } from '../../uploads/stored-media-key.util';
 import { MessageResponseDto } from './dto/message-response.dto';
 import { MentionsService } from '../../mentions/mentions.service';
 import { buildReplyToSnapshot, REPLY_TO_SELECT } from '../reply-preview.util';
@@ -151,6 +152,25 @@ export class MessagingCoreService {
   @Optional()
   @Inject(StorageService)
   protected readonly attachmentStorage?: StorageService;
+
+  /**
+   * The upload record a message's attachment is, so the message links it
+   * (`Message.attachmentMediaId`) and the abandoned-upload sweep can tell, by
+   * that link alone, that the file is in use. Null for a URL that names
+   * nothing stored here (a GIF from elsewhere) or a key with no record.
+   * Forwards link the same record: the file is in use while any copy is.
+   */
+  protected async attachmentMediaIdFor(
+    mediaUrl: unknown,
+  ): Promise<string | null> {
+    const key = storedMediaKeyFromUrl(mediaUrl);
+    if (!key) return null;
+    const media = await this.prisma.media.findUnique({
+      where: { objectKey: key },
+      select: { id: true },
+    });
+    return media?.id ?? null;
+  }
 
   /**
    * Verification gate for a conversation that already exists.
@@ -630,6 +650,9 @@ export class MessagingCoreService {
     // (`lastMessageId`): this path used to leave that column on an older
     // message, so unsending the latest one never cleared the list preview.
     const newMessageId = randomUUID();
+    const attachmentMediaId = existing
+      ? null
+      : await this.attachmentMediaIdFor(payload.mediaUrl);
     const [message] = existing
       ? [existing]
       : await this.prisma
@@ -645,6 +668,7 @@ export class MessagingCoreService {
                 senderId,
                 type,
                 replyToId: validatedReplyToId,
+                attachmentMediaId,
                 payload: {
                   // Coerced, not `|| ''`: `payload` is unvalidated client JSON, so a
                   // non-string here would be written straight into the Json column
