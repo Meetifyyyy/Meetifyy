@@ -300,7 +300,8 @@ class _P7MockAdapter implements HttpClientAdapter {
             'entityId': 'p-1',
             'metadata': {'postId': 'p-1'},
             'readAt': null,
-            'createdAt': '2026-11-24T04:50:00.000Z',
+            // Today, whenever the test runs (the screen groups by the real date).
+            'createdAt': DateTime.now().toUtc().subtract(const Duration(seconds: 10)).toIso8601String(),
             'actor': {
               'id': 'u2',
               'username': 'priya',
@@ -314,7 +315,8 @@ class _P7MockAdapter implements HttpClientAdapter {
             'entityId': 'p-1',
             'metadata': {'postId': 'p-1'},
             'readAt': null,
-            'createdAt': '2026-11-24T04:40:00.000Z',
+            // Today, whenever the test runs (the screen groups by the real date).
+            'createdAt': DateTime.now().toUtc().subtract(const Duration(seconds: 20)).toIso8601String(),
             'actor': {
               'id': 'u3',
               'username': 'kabir',
