@@ -47,20 +47,17 @@ double _lum(ByteData d, int x, int y) {
 }
 
 void main() {
-  testWidgets('light: no outer shadow; inner shade, rim and outline are visible', (tester) async {
+  testWidgets('light: a plain smooth card: no shadow, no shade, no rim, no outline', (tester) async {
+    // Owner, 2026-11-25: the light inner shade looked bad; no border either.
     final d = await _render(tester, MeetifyyThemeData.light);
-    // Outside the card: no shadow, so the pixels are still transparent.
     expect(_alpha(d, _cx, _top - 3), 0);
     expect(_alpha(d, _cx, _top + _h.toInt() + 3), 0);
     expect(_alpha(d, _top - 3, _top + 100), 0);
     final body = _lum(d, _cx, _top + 160);
-    // Outline and rim share row 0 (rim is inset 0 1px 0): clearly darker than the body.
-    expect(_lum(d, _cx, _top), lessThan(body - 0.12));
-    // The sheen is a shade: darker near the top, fading to the body by 30%.
-    final shadeTop = _lum(d, _cx, _top + 3);
-    final shadeMid = _lum(d, _cx, _top + 40);
-    expect(shadeTop, lessThan(shadeMid));
-    expect(shadeMid, lessThan(body));
+    for (final y in [_top, _top + 1, _top + 3, _top + 40]) {
+      expect(_lum(d, _cx, y), closeTo(body, 0.005), reason: 'row $y');
+    }
+    expect(_lum(d, _top, _top + 100), closeTo(body, 0.005), reason: 'left edge');
   });
 
   testWidgets('dark: still a white glow and no outer shadow', (tester) async {

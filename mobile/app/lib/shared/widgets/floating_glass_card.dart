@@ -77,6 +77,10 @@ class _FloatingGlassCardPainter extends CustomPainter {
     );
 
     canvas.drawRRect(outer, Paint()..color = bgWhite);
+    // Light mode is the plain card: no inner shade, no rim, no outline, no
+    // shadow (owner, 2026-11-25: "smooth"); the page gradient around it is
+    // the edge. Dark keeps its inner glow.
+    if (!isDark) return;
 
     final sheenStop = fixedSheenHeight != null && size.height > 0
         ? (fixedSheenHeight! / size.height).clamp(0.05, 1.0)
