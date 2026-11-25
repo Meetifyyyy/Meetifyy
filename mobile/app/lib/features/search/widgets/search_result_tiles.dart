@@ -247,15 +247,24 @@ class SearchCommunityTile extends ConsumerWidget {
                       ),
                     ],
                     const SizedBox(height: 4),
-                    Text(
-                      '${community.memberCount} $countLabel',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 12.8,
-                        height: 1.25,
-                        color: colors.textMuted,
-                      ),
+                    // `.feedSub`: the Users icon (13 px), 0.35rem, the count.
+                    Row(
+                      children: [
+                        MeetifyyIcon(MeetifyyIcons.users, size: 13, color: colors.textMuted),
+                        const SizedBox(width: 5.6),
+                        Flexible(
+                          child: Text(
+                            '${community.memberCount} $countLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MeetifyyFonts.interStyle(
+                              size: 12.8,
+                              height: 1.25,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

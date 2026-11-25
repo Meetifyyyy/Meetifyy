@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -407,7 +408,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         }
         final data = discover.data;
         if (data.isEmpty) {
-          return const _DashedEmptyCard(message: 'No activities yet.');
+          return const _DashedEmptyCard(message: 'No activities yet.', kind: _EmptyKind.all);
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -668,7 +669,7 @@ class _ForYouFullView extends StatelessWidget {
         if (feed.loading && !feed.loaded)
           const _CrewSkeletonList()
         else if (feed.items.isEmpty)
-          const _DashedEmptyCard(message: 'Nothing to recommend just yet.')
+          const _DashedEmptyCard(message: 'Nothing to recommend just yet.', kind: _EmptyKind.all)
         else ...[
           for (var i = 0; i < feed.items.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
@@ -787,7 +788,7 @@ class _MyBucketSection extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         if (items.isEmpty)
-          _DashedEmptyCard(message: emptyMessage, compact: true)
+          _DashedEmptyCard(message: emptyMessage, kind: _EmptyKind.card)
         else
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
@@ -862,33 +863,68 @@ class _CrewSkeletonList extends StatelessWidget {
       );
 }
 
+/// Which of the website's empty boxes (FindYourCrewPage.module.css at phone
+/// width) a list shows.
+enum _EmptyKind {
+  /// `.subEmptyFull.subEmptyAll`: the All tab, under the Create card.
+  all,
+
+  /// `.subEmptyFull`: a tab of its own (College, 1-on-1, Saved).
+  full,
+
+  /// `.subEmptyCard`: a My Activities subsection.
+  card,
+}
+
+/// An empty Crew list: a faint dashed box, as the website draws it (measured
+/// on the I2208 in dark: fill 0.02 white, border 0.08 white, dashed 6 on 4
+/// off). `--color-bg-secondary` and `--color-border-subtle` are not defined
+/// in the web's styles, so its fallbacks are the colours.
 class _DashedEmptyCard extends StatelessWidget {
-  const _DashedEmptyCard({
-    required this.message,
-    this.compact = false,
-  });
+  const _DashedEmptyCard({required this.message, this.kind = _EmptyKind.full});
 
   final String message;
-  final bool compact;
+  final _EmptyKind kind;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      constraints: BoxConstraints(minHeight: compact ? 90 : 180),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      decoration: BoxDecoration(
-        color: colors.bgWhite.withValues(alpha: colors.isDark ? 0.35 : 0.6),
-        borderRadius: BorderRadius.circular(compact ? 14 : 16),
-        border: Border.all(color: colors.border),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: MeetifyyFonts.interStyle(
-          size: 14,
-          color: colors.textMuted,
+    final viewport = MediaQuery.sizeOf(context).height;
+    final card = kind == _EmptyKind.card;
+    final radius = card ? 14.0 : 18.0;
+    final border = CssDashedBorder(
+      color: colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.08) : const Color.fromRGBO(0, 0, 0, 0.1),
+      radius: radius,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+    final inset = border.drawnWidth;
+    final minHeight = switch (kind) {
+      _EmptyKind.all => math.max(160.0, viewport - 485),
+      _EmptyKind.full => viewport - 250,
+      _EmptyKind.card => 90.0,
+    };
+    return CustomPaint(
+      foregroundPainter: border,
+      child: Container(
+        width: double.infinity,
+        constraints: BoxConstraints(minHeight: minHeight),
+        padding: (card
+                ? const EdgeInsets.symmetric(horizontal: 13.6, vertical: 16)
+                : const EdgeInsets.symmetric(horizontal: 20, vertical: 32)) +
+            EdgeInsets.all(inset),
+        decoration: BoxDecoration(
+          color: colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.02) : const Color.fromRGBO(0, 0, 0, 0.02),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: MeetifyyFonts.interStyle(
+            size: card ? 13.44 : 15.2,
+            height: card ? null : 1.5,
+            color: colors.textMuted,
+          ),
         ),
       ),
     );

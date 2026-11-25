@@ -279,6 +279,14 @@ void main() {
     expect(find.byType(CalendarBadge), findsOneWidget);
     expect(find.byType(SearchCommunityTile), findsOneWidget);
     expect(find.text('24 members'), findsOneWidget);
+    // As on the website, the count follows the Users icon.
+    final membersRow = find.ancestor(of: find.text('24 members'), matching: find.byType(Row)).first;
+    expect(
+      tester
+          .widgetList<MeetifyyIcon>(find.descendant(of: membersRow, matching: find.byType(MeetifyyIcon)))
+          .map((i) => i.icon),
+      [MeetifyyIcons.users],
+    );
     expect(find.text('Discovery campus post'), findsOneWidget);
 
     // Embedded PostCard is hydrated in postCacheControllerProvider so Like updates UI live.

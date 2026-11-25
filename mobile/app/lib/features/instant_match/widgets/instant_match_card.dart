@@ -50,30 +50,36 @@ class InstantMatchCard extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            // Masked blueprint map texture on right 46%.
-            Positioned(
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 170,
+            // The campus map on the right 46%, full height, at 0.85, fading
+            // in over its first 60% (InstantMatchCard.module.css `.scene`).
+            Positioned.fill(
               child: IgnorePointer(
-                child: Opacity(
-                  opacity: 0.22,
-                  child: ShaderMask(
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        Color(0x00000000),
-                        Color(0xFF000000),
-                      ],
-                      stops: [0.0, 0.65],
-                    ).createShader(bounds),
-                    blendMode: BlendMode.dstIn,
-                    child: const CampusMapScene(
-                      mode: CampusMapSceneMode.meet,
-                      height: 84,
-                      borderRadius: 0,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.46,
+                    heightFactor: 1,
+                    child: Opacity(
+                      opacity: 0.85,
+                      child: ShaderMask(
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            Color(0x00000000),
+                            Color(0xFF000000),
+                          ],
+                          stops: [0.0, 0.6],
+                        ).createShader(bounds),
+                        blendMode: BlendMode.dstIn,
+                        child: LayoutBuilder(
+                          builder: (context, box) => CampusMapScene(
+                            mode: CampusMapSceneMode.meet,
+                            height: box.maxHeight,
+                            borderRadius: 0,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

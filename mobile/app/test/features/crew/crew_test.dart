@@ -736,6 +736,38 @@ void main() {
       expect(find.text('Last Week Run'), findsOneWidget);
     });
 
+    testWidgets('an empty All tab and the Instant Match card are drawn as the website draws them', (tester) async {
+      // Compared with the Capacitor app on the I2208 (2026-11-25).
+      final adapter = _MockCrewAdapter(verified: true)
+        ..discoverForYou = []
+        ..discoverCollege = []
+        ..discoverOneOnOne = [];
+      await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
+
+      // `.subEmptyFull.subEmptyAll`: at least max(160, 100dvh - 485) tall, a
+      // faint dashed border (0.1 black in light) and a 0.02 fill.
+      final empty = find.ancestor(of: find.text('No activities yet.'), matching: find.byType(CustomPaint)).first;
+      final viewport = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(tester.getSize(empty).height, greaterThanOrEqualTo(viewport - 485 - 0.5));
+      final dashed = tester.widget<CustomPaint>(empty).foregroundPainter;
+      expect(dashed, isA<CssDashedBorder>());
+      expect((dashed! as CssDashedBorder).color, const Color.fromRGBO(0, 0, 0, 0.1));
+
+      // `.scene`: the map on the right 46% of the card at 0.85.
+      final card = find.byType(InstantMatchCard);
+      final fraction = tester.widget<FractionallySizedBox>(
+        find.descendant(of: card, matching: find.byType(FractionallySizedBox)),
+      );
+      expect(fraction.widthFactor, 0.46);
+      final opacity = tester.widget<Opacity>(
+        find.ancestor(
+          of: find.descendant(of: card, matching: find.byType(ShaderMask)),
+          matching: find.byType(Opacity),
+        ).first,
+      );
+      expect(opacity.opacity, 0.85);
+    });
+
     testWidgets('CrewScreen hides InstantMatchCard for unverified users', (tester) async {
       final adapter = _MockCrewAdapter(verified: false);
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
