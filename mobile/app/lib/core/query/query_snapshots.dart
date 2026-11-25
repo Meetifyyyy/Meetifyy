@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -83,6 +84,7 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
     this.maxPagePosts = 20,
     this.maxViewedBeyondPage = 15,
     this.maxAge = const Duration(days: 7),
+    this.viewedSaveDelay = const Duration(seconds: 2),
   })  : _directory = directory ?? getApplicationSupportDirectory,
         _clock = clock ?? DateTime.now;
 
@@ -98,6 +100,10 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
   bool _loadedFromDisk = false;
   int _epoch = 0;
   Future<void> _queue = Future<void>.value();
+  Timer? _pendingPersist;
+
+  /// How long scrolling must be quiet before viewed posts are saved.
+  final Duration viewedSaveDelay;
 
   Future<T> _serialized<T>(Future<T> Function() action) {
     final next = _queue.then((_) => action());
@@ -173,6 +179,8 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
   }
 
   Future<void> _persist(int expectedEpoch) async {
+    _pendingPersist?.cancel();
+    _pendingPersist = null;
     if (expectedEpoch != _epoch || _owner == null) return;
     final entries = _entriesToKeep();
     _kept
@@ -254,8 +262,21 @@ class FileFeedSnapshotStore implements FeedSnapshotStore {
           order: before?.order ?? order,
           page: before?.page ?? false,
         );
-        await _persist(epoch);
+        _persistSoon(epoch);
       });
+
+  /// Viewed posts are saved once scrolling has been quiet for
+  /// [viewedSaveDelay], not one full rewrite per post: each rewrite builds and
+  /// encodes up to 35 posts on the UI isolate, and a fling past several posts
+  /// queued several of them mid-animation. Any other change saves at once and
+  /// carries the pending marks with it.
+  void _persistSoon(int epoch) {
+    _pendingPersist?.cancel();
+    _pendingPersist = Timer(viewedSaveDelay, () {
+      _pendingPersist = null;
+      unawaited(_serialized(() => _persist(epoch)));
+    });
+  }
 
   @override
   Future<void> updateKeptPost(String userId, Post post) => _serialized(() async {

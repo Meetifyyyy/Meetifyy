@@ -141,6 +141,41 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
+    test('viewed posts are saved once scrolling goes quiet, not once per post', () async {
+      final store = FileFeedSnapshotStore(
+        directory: () async => tempDir,
+        viewedSaveDelay: const Duration(milliseconds: 150),
+      );
+      await store.recordFirstPage('u1', [_samplePost('p1', text: 'First')]);
+      final file = tempDir.listSync().whereType<File>().single;
+      final firstWrite = file.readAsStringSync();
+
+      for (final id in ['v1', 'v2', 'v3']) {
+        await store.notePostViewed('u1', _samplePost(id, text: id));
+      }
+      expect(file.readAsStringSync(), firstWrite, reason: 'nothing written while posts are still being viewed');
+
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      final saved = file.readAsStringSync();
+      for (final id in ['v1', 'v2', 'v3']) {
+        expect(saved, contains('"$id"'));
+      }
+      final restored = await FileFeedSnapshotStore(directory: () async => tempDir).restore('u1');
+      expect(restored.map((p) => p.id), containsAll(['p1', 'v1', 'v2', 'v3']));
+    });
+
+    test('a pending viewed save does nothing after sign-out clears the store', () async {
+      final store = FileFeedSnapshotStore(
+        directory: () async => tempDir,
+        viewedSaveDelay: const Duration(milliseconds: 100),
+      );
+      await store.recordFirstPage('u1', [_samplePost('p1', text: 'First')]);
+      await store.notePostViewed('u1', _samplePost('v1', text: 'v1'));
+      await store.clear();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(await FileFeedSnapshotStore(directory: () async => tempDir).restore('u1'), isEmpty);
+    });
+
     test('persists, restores by userId, updates/removes posts, and honors TTL', () async {
       var now = DateTime.utc(2026, 11, 22, 10, 0, 0);
       final store = FileFeedSnapshotStore(
