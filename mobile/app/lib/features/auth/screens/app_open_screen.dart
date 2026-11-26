@@ -11,6 +11,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
 import '../../../core/session/session_controller.dart';
@@ -1395,6 +1396,14 @@ class _AppOpenScreenState extends ConsumerState<AppOpenScreen>
                       ),
                     ),
                   ),
+
+                  // Mock and debug builds only: open any sign-up screen directly.
+                  if (AppConfig.localhostAllowed)
+                    Positioned(
+                      top: viewPadding.top + 10,
+                      left: 12,
+                      child: const _SignupPreviewMenu(),
+                    ),
 
                   // 3. Clean Standalone "Get started" Pill Button with Right-Arrow Puck
                   Positioned(
@@ -3656,6 +3665,64 @@ class _GetStartedButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Mock and debug builds only ([AppConfig.localhostAllowed], a compile-time
+/// constant, so release builds of every flavour drop this widget): a pill
+/// that lists the sign-up screens and opens any one of them directly, with a
+/// sample draft, for checking a screen without walking the whole flow.
+class _SignupPreviewMenu extends ConsumerStatefulWidget {
+  const _SignupPreviewMenu();
+
+  @override
+  ConsumerState<_SignupPreviewMenu> createState() => _SignupPreviewMenuState();
+}
+
+class _SignupPreviewMenuState extends ConsumerState<_SignupPreviewMenu> {
+  bool _open = false;
+
+  static const _entries = <(String, int, bool)>[
+    ('1 Name & email', 1, false),
+    ('2 Profile', 2, false),
+    ('3 College', 3, false),
+    ('4 Password', 4, false),
+    ('5 Verify code', 5, false),
+    ('6 Photo', 6, false),
+    ('Finishing', 6, true),
+  ];
+
+  void _openStep(int step, bool finishing) {
+    ref.read(signupControllerProvider.notifier).previewStep(step, finishing: finishing);
+    setState(() => _open = false);
+    unawaited(context.openPage<void>(Routes.signup, effect: PageEffect.slide));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    Widget chip(String label, VoidCallback onTap) => Pressable(
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.bgWhite.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(Radii.full),
+              border: Border.all(color: colors.border),
+            ),
+            child: Text(label, style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w600, color: colors.textMain)),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        chip(_open ? 'Close' : 'Sign-up screens', () => setState(() => _open = !_open)),
+        if (_open)
+          for (final (label, step, finishing) in _entries) chip(label, () => _openStep(step, finishing)),
+      ],
     );
   }
 }

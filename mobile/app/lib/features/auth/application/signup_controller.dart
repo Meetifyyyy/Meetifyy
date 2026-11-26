@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/session/session_status.dart';
@@ -285,6 +286,31 @@ class SignupController extends Notifier<SignupState> {
       pendingPassword: '',
       passwordDraft: '',
       confirmPasswordDraft: '',
+    );
+  }
+
+  /// Mock and debug builds only ([AppConfig.localhostAllowed]; a release
+  /// build compiles this to nothing): opens any sign-up screen directly, with
+  /// a sample draft so the earlier steps count as answered. For looking at a
+  /// screen, not for creating an account.
+  void previewStep(int step, {bool finishing = false}) {
+    if (!AppConfig.localhostAllowed) return;
+    state = state.copyWith(
+      step: step.clamp(1, SignupSteps.total),
+      slideDirection: 0,
+      finishing: finishing,
+      finishingAvatar: '',
+      draft: const SignupDraft(
+        firstName: 'Ananya',
+        lastName: 'Sharma',
+        email: 'ananya@example.com',
+        username: 'ananya',
+        birthday: '2005-03-14',
+        gender: 'female',
+        course: 'B.Tech',
+        branch: 'Computer Science',
+        passingYear: 2027,
+      ),
     );
   }
 
