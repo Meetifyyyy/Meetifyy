@@ -186,14 +186,15 @@ void main() {
     expect(tester.element(find.byType(AppOpenScreen)), same(openElementBefore));
     expect(tester.element(find.byType(LoginScreen)), same(loginElementFirst));
 
-    // Settled (420 ms): mascot closes eyes and says "I'll look away."
+    // Settled (420 ms): mascot greets you, eyes open (it looks away only for
+    // the password).
     await tester.pump(const Duration(milliseconds: 260));
     expect(tester.element(find.byType(LoginScreen)), same(loginElementFirst));
-    expect(find.text("I'll look away."), findsOneWidget);
+    expect(find.text(LoginScreen.mascotHello), findsOneWidget);
     final loginMascot = tester.widget<MeetifyyMascot>(
       find.descendant(of: find.byType(LoginScreen), matching: find.byType(MeetifyyMascot)),
     );
-    expect(loginMascot.eyesClosed, isTrue);
+    expect(loginMascot.eyesClosed, isFalse);
 
     // Pop back to AppOpenScreen: AppOpenScreen element is still the exact same instance.
     await tester.tap(find.bySemanticsLabel('Go back'));

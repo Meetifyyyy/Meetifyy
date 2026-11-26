@@ -59,6 +59,7 @@ class LoginScreen extends ConsumerStatefulWidget {
   /// warm, a little cheeky, and always in on the joke that it is not
   /// watching you type. No em dashes.
   static const mascotIdle = "I'll look away.";
+  static const mascotHello = 'Welcome back! Log in below.';
   static const mascotLoggingIn = 'Logging you in...';
   static const mascotNeedUser = 'Enter your username or email first.';
   static const mascotNeedPassword = "Need your password. I'm not looking!";
@@ -110,6 +111,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   int _errorNonce = 0;
 
   bool _eyesClosed = false;
+
+  /// What the bubble shows. Changes after the mascot has opened its eyes
+  /// (see [_say]), so it looks at you before it speaks.
+  String _bubbleText = LoginScreen.mascotHello;
+  Timer? _speakTimer;
+
+  /// When the eyes last opened; a new line waits until they have been open
+  /// for [_lookBeforeSpeaking].
+  DateTime? _eyesOpenedAt;
+  static const _lookBeforeSpeaking = Duration(milliseconds: 380);
   double _lookAwaySide = 0.0;
   bool _startedLookAway = false;
   bool _reduceMotion = false;
@@ -158,6 +169,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       if (mounted) setState(() {});
     }
 
+    _refreshMascot();
+
     if ((_userFocus.hasFocus || _passFocus.hasFocus) && _lastKeyboard > 1.0) {
       _userDraggedScroll = false;
       _scheduleKeyboardSync(animate: true);
@@ -203,13 +216,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
     if (_routeMotion?.value == PageMotion.closing) return;
 
-    final wantClosed = p >= 0.32;
-    final wantSide = p >= 0.28 ? 1.0 : 0.0;
-    if ((wantClosed != _eyesClosed || wantSide != _lookAwaySide) && mounted) {
+    if (p >= 0.32) _refreshMascot();
+  }
+
+  /// It looks away only while you type the password, and never while it is
+  /// telling you something (an error, or that it is logging you in).
+  bool get _wantLookAway => _passFocus.hasFocus && !_loading && _mascotLine == null;
+
+  String get _wantedLine =>
+      _loading ? LoginScreen.mascotLoggingIn : (_mascotLine ?? (_passFocus.hasFocus ? LoginScreen.mascotIdle : LoginScreen.mascotHello));
+
+  void _refreshMascot() {
+    if (!mounted || _routeMotion?.value == PageMotion.closing) return;
+    if (_settle.value < 0.32 && !_reduceMotion) return;
+    final closed = _wantLookAway;
+    final side = closed ? 1.0 : 0.0;
+    if (_eyesClosed && !closed) _eyesOpenedAt = DateTime.now();
+    if (closed != _eyesClosed || side != _lookAwaySide) {
       setState(() {
-        _eyesClosed = wantClosed;
-        _lookAwaySide = wantSide;
+        _eyesClosed = closed;
+        _lookAwaySide = side;
       });
+    }
+    _say(_wantedLine);
+  }
+
+  /// Shows [text]; when the eyes have only just opened, waits for them so
+  /// it looks at you first and then speaks.
+  void _say(String text) {
+    _speakTimer?.cancel();
+    if (text == _bubbleText) return;
+    final opened = _eyesOpenedAt;
+    final wait = (opened == null || _reduceMotion)
+        ? Duration.zero
+        : _lookBeforeSpeaking - DateTime.now().difference(opened);
+    if (wait > Duration.zero) {
+      _speakTimer = Timer(wait, () {
+        if (mounted) setState(() => _bubbleText = _wantedLine);
+      });
+    } else {
+      setState(() => _bubbleText = text);
     }
   }
 
@@ -247,8 +293,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (!_startedLookAway) {
       _startedLookAway = true;
       if (_reduceMotion) {
-        _eyesClosed = true;
-        _lookAwaySide = 1.0;
         _settle.value = 1.0;
       } else {
         unawaited(_settle.forward(from: 0));
@@ -276,11 +320,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       if (_error != null) _error = null;
       _mascotLine = null;
     });
+    _refreshMascot();
   }
 
   @override
   void dispose() {
     _routeMotion?.removeListener(_onRouteMotionChanged);
+    _speakTimer?.cancel();
     _userFocus.removeListener(_onFieldFocusChanged);
     _passFocus.removeListener(_onFieldFocusChanged);
     _scrollController.removeListener(_onScrollChanged);
@@ -308,6 +354,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         _error = 'Please enter your username or email.';
         _mascotLine = LoginScreen.mascotNeedUser;
       });
+      _refreshMascot();
       return;
     }
     if (_pass.text.isEmpty) {
@@ -315,9 +362,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         _error = 'Please enter your password.';
         _mascotLine = LoginScreen.mascotNeedPassword;
       });
+      _refreshMascot();
       return;
     }
     setState(() => _loading = true);
+    _refreshMascot();
     try {
       await ref
           .read(sessionControllerProvider.notifier)
@@ -331,6 +380,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         _errorNonce++;
         _loading = false;
       });
+      _refreshMascot();
     }
   }
 
@@ -893,13 +943,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                   scale: bubbleScale,
                                                   alignment:
                                                       Alignment.bottomRight,
-                                                  child: MascotSpeechBubble(
-                                                    text: _loading
-                                                        ? LoginScreen.mascotLoggingIn
-                                                        : (_mascotLine ?? LoginScreen.mascotIdle),
-                                                    palette: meadowPalette,
-                                                    compact: true,
-                                                    tailAlignX: 0.48,
+                                                  // Bounded, so a longer line wraps
+                                                  // instead of running off the left edge.
+                                                  child: ConstrainedBox(
+                                                    constraints: BoxConstraints(
+                                                      maxWidth: math.max(
+                                                        120.0,
+                                                        w - 16.0 - math.max(18.0, w - (mascotLeft + mascotSize * 0.82)),
+                                                      ),
+                                                    ),
+                                                    child: MascotSpeechBubble(
+                                                      text: _bubbleText,
+                                                      palette: meadowPalette,
+                                                      compact: true,
+                                                      maxLines: 2,
+                                                      tailAlignX: 0.86,
+                                                    ),
                                                   ),
                                                 ),
                                               ),

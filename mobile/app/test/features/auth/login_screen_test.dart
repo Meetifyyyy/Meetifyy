@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,9 +60,9 @@ void main() {
   late _Adapter adapter;
   late ProviderContainer container;
 
-  Future<void> pumpLogin(WidgetTester tester, {double statusInset = 0, double navInset = 0}) async {
+  Future<void> pumpLogin(WidgetTester tester, {double statusInset = 0, double navInset = 0, bool animations = false}) async {
     usePhone(tester, top: statusInset, bottom: navInset);
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !animations);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     store = _Store();
     adapter = _Adapter();
@@ -114,9 +114,9 @@ void main() {
     await pumpLogin(tester);
     final mascotFinder = find.byType(MeetifyyMascot);
     expect(mascotFinder, findsOneWidget);
-    expect(tester.widget<MeetifyyMascot>(mascotFinder).eyesClosed, isTrue);
-    expect(tester.widget<MeetifyyMascot>(mascotFinder).lookAwaySide, 1.0);
-    expect(find.text("I'll look away."), findsOneWidget);
+    // Eyes open and on you until you type the password (owner, 2026-11-26).
+    expect(tester.widget<MeetifyyMascot>(mascotFinder).eyesClosed, isFalse);
+    expect(find.text(LoginScreen.mascotHello), findsOneWidget);
 
     final mascotRect = tester.getRect(mascotFinder);
     final headingRect = tester.getRect(find.text('Welcome back'));
@@ -139,7 +139,45 @@ void main() {
     await pumpLogin(tester, statusInset: 30, navInset: 48);
     expect(tester.getTopLeft(find.bySemanticsLabel('Go back')).dy, closeTo(43.6, 0.5));
     expect(tester.getTopLeft(find.text('Welcome back')).dy, greaterThan(220));
+    expect(find.text(LoginScreen.mascotHello), findsOneWidget);
+  });
+
+  testWidgets('looks away only for the password, then opens its eyes before it speaks', (tester) async {
+    // With animations off it speaks at once; the pause is the animated path.
+    await pumpLogin(tester, animations: true);
+    MeetifyyMascot mascot() => tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot));
+
+    await tester.tap(field('Username or Email'));
+    await tester.pumpAndSettle();
+    expect(mascot().eyesClosed, isFalse, reason: 'the username is not a secret');
+
+    await tester.tap(field('Password'));
+    await tester.pumpAndSettle();
+    expect(mascot().eyesClosed, isTrue);
+    expect(mascot().lookAwaySide, 1.0);
     expect(find.text("I'll look away."), findsOneWidget);
+
+    // An error while it is looking away: the eyes open first, the line follows.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(mascot().eyesClosed, isFalse);
+    expect(find.text(LoginScreen.mascotNeedUser), findsNothing, reason: 'still opening its eyes');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(LoginScreen.mascotNeedUser), findsOneWidget);
+  });
+
+  testWidgets('a long line wraps inside the screen instead of running off it', (tester) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpLogin(tester);
+    await tester.tap(field('Password'));
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.text(LoginScreen.mascotNeedUser));
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(360));
   });
 
   testWidgets('Log in stays disabled until both fields have text', (tester) async {
