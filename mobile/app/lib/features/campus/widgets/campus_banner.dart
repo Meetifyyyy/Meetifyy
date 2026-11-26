@@ -77,37 +77,21 @@ class CampusBannerHeader extends StatelessWidget {
   final VoidCallback onOpenDirectory;
   final VoidCallback onOpenCommunities;
 
-  /// Owner's shape (2026-11-26): the crimson runs the full width down to
-  /// just above the button row, then on the left half steps down around the
-  /// Events button along a diagonal at the centre; every corner is rounded.
-  /// Confessions fills the right half, on the page. Directory and Communities
-  /// are no longer here.
+  /// The crimson band across the full width (as before), with two equal
+  /// glass pills under the title: Events and Confessions (owner, 2026-11-26).
+  /// Directory and Communities are no longer here.
   static const double _sidePad = 16;
   static const double _pillGap = 12; // title row to the button row
-  static const double _stepAbovePills = 8; // the right edge ends this far above them
-  static const double _belowPills = 10; // the left tab ends this far below Events
-  static const double _stepRun = 28; // horizontal run of the diagonal, centred
-  static const double _beside = 10; // a button to the diagonal
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     return SystemBarsRegion(
       dark: true,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final mid = constraints.maxWidth / 2;
-        final footX = mid - _stepRun / 2;
-        final topX = mid + _stepRun / 2;
-        return CustomPaint(
-        painter: _BannerShapePainter(
-          footX: footX,
-          topX: topX,
-          pillHeight: _HubButton.height,
-          stepAbovePills: _stepAbovePills,
-          belowPills: _belowPills,
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(_sidePad, topInset + 12, _sidePad, _belowPills),
+      child: Container(
+        width: double.infinity,
+        color: campusCrimsonColor,
+        padding: EdgeInsets.fromLTRB(_sidePad, topInset + 12, _sidePad, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,199 +147,68 @@ class CampusBannerHeader extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: _pillGap),
-              // Two equal halves either side of the centred diagonal.
               Row(
                 children: [
                   Expanded(
-                    child: _HubButton(
-                      emoji: '🎟️',
-                      label: 'Events',
-                      onTap: onOpenEvents,
-                    ),
+                    child: _HubButton(emoji: '🎟️', label: 'Events', onTap: onOpenEvents),
                   ),
-                  const SizedBox(width: _stepRun + 2 * _beside),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: _HubButton(
-                      emoji: '🤫',
-                      label: 'Confessions',
-                      onTap: onOpenConfessions,
-                      onPage: true,
-                    ),
+                    child: _HubButton(emoji: '🤫', label: 'Confessions', onTap: onOpenConfessions),
                   ),
                 ],
               ),
             ],
           ),
-        ),
-      );
-      }),
-    );
-  }
-}
-
-/// The banner's crimson: a full-width band over the title, then a tab on the
-/// left that steps down past Events along a diagonal, every corner rounded.
-class _BannerShapePainter extends CustomPainter {
-  const _BannerShapePainter({
-    required this.footX,
-    required this.topX,
-    required this.pillHeight,
-    required this.stepAbovePills,
-    required this.belowPills,
-  });
-
-  final double footX;
-  final double topX;
-  final double pillHeight;
-  final double stepAbovePills;
-  final double belowPills;
-
-  static const double _outerRadius = 20;
-  static const double _stepRadius = 14;
-
-  /// The outline, for tests too.
-  static Path outline(Size size, {
-    required double footX,
-    required double topX,
-    required double pillHeight,
-    required double stepAbovePills,
-    required double belowPills,
-  }) {
-    final bottom = size.height;
-    final step = bottom - belowPills - pillHeight - stepAbovePills;
-    final w = size.width;
-    final fx = footX.clamp(0.0, w).toDouble();
-    final tx = topX.clamp(fx, w).toDouble();
-    // Clockwise from the top-left (under the status bar, so square there).
-    final points = <(Offset, double)>[
-      (Offset.zero, 0),
-      (Offset(w, 0), 0),
-      (Offset(w, step), _outerRadius),
-      (Offset(tx, step), _stepRadius),
-      (Offset(fx, bottom), _stepRadius),
-      (Offset(0, bottom), _outerRadius),
-    ];
-    final path = Path();
-    for (var i = 0; i < points.length; i++) {
-      final (p, r) = points[i];
-      final prev = points[(i - 1 + points.length) % points.length].$1;
-      final next = points[(i + 1) % points.length].$1;
-      if (r == 0) {
-        if (i == 0) {
-          path.moveTo(p.dx, p.dy);
-        } else {
-          path.lineTo(p.dx, p.dy);
-        }
-        continue;
-      }
-      // Rounded: stop short of the corner by up to r along each side, then
-      // curve through it.
-      final inDir = p - prev;
-      final outDir = next - p;
-      final inLen = inDir.distance;
-      final outLen = outDir.distance;
-      final a = p - inDir / inLen * (r < inLen / 2 ? r : inLen / 2);
-      final b = p + outDir / outLen * (r < outLen / 2 ? r : outLen / 2);
-      if (i == 0) {
-        path.moveTo(a.dx, a.dy);
-      } else {
-        path.lineTo(a.dx, a.dy);
-      }
-      path.quadraticBezierTo(p.dx, p.dy, b.dx, b.dy);
-    }
-    return path..close();
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawPath(
-      outline(
-        size,
-        footX: footX,
-        topX: topX,
-        pillHeight: pillHeight,
-        stepAbovePills: stepAbovePills,
-        belowPills: belowPills,
       ),
-      Paint()..color = campusCrimsonColor,
     );
   }
-
-  @override
-  bool shouldRepaint(_BannerShapePainter old) =>
-      old.footX != footX ||
-      old.topX != topX ||
-      old.pillHeight != pillHeight ||
-      old.stepAbovePills != stepAbovePills ||
-      old.belowPills != belowPills;
 }
 
-/// One of the two hub buttons, filling its half: an emoji on a tile and the
-/// label. On the crimson (Events) it is a dark glassy fill; on
-/// the page (Confessions) solid crimson, so it reads in both themes.
+/// One of the two hub buttons: a glass pill filling its half, an emoji and
+/// the label in white over the crimson.
 class _HubButton extends StatelessWidget {
-  const _HubButton({
-    required this.emoji,
-    required this.label,
-    required this.onTap,
-    this.onPage = false,
-  });
+  const _HubButton({required this.emoji, required this.label, required this.onTap});
 
-  static const double height = 46;
+  static const double height = 42;
 
   final String emoji;
   final String label;
   final VoidCallback onTap;
-  final bool onPage;
 
   @override
   Widget build(BuildContext context) {
     return Pressable(
       onTap: onTap,
       semanticLabel: label,
-      child: Container(
+      child: SizedBox(
         height: height,
-        padding: const EdgeInsets.fromLTRB(6, 6, 10, 6),
-        decoration: BoxDecoration(
-          color: onPage ? campusCrimsonColor : const Color.fromRGBO(0, 0, 0, 0.24),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Color.fromRGBO(255, 255, 255, onPage ? 0.10 : 0.16),
-          ),
-          boxShadow: onPage
-              ? const [BoxShadow(color: Color.fromRGBO(143, 12, 19, 0.28), blurRadius: 12, offset: Offset(0, 4))]
-              : null,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color.fromRGBO(255, 255, 255, 0.14),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(emoji, style: MeetifyyFonts.interStyle(size: 16, height: 1.1)),
-            ),
-            const SizedBox(width: 9),
-            // Never cut: a long label or large text shrinks to fit its half.
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: MeetifyyFonts.interStyle(
-                    size: 14,
-                    weight: FontWeight.w700,
-                    color: const Color(0xFFFFFFFF),
+        child: GlassSurface(
+          tone: GlassTone.translucent,
+          drop: const [],
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(emoji, style: MeetifyyFonts.interStyle(size: 16, height: 1.1)),
+              const SizedBox(width: 7),
+              // Never cut: a long label or large text shrinks to fit.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: MeetifyyFonts.interStyle(
+                      size: 14,
+                      weight: FontWeight.w700,
+                      color: const Color(0xFFFFFFFF),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
