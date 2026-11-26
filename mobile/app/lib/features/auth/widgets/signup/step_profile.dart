@@ -90,8 +90,8 @@ class _StepProfileState extends ConsumerState<StepProfile> {
       });
 
     _username.addListener(_onUsernameChanged);
-    _day.addListener(_syncDraft);
-    _year.addListener(_syncDraft);
+    _day.addListener(_onDobChanged);
+    _year.addListener(_onDobChanged);
     _usernameFocus.addListener(_onFocusChanged);
     _dayFocus.addListener(_onFocusChanged);
     _yearFocus.addListener(_onFocusChanged);
@@ -124,10 +124,31 @@ class _StepProfileState extends ConsumerState<StepProfile> {
         bodyYaw: 0.16,
       );
     }
-    if ((_attempted && fmtErr != null) ||
-        (fmtErr == null &&
-            (_usernameCheck.status == AvailabilityStatus.rejected ||
-                _usernameCheck.status == AvailabilityStatus.invalid))) {
+    if (_attempted && fmtErr != null) {
+      // A typing mistake, not someone else's name: the note under the
+      // field says which.
+      return const SignupMascotCue(
+        id: 'step2_user_format',
+        message: "That username won't work. Check the note below.",
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.40),
+        bodyTiltDeg: -4.2,
+        bodyYaw: 0.08,
+      );
+    }
+    if (fmtErr == null && _usernameCheck.status == AvailabilityStatus.error) {
+      return const SignupMascotCue(
+        id: 'step2_user_offline',
+        message: "Can't check usernames right now. Is your internet on?",
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.40),
+        bodyTiltDeg: -4.0,
+        bodyYaw: 0.08,
+      );
+    }
+    if (fmtErr == null &&
+        (_usernameCheck.status == AvailabilityStatus.rejected ||
+            _usernameCheck.status == AvailabilityStatus.invalid)) {
       return const SignupMascotCue(
         id: 'step2_user_error',
         message: "That one's taken. Try adding numbers or dots.",
@@ -228,6 +249,13 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     _usernameCheck.update(normalized, enabled: err == null && normalized.length >= 3);
   }
 
+  /// Redraws too, so a birthday error shown after Continue clears (and the
+  /// mascot's line updates) as soon as the date is fixed.
+  void _onDobChanged() {
+    _syncDraft();
+    if (mounted) setState(() {});
+  }
+
   void _syncDraft() {
     final dob = validateDob(_year.text, _month, _day.text);
     ref.read(signupControllerProvider.notifier).updateDraft(
@@ -242,8 +270,8 @@ class _StepProfileState extends ConsumerState<StepProfile> {
   @override
   void dispose() {
     _username.removeListener(_onUsernameChanged);
-    _day.removeListener(_syncDraft);
-    _year.removeListener(_syncDraft);
+    _day.removeListener(_onDobChanged);
+    _year.removeListener(_onDobChanged);
     _usernameFocus.removeListener(_onFocusChanged);
     _dayFocus.removeListener(_onFocusChanged);
     _yearFocus.removeListener(_onFocusChanged);
