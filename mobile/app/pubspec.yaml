@@ -41,7 +41,6 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
-  sentry_dart_plugin: ^3.6.0
 
 flutter:
   uses-material-design: false

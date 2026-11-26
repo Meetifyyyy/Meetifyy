@@ -112,6 +112,8 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- The R8 mapping this build's crashes are read with (build_release.sh). -->
+        <meta-data android:name="io.sentry.ProguardUuids" android:value="${sentryProguardUuid}" />
     </application>
 
     <!--

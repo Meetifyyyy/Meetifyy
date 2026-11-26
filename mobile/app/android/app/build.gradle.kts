@@ -40,6 +40,12 @@ android {
 
     defaultConfig {
         applicationId = "app.meetifyy"
+        // Ties a crash's Java/Kotlin frames to the R8 mapping uploaded with this
+        // build: tool/release/build_release.sh passes a fresh UUID and uploads
+        // the mapping under it; Sentry reads it from the manifest. Empty
+        // (nothing to match) in builds that upload no mapping.
+        manifestPlaceholders["sentryProguardUuid"] =
+            (project.findProperty("meetifyy.proguardUuid") as String?) ?: ""
         // Same floor and target as the Capacitor app (the session vault's
         // Keystore AES-GCM key needs API 23).
         minSdk = 24
