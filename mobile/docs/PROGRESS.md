@@ -26,7 +26,7 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 | P9 Campus | **Signed off (G9, 2026-11-25)** | G9 |
 | P10 Crew and Instant Match | **Signed off (G10, 2026-11-25)** | G10 |
 | P11 Settings | **Signed off (G11, 2026-11-25)** | G11 |
-| P12 Hardening and release | Not started | Release candidate |
+| P12 Hardening and release | **Built; release candidate waits for the owner** (the opening and auth screens are still being redesigned, G1/G3) | Release candidate |
 
 ## G1 review (ready 2026-11-18)
 
@@ -294,6 +294,24 @@ the owner). Every fix below is in its own commit with a test that fails without 
 Not done on the phone: a system font-size change (the phone's font setting is
 left alone, K-01); the large-text fixes are proven by the sweep, which measures
 with the phone's fonts, screen and density.
+
+## P12 Hardening and release: built (2026-11-26, waiting for the owner's release-candidate approval)
+
+| Item | State | Evidence |
+|---|---|---|
+| Instagram Stories | Done (76ed93d0) | "Story" leads the share row on Android; the card is ported rule for rule from the website (post, profile, community, activity; rendered and compared); native channel + cache-only FileProvider; 11 tests. On the I2208 Instagram is not installed, so the "isn't installed" path was the one seen. |
+| Capacitor credential import (Q-02) | Done (41900286) | Installed over a signed-in Capacitor DEV app on the I2208: opened signed in on Home; WebView data removed. |
+| Accessibility | Done (33cd45f6), one owner decision open | No overflow at 1.3x or 2.0x across the whole suite (`tool/check_text_scale.dart`). TalkBack: all 16 signed-in screens have labelled tap targets (`test/app/accessibility_test.dart`); the search pages' whole-screen tap catcher, announced as an unlabelled button, is now hidden from TalkBack. **Open:** about 20 controls are below Android's 48 dp tap target because they keep the website's sizes (38 px header buttons, 36 px back buttons, 15 px Settings footer links); enlarging them is the owner's design call. The auth screens have the same tap catcher; left to the redesign. |
+| Performance | Done | Release build on the I2208: cold start 504–711 ms (5 runs, `am start -W`), 226 MB PSS on Home. Frames: R-24 (one first-fling hitch in about one cold start in three) is still open. S6: connections kept alive 15 s, one request 222 → 90 ms p50 (D-107, 119e9ff2). |
+| APK size (R-08) | Measured | Universal release APK 31.7 MB for three ABIs; dex 12.8 → 3.3 MB with R8. Per phone (arm64): about 24 MB of libraries, 3.3 MB dex, 6.1 MB assets before Play's compression. |
+| Sentry release + symbols | Done (1174ae79, 853e0d71) | Release `meetifyy-android@<version>+<commit>`; scrubbing ported from the web; `build_release.sh` keeps the Dart symbols, obfuscation map and R8 mapping and uploads them when `SENTRY_*` is set (not set on this machine, so nothing has been uploaded yet). |
+| R8 + obfuscation | Done (853e0d71) | Release smoke test on the I2208: every tab, a post, the share sheet; no app class names left in `libapp.so`. |
+| Playtest AAB | Built 2026-11-26 | `local/aab/testing/meetifyy-flutter-testing-2026-11-26.aab`: `app.meetifyy` 2.0.0 (3), Firebase meetifyy-dev only, `dev-api.meetifyy.app` only, links `meetifyy.app`, signed with the same upload key as the 2026-11-14 bundle (`jar verified`). 73.5 MB, of which 119 MB uncompressed is symbols and mapping kept by Play, not sent to phones. Not uploaded (the owner uploads). |
+| Cutover plan | Done (0331a555) | [reference/cutover-plan.md](reference/cutover-plan.md) |
+| Crash reporting and error screens (D-080) | Done (1174ae79) | Critical, route and inline error views; 11 tests. |
+| Component Lab out of release (D-071) | Done | Gated and tested since P2. |
+| No placeholder in release | Done (3142fad6) | `check_code` refuses any `PlaceholderScreen` outside the Lab; probe-tested. |
+| Full regression | Done 2026-11-26 | 566 app tests, 86 API tests, analyzer and workspace rules clean. On the I2208 with the release build of 119e9ff2: Home, Campus, Messages, Crew, Profile, a post page, a chat, Notifications, Search, the drawer, the share sheet and the Story step (text post and photo post, with the signed image drawn on the card); the app stayed up throughout. Opening and auth screens not covered: they are being redesigned. |
 
 ## Placeholders in use
 
