@@ -59,7 +59,16 @@ object SessionVault {
         synchronized(this) {
             if (preloaded != null) return
             val app = context.applicationContext
-            preloaded = worker.submit<Map<String, String?>> { SLOTS.associateWith { readNow(app, it) } }
+            preloaded = worker.submit<Map<String, String?>> {
+                // First launch after the update from the Capacitor app: carry
+                // its sign-in over (once), before the launch read sees the slot.
+                LegacySessionImporter.run(app, hasSession = prefs(app).contains(SESSION)) { value ->
+                    check(prefs(app).edit().putString(SESSION, seal(SESSION, value)).commit()) {
+                        "The imported session could not be written"
+                    }
+                }
+                SLOTS.associateWith { readNow(app, it) }
+            }
         }
     }
 
