@@ -1,12 +1,17 @@
 import 'package:flutter/widgets.dart';
 
 import '../tokens/motion.dart';
+import 'touch_target.dart';
+
+export 'touch_target.dart';
 
 /// A tappable surface with the web's `:active` feedback: it scales and dims
 /// while held (no ripple, D-018). [builder] gets the pressed state for visuals
 /// that change too (a pressed background).
 ///
-/// Announced as a button with [semanticLabel] (or its child's text).
+/// Announced as a button with [semanticLabel] (or its child's text). It
+/// answers touches across at least 48×48 dp ([TouchTarget]) whatever size it
+/// is drawn.
 /// [onPressDown] fires as the finger lands (the web's `pointerdown`), for
 /// warming up what a tap will open.
 class Pressable extends StatefulWidget {
@@ -53,30 +58,32 @@ class _PressableState extends State<Pressable> {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final duration = reduce ? Duration.zero : widget.duration;
     final content = widget.builder?.call(context, _pressed) ?? widget.child!;
-    return Semantics(
-      button: true,
-      enabled: _interactive,
-      label: widget.semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: _interactive
-            ? (_) {
-                _set(true);
-                widget.onPressDown?.call();
-              }
-            : null,
-        onTapUp: _interactive ? (_) => _set(false) : null,
-        onTapCancel: _interactive ? () => _set(false) : null,
-        onTap: _interactive ? widget.onTap : null,
-        child: AnimatedScale(
-          scale: _pressed ? widget.pressedScale : 1,
-          duration: duration,
-          curve: widget.curve,
-          child: AnimatedOpacity(
-            opacity: _pressed ? widget.pressedOpacity : 1,
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        enabled: _interactive,
+        label: widget.semanticLabel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: _interactive
+              ? (_) {
+                  _set(true);
+                  widget.onPressDown?.call();
+                }
+              : null,
+          onTapUp: _interactive ? (_) => _set(false) : null,
+          onTapCancel: _interactive ? () => _set(false) : null,
+          onTap: _interactive ? widget.onTap : null,
+          child: AnimatedScale(
+            scale: _pressed ? widget.pressedScale : 1,
             duration: duration,
             curve: widget.curve,
-            child: content,
+            child: AnimatedOpacity(
+              opacity: _pressed ? widget.pressedOpacity : 1,
+              duration: duration,
+              curve: widget.curve,
+              child: content,
+            ),
           ),
         ),
       ),

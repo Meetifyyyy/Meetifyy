@@ -206,7 +206,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                     ),
                     child: TapRegion(
                       onTapOutside: (_) => _unfocusSearch(),
-                      child: GestureDetector(
+                      child: TouchTarget(child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: _searchFocus.requestFocus,
                         child: Container(
@@ -284,7 +284,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                             ],
                           ),
                         ),
-                      ),
+                      )),
                     ),
                   ),
                   Expanded(

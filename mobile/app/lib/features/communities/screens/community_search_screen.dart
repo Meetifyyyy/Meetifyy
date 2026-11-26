@@ -161,7 +161,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                     ),
                     const SizedBox(width: 9.6),
                     Expanded(
-                      child: GestureDetector(
+                      child: TouchTarget(child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: _focusNode.requestFocus,
                         child: AnimatedContainer(
@@ -260,7 +260,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                             },
                           ),
                         ),
-                      ),
+                      )),
                     ),
                   ],
                 ),

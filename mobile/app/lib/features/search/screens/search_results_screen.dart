@@ -226,7 +226,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         ),
                         const SizedBox(width: 9.6),
                         Expanded(
-                          child: GestureDetector(
+                          child: TouchTarget(child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: _focusNode.requestFocus,
                             child: AnimatedContainer(
@@ -334,7 +334,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                 },
                               ),
                             ),
-                          ),
+                          )),
                         ),
                       ],
                     ),

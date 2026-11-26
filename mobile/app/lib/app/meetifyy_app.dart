@@ -43,12 +43,16 @@ class MeetifyyApp extends ConsumerWidget {
       // Text selection handles and the copy/paste toolbar (D-018) read
       // Material's strings; nothing else of Material is used.
       localizationsDelegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
-      builder: (context, child) => KeyboardMotionHost(
-        child: _LabTextScale(
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: maxTextScale,
-            // The reveal snapshots everything below it and draws over it.
-            child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+      // Touches that miss every control reach the nearest one whose 48 dp
+      // touch area holds them (TouchTarget; P12 accessibility pass).
+      builder: (context, child) => TouchTargetScope(
+        child: KeyboardMotionHost(
+          child: _LabTextScale(
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: maxTextScale,
+              // The reveal snapshots everything below it and draws over it.
+              child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+            ),
           ),
         ),
       ),

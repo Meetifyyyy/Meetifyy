@@ -92,12 +92,12 @@ class HomeHeader extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             Center(
-              child: GestureDetector(
+              child: TouchTarget(child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onBrand,
                 onLongPress: onBrandLongPress,
                 child: const Wordmark(height: 15),
-              ),
+              )),
             ),
             Row(
               children: [

@@ -229,6 +229,9 @@ class _AuthShellState extends State<AuthShell> {
                 Positioned.fill(
                   bottom: kb,
                   child: GestureDetector(
+                    // Tap outside to close the keyboard: a pointer convenience,
+                    // not a control, so TalkBack does not offer the page as one.
+                    excludeFromSemantics: true,
                     behavior: HitTestBehavior.translucent,
                     onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
                     child: SingleChildScrollView(
