@@ -54,6 +54,18 @@ void main() {
     expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/own_size.dart'});
   });
 
+  test('no PlaceholderScreen ships; the Lab may show it (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final features = Directory('${probe.path}/app/lib/features')..createSync(recursive: true);
+    Directory('${features.path}/dev_lab').createSync();
+    File('${features.path}/route.dart').writeAsStringSync('Widget a() => const PlaceholderScreen(name: "Soon");\n');
+    File('${features.path}/dev_lab/lab.dart').writeAsStringSync('Widget a() => const PlaceholderScreen(name: "Lab");\n');
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(1));
+    expect(result.violations.single, startsWith('app/lib/features/route.dart:1:'));
+  });
+
   test('pages open only through openPage; push is refused outside the helper (probe)', () {
     final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
     addTearDown(() => probe.deleteSync(recursive: true));

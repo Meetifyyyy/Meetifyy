@@ -92,6 +92,9 @@ CheckResult checkCodeRules(String mobileRoot) {
     r'\b(?:Navigator\s*\.\s*(?:of|maybeOf)\s*\([^)]*\)|Navigator|GoRouter\s*\.\s*(?:of|maybeOf)\s*\([^)]*\)'
     r'|context|router|nav|widget\.router)\s*\.\s*(?:push|pushNamed|pushReplacement|pushReplacementNamed|pushAndRemoveUntil)\s*[(<]',
   );
+  // No placeholder ships (roadmap §4, enforced from P12): a screen that is
+  // not built yet has no route in a release; the Lab may show the component.
+  final placeholder = RegExp(r'\bPlaceholderScreen\s*\(');
   final freshKey = RegExp(r'\bnewIdempotencyKey\(');
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
@@ -103,6 +106,15 @@ CheckResult checkCodeRules(String mobileRoot) {
       final path = _relative(file.absolute.path);
       final inApi = path.startsWith('packages/meetifyy_api/lib/src/transport/');
       final lines = file.readAsLinesSync();
+      if (path.startsWith('app/lib/') && !path.startsWith('app/lib/features/dev_lab/')) {
+        for (var i = 0; i < lines.length; i++) {
+          if (placeholder.hasMatch(lines[i]) && !lines[i].trimLeft().startsWith('//')) {
+            violations.add(
+              '$path:${i + 1}: no PlaceholderScreen ships; build the screen or leave the route out (roadmap §4)',
+            );
+          }
+        }
+      }
       if (path != 'packages/meetifyy_ui/lib/src/components/feedback/pull_to_refresh.dart') {
         for (final (line, call) in _calls(lines, pullCall)) {
           if (pullOwnSize.hasMatch(call)) {
