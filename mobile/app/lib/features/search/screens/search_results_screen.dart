@@ -181,6 +181,9 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     return ColoredBox(
       color: surface,
       child: GestureDetector(
+        // A pointer convenience (tap outside to close the keyboard), not a
+        // control: TalkBack would otherwise offer the whole page as a button.
+        excludeFromSemantics: true,
         behavior: HitTestBehavior.translucent,
         onTap: _focusNode.unfocus,
         child: Column(
