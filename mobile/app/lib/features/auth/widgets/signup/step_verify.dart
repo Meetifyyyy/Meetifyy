@@ -26,6 +26,10 @@ class StepVerify extends ConsumerStatefulWidget {
 class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObserver {
   String _code = '';
   String? _error;
+
+  /// The mascot's line for the current error (its own voice, not the
+  /// error text).
+  String _errorLine = verifyMascotLine(null);
   bool _verifying = false;
   bool _justResent = false;
   String _autoSubmittedCode = '';
@@ -45,11 +49,11 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       );
     }
     if (_error != null) {
-      return const SignupMascotCue(
-        id: 'step5_error',
-        message: "Hmm, that code didn't match - give it another try.",
+      return SignupMascotCue(
+        id: 'step5_error_${_errorLine.hashCode}',
+        message: _errorLine,
         expression: MascotExpression.shy,
-        gaze: Offset(0.24, 0.36),
+        gaze: const Offset(0.24, 0.36),
         bodyTiltDeg: -4.8,
         bodyYaw: 0.08,
       );
@@ -116,6 +120,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _error = verifyErrorMessage(error, fallback: 'Failed to resend code. Please try again.');
+        _errorLine = verifyMascotLine(error, resend: true);
       });
     }
   }
@@ -134,6 +139,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       setState(() {
         _verifying = false;
         _error = verifyErrorMessage(error);
+        _errorLine = verifyMascotLine(error);
       });
     }
   }
@@ -333,5 +339,22 @@ String verifyErrorMessage(Object error, {String fallback = 'Incorrect code. Plea
     NetworkFailure() || TimeoutFailure() => "We couldn't reach Meetifyy. Check your connection and try again.",
     HttpFailure(:final message) when message.trim().isNotEmpty && !message.startsWith('API error ') => message,
     _ => fallback,
+  };
+}
+
+/// What the mascot says when the code step fails, in its usual voice
+/// (short, warm, a little playful; no em dashes).
+String verifyMascotLine(Object? error, {bool resend = false}) {
+  final lower = switch (error) {
+    HttpFailure(:final message, :final code) => '${code ?? ''} $message'.toLowerCase(),
+    _ => '',
+  };
+  return switch (error) {
+    NetworkFailure() || TimeoutFailure() => "I can't reach our server right now. Is your internet awake?",
+    HttpFailure(:final status) when status == 429 =>
+      resend ? "Easy there! Let's wait a minute before asking for another code." : "That's a lot of tries. Let's take a tiny breather.",
+    HttpFailure() when lower.contains('expired') => 'That code went stale. Tap resend and I will grab you a fresh one.',
+    _ when resend => "Hmm, the new code didn't send. Let's try that again in a moment.",
+    _ => "Hmm, that code didn't match. Give it another try?",
   };
 }

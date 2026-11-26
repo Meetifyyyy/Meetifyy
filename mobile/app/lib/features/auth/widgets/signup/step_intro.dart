@@ -111,6 +111,17 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     final firstName = trimmedName.isEmpty ? '' : trimmedName.split(RegExp(r'\s+')).first;
     final nameValid = validateSignupName(_name.text) == null;
 
+    if (_emailCheck.status == AvailabilityStatus.error) {
+      // The address may be fine; the check could not run.
+      return const SignupMascotCue(
+        id: 'step1_email_offline',
+        message: "I can't check that email right now. Is your internet awake?",
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.44),
+        bodyTiltDeg: -4.0,
+        bodyYaw: 0.08,
+      );
+    }
     if (emailErr != null) {
       return const SignupMascotCue(
         id: 'step1_email_error',

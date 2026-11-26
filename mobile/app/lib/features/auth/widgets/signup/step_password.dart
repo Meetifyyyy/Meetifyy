@@ -18,6 +18,7 @@ import '../auth_palette.dart';
 import '../auth_parts.dart';
 import 'signup_banner_alert.dart';
 import 'signup_mascot_companion.dart';
+import 'step_verify.dart' show verifyErrorMessage;
 
 /// Step 4 — password creation, legal consent, and signup initiation
 /// (`Step4Password.jsx`).
@@ -50,6 +51,10 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
   bool _attempted = false;
   bool _submitting = false;
   int _alertNonce = 0;
+
+  /// The mascot's line after a failed or already-pending submit (cleared on
+  /// the next edit).
+  String? _outcomeLine;
 
   @override
   void initState() {
@@ -94,6 +99,17 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
         gaze: Offset(0.26, 0.24),
         bodyTiltDeg: 3.0,
         bodyYaw: 0.14,
+      );
+    }
+    final outcome = _outcomeLine;
+    if (outcome != null && !_passwordFocus.hasFocus && !_confirmFocus.hasFocus) {
+      return SignupMascotCue(
+        id: 'step4_outcome_${outcome.hashCode}',
+        message: outcome,
+        expression: MascotExpression.shy,
+        gaze: const Offset(0.24, 0.40),
+        bodyTiltDeg: -4.0,
+        bodyYaw: 0.10,
       );
     }
     if (_passwordFocus.hasFocus) {
@@ -162,6 +178,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
   }
 
   void _onFieldChanged() {
+    _outcomeLine = null;
     ref.read(signupControllerProvider.notifier).updatePasswordDraft(
           password: _password.text,
           confirmPassword: _confirm.text,
@@ -208,6 +225,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
           .initiateSignup(password: _password.text);
       if (!mounted) return;
       if (outcome == SignupInitOutcome.alreadyPending) {
+        _outcomeLine = 'Looks like I already sent a code to this email. Peek at your inbox!';
         _alertNonce++;
         widget.onAlert(_buildAlreadyPendingAlert(_alertNonce));
       } else {
@@ -216,9 +234,9 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     } catch (error) {
       if (!mounted) return;
       _alertNonce++;
-      final msg = error is ApiFailure && error.message.isNotEmpty
-          ? error.message
-          : 'Failed to initiate signup. Please try again.';
+      // Words, never "API error 500" or a network library's own text.
+      final msg = verifyErrorMessage(error, fallback: 'Failed to initiate signup. Please try again.');
+      _outcomeLine = signupMascotLine(error);
       widget.onAlert(SignupBannerAlert(message: msg, nonce: _alertNonce));
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -434,3 +452,12 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     );
   }
 }
+
+/// What the mascot says when creating the account fails (its usual voice;
+/// no em dashes).
+String signupMascotLine(Object error) => switch (error) {
+  NetworkFailure() || TimeoutFailure() => "I can't reach our server right now. Is your internet awake?",
+  HttpFailure(:final status) when status == 429 => "Whoa, lots of tries! Let's give it a minute.",
+  HttpFailure(:final status) when status == 409 => 'That email already has an account. Want to log in instead?',
+  _ => "Oops, that didn't go through. Let's try once more.",
+};

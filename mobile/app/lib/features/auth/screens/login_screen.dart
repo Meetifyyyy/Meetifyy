@@ -55,6 +55,21 @@ class LoginScreen extends ConsumerStatefulWidget {
     _ => failure.message,
   };
 
+  /// What the mascot says. Same voice as its "I'll look away.": short,
+  /// warm, a little cheeky, and always in on the joke that it is not
+  /// watching you type. No em dashes.
+  static const mascotIdle = "I'll look away.";
+  static const mascotLoggingIn = 'Fingers crossed... knocking on the campus door.';
+  static const mascotNeedUser = "Who's logging in? Pop in your username or email.";
+  static const mascotNeedPassword = "Your password's missing. Don't worry, I'm still not peeking.";
+
+  static String mascotLineFor(ApiFailure failure) => switch (failure) {
+    NetworkFailure() || TimeoutFailure() => "I can't reach campus right now. Is your internet awake?",
+    HttpFailure(:final status) when status == 429 => "Whoa, that's a lot of tries. Let's take a little breather.",
+    HttpFailure(:final status) when status == 401 => "Hmm, that didn't match. I promise I didn't see a thing.",
+    _ => 'Something went sideways. Shall we try that again?',
+  };
+
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
@@ -89,6 +104,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   bool _pendingSyncAnimate = false;
   bool _loading = false;
   String? _error;
+
+  /// The mascot's line for the current error (null: its idle line).
+  String? _mascotLine;
   int _errorNonce = 0;
 
   bool _eyesClosed = false;
@@ -256,6 +274,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   void _onEdit() {
     setState(() {
       if (_error != null) _error = null;
+      _mascotLine = null;
     });
   }
 
@@ -285,11 +304,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (_loading) return;
     final user = _user.text.trim();
     if (user.isEmpty) {
-      setState(() => _error = 'Please enter your username or email.');
+      setState(() {
+        _error = 'Please enter your username or email.';
+        _mascotLine = LoginScreen.mascotNeedUser;
+      });
       return;
     }
     if (_pass.text.isEmpty) {
-      setState(() => _error = 'Please enter your password.');
+      setState(() {
+        _error = 'Please enter your password.';
+        _mascotLine = LoginScreen.mascotNeedPassword;
+      });
       return;
     }
     setState(() => _loading = true);
@@ -302,6 +327,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       if (!mounted) return;
       setState(() {
         _error = LoginScreen.messageFor(failure);
+        _mascotLine = LoginScreen.mascotLineFor(failure);
         _errorNonce++;
         _loading = false;
       });
@@ -868,7 +894,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                   alignment:
                                                       Alignment.bottomRight,
                                                   child: MascotSpeechBubble(
-                                                    text: "I'll look away.",
+                                                    text: _loading
+                                                        ? LoginScreen.mascotLoggingIn
+                                                        : (_mascotLine ?? LoginScreen.mascotIdle),
                                                     palette: meadowPalette,
                                                     compact: true,
                                                     tailAlignX: 0.48,
