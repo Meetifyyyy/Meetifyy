@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Frame timings for measurement builds (`--dart-define=MEETIFYY_PERF=true`):
 /// frames are grouped into bursts (an animation, a scroll) separated by 300 ms
@@ -41,8 +43,22 @@ abstract final class FrameReport {
     if (_burst.isEmpty) return;
     final line = summarize(List.of(_burst), budget);
     debugPrint(line);
+    unawaited(_append(line));
     if (_burst.length >= _shown) last.value = line;
     _burst.clear();
+  }
+
+  /// Also kept in `Android/data/<package>/files/frames.log`, which `adb
+  /// shell cat` can read: the vivo log daemon drops these lines, so a
+  /// measurement read from logcat alone saw nothing.
+  static Future<void> _append(String line) async {
+    try {
+      final dir = await getExternalStorageDirectory();
+      if (dir == null) return;
+      await File('${dir.path}/frames.log').writeAsString('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
+    } on Object {
+      // Measurement only; never in the way.
+    }
   }
 
   /// One burst as a line (exposed for tests).

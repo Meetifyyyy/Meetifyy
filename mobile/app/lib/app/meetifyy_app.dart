@@ -5,6 +5,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../core/dev/dev_tools.dart';
 import '../core/feedback/toasts.dart';
+import '../core/lifecycle/raster_warm_up.dart';
 import '../core/network/connectivity.dart';
 import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
@@ -51,7 +52,9 @@ class MeetifyyApp extends ConsumerWidget {
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: maxTextScale,
               // The reveal snapshots everything below it and draws over it.
-              child: ThemeRevealHost(child: _ThemedApp(child: child ?? const SizedBox.shrink())),
+              child: ThemeRevealHost(
+                child: _ThemedApp(child: RasterWarmUp(child: child ?? const SizedBox.shrink())),
+              ),
             ),
           ),
         ),
