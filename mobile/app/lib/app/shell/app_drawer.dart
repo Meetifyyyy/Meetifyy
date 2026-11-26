@@ -330,11 +330,19 @@ class _DrawerPanelShellPainter extends CustomPainter {
     required this.fill,
     required this.border,
     required this.isDark,
+    this.pageColors,
+    this.screen,
   });
 
   final Color fill;
   final Color border;
   final bool isDark;
+
+  /// Light mode: the panel is Home's own page gradient ([PageGradient]),
+  /// laid over the same screen-sized field, so the sidebar and the page it
+  /// opens over are one background. Null: [fill].
+  final MeetifyyColors? pageColors;
+  final Size? screen;
 
   static final _shadowsDark = [
     cssShadow(0, 12, 32, rgba(0, 0, 0, 0.6)),
@@ -366,7 +374,14 @@ class _DrawerPanelShellPainter extends CustomPainter {
       topRight: const Radius.circular(22),
       bottomRight: const Radius.circular(22),
     );
-    canvas.drawRRect(panelRRect, Paint()..color = fill);
+    final page = pageColors;
+    final field = screen;
+    canvas.drawRRect(
+      panelRRect,
+      page != null && field != null
+          ? (Paint()..shader = Gradients.page(page, field).createShader(Offset.zero & field))
+          : (Paint()..color = fill),
+    );
     canvas.drawLine(
       Offset(size.width - 0.5, 22),
       Offset(size.width - 0.5, size.height - 22),
@@ -378,7 +393,7 @@ class _DrawerPanelShellPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DrawerPanelShellPainter old) =>
-      old.fill != fill || old.border != border || old.isDark != isDark;
+      old.fill != fill || old.border != border || old.isDark != isDark || old.pageColors != pageColors || old.screen != screen;
 }
 
 class _Panel extends ConsumerWidget {
@@ -415,6 +430,8 @@ class _Panel extends ConsumerWidget {
           fill: colors.surfaceScreenCompact,
           border: colors.borderLight,
           isDark: colors.isDark,
+          pageColors: colors.isDark ? null : colors,
+          screen: MediaQuery.sizeOf(context),
         ),
         child: Padding(
           padding: const EdgeInsets.only(right: 1),
@@ -485,7 +502,8 @@ class _Panel extends ConsumerWidget {
                   Container(
                     padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + padding.bottom),
                     decoration: BoxDecoration(
-                      color: colors.surfaceScreenCompact,
+                      // Light: the panel's page gradient shows through.
+                      color: colors.isDark ? colors.surfaceScreenCompact : null,
                       border: Border(top: BorderSide(color: colors.borderLight)),
                     ),
                     child: Column(

@@ -132,7 +132,7 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
       );
     }
 
-    Widget body;
+    late final Widget body;
     if (activityJoin) {
       final rawTitle = n.title?.trim();
       final genericTitle = rawTitle == null ||
@@ -194,33 +194,6 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
           ),
         ],
       );
-    } else {
-      body = Text.rich(
-        TextSpan(
-          style: MeetifyyFonts.interStyle(
-            size: 14.08,
-            height: 1.4,
-            color: colors.textMain,
-          ),
-          children: [
-            if (!moderation)
-              TextSpan(
-                text: '$actorName ',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-                recognizer: _actorTap,
-              ),
-            TextSpan(text: actionText),
-            if (timeStr.isNotEmpty)
-              TextSpan(
-                text: ' • $timeStr',
-                style: MeetifyyFonts.interStyle(
-                  size: 12.48,
-                  color: colors.textMuted,
-                ),
-              ),
-          ],
-        ),
-      );
     }
 
     Widget? trailing;
@@ -232,6 +205,54 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
       );
     } else if (thumbRef != null) {
       trailing = _PostThumb(thumbRef: thumbRef);
+    }
+
+    if (!activityJoin) {
+      final sentence = TextSpan(
+        style: MeetifyyFonts.interStyle(
+          size: 14.08,
+          height: 1.4,
+          color: colors.textMain,
+        ),
+        children: [
+          if (!moderation)
+            TextSpan(
+              text: '$actorName ',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+              recognizer: _actorTap,
+            ),
+          TextSpan(text: actionText),
+          // Inline when the row has the width to itself.
+          if (trailing == null && timeStr.isNotEmpty)
+            TextSpan(
+              text: ' • $timeStr',
+              style: MeetifyyFonts.interStyle(
+                size: 12.48,
+                color: colors.textMuted,
+              ),
+            ),
+        ],
+      );
+      body = trailing == null
+          ? Text.rich(sentence)
+          // Beside a Follow button or a thumbnail the sentence gets up to
+          // three clean lines and the date its own line, instead of wrapping
+          // into a narrow column with the date stranded at the end.
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text.rich(sentence, maxLines: 3, overflow: TextOverflow.ellipsis),
+                if (timeStr.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    timeStr,
+                    maxLines: 1,
+                    style: MeetifyyFonts.interStyle(size: 12.48, height: 1.3, color: colors.textMuted),
+                  ),
+                ],
+              ],
+            );
     }
 
     return Pressable(

@@ -18,6 +18,10 @@ abstract final class Radii {
 
   /// A community card's corner, concentric with its 52 px icon plus 14 px padding.
   static const double communityCard = 22;
+
+  /// A post card's corner on the Home feed, and the cards that match it (the
+  /// search pages' results).
+  static const double postCard = 24;
 }
 
 /// `--shadow-sm/-md/-lg/-premium`, light and dark, converted with [cssShadow].

@@ -17,7 +17,7 @@ class FloatingGlassCard extends StatelessWidget {
   const FloatingGlassCard({
     super.key,
     required this.child,
-    this.radius = 24.0,
+    this.radius = Radii.postCard,
     this.fixedSheenHeight,
     this.clipChild = true,
     this.showShadow = true,

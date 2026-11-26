@@ -317,7 +317,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                         ),
                         children: [
                           if (isLoading)
-                            const CommunityRowSkeleton(count: 6)
+                            const CommunityRowSkeleton(count: 6, radius: Radii.postCard)
                           else if (!showingSuggestions &&
                               state.error != null &&
                               list.isEmpty)
@@ -379,6 +379,8 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                                 child: CommunityRow(
                                   key: ValueKey(list[index].id),
                                   community: list[index],
+                                  // Search pages match the Home feed's post cards.
+                                  radius: Radii.postCard,
                                 ),
                               ),
                             );

@@ -15,10 +15,14 @@ import 'community_avatar.dart';
 /// same fixed `85.2 px` height (`64 px` icon + `9.6 px` top/bottom padding +
 /// the `0.5 px` border) with `22 px` (`Radii.communityCard`) corners.
 class CommunityRow extends StatelessWidget {
-  const CommunityRow({super.key, required this.community, this.onTap});
+  const CommunityRow({super.key, required this.community, this.onTap, this.radius = Radii.communityCard});
 
   final CommunitySummary community;
   final VoidCallback? onTap;
+
+  /// The card's corner: [Radii.communityCard] in the lists, the post card's
+  /// on the search page.
+  final double radius;
 
   /// The card's fixed height.
   static const double height = 85.2;
@@ -34,7 +38,7 @@ class CommunityRow extends StatelessWidget {
             rawDesc.trim() != community.name.trim())
         ? toSummaryText(rawDesc)
         : '';
-    final cardRadius = BorderRadius.circular(Radii.communityCard);
+    final cardRadius = BorderRadius.circular(radius);
 
     return Pressable(
       onTap: onTap ??

@@ -221,4 +221,45 @@ void main() {
       });
     }
   });
+
+  testWidgets('a trigger that opens a menu on every tap toggles it, never stacks one on another', (tester) async {
+    _phone(tester);
+    await _app(
+      tester,
+      Builder(
+        builder: (context) => Stack(
+          children: [
+            Positioned.fromRect(
+              rect: _trigger,
+              child: Builder(
+                builder: (trigger) => GestureDetector(
+                  key: const Key('badge'),
+                  behavior: HitTestBehavior.opaque,
+                  // As the campus representative badge does: open, every tap.
+                  onTap: () {
+                    final box = trigger.findRenderObject()! as RenderBox;
+                    showPopoverMenu(
+                      context: trigger,
+                      anchor: box.localToGlobal(Offset.zero) & box.size,
+                      children: const [Text('Representative')],
+                    ).ignore();
+                  },
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('badge')));
+    await tester.pumpAndSettle();
+    expect(find.text('Representative'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('badge')));
+    await tester.pumpAndSettle();
+    expect(find.text('Representative'), findsNothing, reason: 'the second tap closes it');
+    await tester.tap(find.byKey(const Key('badge')));
+    await tester.pumpAndSettle();
+    expect(find.text('Representative'), findsOneWidget, reason: 'one menu, not a stack');
+  });
 }

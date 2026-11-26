@@ -29,7 +29,7 @@ class SearchResultShell extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Radii.postCard),
         border: Border.all(color: colors.border, width: 0.75),
       ),
       clipBehavior: Clip.antiAlias,
@@ -607,7 +607,7 @@ class SearchSkeleton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14.4),
             decoration: BoxDecoration(
               color: colors.bgWhite,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(Radii.postCard),
               border: Border.all(color: colors.border, width: 0.75),
             ),
             child: const Row(

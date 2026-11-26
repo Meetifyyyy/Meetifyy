@@ -4,9 +4,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 /// Skeleton placeholder list for communities directory & search (`CommunityRowSkeleton.jsx`):
 /// solid pulsing `85.2 px` card with `22 px` (`Radii.communityCard`) corners.
 class CommunityRowSkeleton extends StatelessWidget {
-  const CommunityRowSkeleton({super.key, this.count = 4});
+  const CommunityRowSkeleton({super.key, this.count = 4, this.radius = Radii.communityCard});
 
   final int count;
+
+  /// As [CommunityRow.radius].
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -18,15 +21,15 @@ class CommunityRowSkeleton extends StatelessWidget {
           if (i > 0) const SizedBox(height: 8),
           DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.communityCard),
+              borderRadius: BorderRadius.circular(radius),
               border: Border.all(color: colors.border, width: 0.5),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(Radii.communityCard),
-              child: const Skeleton(
+              borderRadius: BorderRadius.circular(radius),
+              child: Skeleton(
                 width: double.infinity,
                 height: 85.2,
-                radius: Radii.communityCard,
+                radius: radius,
               ),
             ),
           ),

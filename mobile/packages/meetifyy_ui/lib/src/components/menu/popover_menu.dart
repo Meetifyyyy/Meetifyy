@@ -65,8 +65,9 @@ const double _edge = 8;
 ///
 /// A press anywhere else closes it **and still reaches what it landed on**,
 /// as the web closes on `pointerdown` without swallowing the press; a press
-/// inside [exclude] (the trigger, which toggles the menu itself) is ignored.
-/// Back closes it. It opens with a spring stretch out of the point that opened
+/// inside [exclude] (the trigger) is ignored, and pressing the trigger of
+/// the open menu again closes it rather than stacking a second one (the
+/// trigger's whole 48 dp touch area counts as the trigger). Back closes it. It opens with a spring stretch out of the point that opened
 /// it and shrinks back into it.
 Future<void> showPopoverMenu({
   required BuildContext context,
@@ -79,10 +80,18 @@ Future<void> showPopoverMenu({
   required List<Widget> children,
 }) {
   assert((anchor == null) != (point == null), 'give exactly one of anchor and point');
+  final trigger = _touchArea(exclude ?? anchor);
+  // The same trigger again: it toggles. A badge or icon that simply opens a
+  // menu on every tap would otherwise stack one menu on another.
+  final open = PopoverMenuRoute._latest;
+  if (trigger != null && open != null && !open._leaving && open.exclude == trigger) {
+    open.close();
+    return open.completed;
+  }
   final route = PopoverMenuRoute(
     point: point ?? Offset(align == PopoverMenuAlign.start ? anchor!.left - _gap : anchor!.right - _gap, anchor.bottom),
     flipY: anchor?.top,
-    exclude: exclude ?? anchor,
+    exclude: trigger,
     size: size,
     semanticLabel: semanticLabel,
     reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
@@ -90,6 +99,17 @@ Future<void> showPopoverMenu({
   );
   Navigator.of(context, rootNavigator: true).push(route).ignore();
   return route.completed;
+}
+
+/// [rect] grown to the 48 dp touch area its control answers in (TouchTarget),
+/// so a press in that margin counts as the trigger too.
+Rect? _touchArea(Rect? rect) {
+  if (rect == null) return null;
+  return Rect.fromCenter(
+    center: rect.center,
+    width: math.max(rect.width, kMinTouchTarget),
+    height: math.max(rect.height, kMinTouchTarget),
+  );
 }
 
 /// Inside a menu: [PopoverMenu.of] closes it.
@@ -116,6 +136,9 @@ class PopoverMenuRoute extends TransitionRoute<void> {
 
   static int _activeMenus = 0;
 
+  /// The most recently opened menu, for the trigger toggle.
+  static PopoverMenuRoute? _latest;
+
   /// True while any popover menu is installed (open or closing), so modal
   /// sheets opened from a menu item avoid freezing the closing menu into their
   /// backdrop snapshot.
@@ -138,6 +161,7 @@ class PopoverMenuRoute extends TransitionRoute<void> {
       _counted = true;
       _activeMenus++;
     }
+    _latest = this;
   }
 
   @override
@@ -146,6 +170,7 @@ class PopoverMenuRoute extends TransitionRoute<void> {
       _counted = false;
       _activeMenus = math.max(0, _activeMenus - 1);
     }
+    if (identical(_latest, this)) _latest = null;
     super.dispose();
   }
 

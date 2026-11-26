@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:meetifyy/shared/social/follow_button.dart';
 import 'package:meetifyy/app/navigation/intent_router_host.dart';
 import 'package:meetifyy/core/config/app_config.dart';
 import 'package:meetifyy/core/feedback/toasts.dart';
@@ -770,6 +771,24 @@ void main() {
       final tiles = tester.widgetList<NotificationTile>(find.byType(NotificationTile));
       expect(tiles, hasLength(2));
       expect(tiles.every((t) => !t.showDivider), isTrue);
+
+      // A row with a Follow button: the sentence keeps its lines and the date
+      // gets its own line under it, instead of wrapping into a narrow column
+      // with the date stranded at its end (owner, 2026-11-26).
+      final followTile = find.ancestor(of: find.byType(FollowButton), matching: find.byType(NotificationTile));
+      final sentence = find.descendant(
+        of: followTile,
+        matching: find.textContaining('Rohan', findRichText: true),
+      );
+      expect(sentence, findsOneWidget);
+      expect(tester.widget<RichText>(sentence).text.toPlainText(), isNot(contains('•')));
+      final date = find.descendant(
+        of: followTile,
+        matching: find.byWidgetPredicate((w) => w is Text && w.data != null && w.data!.isNotEmpty),
+      ).evaluate().where((e) => find.descendant(of: find.byType(FollowButton), matching: find.byWidget(e.widget)).evaluate().isEmpty);
+      expect(date, hasLength(1));
+      expect(tester.getTopLeft(find.byWidget(date.single.widget)).dy, greaterThan(tester.getBottomLeft(sentence).dy - 1));
+      expect(tester.getSize(find.byType(FollowButton)).width, greaterThan(60), reason: 'the button is not squashed');
       // `.item { padding: 0.55rem 1rem }`: one-line rows are 57.8 px apart in
       // the Capacitor app on the I2208 (2026-11-25); they were 62.2 here.
       expect(tester.getSize(find.byType(NotificationTile).first).height, closeTo(57.8, 1));
