@@ -160,7 +160,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       _walkChoreo.value = passFocused
           ? const MascotChoreography(
               bodyTiltDeg: 2.6,
-              bodyYaw: 0.10,
+              bodyYaw: 0.30,
               squashX: 0.985,
               squashY: 1.015,
               expression: MascotExpression.shy,
@@ -181,27 +181,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final p = _settle.value;
     // Walk footsteps from 0.0 -> 0.56 as mascot trots smoothly over to the side
     // wall with an eager rightward body turn and friendly open eyes.
-    if (p > 0.001 && p < 0.56) {
-      final walkP = (p / 0.56).clamp(0.0, 1.0);
-      final env = math.sin(walkP * math.pi);
-      final stride = math.sin(walkP * math.pi * 3.0);
-      _walkChoreo.value = MascotChoreography(
-        gazeX: 0.65 * env,
-        gazeY: -0.06,
-        hopY: -5.2 * stride.abs() * env,
-        leftFootLift: math.max(0.0, stride) * -6.0 * env,
-        rightFootLift: math.max(0.0, -stride) * -6.0 * env,
-        bodyTiltDeg: 4.8 * env,
-        bodyYaw: 0.36 * env,
-        leftArmDeg: stride * 10.0 * env,
-        rightArmDeg: -stride * 10.0 * env,
-        expression: p >= 0.30 ? MascotExpression.shy : MascotExpression.warm,
-      );
-    } else if (_eyesClosed) {
+    if (_eyesClosed) {
       final target = _passwordFocused
           ? const MascotChoreography(
               bodyTiltDeg: 2.6,
-              bodyYaw: 0.10,
+              bodyYaw: 0.30,
               squashX: 0.985,
               squashY: 1.015,
               expression: MascotExpression.shy,
@@ -267,7 +251,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ? (_passwordFocused
               ? const MascotChoreography(
                   bodyTiltDeg: 2.6,
-                  bodyYaw: 0.10,
+                  bodyYaw: 0.30,
                   squashX: 0.985,
                   squashY: 1.015,
                   expression: MascotExpression.shy,
@@ -796,7 +780,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             // the opening screen's rightward companion step onto the meadow
             // ridge and trots right up to the grounded 3D stone side wall!
             final routeProgress = PageTransitionScope.maybeOf(context)?.progress;
-            final startLeft = w * 0.34 - mascotSize * 0.5;
             final wallLeft = math.max(
               w * 0.52,
               w - 28.0 - mascotSize * 0.87,
@@ -867,15 +850,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     final p = _settle.value;
                                     final rp =
                                         (routeProgress?.value ?? 1.0).clamp(0.0, 1.0);
-                                    final walkT = Curves.easeOutCubic.transform(
-                                      (p / 0.56).clamp(0.0, 1.0),
-                                    );
                                     final entryDx = -(1.0 - rp) * w * 0.14;
                                     final entryDy = (1.0 - rp) * 16.0;
                                     final entryScale = 1.0 + (1.0 - rp) * 0.16;
 
                                     final mascotLeft =
-                                        ui.lerpDouble(startLeft, wallLeft, walkT)! +
+                                        // Stands by the wall from the start: the
+                                        // walk over with hops read as jumping
+                                        // (owner, 2026-11-26).
+                                        wallLeft +
                                             entryDx;
                                     final mascotCenterX =
                                         mascotLeft + mascotSize * 0.5;
