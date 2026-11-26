@@ -180,12 +180,36 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   /// touch lands on content scrolled away from its top.
   final _scrolls = <BuildContext, ScrollMetrics>{};
 
+  /// How much of the status bar lies over this pull's top edge on screen.
+  ///
+  /// The ring must come out at the content's top edge, or below the status
+  /// bar when the content runs beneath it. That was read from
+  /// `MediaQuery.padding.top`, which says what the SCREEN's top inset is, not
+  /// whether this box reaches it: under a fixed header (Campus, Events,
+  /// Directory, Confessions) the padding still carried the status bar, and
+  /// the ring came out that far down inside the content. Measured instead,
+  /// from where the box actually is.
+  double _statusOverlap = 0;
+
+  void _measureEdge() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final status = MediaQueryData.fromView(View.of(context)).padding.top;
+    final overlap = math.max(0.0, status - top);
+    if ((overlap - _statusOverlap).abs() > 0.5) {
+      setState(() => _statusOverlap = overlap);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     widget.controller?._state = this;
     _distance.addListener(_syncProgressFromDistance);
     _fade.addStatusListener(_handleFadeStatus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureEdge());
   }
 
   void _syncProgressFromDistance() {
@@ -294,6 +318,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   }
 
   Future<void> _trigger(Future<void> Function()? reload) {
+    _measureEdge();
     if (!widget.enabled) return (reload ?? widget.onRefresh)();
     return _runRefresh(reload);
   }
@@ -319,6 +344,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   }
 
   void _onStart() {
+    _measureEdge();
     _active = true;
     final current = math.max(0.0, _distance.value);
     if (current > 0.5) {
@@ -369,7 +395,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   Widget build(BuildContext context) {
     final colors = context.colors;
     final width = MediaQuery.sizeOf(context).width;
-    final edge = math.max(widget.topOffset, MediaQuery.paddingOf(context).top);
+    final edge = math.max(widget.topOffset, _statusOverlap);
     final dial = RefreshRing(
       progress: _progress,
       armed: _phase == PullPhase.ready,

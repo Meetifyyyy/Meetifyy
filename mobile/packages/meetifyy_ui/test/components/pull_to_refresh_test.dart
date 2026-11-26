@@ -330,6 +330,46 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('under a fixed header it comes out at the content, not a status bar lower', (tester) async {
+      // Campus, Events, Directory, Confessions: a 120 px header has taken the
+      // status bar, but the padding below it still says 30. The ring used to
+      // start 30 px down inside the list.
+      usePhone(tester, top: 30, bottom: 0);
+      await tester.pumpWidget(WidgetsApp(
+        color: const Color(0xFF000000),
+        builder: (context, _) => MeetifyyTheme(
+          data: MeetifyyThemeData.dark,
+          child: ScrollConfiguration(
+            behavior: const MeetifyyScrollBehavior(),
+            child: Column(
+              children: [
+                const SizedBox(height: 120),
+                Expanded(
+                  child: PullToRefresh(
+                    onRefresh: () async {},
+                    child: ListView.builder(
+                      itemCount: 40,
+                      itemBuilder: (context, i) => SizedBox(height: 60, child: Text('Row $i')),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      final gesture = await tester.startGesture(tester.getTopLeft(find.text('Row 0')) + const Offset(20, 10));
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final clip = tester.getRect(find.ancestor(of: find.byType(RefreshRing), matching: find.byType(ClipRect)).first);
+      expect(clip.top, 120, reason: 'the top edge of the pull, under the header');
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('one ring size, and no round backing, on every pull', (tester) async {
       usePhone(tester, top: 30, bottom: 0);
       await tester.pumpWidget(screen());
