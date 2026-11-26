@@ -26,7 +26,7 @@ as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 | P9 Campus | **Signed off (G9, 2026-11-25)** | G9 |
 | P10 Crew and Instant Match | **Signed off (G10, 2026-11-25)** | G10 |
 | P11 Settings | **Signed off (G11, 2026-11-25)** | G11 |
-| P12 Hardening and release | **Built; release candidate waits for the owner** (the opening and auth screens are still being redesigned, G1/G3) | Release candidate |
+| P12 Hardening and release | **Done: release candidate approved by the owner (2026-11-26)**; the opening and auth screens are still being redesigned (G1/G3) | Release candidate |
 
 ## G1 review (ready 2026-11-18)
 
@@ -295,7 +295,7 @@ Not done on the phone: a system font-size change (the phone's font setting is
 left alone, K-01); the large-text fixes are proven by the sweep, which measures
 with the phone's fonts, screen and density.
 
-## P12 Hardening and release: built (2026-11-26, waiting for the owner's release-candidate approval)
+## P12 Hardening and release: done (release candidate approved by the owner, 2026-11-26)
 
 | Item | State | Evidence |
 |---|---|---|
