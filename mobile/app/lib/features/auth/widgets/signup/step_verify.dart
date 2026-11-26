@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -113,9 +114,8 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       });
     } catch (error) {
       if (!mounted) return;
-      final msg = error.toString().trim();
       setState(() {
-        _error = msg.isNotEmpty ? msg : 'Failed to resend code. Please try again.';
+        _error = verifyErrorMessage(error, fallback: 'Failed to resend code. Please try again.');
       });
     }
   }
@@ -131,10 +131,9 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       // Latch stays true until step swaps out cleanly.
     } catch (error) {
       if (!mounted) return;
-      final msg = error.toString().trim();
       setState(() {
         _verifying = false;
-        _error = msg.isNotEmpty ? msg : 'Incorrect code. Please try again.';
+        _error = verifyErrorMessage(error);
       });
     }
   }
@@ -323,4 +322,16 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       ],
     );
   }
+}
+
+/// What the code step tells the user when checking a code fails: never an
+/// exception's own text (an HttpFailure printed itself as
+/// "HttpFailure(403, otp_expired): ...").
+String verifyErrorMessage(Object error, {String fallback = 'Incorrect code. Please try again.'}) {
+  return switch (error) {
+    SignupVerificationException(:final message) when message.trim().isNotEmpty => message,
+    NetworkFailure() || TimeoutFailure() => "We couldn't reach Meetifyy. Check your connection and try again.",
+    HttpFailure(:final message) when message.trim().isNotEmpty && !message.startsWith('API error ') => message,
+    _ => fallback,
+  };
 }
