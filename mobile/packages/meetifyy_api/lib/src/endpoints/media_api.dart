@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import '../api_client.dart';
 import '../transport/api_failure.dart';
 import '../transport/json_reader.dart';
+import '../transport/keep_alive_adapter.dart';
 
 /// What `POST /api/media/presigned-url` answers with.
 @immutable
@@ -66,13 +67,13 @@ class UploadedMedia {
 class MediaApi {
   MediaApi(this._client, {Dio? external})
       : _external = external ??
-            Dio(
+            (Dio(
               BaseOptions(
                 connectTimeout: const Duration(seconds: 15),
                 sendTimeout: const Duration(seconds: 60),
                 receiveTimeout: const Duration(seconds: 30),
               ),
-            );
+            )..httpClientAdapter = keepAliveAdapter());
 
   final ApiClient _client;
   final Dio _external;

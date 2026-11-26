@@ -308,7 +308,7 @@ None — all routes in `app_router.dart` now render real screens (`0` `Placehold
 | S3 image cache | Done 2026-11-18 (SVG sources added, D-058) | No image package: a custom `MediaImage` keyed by media key (signed URLs change hourly) walks the web's own fallback chains, keeps bytes on disk (LRU, 200 MB) so pictures show offline, and sends the bearer token only to our API (D-050). Device timing pending. |
 | S4 chat list | Done 2026-11-23 | Reversed bottom-anchored `CustomScrollView` (`MessageList`) keeps newest messages at scroll offset `0` and prepends older pages upward without viewport jumps; multi-hop `GlobalObjectKey` seek (`jumpToMessage`) + `1800 ms` highlight pulse handles deep reply jumps cleanly; `KeyboardInset.of` reads sit inside isolated `Builder` wrappers so keyboard frames never rebuild the message list (D-091). |
 | S5 video pool | Done 2026-11-22 | `FeedVideoRegistry` (`core/media/video_pool.dart`) enforces a single-active-player policy with `PlaybackPriority` (`feed < voice < viewer`), pausing inline feed video when another plays or when `showMediaViewer` opens (`app/test/core/query/p4_query_and_drafts_test.dart`). |
-| S6 Cronet adapter | Not started | |
+| S6 Cronet adapter | Done 2026-11-26 | Not adopted. Bench app on the I2208, dev API `GET /api/app/version`, interleaved: one request p50 222 ms (Dio default) / 150 ms (Cronet) / 90 ms (dart:io with a 15 s idle timeout); four at once 285 / 192 / 149 ms. Dio's 3 s idle timeout was the cause; every client now keeps connections 15 s (D-107). |
 
 ## Screen sign-off tracker
 

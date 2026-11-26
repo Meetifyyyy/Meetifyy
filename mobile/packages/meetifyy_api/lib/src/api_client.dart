@@ -7,6 +7,7 @@ import 'transport/json_reader.dart';
 import 'transport/refresh_coordinator.dart';
 import 'transport/request_flags.dart';
 import 'transport/session_credentials.dart';
+import 'transport/keep_alive_adapter.dart';
 
 /// Decodes a response body into a model; throws [FormatException] (usually
 /// [JsonShapeError]) when the shape is wrong.
@@ -47,10 +48,10 @@ class ApiClient {
     // never recurse into the 401 handling it serves.
     final refreshDio = Dio(base())..interceptors.add(NativeIdentityInterceptor(config.userAgent));
     final dio = Dio(base());
-    if (adapter != null) {
-      refreshDio.httpClientAdapter = adapter;
-      dio.httpClientAdapter = adapter;
-    }
+    // One connection pool for both, kept open between requests (S6).
+    final transport = adapter ?? keepAliveAdapter();
+    refreshDio.httpClientAdapter = transport;
+    dio.httpClientAdapter = transport;
     final refresh = RefreshCoordinator(
       dio: refreshDio,
       credentials: credentials,

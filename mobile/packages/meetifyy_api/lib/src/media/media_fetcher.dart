@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../api_client.dart';
 import '../transport/api_failure.dart';
+import '../transport/keep_alive_adapter.dart';
 
 /// Downloads media bytes. Our own `/api/media/` URLs go through the API
 /// client, so they carry the bearer token and the native identity and renew
@@ -13,11 +14,11 @@ import '../transport/api_failure.dart';
 class MediaFetcher {
   MediaFetcher(this._client, {Dio? external})
       : _external = external ??
-            Dio(BaseOptions(
+            (Dio(BaseOptions(
               responseType: ResponseType.bytes,
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
-            ));
+            ))..httpClientAdapter = keepAliveAdapter());
 
   final ApiClient _client;
   final Dio _external;

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../transport/api_failure.dart';
 import '../transport/json_reader.dart';
+import '../transport/keep_alive_adapter.dart';
 
 /// The session Supabase answers a verified code with.
 class ProviderSession {
@@ -28,7 +29,7 @@ class SupabaseAuthApi {
             contentType: Headers.jsonContentType,
           ),
         ) {
-    if (adapter != null) _dio.httpClientAdapter = adapter;
+    _dio.httpClientAdapter = adapter ?? keepAliveAdapter();
   }
 
   final Dio _dio;
