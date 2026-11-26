@@ -78,30 +78,31 @@ class CampusBannerHeader extends StatelessWidget {
   final VoidCallback onOpenCommunities;
 
   /// Owner's shape (2026-11-26): the crimson runs the full width down to
-  /// just above the button row, then on the left steps down past the Events
-  /// pill along a diagonal; every corner is rounded. Confessions sits beyond
-  /// the step, on the page. Directory and Communities are no longer here.
+  /// just above the button row, then on the left half steps down around the
+  /// Events button along a diagonal at the centre; every corner is rounded.
+  /// Confessions fills the right half, on the page. Directory and Communities
+  /// are no longer here.
   static const double _sidePad = 16;
   static const double _pillGap = 12; // title row to the button row
   static const double _stepAbovePills = 8; // the right edge ends this far above them
   static const double _belowPills = 10; // the left tab ends this far below Events
-  static const double _stepRise = 40; // horizontal run of the diagonal
-  static const double _afterEvents = 14; // Events to the foot of the diagonal
+  static const double _stepRun = 28; // horizontal run of the diagonal, centred
+  static const double _beside = 10; // a button to the diagonal
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final textScaler = MediaQuery.textScalerOf(context);
-    final events = _HubNavPill.measure(emoji: '🎟️', label: 'Events', textScaler: textScaler);
-    final footX = _sidePad + events.width + _afterEvents;
-    final topX = footX + _stepRise;
     return SystemBarsRegion(
       dark: true,
-      child: CustomPaint(
+      child: LayoutBuilder(builder: (context, constraints) {
+        final mid = constraints.maxWidth / 2;
+        final footX = mid - _stepRun / 2;
+        final topX = mid + _stepRun / 2;
+        return CustomPaint(
         painter: _BannerShapePainter(
           footX: footX,
           topX: topX,
-          pillHeight: events.height,
+          pillHeight: _HubButton.height,
           stepAbovePills: _stepAbovePills,
           belowPills: _belowPills,
         ),
@@ -162,25 +163,23 @@ class CampusBannerHeader extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: _pillGap),
+              // Two equal halves either side of the centred diagonal.
               Row(
                 children: [
-                  _HubNavPill(
-                    emoji: '🎟️',
-                    label: 'Events',
-                    onTap: onOpenEvents,
-                  ),
-                  // Confessions at the right edge, on the page (the owner's
-                  // circle); never closer to the step than a small gap.
-                  SizedBox(width: topX - footX + _afterEvents + 6),
                   Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _HubNavPill(
-                        emoji: '🤫',
-                        label: 'Confessions',
-                        onTap: onOpenConfessions,
-                        onPage: true,
-                      ),
+                    child: _HubButton(
+                      emoji: '🎟️',
+                      label: 'Events',
+                      onTap: onOpenEvents,
+                    ),
+                  ),
+                  const SizedBox(width: _stepRun + 2 * _beside),
+                  Expanded(
+                    child: _HubButton(
+                      emoji: '🤫',
+                      label: 'Confessions',
+                      onTap: onOpenConfessions,
+                      onPage: true,
                     ),
                   ),
                 ],
@@ -188,7 +187,8 @@ class CampusBannerHeader extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      );
+      }),
     );
   }
 }
@@ -290,43 +290,23 @@ class _BannerShapePainter extends CustomPainter {
       old.belowPills != belowPills;
 }
 
-class _HubNavPill extends StatelessWidget {
-  const _HubNavPill({
+/// One of the two hub buttons, filling its half: an emoji on a tile and the
+/// label. On the crimson (Events) it is a dark glassy fill; on
+/// the page (Confessions) solid crimson, so it reads in both themes.
+class _HubButton extends StatelessWidget {
+  const _HubButton({
     required this.emoji,
     required this.label,
     required this.onTap,
     this.onPage = false,
   });
 
+  static const double height = 46;
+
   final String emoji;
   final String label;
   final VoidCallback onTap;
-
-  /// Off the crimson, on the page: a solid crimson pill so it reads in both
-  /// themes.
   final bool onPage;
-
-  static TextStyle _emojiStyle() => MeetifyyFonts.interStyle(size: 13.6, height: 1.1);
-  static TextStyle _labelStyle() => MeetifyyFonts.interStyle(
-        size: 12,
-        weight: FontWeight.w600,
-        color: const Color.fromRGBO(255, 255, 255, 0.9),
-      );
-
-  /// The pill's size for [label], as laid out below (padding 12 / 4, a 5 px
-  /// gap, a 1.5 px border, at least 34 tall), at [textScaler].
-  static Size measure({required String emoji, required String label, required TextScaler textScaler}) {
-    TextPainter run(String text, TextStyle style) =>
-        TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: textScaler)
-          ..layout();
-    final e = run(emoji, _emojiStyle());
-    final l = run(label, _labelStyle());
-    final width = 12 + e.width + 5 + l.width + 12 + 3;
-    final height = [34.0, e.height + 8 + 3, l.height + 8 + 3].reduce((a, b) => a > b ? a : b);
-    e.dispose();
-    l.dispose();
-    return Size(width.ceilToDouble(), height);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -334,22 +314,47 @@ class _HubNavPill extends StatelessWidget {
       onTap: onTap,
       semanticLabel: label,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 34),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        height: height,
+        padding: const EdgeInsets.fromLTRB(6, 6, 10, 6),
         decoration: BoxDecoration(
-          color: onPage ? campusCrimsonColor : const Color.fromRGBO(0, 0, 0, 0.2),
-          borderRadius: BorderRadius.circular(999),
+          color: onPage ? campusCrimsonColor : const Color.fromRGBO(0, 0, 0, 0.24),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: const Color.fromRGBO(255, 255, 255, 0.25),
-            width: 1.5,
+            color: Color.fromRGBO(255, 255, 255, onPage ? 0.10 : 0.16),
           ),
+          boxShadow: onPage
+              ? const [BoxShadow(color: Color.fromRGBO(143, 12, 19, 0.28), blurRadius: 12, offset: Offset(0, 4))]
+              : null,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(emoji, style: _emojiStyle()),
-            const SizedBox(width: 5),
-            Text(label, style: _labelStyle()),
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color.fromRGBO(255, 255, 255, 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(emoji, style: MeetifyyFonts.interStyle(size: 16, height: 1.1)),
+            ),
+            const SizedBox(width: 9),
+            // Never cut: a long label or large text shrinks to fit its half.
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: MeetifyyFonts.interStyle(
+                    size: 14,
+                    weight: FontWeight.w700,
+                    color: const Color(0xFFFFFFFF),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

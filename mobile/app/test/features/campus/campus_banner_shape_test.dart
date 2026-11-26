@@ -55,7 +55,7 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('Events sits in the crimson tab, Confessions on the page beyond the step (${brightness.name})', (tester) async {
+    testWidgets('Events fills the crimson half, Confessions the page half (${brightness.name})', (tester) async {
       await pump(tester, brightness);
       expect(find.text('Directory'), findsNothing);
       expect(find.text('Communities'), findsNothing);
@@ -63,7 +63,10 @@ void main() {
       final confessions = tester.getRect(find.ancestor(of: find.text('Confessions'), matching: find.byType(Container)).first);
       final banner = tester.getRect(find.byKey(const Key('banner')));
       expect(events.left, 16);
-      expect(confessions.left, greaterThan(events.right + 40), reason: 'beyond the diagonal');
+      expect(confessions.left, greaterThan(events.right + 28), reason: 'beyond the diagonal');
+      expect(events.width, closeTo(confessions.width, 0.5), reason: 'two equal halves');
+      expect((events.right + confessions.left) / 2, closeTo(banner.width / 2, 0.5), reason: 'split at the centre');
+      expect(events.height, 46);
       expect(confessions.right, banner.width - 16, reason: 'at the right edge, as sketched');
       expect(confessions.top, events.top, reason: 'one row');
 
