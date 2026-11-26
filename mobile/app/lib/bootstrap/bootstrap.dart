@@ -4,13 +4,19 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/error_fallback.dart';
 import '../app/meetifyy_app.dart';
+import '../app/router/app_router.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../shared/errors/error_screens.dart';
 import '../core/config/app_config.dart';
 import '../core/dev/dev_tools.dart';
 import '../core/lifecycle/first_frame_gate.dart';
 import '../core/lifecycle/frame_report.dart';
 import '../core/lifecycle/launch_marks.dart';
 import '../core/network/api_provider.dart';
+import '../core/observability/error_reporting.dart';
 import '../core/query/query_retry.dart';
 import '../core/realtime/realtime_service.dart';
 import '../core/session/session_controller.dart';
@@ -31,12 +37,28 @@ import '../core/version/version_gate.dart';
 /// natively while the engine started and answered off the main thread. After the first frame: the
 /// launch refresh, in the foreground. The first frame itself is held until the
 /// first screen has its essentials (FirstFrameGate). The version gate checks
-/// as the app starts (UpdateGate); realtime starts after the first frame;
-/// error reporting joins as it is built.
+/// as the app starts (UpdateGate); realtime starts after the first frame.
+///
+/// Errors: every uncaught error is held from the first line and reported to
+/// Sentry once it starts, after the first frame (ErrorReporting). A start-up
+/// that fails shows the critical error screen instead of a frozen splash.
 Future<void> bootstrap() async {
   LaunchMarks.start();
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  ErrorReporting.errorWidgetFor = errorFallback;
+  ErrorReporting.installEarly();
   final gate = FirstFrameGate.hold(binding);
+  try {
+    await _start(binding, gate);
+  } catch (error, stack) {
+    ErrorReporting.report(error, stack);
+    runApp(const _CriticalErrorApp(onRetry: bootstrap));
+    gate.firstBuildDone();
+  }
+}
+
+/// The launch itself; any failure here lands on the critical error screen.
+Future<void> _start(WidgetsBinding binding, FirstFrameGate gate) async {
   final config = AppConfig.fromEnvironment();
   // One call, answered off the main thread from values decrypted while the
   // engine started (SessionVault): theme, session, profile, version.
@@ -86,6 +108,43 @@ Future<void> bootstrap() async {
     // Realtime for as long as the app runs: connected while someone is signed
     // in, from after the first frame (the web loads it after the session too).
     container.listen(realtimeProvider, (_, _) {});
+    // Error reporting, off the launch path (docs/OBSERVABILITY.md): the
+    // signed-in account's id only, kept current.
+    final setup = SentrySetup.decide(
+      config,
+      version: version,
+      commit: const String.fromEnvironment('MEETIFYY_COMMIT'),
+      off: (reason) => debugPrint('[sentry] off: $reason'),
+    );
+    if (setup != null) {
+      unawaited(Future<void>.delayed(const Duration(seconds: 2), () async {
+        ErrorReporting.currentPath = () => container.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path;
+        await ErrorReporting.start(setup);
+        ErrorReporting.setUser(container.read(sessionControllerProvider).user?.id);
+        container.listen(sessionControllerProvider.select((s) => s.user?.id), (_, id) => ErrorReporting.setUser(id));
+      }));
+    }
   });
+}
+
+/// The app when it could not start (CriticalErrorScreen.jsx): Try Again and
+/// Go Home both start it again from the beginning.
+class _CriticalErrorApp extends StatelessWidget {
+  const _CriticalErrorApp({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    return WidgetsApp(
+      color: const Color(0xFF2563EB),
+      debugShowCheckedModeBanner: false,
+      builder: (context, _) => MeetifyyTheme(
+        data: MeetifyyThemeData.of(brightness),
+        child: CriticalErrorView(onRetry: () => unawaited(onRetry()), onHome: () => unawaited(onRetry())),
+      ),
+    );
+  }
 }
 

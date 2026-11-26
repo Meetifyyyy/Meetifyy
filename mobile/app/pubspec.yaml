@@ -31,6 +31,7 @@ dependencies:
   flutter_svg: ^2.4.0
   image_picker: ^1.2.4
   video_player: ^2.14.1
+  sentry_flutter: ^10.6.0
 
 dev_dependencies:
   meetifyy_test_support:
