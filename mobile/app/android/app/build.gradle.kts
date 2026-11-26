@@ -103,9 +103,12 @@ android {
 
     buildTypes {
         release {
-            // R8 is evaluated in Phase 12 with keep rules and a device smoke test.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8 (P12): shrinks, optimises and obfuscates the Java/Kotlin side.
+            // The Dart side is obfuscated by the build command
+            // (tool/release/build_release.sh: --obfuscate --split-debug-info).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
