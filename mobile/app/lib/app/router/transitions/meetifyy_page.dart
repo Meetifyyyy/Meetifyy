@@ -113,6 +113,11 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
   /// same way), for the effects whose look differs by direction.
   final ValueNotifier<PageMotion> _motion = ValueNotifier(PageMotion.settled);
 
+  /// Held by the page's [CentreContent] (NavChrome) when it moves its own
+  /// content, so this route's centre layer only fades the page and the fixed
+  /// chrome stays put.
+  final CentreHostClaim _centreClaim = CentreHostClaim();
+
   @override
   void install() {
     super.install();
@@ -148,6 +153,7 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     (controller ?? animation)?.removeStatusListener(_latchMotion);
     _progress.dispose();
     _motion.dispose();
+    _centreClaim.dispose();
     super.dispose();
   }
 
@@ -189,7 +195,7 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
       effect: _effect,
       progress: _progress,
       motion: _motion,
-      child: _page.child,
+      child: CentreTopClaimScope(claim: _centreClaim, child: _page.child),
     );
   }
 
@@ -205,7 +211,7 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     return switch (_effect) {
       PageEffect.none => child,
       PageEffect.slide => SlideTop(progress: _progress, child: child),
-      PageEffect.centre => CentreTop(progress: _progress, motion: _motion, child: child),
+      PageEffect.centre => CentreTop(progress: _progress, motion: _motion, claim: _centreClaim, child: child),
     };
   }
 

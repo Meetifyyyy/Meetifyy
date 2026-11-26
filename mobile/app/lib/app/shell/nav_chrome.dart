@@ -6,6 +6,7 @@ import '../../core/session/session_controller.dart';
 import '../../features/messages/messages.dart';
 import '../../shared/chrome/chrome_controller.dart';
 import '../../shared/widgets/user_avatar.dart';
+import '../router/transitions/centre_transition.dart';
 import '../router/routes.dart';
 import 'bottom_nav.dart';
 
@@ -73,7 +74,14 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
     final path = _router?.routerDelegate.currentConfiguration.uri.path;
     if (path == _path) return;
     _path = path;
-    _chrome.settle();
+    // Only for this page's own arrival (a tab switch, or coming back to it):
+    // a page being covered keeps its chrome as it was, or a nav scrolled away
+    // would snap back under the page opening over it. Checked after the
+    // frame, when the navigator has settled which route is on top.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ModalRoute.of(context)?.isCurrent ?? true) _chrome.settle();
+    });
   }
 
   void _onFocus() {
@@ -107,7 +115,12 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
   Widget build(BuildContext context) {
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final inset = viewPadding.bottom;
-    final page = NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child);
+    // The content is what the centre transition moves (scale, corners,
+    // shade); the nav and the launcher below are fixed chrome and stay where
+    // they are, only fading with the page (CentreHostClaim).
+    final page = CentreContent(
+      child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
+    );
     if (!widget.showNav) return ChromeScope(controller: _chrome, child: page);
 
     final navHeight = BottomNav.heightFor(inset);
@@ -152,11 +165,13 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
             // translateY(calc(100% + 24px)) on the shared chrome transition.
             child: ChromeSlide(
               distance: navHeight + 24,
-              child: BottomNav(
+              child: RepaintBoundary(
+                child: BottomNav(
                 activeIndex: widget.activeIndex,
                 onTab: widget.onTab,
                 unreadMessages: unreadMessages,
                 avatar: user == null ? null : UserAvatar(avatar: user.avatar, size: 28, name: user.shownName),
+                ),
               ),
             ),
           ),

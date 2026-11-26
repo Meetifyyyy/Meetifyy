@@ -85,6 +85,135 @@ abstract final class CentreGeometry {
       (dark ? closeScrimDark : closeScrimLight) * (1.0 - p.clamp(0.0, 1.0));
 }
 
+/// Whether a page draws its content's centre geometry itself.
+///
+/// A page that has fixed chrome (the bottom nav, the Instant Match button)
+/// puts [CentreContent] round its content. The scale, rounded corners and
+/// shade then apply to the content alone, and the chrome stays where it is,
+/// sharing only the page's fade. Two pages that both show the nav then
+/// cross-fade two identical navs in one place, which looks like one nav
+/// standing still; scaling the whole page instead drew two navs about 25 px
+/// apart sliding through each other.
+///
+/// The route-level [CentreTop] / [CentreUnder] read this at paint time, so it
+/// holds from the first frame of a transition without changing the tree.
+class CentreHostClaim extends ChangeNotifier {
+  int _hosts = 0;
+
+  /// Whether a [CentreContent] below draws the geometry.
+  bool get hosted => _hosts > 0;
+
+  void _claim() {
+    _hosts += 1;
+    if (_hosts == 1) notifyListeners();
+  }
+
+  void _release() {
+    _hosts -= 1;
+    if (_hosts == 0) notifyListeners();
+  }
+}
+
+/// A route's own claim, for the [CentreContent] in its page.
+class CentreTopClaimScope extends InheritedWidget {
+  const CentreTopClaimScope({super.key, required this.claim, required super.child});
+
+  final CentreHostClaim claim;
+
+  static CentreHostClaim? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CentreTopClaimScope>()?.claim;
+
+  @override
+  bool updateShouldNotify(CentreTopClaimScope oldWidget) => oldWidget.claim != claim;
+}
+
+/// A centre page opening or closing over this one: its motion, for the
+/// [CentreContent] in the page beneath.
+class CentreUnderScope extends InheritedWidget {
+  const CentreUnderScope({
+    super.key,
+    required this.progress,
+    required this.motion,
+    required this.claim,
+    required super.child,
+  });
+
+  final Animation<double> progress;
+  final ValueListenable<PageMotion> motion;
+  final CentreHostClaim claim;
+
+  static CentreUnderScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CentreUnderScope>();
+
+  @override
+  bool updateShouldNotify(CentreUnderScope oldWidget) =>
+      oldWidget.progress != progress || oldWidget.motion != motion || oldWidget.claim != claim;
+}
+
+/// Never moves: the motion of a page with no centre transition running.
+final ValueNotifier<PageMotion> _settledMotion = ValueNotifier(PageMotion.settled);
+
+/// The part of a page the centre effect moves: put round a page's content,
+/// with its fixed chrome as siblings outside (NavChrome does this). See
+/// [CentreHostClaim].
+///
+/// The tree here never changes shape whether a transition runs or not, so the
+/// content keeps its state; with nothing running both layers paint straight
+/// through.
+class CentreContent extends StatefulWidget {
+  const CentreContent({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<CentreContent> createState() => _CentreContentState();
+}
+
+class _CentreContentState extends State<CentreContent> {
+  CentreHostClaim? _top;
+  CentreHostClaim? _under;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final top = CentreTopClaimScope.maybeOf(context);
+    if (top != _top) {
+      _top?._release();
+      _top = top?.._claim();
+    }
+    final under = CentreUnderScope.maybeOf(context)?.claim;
+    if (under != _under) {
+      _under?._release();
+      _under = under?.._claim();
+    }
+  }
+
+  @override
+  void dispose() {
+    _top?._release();
+    _under?._release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final own = PageTransitionScope.maybeOf(context);
+    final topOn = own != null && own.effect == PageEffect.centre && _top != null;
+    final under = CentreUnderScope.maybeOf(context);
+    return CentreTop(
+      progress: topOn ? own.progress : kAlwaysCompleteAnimation,
+      motion: topOn ? own.motion : _settledMotion,
+      fade: false,
+      child: CentreUnder(
+        progress: under?.progress ?? kAlwaysDismissedAnimation,
+        motion: under?.motion ?? _settledMotion,
+        provideScope: false,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// The page opening or closing with the centre effect.
 ///
 /// Uses a single invariant [SnapshotWidget] + [SnapshotPainter] so there are
@@ -95,12 +224,21 @@ class CentreTop extends StatefulWidget {
     required this.progress,
     required this.motion,
     required this.child,
+    this.claim,
+    this.fade = true,
   });
 
   /// How far the page covers the screen (`0 → 1`), already on its curve.
   final Animation<double> progress;
   final ValueListenable<PageMotion> motion;
   final Widget child;
+
+  /// At route level: the page's claim. While its [CentreContent] holds it,
+  /// this layer only fades the whole page (content and chrome together).
+  final CentreHostClaim? claim;
+
+  /// Whether this layer fades; [CentreContent]'s does not (the route's does).
+  final bool fade;
 
   @override
   State<CentreTop> createState() => _CentreTopState();
@@ -110,43 +248,62 @@ class _CentreTopState extends State<CentreTop> {
   final SnapshotController _snapshot = SnapshotController();
   late _CentreTopPainter _painter;
 
+  _CentreTopPainter _newPainter() => _CentreTopPainter(
+        progress: widget.progress,
+        motion: widget.motion,
+        claim: widget.claim,
+        fade: widget.fade,
+      );
+
+  void _listen(CentreTop w) {
+    w.motion.addListener(_syncSnapshotting);
+    w.progress.addListener(_syncSnapshotting);
+    w.claim?.addListener(_syncSnapshotting);
+  }
+
+  void _unlisten(CentreTop w) {
+    w.motion.removeListener(_syncSnapshotting);
+    w.progress.removeListener(_syncSnapshotting);
+    w.claim?.removeListener(_syncSnapshotting);
+  }
+
   @override
   void initState() {
     super.initState();
-    _painter = _CentreTopPainter(progress: widget.progress, motion: widget.motion);
-    widget.motion.addListener(_syncSnapshotting);
-    widget.progress.addListener(_syncSnapshotting);
+    _painter = _newPainter();
+    _listen(widget);
     _syncSnapshotting();
   }
 
   @override
   void didUpdateWidget(CentreTop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.progress != widget.progress || oldWidget.motion != widget.motion) {
-      oldWidget.motion.removeListener(_syncSnapshotting);
-      oldWidget.progress.removeListener(_syncSnapshotting);
+    if (oldWidget.progress != widget.progress ||
+        oldWidget.motion != widget.motion ||
+        oldWidget.claim != widget.claim ||
+        oldWidget.fade != widget.fade) {
+      _unlisten(oldWidget);
       _painter.dispose();
-      _painter = _CentreTopPainter(progress: widget.progress, motion: widget.motion);
-      widget.motion.addListener(_syncSnapshotting);
-      widget.progress.addListener(_syncSnapshotting);
+      _painter = _newPainter();
+      _listen(widget);
       _syncSnapshotting();
     }
   }
 
   void _syncSnapshotting() {
     // Snapshot ONLY while closing (when the page is already fully rendered on
-    // screen). Keep the incoming page live while opening so Frame-0 hydration
-    // and async images never freeze.
+    // screen), and only where this layer moves the page: a layer that only
+    // fades draws its child live. Keep the incoming page live while opening
+    // so Frame-0 hydration and async images never freeze.
     final activeClose = widget.motion.value == PageMotion.closing &&
         widget.progress.value > 0.0 &&
         widget.progress.value < 1.0;
-    _snapshot.allowSnapshotting = activeClose;
+    _snapshot.allowSnapshotting = activeClose && _painter.geometry;
   }
 
   @override
   void dispose() {
-    widget.motion.removeListener(_syncSnapshotting);
-    widget.progress.removeListener(_syncSnapshotting);
+    _unlisten(widget);
     _painter.dispose();
     _snapshot.dispose();
     super.dispose();
@@ -174,11 +331,17 @@ class CentreUnder extends StatefulWidget {
     required this.progress,
     required this.motion,
     required this.child,
+    this.provideScope = true,
   });
 
   final Animation<double> progress;
   final ValueListenable<PageMotion> motion;
   final Widget child;
+
+  /// At route level (the default): offers the motion to a [CentreContent] in
+  /// the page beneath through [CentreUnderScope], and stands aside while one
+  /// claims it. [CentreContent]'s own layer passes false.
+  final bool provideScope;
 
   @override
   State<CentreUnder> createState() => _CentreUnderState();
@@ -188,10 +351,20 @@ class _CentreUnderState extends State<CentreUnder> {
   final SnapshotController _snapshot = SnapshotController();
   late _CentreUnderPainter _painter;
 
+  /// Held by a [CentreContent] in the page beneath while it moves its own
+  /// content (route level only).
+  late final CentreHostClaim? _claim = widget.provideScope ? (CentreHostClaim()..addListener(_onClaim)) : null;
+
+  void _onClaim() {
+    _painter.geometry = !(_claim?.hosted ?? false);
+    _syncSnapshotting();
+  }
+
   @override
   void initState() {
     super.initState();
     _painter = _CentreUnderPainter(progress: widget.progress, motion: widget.motion);
+    _painter.geometry = !(_claim?.hosted ?? false);
     widget.motion.addListener(_syncSnapshotting);
     widget.progress.addListener(_syncSnapshotting);
     _syncSnapshotting();
@@ -210,12 +383,13 @@ class _CentreUnderState extends State<CentreUnder> {
       oldWidget.motion.removeListener(_syncSnapshotting);
       oldWidget.progress.removeListener(_syncSnapshotting);
       final isDark = _painter.dark;
+      final geometry = _painter.geometry;
       _painter.dispose();
       _painter = _CentreUnderPainter(
         progress: widget.progress,
         motion: widget.motion,
         initialDark: isDark,
-      );
+      )..geometry = geometry;
       widget.motion.addListener(_syncSnapshotting);
       widget.progress.addListener(_syncSnapshotting);
       _syncSnapshotting();
@@ -226,13 +400,14 @@ class _CentreUnderState extends State<CentreUnder> {
     final activeOpen = widget.motion.value == PageMotion.opening &&
         widget.progress.value > 0.0 &&
         widget.progress.value < 1.0;
-    _snapshot.allowSnapshotting = activeOpen;
+    _snapshot.allowSnapshotting = activeOpen && _painter.geometry;
   }
 
   @override
   void dispose() {
     widget.motion.removeListener(_syncSnapshotting);
     widget.progress.removeListener(_syncSnapshotting);
+    _claim?.dispose();
     _painter.dispose();
     _snapshot.dispose();
     super.dispose();
@@ -241,23 +416,33 @@ class _CentreUnderState extends State<CentreUnder> {
   @override
   Widget build(BuildContext context) {
     _painter.dark = context.meetifyy.isDark;
+    final claim = _claim;
     return SnapshotWidget(
       controller: _snapshot,
       mode: SnapshotMode.permissive,
       painter: _painter,
-      child: widget.child,
+      child: claim == null
+          ? widget.child
+          : CentreUnderScope(progress: widget.progress, motion: widget.motion, claim: claim, child: widget.child),
     );
   }
 }
 
 class _CentreTopPainter extends SnapshotPainter {
-  _CentreTopPainter({required this.progress, required this.motion}) {
+  _CentreTopPainter({required this.progress, required this.motion, this.claim, this.fade = true}) {
     progress.addListener(notifyListeners);
     motion.addListener(notifyListeners);
+    claim?.addListener(notifyListeners);
   }
 
   final Animation<double> progress;
   final ValueListenable<PageMotion> motion;
+  final CentreHostClaim? claim;
+  final bool fade;
+
+  /// Whether this layer scales and rounds the page (else a [CentreContent]
+  /// below does, and this one only fades it).
+  bool get geometry => !(claim?.hosted ?? false);
 
   final Matrix4 _transform = Matrix4.identity();
   final LayerHandle<TransformLayer> _transformLayer = LayerHandle<TransformLayer>();
@@ -285,8 +470,30 @@ class _CentreTopPainter extends SnapshotPainter {
     }
 
     final s = progress.value.clamp(0.0, 1.0);
+    if (!geometry) {
+      // Fade only: the whole page, content and its fixed chrome together, so
+      // the chrome (drawn over the content) never lets the content show
+      // through it.
+      _transformLayer.layer = null;
+      _clipLayer.layer = null;
+      final a = currentMotion == PageMotion.opening
+          ? CentreGeometry.openingEnterAlpha(s)
+          : CentreGeometry.closingAlpha(1.0 - s);
+      final alpha = (a * 255).round().clamp(0, 255);
+      if (alpha == 0) {
+        _opacityLayer.layer = null;
+        return;
+      }
+      if (alpha == 255) {
+        _opacityLayer.layer = null;
+        painter(context, offset);
+        return;
+      }
+      _opacityLayer.layer = context.pushOpacity(offset, alpha, painter, oldLayer: _opacityLayer.layer);
+      return;
+    }
     if (currentMotion == PageMotion.opening) {
-      final alpha = (CentreGeometry.openingEnterAlpha(s) * 255).round().clamp(0, 255);
+      final alpha = fade ? (CentreGeometry.openingEnterAlpha(s) * 255).round().clamp(0, 255) : 255;
       if (alpha == 0) {
         _releaseLayers();
         return;
@@ -323,7 +530,7 @@ class _CentreTopPainter extends SnapshotPainter {
 
     // Permissive fallback when closing cannot snapshot (e.g. PlatformView).
     final p = 1.0 - s;
-    final alpha = (CentreGeometry.closingAlpha(p) * 255).round().clamp(0, 255);
+    final alpha = fade ? (CentreGeometry.closingAlpha(p) * 255).round().clamp(0, 255) : 255;
     if (alpha == 0) {
       _releaseLayers();
       return;
@@ -331,10 +538,7 @@ class _CentreTopPainter extends SnapshotPainter {
     final scale = CentreGeometry.closingScale(p);
     final radius = CentreGeometry.closingRadius(p) / scale;
     _setCenteredScale(_transform, scale, size);
-    _opacityLayer.layer = context.pushOpacity(
-      offset,
-      alpha,
-      (context, offset) {
+    void moved(PaintingContext context, Offset offset) {
         _transformLayer.layer = context.pushTransform(
           true,
           offset,
@@ -357,9 +561,14 @@ class _CentreTopPainter extends SnapshotPainter {
           },
           oldLayer: _transformLayer.layer,
         );
-      },
-      oldLayer: _opacityLayer.layer,
-    );
+    }
+
+    if (alpha == 255) {
+      _opacityLayer.layer = null;
+      moved(context, offset);
+    } else {
+      _opacityLayer.layer = context.pushOpacity(offset, alpha, moved, oldLayer: _opacityLayer.layer);
+    }
   }
 
   @override
@@ -372,7 +581,7 @@ class _CentreTopPainter extends SnapshotPainter {
     double pixelRatio,
   ) {
     final p = 1.0 - progress.value.clamp(0.0, 1.0);
-    final alpha = CentreGeometry.closingAlpha(p);
+    final alpha = fade ? CentreGeometry.closingAlpha(p) : 1.0;
     if (alpha <= 0.002) return;
     final scale = CentreGeometry.closingScale(p);
     final radius = CentreGeometry.closingRadius(p);
@@ -389,12 +598,16 @@ class _CentreTopPainter extends SnapshotPainter {
 
   @override
   bool shouldRepaint(covariant _CentreTopPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.motion != motion;
+      oldDelegate.progress != progress ||
+      oldDelegate.motion != motion ||
+      oldDelegate.claim != claim ||
+      oldDelegate.fade != fade;
 
   @override
   void dispose() {
     progress.removeListener(notifyListeners);
     motion.removeListener(notifyListeners);
+    claim?.removeListener(notifyListeners);
     _releaseLayers();
     super.dispose();
   }
@@ -421,6 +634,17 @@ class _CentreUnderPainter extends SnapshotPainter {
     notifyListeners();
   }
 
+  /// Whether this layer scales and shades the page (else a [CentreContent]
+  /// below does it to the content alone, and this one paints straight
+  /// through).
+  bool get geometry => _geometry;
+  bool _geometry = true;
+  set geometry(bool value) {
+    if (_geometry == value) return;
+    _geometry = value;
+    notifyListeners();
+  }
+
   final Matrix4 _transform = Matrix4.identity();
   final LayerHandle<TransformLayer> _transformLayer = LayerHandle<TransformLayer>();
 
@@ -436,7 +660,7 @@ class _CentreUnderPainter extends SnapshotPainter {
     PaintingContextCallback painter,
   ) {
     final currentMotion = motion.value;
-    if (currentMotion == PageMotion.settled) {
+    if (currentMotion == PageMotion.settled || !_geometry) {
       _releaseLayers();
       painter(context, offset);
       return;
@@ -503,7 +727,8 @@ class _CentreUnderPainter extends SnapshotPainter {
   bool shouldRepaint(covariant _CentreUnderPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.motion != motion ||
-      oldDelegate._dark != _dark;
+      oldDelegate._dark != _dark ||
+      oldDelegate._geometry != _geometry;
 
   @override
   void dispose() {
