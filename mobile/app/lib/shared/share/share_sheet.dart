@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import 'share_picker.dart';
+import 'story/instagram_story_panel.dart';
+import 'story/story_model.dart';
 
 const String _defaultSiteOrigin = 'https://meetifyy.app';
 const int _xTextLimit = 280 - 23 - 1;
@@ -243,6 +246,7 @@ class _SharePostSheetBody extends ConsumerWidget {
       title: '${post.author.shownName} on Meetifyy',
       text: snippet,
       inviteData: _buildPostChatInvite(post),
+      story: PostStory.of(post, url: url),
     );
   }
 }
@@ -261,6 +265,7 @@ class _ShareProfileSheetBody extends ConsumerWidget {
       title: shareTitle,
       text: shareTitle,
       inviteData: _buildProfileChatInvite(profile),
+      story: IdentityStory.profile(profile, url: url),
     );
   }
 }
@@ -289,6 +294,7 @@ class _ShareCommunitySheetBody extends ConsumerWidget {
       title: '${community.name} on Meetifyy',
       text: _externalTeaser(community.description?.trim() ?? ''),
       inviteData: _buildCommunityChatInvite(community),
+      story: IdentityStory.community(community, url: url),
     );
   }
 }
@@ -360,7 +366,21 @@ class _ShareActivitySheetBody extends ConsumerWidget {
         if (loc.isNotEmpty) 'location': loc,
       },
     };
-    return ShareSheetBody(url: url, title: title, text: teaser, inviteData: inviteData);
+    return ShareSheetBody(
+      url: url,
+      title: title,
+      text: teaser,
+      inviteData: inviteData,
+      story: ActivityStory.of(
+        url: url,
+        id: activityId,
+        title: title,
+        coverImage: coverImage,
+        startDateIso: startDateIso,
+        timeLabel: timeLabel,
+        location: location,
+      ),
+    );
   }
 }
 
@@ -368,13 +388,14 @@ class _ShareActivitySheetBody extends ConsumerWidget {
 /// place of the Send button while nobody is picked, the row of destinations
 /// outside the app (`ShareSheet.jsx`). With no [url] (a confession) the row is
 /// replaced by a line saying who can open it.
-class ShareSheetBody extends StatelessWidget {
+class ShareSheetBody extends StatefulWidget {
   const ShareSheetBody({
     super.key,
     this.url,
     this.title = '',
     this.text = '',
     this.inviteData,
+    this.story,
   });
 
   final String? url;
@@ -382,15 +403,56 @@ class ShareSheetBody extends StatelessWidget {
   final String text;
   final Map<String, Object?>? inviteData;
 
+  /// The Instagram Story card for this content (P12): on Android a "Story"
+  /// tile leads the destinations and opens the story step in place.
+  final StoryModel? story;
+
   static const String _confessionNote = 'Only students on your campus can open a confession.';
 
   @override
+  State<ShareSheetBody> createState() => _ShareSheetBodyState();
+}
+
+class _ShareSheetBodyState extends State<ShareSheetBody> {
+  bool _storyView = false;
+
+  @override
   Widget build(BuildContext context) {
+    final story = widget.story;
+    if (_storyView && story != null) {
+      return SharePickerFrame(
+        title: 'Instagram Story',
+        onClose: () => DragSheet.maybeOf(context)?.close(),
+        child: InstagramStoryPanel(
+          model: story,
+          onBack: () => setState(() => _storyView = false),
+          onDone: () => DragSheet.maybeOf(context)?.close(),
+        ),
+      );
+    }
+    final url = widget.url;
+    final title = widget.title;
+    final text = widget.text;
+    final inviteData = widget.inviteData;
     final link = url;
+    final showStory = story != null && defaultTargetPlatform == TargetPlatform.android;
     final destinations = link == null
         ? null
         : ShareDestinationsRow(
-            destinations: buildShareDestinations(context, link: link, title: title, text: text),
+            destinations: [
+              // App: Instagram Story leads the share row and opens in place.
+              if (showStory)
+                ShareDestination(
+                  id: 'instagram-story',
+                  label: 'Story',
+                  icon: MeetifyyIcons.instagram,
+                  onTap: () async {
+                    setState(() => _storyView = true);
+                    return null;
+                  },
+                ),
+              ...buildShareDestinations(context, link: link, title: title, text: text),
+            ],
           );
     final buildChats = ShareChatsSectionScope.maybeOf(context);
     final shareMsgText = link == null
@@ -402,14 +464,14 @@ class ShareSheetBody extends StatelessWidget {
           ? Align(
               alignment: Alignment.bottomCenter,
               child: SharePickerFooter(
-                child: destinations ?? const SharePickerNote(_confessionNote),
+                child: destinations ?? const SharePickerNote(ShareSheetBody._confessionNote),
               ),
             )
           : buildChats(
               customText: inviteData != null ? '' : shareMsgText,
               customInviteData: inviteData,
               idleFooter: destinations,
-              emptySelectionNote: link == null ? _confessionNote : null,
+              emptySelectionNote: link == null ? ShareSheetBody._confessionNote : null,
               onSent: () => DragSheet.maybeOf(context)?.close(),
             ),
     );

@@ -76,6 +76,7 @@ class MainActivity : FlutterActivity() {
         LocationChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         VerificationCameraChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         ImageEncodeChannel.register(flutterEngine.dartExecutor.binaryMessenger)
+        InstagramStoriesChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -89,6 +90,7 @@ class MainActivity : FlutterActivity() {
         LocationChannel.unregister()
         VerificationCameraChannel.unregister()
         ImageEncodeChannel.unregister()
+        InstagramStoriesChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
