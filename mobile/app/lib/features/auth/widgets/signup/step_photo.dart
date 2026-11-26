@@ -17,6 +17,7 @@ import '../../sheets/avatar_picker_sheet.dart';
 import '../auth_button.dart';
 import '../auth_palette.dart';
 import '../auth_parts.dart';
+import 'signup_mascot_companion.dart';
 
 /// Step 6 — optional profile photo (`Step6Photo.jsx`).
 class StepPhoto extends ConsumerStatefulWidget {
@@ -25,11 +26,13 @@ class StepPhoto extends ConsumerStatefulWidget {
     required this.avatarSourceKey,
     required this.onFinish,
     this.actionKey,
+    this.onMascotCue,
   });
 
   final GlobalKey avatarSourceKey;
   final ValueChanged<String> onFinish;
   final Key? actionKey;
+  final ValueChanged<SignupMascotCue>? onMascotCue;
 
   @override
   ConsumerState<StepPhoto> createState() => _StepPhotoState();
@@ -38,6 +41,39 @@ class StepPhoto extends ConsumerStatefulWidget {
 class _StepPhotoState extends ConsumerState<StepPhoto> {
   late final List<DicebearAvatar> _quickAvatars = generateRandomAvatarSet(count: 5);
   bool _uploading = false;
+
+  SignupMascotCue _computeMascotCue(String avatar) {
+    if (_uploading) {
+      return const SignupMascotCue(
+        id: 'step6_uploading',
+        message: 'Polishing up your new photo...',
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.24, 0.34),
+        bodyTiltDeg: -2.6,
+        bodyYaw: 0.12,
+      );
+    }
+    if (avatar.isNotEmpty) {
+      return const SignupMascotCue(
+        id: 'step6_selected',
+        message: "Looking sharp! Tap Finish whenever you're ready.",
+        expression: MascotExpression.warm,
+        gaze: Offset(0.28, 0.28),
+        bodyTiltDeg: 3.8,
+        bodyYaw: 0.16,
+        reaction: SignupMascotReaction.winkAndHop,
+      );
+    }
+    return const SignupMascotCue(
+      id: 'step6_intro',
+      message: 'Email verified! Add a photo or pick a fun character.',
+      expression: MascotExpression.playful,
+      gaze: Offset(0.24, 0.36),
+      bodyTiltDeg: 3.2,
+      bodyYaw: 0.14,
+      reaction: SignupMascotReaction.celebrate,
+    );
+  }
 
   void _selectAvatar(String url) {
     ref.read(signupControllerProvider.notifier).updateDraft((d) => d.copyWith(avatar: url));
@@ -122,6 +158,7 @@ class _StepPhotoState extends ConsumerState<StepPhoto> {
     final presetSize = isNarrow360 ? 42.0 : (isCompact440 ? 46.0 : 50.0);
     final presetGap = isNarrow360 ? 6.4 : (isCompact440 ? 8.0 : 10.4);
     final visiblePresets = _visiblePresets(width, processed);
+    widget.onMascotCue?.call(_computeMascotCue(avatar));
 
     return Column(
       mainAxisSize: MainAxisSize.min,

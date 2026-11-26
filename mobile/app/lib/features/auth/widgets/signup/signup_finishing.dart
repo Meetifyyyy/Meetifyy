@@ -11,6 +11,7 @@ import '../../../../core/session/redirect_intent.dart';
 import '../../../../shared/widgets/user_avatar.dart';
 import '../../application/signup_controller.dart';
 import '../auth_palette.dart';
+import 'signup_mascot_companion.dart';
 
 /// Final sign-up transition screen (`SignupFinishing.jsx`).
 class SignupFinishing extends ConsumerStatefulWidget {
@@ -22,6 +23,7 @@ class SignupFinishing extends ConsumerStatefulWidget {
     this.messageDuration = const Duration(milliseconds: 1100),
     this.doneHoldDuration = const Duration(milliseconds: 700),
     this.slowAfter = const Duration(seconds: 15),
+    this.onMascotCue,
   });
 
   final String avatar;
@@ -30,6 +32,7 @@ class SignupFinishing extends ConsumerStatefulWidget {
   final Duration messageDuration;
   final Duration doneHoldDuration;
   final Duration slowAfter;
+  final ValueChanged<SignupMascotCue>? onMascotCue;
 
   @override
   ConsumerState<SignupFinishing> createState() => _SignupFinishingState();
@@ -151,6 +154,26 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
         : _slow
             ? 'This is taking longer than usual. Keep this page open.'
             : 'Setting up your campus, circles and feed.';
+    widget.onMascotCue?.call(
+      _done
+          ? const SignupMascotCue(
+              id: 'finish_done',
+              message: "You're in! Welcome to campus.",
+              expression: MascotExpression.playful,
+              gaze: Offset(0.26, 0.18),
+              bodyTiltDeg: 4.0,
+              bodyYaw: 0.14,
+              reaction: SignupMascotReaction.celebrate,
+            )
+          : const SignupMascotCue(
+              id: 'finish_working',
+              message: 'Setting up your campus space - almost there!',
+              expression: MascotExpression.warm,
+              gaze: Offset(0.24, 0.30),
+              bodyTiltDeg: 2.4,
+              bodyYaw: 0.12,
+            ),
+    );
 
     return Semantics(
       liveRegion: true,

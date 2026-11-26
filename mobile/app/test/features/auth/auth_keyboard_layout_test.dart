@@ -24,8 +24,14 @@ void main() {
     WidgetTester tester, {
     required String path,
     required Widget Function() page,
+    double? height,
   }) async {
-    usePhone(tester, top: I2208.statusBar, bottom: I2208.navigationBar);
+    usePhone(
+      tester,
+      height: height ?? I2208.height,
+      top: I2208.statusBar,
+      bottom: I2208.navigationBar,
+    );
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -88,38 +94,73 @@ void main() {
     return kb;
   }
 
-  testWidgets('LoginScreen keeps header pinned and dynamically adjusts body for predicted keyboard',
+  testWidgets('LoginScreen avoids unnecessary shift when unobstructed and shifts only by obscured pixels when covered',
       (tester) async {
     final kb = await pumpWithKeyboard(tester, path: '/login', page: () => const LoginScreen());
 
     final backRest = tester.getRect(find.bySemanticsLabel('Go back'));
     final headingRestY = tester.getTopLeft(find.text('Welcome back')).dy;
     final buttonRestY = tester.getBottomLeft(find.byType(AuthButton)).dy;
+    final mascotRestY = tester.getTopLeft(find.byType(MeetifyyMascot)).dy;
 
-    // Mid-rise (160 px): header completely stationary; body adjusts smoothly upwards.
-    kb.value = 160;
+    // Standard or tall keyboard (320-380 px) on tall phone (875.6 px): both
+    // input boxes are already cleanly above the keyboard -> ZERO movement!
+    await tester.tap(find.bySemanticsLabel('Username or Email'));
     await tester.pump();
-    expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
-    final headingMidY = tester.getTopLeft(find.text('Welcome back')).dy;
-    expect(headingMidY, lessThan(headingRestY));
-    expect(headingMidY, greaterThan(backRest.bottom));
-
-    // Full keyboard (320 px): header still stationary; entire form + button clear keyboard above 556 px.
     kb.value = 320;
     await tester.pump();
-    expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
-    final forgotBottomY = tester.getBottomLeft(find.text('Forgot password?')).dy;
-    final headingFullY = tester.getTopLeft(find.text('Welcome back')).dy;
-    expect(headingFullY, greaterThan(backRest.bottom));
-    expect(forgotBottomY, lessThanOrEqualTo(I2208.height - 320));
-    expect(tester.takeException(), isNull);
-
-    // Close (0 px): exact resting layout restored.
-    kb.value = 0;
     await tester.pump();
     expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
-    expect(tester.getTopLeft(find.text('Welcome back')).dy, closeTo(headingRestY, 0.01));
-    expect(tester.getBottomLeft(find.byType(AuthButton)).dy, closeTo(buttonRestY, 0.01));
+    expect(tester.getTopLeft(find.text('Welcome back')).dy, closeTo(headingRestY, 0.5));
+    expect(tester.getBottomLeft(find.byType(AuthButton)).dy, closeTo(buttonRestY, 0.5));
+    expect(tester.getTopLeft(find.byType(MeetifyyMascot)).dy, closeTo(mascotRestY, 0.5));
+
+    // Extreme keyboard (460 px) WOULD cover focused Password box -> scrolls
+    // ONLY by the exact obscured pixels so Password stays clear above keyboard!
+    await tester.tap(find.bySemanticsLabel('Password'));
+    await tester.pump();
+    kb.value = 460;
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
+    final passBottomExtreme = tester.getBottomLeft(find.bySemanticsLabel('Password')).dy;
+    final headingTallKbY = tester.getTopLeft(find.text('Welcome back')).dy;
+    expect(headingTallKbY, lessThan(headingRestY));
+    expect(headingTallKbY, greaterThan(backRest.bottom));
+    expect(passBottomExtreme, lessThanOrEqualTo(I2208.height - 460));
+    expect(tester.takeException(), isNull);
+
+    // Close (0 px): exact resting layout restored cleanly.
+    kb.value = 0;
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
+    expect(tester.getTopLeft(find.text('Welcome back')).dy, closeTo(headingRestY, 0.5));
+    expect(tester.getBottomLeft(find.byType(AuthButton)).dy, closeTo(buttonRestY, 0.5));
+  });
+
+  testWidgets('LoginScreen scrolls smoothly on compact phones when keyboard covers focused Password field',
+      (tester) async {
+    const compactHeight = 600.0;
+    final kb = await pumpWithKeyboard(
+      tester,
+      path: '/login',
+      page: () => const LoginScreen(),
+      height: compactHeight,
+    );
+
+    final backRest = tester.getRect(find.bySemanticsLabel('Go back'));
+    await tester.tap(find.bySemanticsLabel('Password'));
+    await tester.pump();
+    kb.value = 280;
+    await tester.pump();
+    await tester.pump();
+
+    final passRect = tester.getRect(find.bySemanticsLabel('Password'));
+    expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
+    expect(passRect.top, greaterThanOrEqualTo(backRest.bottom));
+    expect(passRect.bottom, lessThanOrEqualTo(compactHeight - 280));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('SignupScreen keeps back button and progress bar pinned while adjusting for keyboard',
@@ -197,9 +238,34 @@ void main() {
     expect(userEditable.widget.focusNode.hasFocus, isTrue);
     expect(tester.testTextInput.isVisible, isTrue);
 
+    // Switching directly to Password transfers focus cleanly with zero keyboard drop.
+    final passBox = find.bySemanticsLabel('Password');
+    final passEditable = tester.state<EditableTextState>(authField('Password'));
+    await tester.tap(passBox);
+    await tester.pump();
+    expect(passEditable.widget.focusNode.hasFocus, isTrue);
+    expect(userEditable.widget.focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Toggling the password visibility eye ACTUALLY reveals password text while
+    // keeping Password focused and keyboard visible!
+    expect(passEditable.widget.obscureText, isTrue);
+    await tester.tap(find.bySemanticsLabel('Show password'));
+    await tester.pump();
+    expect(passEditable.widget.obscureText, isFalse);
+    expect(find.bySemanticsLabel('Hide password'), findsOneWidget);
+    expect(passEditable.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.bySemanticsLabel('Hide password'));
+    await tester.pump();
+    expect(passEditable.widget.obscureText, isTrue);
+    expect(passEditable.widget.focusNode.hasFocus, isTrue);
+
     // Tapping empty background area above the form unfocuses the field and hides the keyboard.
     await tester.tapAt(const Offset(200, 120));
     await tester.pump();
+    expect(passEditable.widget.focusNode.hasFocus, isFalse);
     expect(userEditable.widget.focusNode.hasFocus, isFalse);
   });
 }

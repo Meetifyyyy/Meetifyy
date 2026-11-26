@@ -9,12 +9,14 @@ import '../../application/signup_controller.dart';
 import '../auth_button.dart';
 import '../auth_palette.dart';
 import '../auth_parts.dart';
+import 'signup_mascot_companion.dart';
 
 /// Step 5 — 6-digit email verification code (`Step5Verify.jsx`).
 class StepVerify extends ConsumerStatefulWidget {
-  const StepVerify({super.key, this.actionKey});
+  const StepVerify({super.key, this.actionKey, this.onMascotCue});
 
   final Key? actionKey;
+  final ValueChanged<SignupMascotCue>? onMascotCue;
 
   @override
   ConsumerState<StepVerify> createState() => _StepVerifyState();
@@ -24,10 +26,54 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
   String _code = '';
   String? _error;
   bool _verifying = false;
+  bool _justResent = false;
   String _autoSubmittedCode = '';
   int _timer = 59;
   late DateTime _targetTime = DateTime.now().add(const Duration(seconds: 59));
   Timer? _tickTimer;
+
+  SignupMascotCue _computeMascotCue() {
+    if (_verifying) {
+      return const SignupMascotCue(
+        id: 'step5_verifying',
+        message: 'Checking your code now...',
+        expression: MascotExpression.warm,
+        gaze: Offset(0.26, 0.22),
+        bodyTiltDeg: 3.0,
+        bodyYaw: 0.14,
+      );
+    }
+    if (_error != null) {
+      return const SignupMascotCue(
+        id: 'step5_error',
+        message: "Hmm, that code didn't match - give it another try.",
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.36),
+        bodyTiltDeg: -4.8,
+        bodyYaw: 0.08,
+      );
+    }
+    if (_justResent) {
+      return const SignupMascotCue(
+        id: 'step5_resent',
+        message: 'Fresh code on its way! Peek at your inbox.',
+        expression: MascotExpression.warm,
+        gaze: Offset(0.28, 0.30),
+        bodyTiltDeg: 3.4,
+        bodyYaw: 0.16,
+        reaction: SignupMascotReaction.wave,
+      );
+    }
+    final progress = (_code.length / 6.0).clamp(0.0, 1.0);
+    return SignupMascotCue(
+      id: 'step5_intro',
+      message: 'Just sent a 6-digit code - pop it in below!',
+      expression: MascotExpression.inviting,
+      gaze: Offset(0.05 + progress * 0.45, 0.42),
+      bodyTiltDeg: -2.5 + _code.length * 0.7,
+      bodyYaw: 0.14,
+    );
+  }
 
   @override
   void initState() {
@@ -63,6 +109,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       setState(() {
         _timer = 59;
         _error = null;
+        _justResent = true;
       });
     } catch (error) {
       if (!mounted) return;
@@ -100,28 +147,31 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
     final width = MediaQuery.sizeOf(context).width;
     final otpGap = (width * 0.018).clamp(5.6, 9.6);
 
+    final isDark = colors.isDark;
+    final focusAccent = isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     final otpStyle = OtpCodeInputStyle(
-      boxHeight: 56,
+      boxHeight: 54,
       maxBoxWidth: 60,
       maxGroupWidth: null,
       gap: otpGap,
       compactGap: otpGap,
       compactBreakpoint: 420,
-      borderRadius: Radii.md,
+      borderRadius: 16,
       fontSize: 23.2,
       compactFontSize: 21.0,
       fontWeight: FontWeight.w700,
-      borderWidth: 1,
+      borderWidth: 1.25,
       background: palette.field,
       focusBackground: palette.fieldFocused,
-      invalidBackground: rgba(239, 68, 68, 0.06),
-      borderColor: palette.fieldBorder,
-      focusBorderColor: AuthPalette.brand,
-      invalidBorderColor: AuthPalette.danger,
+      invalidBackground: palette.field,
+      borderColor: const Color(0x00000000),
+      focusBorderColor: focusAccent.withValues(alpha: isDark ? 0.72 : 0.68),
+      invalidBorderColor: AuthPalette.danger.withValues(alpha: 0.75),
       textColor: palette.text,
-      focusRingColor: AuthPalette.brand.withValues(alpha: 0.14),
-      focusRingWidth: 4,
+      focusRingColor: const Color(0x00000000),
+      focusRingWidth: 0,
     );
+    widget.onMascotCue?.call(_computeMascotCue());
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -158,6 +208,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
             setState(() {
               _code = next;
               if (_error != null) _error = null;
+              if (_justResent) _justResent = false;
               if (next.length < 6) _autoSubmittedCode = '';
             });
           },

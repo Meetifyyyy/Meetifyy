@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import '../widgets/auth_page.dart';
 import '../widgets/signup/avatar_handoff.dart';
 import '../widgets/signup/signup_banner_alert.dart';
 import '../widgets/signup/signup_finishing.dart';
+import '../widgets/signup/signup_mascot_companion.dart';
 import '../widgets/signup/step_college.dart';
 import '../widgets/signup/step_intro.dart';
 import '../widgets/signup/step_password.dart';
@@ -40,15 +42,90 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
   final GlobalKey _avatarSourceKey = GlobalKey(debugLabel: 'signup_avatar_source');
   final GlobalKey _avatarTargetKey = GlobalKey(debugLabel: 'signup_avatar_target');
   final AvatarHandoffController _handoff = AvatarHandoffController();
+  late final ValueNotifier<SignupMascotCue> _mascotCue;
 
   SignupBannerAlert? _alert;
 
   GlobalKey _actionKeyFor(int step) =>
       _stepActionKeys.putIfAbsent(step, () => GlobalKey(debugLabel: 'signup_action_$step'));
 
+  static SignupMascotCue _defaultCueFor(SignupState state) {
+    if (state.finishing) {
+      return const SignupMascotCue(
+        id: 'finish_working',
+        message: 'Setting up your campus space - almost there!',
+        gaze: Offset(0.24, 0.30),
+        bodyTiltDeg: 2.4,
+      );
+    }
+    return switch (state.step) {
+      1 => SignupMascotCue.initialStep1,
+      2 => const SignupMascotCue(
+          id: 'step2_username',
+          message: 'Claim a unique handle - make it unmistakably you!',
+          gaze: Offset(0.28, 0.24),
+          bodyTiltDeg: -3.0,
+          bodyYaw: 0.15,
+        ),
+      3 => const SignupMascotCue(
+          id: 'step3_intro',
+          message: "Tell me your major - I'll help find your batch!",
+          gaze: Offset(0.26, 0.34),
+          bodyTiltDeg: -3.0,
+          bodyYaw: 0.14,
+        ),
+      4 => const SignupMascotCue(
+          id: 'step4_intro',
+          message: "I'll close my eyes - go ahead and set a strong password.",
+          eyesClosed: true,
+          lookAwaySide: -0.88,
+          bodyTiltDeg: -1.8,
+        ),
+      5 => const SignupMascotCue(
+          id: 'step5_intro',
+          message: 'Just sent a 6-digit code - pop it in below!',
+          gaze: Offset(0.18, 0.42),
+          bodyTiltDeg: -2.5,
+          bodyYaw: 0.14,
+        ),
+      _ => const SignupMascotCue(
+          id: 'step6_intro',
+          message: 'Email verified! Add a photo or pick a fun character.',
+          gaze: Offset(0.24, 0.36),
+          bodyTiltDeg: 3.2,
+          bodyYaw: 0.14,
+        ),
+    };
+  }
+
+  void _applyMascotCue(int ownerStep, SignupMascotCue cue, {bool finishing = false}) {
+    if (!mounted) return;
+    final current = ref.read(signupControllerProvider);
+    if (finishing != current.finishing) return;
+    if (!finishing && ownerStep != current.step) return;
+    if (_mascotCue.value == cue) return;
+    _mascotCue.value = cue;
+  }
+
+  void _emitMascotCue(int ownerStep, SignupMascotCue cue, {bool finishing = false}) {
+    if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _applyMascotCue(ownerStep, cue, finishing: finishing);
+      });
+    } else {
+      _applyMascotCue(ownerStep, cue, finishing: finishing);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _mascotCue = ValueNotifier<SignupMascotCue>(
+      _defaultCueFor(ref.read(signupControllerProvider)),
+    );
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -63,6 +140,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _handoff.dispose();
+    _mascotCue.dispose();
     super.dispose();
   }
 
@@ -108,6 +186,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
             targetHidden: _handoff.targetHidden,
             messageDuration: widget.finishingMessageDuration ?? const Duration(milliseconds: 1100),
             doneHoldDuration: widget.finishingDoneHoldDuration ?? const Duration(milliseconds: 700),
+            onMascotCue: (cue) => _emitMascotCue(SignupSteps.total, cue, finishing: true),
           ),
         ),
       );
@@ -117,20 +196,34 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
       key: key,
       child: RepaintBoundary(
         child: switch (state.step) {
-          1 => StepIntro(actionKey: _actionKeyFor(1)),
-          2 => StepProfile(actionKey: _actionKeyFor(2)),
-          3 => StepCollege(actionKey: _actionKeyFor(3)),
+          1 => StepIntro(
+              actionKey: _actionKeyFor(1),
+              onMascotCue: (cue) => _emitMascotCue(1, cue),
+            ),
+          2 => StepProfile(
+              actionKey: _actionKeyFor(2),
+              onMascotCue: (cue) => _emitMascotCue(2, cue),
+            ),
+          3 => StepCollege(
+              actionKey: _actionKeyFor(3),
+              onMascotCue: (cue) => _emitMascotCue(3, cue),
+            ),
           4 => StepPassword(
               actionKey: _actionKeyFor(4),
               onAlert: (next) {
                 if (mounted) setState(() => _alert = next);
               },
+              onMascotCue: (cue) => _emitMascotCue(4, cue),
             ),
-          5 => StepVerify(actionKey: _actionKeyFor(5)),
+          5 => StepVerify(
+              actionKey: _actionKeyFor(5),
+              onMascotCue: (cue) => _emitMascotCue(5, cue),
+            ),
           _ => StepPhoto(
               avatarSourceKey: _avatarSourceKey,
               actionKey: _actionKeyFor(6),
               onFinish: _finishFromPhoto,
+              onMascotCue: (cue) => _emitMascotCue(6, cue),
             ),
         },
       ),
@@ -169,42 +262,49 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
-          child: AnimatedSwitcher(
-            duration: transitionDuration,
-            reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 150),
-            switchInCurve: const Cubic(0.22, 1, 0.36, 1),
-            switchOutCurve: Curves.easeInCubic,
-            layoutBuilder: (currentChild, previousChildren) => Stack(
-              alignment: Alignment.topCenter,
-              children: [
-                ...previousChildren,
-                ?currentChild,
-              ],
-            ),
-            transitionBuilder: (child, animation) {
-              if (reduce || state.finishing || dir == 0) {
-                return FadeTransition(opacity: animation, child: child);
-              }
-              final isIncoming = child.key == currentKey;
-              final sign = dir >= 0 ? 1.0 : -1.0;
-              return FadeTransition(
-                opacity: animation,
-                child: AnimatedBuilder(
-                  animation: animation,
-                  child: child,
-                  builder: (context, cachedChild) {
-                    final dx = isIncoming
-                        ? 28.0 * sign * (1.0 - animation.value)
-                        : -22.0 * sign * (1.0 - animation.value);
-                    return Transform.translate(
-                      offset: Offset(dx, 0),
-                      child: cachedChild,
-                    );
-                  },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SignupMascotCompanion(cueListenable: _mascotCue),
+              AnimatedSwitcher(
+                duration: transitionDuration,
+                reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 150),
+                switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+                switchOutCurve: Curves.easeInCubic,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    ...previousChildren,
+                    ?currentChild,
+                  ],
                 ),
-              );
-            },
-            child: _buildBody(state, currentKey),
+                transitionBuilder: (child, animation) {
+                  if (reduce || state.finishing || dir == 0) {
+                    return FadeTransition(opacity: animation, child: child);
+                  }
+                  final isIncoming = child.key == currentKey;
+                  final sign = dir >= 0 ? 1.0 : -1.0;
+                  return FadeTransition(
+                    opacity: animation,
+                    child: AnimatedBuilder(
+                      animation: animation,
+                      child: child,
+                      builder: (context, cachedChild) {
+                        final dx = isIncoming
+                            ? 28.0 * sign * (1.0 - animation.value)
+                            : -22.0 * sign * (1.0 - animation.value);
+                        return Transform.translate(
+                          offset: Offset(dx, 0),
+                          child: cachedChild,
+                        );
+                      },
+                    ),
+                  );
+                },
+                child: _buildBody(state, currentKey),
+              ),
+            ],
           ),
         ),
       ),

@@ -39,6 +39,12 @@ class AuthField extends StatefulWidget {
     this.reserveMessage = true,
     this.invalid = false,
     this.status,
+    this.paletteOverride,
+    this.focusBorderColor,
+    this.borderRadius = 18,
+    this.height = 54,
+    this.borderless = true,
+    this.scrollPadding = const EdgeInsets.all(20),
   });
 
   final String label;
@@ -68,6 +74,25 @@ class AuthField extends StatefulWidget {
   /// Optional live availability indicator rendered inside the trailing edge.
   final AvailabilityStatus? status;
 
+  /// Optional palette override (e.g. Campus Meadow login palette).
+  final AuthPalette? paletteOverride;
+
+  /// Optional focused border color (defaults to [AuthPalette.brand]).
+  final Color? focusBorderColor;
+
+  /// Field box corner radius (defaults to [Radii.md]).
+  final double borderRadius;
+
+  /// Field box height in logical pixels.
+  final double height;
+
+  /// When true, renders as a modern borderless tonal-filled input with soft
+  /// elevation and tint transitions between inactive, active, and error states.
+  final bool borderless;
+
+  /// Scroll margin used by [EditableText] when focused.
+  final EdgeInsets scrollPadding;
+
   @override
   State<AuthField> createState() => _AuthFieldState();
 }
@@ -78,6 +103,7 @@ class _AuthFieldState extends State<AuthField> {
   final GlobalKey<EditableTextState> editableTextKey = GlobalKey<EditableTextState>();
   Offset? _pointerDownPos;
   Duration? _pointerDownTime;
+  Duration? _lastPointerUpHandled;
 
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
 
@@ -98,6 +124,7 @@ class _AuthFieldState extends State<AuthField> {
     if (!widget.enabled || downPos == null || downTime == null) return;
     if ((event.position - downPos).distance <= kTouchSlop &&
         event.timeStamp - downTime < kLongPressTimeout) {
+      _lastPointerUpHandled = event.timeStamp;
       _requestKeyboard(selectAtTap: true);
     }
   }
@@ -105,6 +132,16 @@ class _AuthFieldState extends State<AuthField> {
   void _handlePointerCancel(PointerCancelEvent _) {
     _pointerDownPos = null;
     _pointerDownTime = null;
+  }
+
+  void _handleOuterTap() {
+    if (!widget.enabled) return;
+    // Avoid double-invoking TextInput.show when the inner Listener already
+    // handled this exact pointer-up event.
+    final last = _lastPointerUpHandled;
+    _lastPointerUpHandled = null;
+    if (last != null) return;
+    _requestKeyboard(selectAtTap: true);
   }
 
   void _requestKeyboard({bool selectAtTap = false}) {
@@ -154,7 +191,10 @@ class _AuthFieldState extends State<AuthField> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AuthPalette.of(context.colors);
+    final isDark = context.colors.isDark;
+    final palette = widget.paletteOverride ?? AuthPalette.of(context.colors);
+    final activeBrand = widget.focusBorderColor ??
+        (isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB));
     final focused = _focus.hasFocus;
     final hasError = widget.error != null;
     final statusInvalid = widget.status == AvailabilityStatus.rejected ||
@@ -176,19 +216,37 @@ class _AuthFieldState extends State<AuthField> {
     final placeholder = MeetifyyFonts.interStyle(size: 16, color: palette.placeholder);
 
     final Color fill;
-    final Color border;
+    final Border? boxBorder;
     final List<BoxShadow> ring;
-    if (invalid) {
-      fill = AuthPalette.invalidFill;
-      border = AuthPalette.danger;
+    if (widget.borderless) {
+      ring = const [];
+      if (invalid) {
+        fill = focused ? palette.fieldFocused : palette.field;
+        boxBorder = Border.all(
+          color: AuthPalette.danger.withValues(alpha: 0.75),
+          width: 1.25,
+        );
+      } else if (focused) {
+        fill = palette.fieldFocused;
+        boxBorder = Border.all(
+          color: activeBrand.withValues(alpha: isDark ? 0.72 : 0.68),
+          width: 1.25,
+        );
+      } else {
+        fill = palette.field;
+        boxBorder = null;
+      }
+    } else if (invalid) {
+      fill = focused ? palette.fieldFocused : palette.field;
+      boxBorder = Border.all(color: AuthPalette.danger);
       ring = focused ? [cssShadow(0, 0, 0, AuthPalette.invalidRing, spread: 1.5)] : const [];
     } else if (focused) {
       fill = palette.fieldFocused;
-      border = AuthPalette.brand;
+      boxBorder = Border.all(color: activeBrand);
       ring = [cssShadow(0, 0, 0, palette.focusRing, spread: 1.5)];
     } else {
       fill = palette.field;
-      border = palette.fieldBorder;
+      boxBorder = Border.all(color: palette.fieldBorder);
       ring = const [];
     }
 
@@ -200,7 +258,7 @@ class _AuthFieldState extends State<AuthField> {
       style: masked ? maskedText : text,
       cursorColor: palette.text,
       backgroundCursorColor: palette.placeholder,
-      selectionColor: AuthPalette.brand.withValues(alpha: 0.28),
+      selectionColor: activeBrand.withValues(alpha: 0.28),
       selectionControls: materialTextSelectionHandleControls,
       contextMenuBuilder: (context, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
       obscureText: masked,
@@ -215,6 +273,7 @@ class _AuthFieldState extends State<AuthField> {
       onSubmitted: widget.onSubmitted,
       maxLines: 1,
       cursorWidth: 1.5,
+      scrollPadding: widget.scrollPadding,
       textCapitalization: widget.textCapitalization,
     );
 
@@ -222,52 +281,77 @@ class _AuthFieldState extends State<AuthField> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          textField: true,
-          label: widget.label,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (d) {
-              if (!widget.enabled) return;
-              editableTextKey.currentState?.renderEditable.handleTapDown(d);
-            },
-            onTap: () => _requestKeyboard(selectAtTap: true),
+        TextFieldTapRegion(
+          child: AnimatedOpacity(
+            opacity: widget.enabled ? 1.0 : 0.55,
+            duration: const Duration(milliseconds: 160),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Motion.ease,
-              height: 52,
+              height: widget.height,
               decoration: BoxDecoration(
                 color: fill,
-                borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(color: border),
+                borderRadius: BorderRadius.circular(widget.borderRadius),
+                border: boxBorder,
                 boxShadow: ring,
               ),
-              padding: EdgeInsets.only(left: 16.8, right: (widget.obscure || showStatus) ? 42.4 : 16.8),
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.centerLeft,
+              child: Row(
                 children: [
-                  if (empty) IgnorePointer(child: ExcludeSemantics(child: Text(widget.label, style: placeholder, maxLines: 1))),
-                  Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: _handlePointerDown,
-                    onPointerUp: _handlePointerUp,
-                    onPointerCancel: _handlePointerCancel,
-                    child: editable,
+                  Expanded(
+                    child: Semantics(
+                      textField: true,
+                      label: widget.label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) {
+                          if (!widget.enabled) return;
+                          editableTextKey.currentState?.renderEditable.handleTapDown(d);
+                        },
+                        onTap: _handleOuterTap,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            left: 16.8,
+                            right: (widget.obscure || showStatus) ? 4.0 : 16.8,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                if (empty)
+                                  IgnorePointer(
+                                    child: ExcludeSemantics(
+                                      child: Text(widget.label, style: placeholder, maxLines: 1),
+                                    ),
+                                  ),
+                                Listener(
+                                  behavior: HitTestBehavior.translucent,
+                                  onPointerDown: _handlePointerDown,
+                                  onPointerUp: _handlePointerUp,
+                                  onPointerCancel: _handlePointerCancel,
+                                  child: editable,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                   if (widget.obscure)
-                    Positioned(
-                      right: 10.4 - 42.4,
-                      top: 0,
-                      bottom: 0,
-                      child: Center(child: _EyeToggle(visible: _visible, color: palette.eye, onToggle: _toggle)),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _EyeToggle(
+                        visible: _visible,
+                        color: focused ? activeBrand : palette.eye,
+                        onToggle: _toggle,
+                      ),
                     )
                   else if (showStatus)
-                    Positioned(
-                      right: 12 - 42.4,
-                      top: 0,
-                      bottom: 0,
-                      child: Center(child: _AvailabilityIcon(status: widget.status!, palette: palette)),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: _AvailabilityIcon(status: widget.status!, palette: palette),
                     ),
                 ],
               ),
@@ -319,8 +403,8 @@ class _EyeToggle extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onToggle,
         child: SizedBox.square(
-          dimension: 32,
-          child: Center(child: MeetifyyIcon(visible ? MeetifyyIcons.eyeOff : MeetifyyIcons.eye, size: 18, color: color)),
+          dimension: 40,
+          child: Center(child: MeetifyyIcon(visible ? MeetifyyIcons.eyeOff : MeetifyyIcons.eye, size: 19, color: color)),
         ),
       ),
     );

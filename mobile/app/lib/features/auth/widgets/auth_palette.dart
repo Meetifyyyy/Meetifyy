@@ -34,17 +34,22 @@ class AuthPalette {
 
   factory AuthPalette.of(MeetifyyColors colors) => colors.isDark ? _dark : _light;
 
+  /// Campus-Meadow-harmonized auth palette matching [AppOpenScreen] in both
+  /// light and dark themes.
+  factory AuthPalette.meadowOf(MeetifyyColors colors) =>
+      colors.isDark ? _meadowDark : _meadowLight;
+
   static final _light = AuthPalette._(
     page: const Color(0xFFFFFFFF),
     text: const Color(0xFF0F172A),
     muted: const Color(0xFF3F3D56),
-    placeholder: const Color(0xFF6B6885),
-    field: const Color(0xFFF4F5F7),
-    fieldBorder: const Color(0xFFDCDEE4),
+    placeholder: const Color(0xFF64748B),
+    field: const Color(0xFFE6EEF4),
+    fieldBorder: const Color(0xFFD5E2DC),
     fieldFocused: const Color(0xFFFFFFFF),
-    focusRing: rgba(92, 71, 250, 0.55),
-    messageError: const Color(0xFFEF4444),
-    eye: const Color(0xFF6B6885),
+    focusRing: rgba(37, 99, 235, 0.20),
+    messageError: const Color(0xFFDC2626),
+    eye: const Color(0xFF52657A),
     backFill: rgba(255, 255, 255, 0.78),
     backFillPressed: rgba(255, 255, 255, 0.9),
     textButton: const Color(0xFF0F172A),
@@ -69,8 +74,8 @@ class AuthPalette {
     placeholder: const Color(0xFF8F8B9E),
     field: const Color(0xFF35333F),
     fieldBorder: rgba(255, 255, 255, 0.1),
-    fieldFocused: const Color(0xFF1C1B22),
-    focusRing: rgba(139, 123, 255, 0.7),
+    fieldFocused: const Color(0xFF3E3C4B),
+    focusRing: rgba(96, 165, 250, 0.28),
     messageError: const Color(0xFFF87171),
     eye: const Color(0xFF8C8899),
     backFill: rgba(255, 255, 255, 0.12),
@@ -87,6 +92,60 @@ class AuthPalette {
     alertShadow: [cssShadow(0, 1, 2, rgba(0, 0, 0, 0.3)), cssShadow(0, 18, 40, rgba(0, 0, 0, 0.7), spread: -16)],
     ghostFill: const Color(0xFF1C1B22),
     ghostBorder: const Color(0xFF33303F),
+  );
+
+  static final _meadowLight = AuthPalette._(
+    page: const Color(0xFFF6FAF8),
+    text: const Color(0xFF0F172A),
+    muted: const Color(0xFF475569),
+    placeholder: const Color(0xFF64748B),
+    field: const Color(0xFFE6EEF4),
+    fieldBorder: const Color(0xFFD5E2DC),
+    fieldFocused: const Color(0xFFFFFFFF),
+    focusRing: rgba(37, 99, 235, 0.20),
+    messageError: const Color(0xFFDC2626),
+    eye: const Color(0xFF52657A),
+    backFill: rgba(255, 255, 255, 0.88),
+    backFillPressed: const Color(0xFFFFFFFF),
+    textButton: const Color(0xFF2563EB),
+    footFill: const Color(0xFFE2ECF6),
+    footText: const Color(0xFF0F172A),
+    alertCard: const Color(0xFFF8FAFC),
+    alertBorder: rgba(15, 23, 42, 0.08),
+    alertTitle: const Color(0xFF0F172A),
+    alertText: const Color(0xFF334155),
+    alertBadge: const Color(0xFFE5484D),
+    alertBadgeFill: rgba(229, 72, 77, 0.12),
+    alertShadow: [cssShadow(0, 1, 2, rgba(15, 23, 42, 0.06)), cssShadow(0, 18, 40, rgba(15, 23, 42, 0.28), spread: -16)],
+    ghostFill: const Color(0xFFFFFFFF),
+    ghostBorder: const Color(0xFFD5E2DC),
+  );
+
+  static final _meadowDark = AuthPalette._(
+    page: const Color(0xFF0B1526),
+    text: const Color(0xFFF4F8FC),
+    muted: const Color(0xFF9DB2CC),
+    placeholder: const Color(0xFF7B93B2),
+    field: const Color(0xFF15253E),
+    fieldBorder: rgba(148, 197, 255, 0.18),
+    fieldFocused: const Color(0xFF1E3457),
+    focusRing: rgba(59, 130, 246, 0.28),
+    messageError: const Color(0xFFF87171),
+    eye: const Color(0xFF8AA4C4),
+    backFill: rgba(11, 21, 38, 0.66),
+    backFillPressed: rgba(22, 40, 68, 0.86),
+    textButton: const Color(0xFF60A5FA),
+    footFill: const Color(0xFF172B47),
+    footText: const Color(0xFFF4F8FC),
+    alertCard: const Color(0xFF101E33),
+    alertBorder: rgba(148, 197, 255, 0.18),
+    alertTitle: const Color(0xFFF4F8FC),
+    alertText: const Color(0xFFA8BED8),
+    alertBadge: const Color(0xFFFF6B6F),
+    alertBadgeFill: rgba(229, 72, 77, 0.18),
+    alertShadow: [cssShadow(0, 1, 2, rgba(0, 0, 0, 0.3)), cssShadow(0, 18, 40, rgba(0, 0, 0, 0.7), spread: -16)],
+    ghostFill: const Color(0xFF0B1526),
+    ghostBorder: const Color(0xFF223B5E),
   );
 
   /// `#5C47FA` in both themes (`--color-brand-primary`).

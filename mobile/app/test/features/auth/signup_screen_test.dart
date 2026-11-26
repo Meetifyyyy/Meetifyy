@@ -19,7 +19,9 @@ import 'package:meetifyy/features/auth/application/signup_controller.dart';
 import 'package:meetifyy/features/auth/application/signup_resume.dart';
 import 'package:meetifyy/features/auth/auth.dart';
 import 'package:meetifyy/features/auth/domain/signup_draft.dart';
+import 'package:meetifyy/features/auth/widgets/mascot_speech_bubble.dart';
 import 'package:meetifyy/features/auth/widgets/signup/signup_finishing.dart';
+import 'package:meetifyy/features/auth/widgets/signup/signup_mascot_companion.dart';
 import 'package:meetifyy/shared/academics/academic_catalog.dart';
 import 'package:meetifyy/shared/academics/academic_selection.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -368,5 +370,153 @@ void main() {
 
     expect(find.text('Nice to meet you, Maya'), findsOneWidget);
     expect(tester.widget<EditableText>(field('Username')).controller.text, 'mayarao');
+  });
+
+  testWidgets('mascot persists smoothly across all 6 signup steps with contextual messages and zero overlap',
+      (tester) async {
+    resumeStore = _MemResumeStore();
+    await pumpFlow(tester, disableAnimations: false);
+
+    // Step 1: Mascot mounts once above heading with greeting.
+    expect(find.byType(SignupMascotCompanion), findsOneWidget);
+    final mascotElement = tester.element(find.byType(MeetifyyMascot));
+    expect(find.text('Hey there! What should we call you?'), findsOneWidget);
+
+    final mascotRect1 = tester.getRect(find.byType(MeetifyyMascot));
+    final bubbleRect1 = tester.getRect(find.byType(MascotSpeechBubble));
+    final headingRect1 = tester.getRect(find.text("Let's get you started"));
+    expect(mascotRect1.bottom, lessThanOrEqualTo(headingRect1.top));
+    expect(bubbleRect1.bottom, lessThanOrEqualTo(headingRect1.top));
+
+    // Tapping the mascot plays an interactive reaction without crashing.
+    await tester.tap(find.byType(MeetifyyMascot));
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pumpAndSettle();
+
+    // Focus Email -> contextual email prompt; typing '@' mid-entry must not show premature error.
+    await tester.tap(find.bySemanticsLabel('Email'));
+    await tester.pumpAndSettle();
+    expect(find.text("Any email you check works - we'll send a quick code."), findsOneWidget);
+    await tester.enterText(field('Email'), 'sam@');
+    await tester.pumpAndSettle();
+    expect(find.text('Please enter a valid email address.'), findsNothing);
+    expect(find.text("Any email you check works - we'll send a quick code."), findsOneWidget);
+
+    // Blurring an incomplete email reveals the validation error cleanly without tinting the input fill.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('Please enter a valid email address.'), findsOneWidget);
+    final emailBox = tester.widget<AnimatedContainer>(
+      find.ancestor(of: find.bySemanticsLabel('Email'), matching: find.byType(AnimatedContainer)).first,
+    );
+    expect((emailBox.decoration! as BoxDecoration).color, const Color(0xFFE6EEF4));
+
+    await tester.enterText(field('Your name'), 'Sam Lee');
+    await tester.enterText(field('Email'), 'sam@example.edu');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Step 2: Same mascot element persists; username prompt -> birthday prompt.
+    expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
+    expect(find.text('Claim a unique handle - make it unmistakably you!'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Day'));
+    await tester.pumpAndSettle();
+    expect(find.text("When's your birthday? Pop in month, day, and year."), findsOneWidget);
+
+    await tester.enterText(field('Username'), 'samlee');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jun'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Day'), '15');
+    await tester.enterText(field('Year'), '2003');
+    await tester.tap(find.text('Select gender'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Male'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Step 3: Same mascot element persists; guides course -> year -> branch -> class celebration.
+    expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
+    expect(find.text("Tell me your major - I'll help find your batch!"), findsOneWidget);
+
+    await tester.tap(find.text('Select Course'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('B.Tech'));
+    await tester.pumpAndSettle();
+    expect(find.text('Got your course! Which year do you graduate?'), findsOneWidget);
+
+    final currentYear = '${DateTime.now().year}';
+    await tester.tap(find.text('Select Passing Year'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(currentYear));
+    await tester.pumpAndSettle();
+    expect(find.text('Nice! Now pick your branch or specialization.'), findsOneWidget);
+
+    await tester.tap(find.text('Select Branch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Computer Science'));
+    await tester.pumpAndSettle();
+    expect(find.text("Class of $currentYear! You're gonna fit right in."), findsOneWidget);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Step 4: Mascot closes eyes & looks away on password step, then opens when done.
+    expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
+    expect(tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot)).eyesClosed, isTrue);
+    expect(tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot)).lookAwaySide, lessThan(0));
+
+    await tester.tap(find.bySemanticsLabel('Password'));
+    await tester.pumpAndSettle();
+    expect(find.text('No peeking! Make it 8+ characters and tricky.'), findsOneWidget);
+    await tester.enterText(field('Password'), 'password123');
+    await tester.enterText(field('Confirm password'), 'password123');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot)).eyesClosed, isFalse);
+    expect(find.text('Both match! Just tick the terms box below.'), findsOneWidget);
+
+    await tester.tap(find.textContaining('I agree to the'));
+    await tester.pumpAndSettle();
+    expect(find.text("All locked in! Hit Create account whenever you're ready."), findsOneWidget);
+
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    // Step 5: Same mascot persists with inbox verification cue.
+    expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
+    expect(find.text('Just sent a 6-digit code - pop it in below!'), findsOneWidget);
+    final otpBoxes = find.descendant(of: find.byType(OtpCodeInput), matching: find.byType(EditableText));
+    await tester.enterText(otpBoxes.first, '123456');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // Step 6: Same mascot persists with photo cue.
+    expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
+    expect(find.text('Email verified! Add a photo or pick a fun character.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SignupMascotCompanion adapts cleanly on compact 360x600 screen without overlap', (tester) async {
+    resumeStore = _MemResumeStore();
+    await pumpFlow(tester);
+    usePhone(tester, width: 360, height: 600, top: 24, bottom: 24);
+    await tester.pumpAndSettle();
+
+    final mascotRect = tester.getRect(find.byType(MeetifyyMascot));
+    final bubbleRect = tester.getRect(find.byType(MascotSpeechBubble));
+    final headingRect = tester.getRect(find.text("Let's get you started"));
+    expect(mascotRect.bottom, lessThanOrEqualTo(headingRect.top));
+    expect(bubbleRect.bottom, lessThanOrEqualTo(headingRect.top));
+    expect(mascotRect.right, lessThanOrEqualTo(bubbleRect.left + 1));
+    expect(tester.takeException(), isNull);
   });
 }

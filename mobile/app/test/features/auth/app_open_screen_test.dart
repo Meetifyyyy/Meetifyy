@@ -1,24 +1,31 @@
-import 'dart:ui' show Tristate;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
 import 'package:meetifyy/features/auth/auth.dart';
-import 'package:meetifyy_ui/meetifyy_ui.dart';
 import 'package:meetifyy_test_support/phone.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 void main() {
   late GoRouter router;
   late List<Object?> loginExtras;
+  late List<Object?> signupExtras;
 
-  Future<void> pumpScreen(WidgetTester tester, {bool reduceMotion = false}) async {
-    usePhone(tester, width: 1080 / 2.75, height: 2408 / 2.75, top: 0, bottom: 0);
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    bool reduceMotion = false,
+    Brightness brightness = Brightness.light,
+    double height = 2408 / 2.75,
+  }) async {
+    usePhone(tester, width: 1080 / 2.75, height: height, top: 0, bottom: 0);
     if (reduceMotion) {
-      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     }
     loginExtras = [];
+    signupExtras = [];
     router = GoRouter(
       routes: [
         GoRoute(path: '/', pageBuilder: (context, state) => MeetifyyPage.of(state, const AppOpenScreen())),
@@ -31,8 +38,10 @@ void main() {
         ),
         GoRoute(
           path: '/signup',
-          pageBuilder: (context, state) =>
-              MeetifyyPage.of(state, const Center(child: Text('SIGNUP', textDirection: TextDirection.ltr))),
+          pageBuilder: (context, state) {
+            signupExtras.add(state.extra);
+            return MeetifyyPage.of(state, const Center(child: Text('SIGNUP', textDirection: TextDirection.ltr)));
+          },
         ),
       ],
     );
@@ -41,66 +50,158 @@ void main() {
       ProviderScope(
         child: WidgetsApp.router(
           routerConfig: router,
-          color: const Color(0xFF2563EB),
-          builder: (context, child) => MeetifyyTheme(data: MeetifyyThemeData.light, child: child!),
+          color: const Color(0xFF121814),
+          builder: (context, child) => MeetifyyTheme(
+            data: MeetifyyThemeData.of(brightness),
+            child: child!,
+          ),
         ),
       ),
     );
   }
 
-  Finder text(String value) => find.textContaining(value, findRichText: true);
-
-  testWidgets('shows the first slide, dots and both actions', (tester) async {
-    await pumpScreen(tester, reduceMotion: true);
-    await tester.pump();
-    expect(text('Find your'), findsOneWidget);
-    expect(find.text('Communities'), findsWidgets);
-    expect(find.text('Create your account'), findsOneWidget);
-    expect(find.text('Log in'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Show slide 1 of 3')), findsOneWidget);
-    // Reduced motion: no auto-advance timer is left running.
+  testWidgets('renders grounded 3D mascot, initial speech bubble, and standalone Get started button',
+      (tester) async {
+    for (final brightness in Brightness.values) {
+      await pumpScreen(tester, reduceMotion: true, brightness: brightness);
+      await tester.pump();
+      final mascot = tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot));
+      expect(mascot.grounded, isTrue);
+      expect(find.byType(Wordmark), findsNothing);
+      expect(find.text("Let's find your people"), findsOneWidget);
+      expect(find.text('Get started'), findsOneWidget);
+    }
   });
 
-  testWidgets('turns on its own every 4 s', (tester) async {
+  testWidgets('speech bubble auto-advances and tap-advances through all 3 lines and repeats final line',
+      (tester) async {
+    Future<void> advanceMs(int ms) async {
+      for (var elapsed = 0; elapsed < ms; elapsed += 50) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
     await pumpScreen(tester);
-    await tester.pump(const Duration(milliseconds: 800));
-    final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel(RegExp(r'^Show slide 1 of 3')), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pump(const Duration(seconds: 2));
-    final dots = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Show slide 2 of 3')));
-    expect(dots.flagsCollection.isSelected, Tristate.isTrue);
-    semantics.dispose();
-    // Leave nothing pending: unmount the screen.
+    await tester.pump();
+    // First bubble waits calmly after load (~1.85s) so it never pops instantaneously as the splash exits!
+    await advanceMs(1200);
+    expect(find.text("Let's find your people"), findsNothing);
+
+    // After natural settle beat (~1.85s delay + 0.38s bump-in) -> "Let's find your people" with warm expression!
+    await advanceMs(1150);
+    expect(find.text("Let's find your people"), findsOneWidget);
+    final choreo = tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot)).choreography!;
+    expect(choreo.value.expression, MascotExpression.warm);
+
+    // Auto-advance after 3.6s hold + 0.25s bump-out + 0.14s gap + 0.38s bump-in = 4.37s
+    await advanceMs(4500);
+    expect(find.text('So... shall we?'), findsOneWidget);
+    expect(choreo.value.expression, MascotExpression.inviting);
+
+    // Tap screen to advance early -> "Just me and you for now, huh?" (0.25s + 0.14s + 0.38s)
+    await tester.tapAt(const Offset(180, 200));
+    await advanceMs(850);
+    expect(find.text('Just me and you for now, huh?'), findsOneWidget);
+    expect(choreo.value.expression, MascotExpression.playful);
+
+    // Wait for line 2 to hold (4.2s) and smoothly bump out (0.25s), then tap
+    // screen again and verify it bumps back in saying the exact same final line!
+    await advanceMs(4650);
+    expect(find.text('Just me and you for now, huh?'), findsNothing);
+
+    await tester.tapAt(const Offset(180, 200));
+    await advanceMs(500);
+    expect(find.text('Just me and you for now, huh?'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('a swipe past 20 % turns the page; the dot follows', (tester) async {
-    await pumpScreen(tester, reduceMotion: true);
-    await tester.pump();
-    final semantics = tester.ensureSemantics();
-    await tester.dragFrom(const Offset(300, 400), const Offset(-120, 0));
-    await tester.pump();
-    final second = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Show slide 2 of 3')));
-    expect(second.flagsCollection.isSelected, Tristate.isTrue);
-    expect(text('Never miss'), findsWidgets);
-    semantics.dispose();
+  testWidgets('advances 12s butterfly loop, grass finger-brush, and campus prop interactions', (tester) async {
+    await pumpScreen(tester);
+    // Beat 1 -> Beat 2 -> Beat 3
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 4000));
+    await tester.pump(const Duration(milliseconds: 4000));
+
+    // Tap sky to summon butterfly, tap chai/books, tap lantern, brush grass, tap mascot
+    await tester.tapAt(const Offset(120, 180));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.bySemanticsLabel('Campus chai and books'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.bySemanticsLabel('Campus lantern'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.dragFrom(const Offset(80, 560), const Offset(220, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(MeetifyyMascot));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.byType(MeetifyyMascot), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Log in slides cleanly over the opening screen and pops back', (tester) async {
+  testWidgets('handles rapid repeated taps on one side, props, and mascot smoothly without snapping', (tester) async {
     await pumpScreen(tester);
-    await tester.pump(const Duration(milliseconds: 800));
-    await tester.tap(find.text('Log in'));
+    await tester.pump(const Duration(milliseconds: 950));
+
+    final mascot = tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot));
+    final choreo = mascot.choreography!;
+
+    // Rapidly click right side & lantern 12 times at 40ms intervals and verify
+    // continuous bounded choreography (zero violent resets to 0 mid-stream!).
+    var prevRightArm = choreo.value.rightArmDeg;
+    for (var i = 0; i < 12; i++) {
+      await tester.tap(find.bySemanticsLabel('Campus lantern'));
+      await tester.pump(const Duration(milliseconds: 40));
+      final curRightArm = choreo.value.rightArmDeg;
+      expect((curRightArm - prevRightArm).abs(), lessThan(12.0));
+      prevRightArm = curRightArm;
+    }
+
+    // Rapidly click left side (chai/books + sky) and mascot 10 times at 35ms intervals
+    var prevLeftArm = choreo.value.leftArmDeg;
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.bySemanticsLabel('Campus chai and books'));
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.tapAt(const Offset(45, 240));
+      await tester.pump(const Duration(milliseconds: 20));
+      final curLeftArm = choreo.value.leftArmDeg;
+      expect((curLeftArm - prevLeftArm).abs(), lessThan(12.0));
+      prevLeftArm = curLeftArm;
+    }
+
+    for (var i = 0; i < 8; i++) {
+      await tester.tap(find.byType(MeetifyyMascot));
+      await tester.pump(const Duration(milliseconds: 45));
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('adapts cleanly on compact phone heights without overflow', (tester) async {
+    await pumpScreen(tester, reduceMotion: true, height: 580);
+    await tester.pump();
+    expect(find.byType(MeetifyyMascot), findsOneWidget);
+    expect(find.text("Let's find your people"), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
+  });
+
+  testWidgets('Get started slides cleanly into LoginScreen and pops back', (tester) async {
+    await pumpScreen(tester);
+    await tester.pump(const Duration(milliseconds: 950));
+
+    await tester.tap(find.text('Get started'));
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('LOGIN'), findsOneWidget);
     expect(PageOpen.effectOf(loginExtras.last), PageEffect.slide);
     expect(PageOpen.dataOf(loginExtras.last), isA<OpenScreenOrigin>());
 
-    // Back: pops smoothly to the opening screen.
     router.pop();
-    await tester.pumpAndSettle();
-    expect(find.text('Create your account'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Get started'), findsOneWidget);
+
+    expect(signupExtras, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

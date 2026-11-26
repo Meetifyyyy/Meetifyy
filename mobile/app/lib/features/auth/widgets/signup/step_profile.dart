@@ -17,6 +17,7 @@ import '../auth_palette.dart';
 import '../auth_parts.dart';
 import '../auth_select.dart';
 import '../../../../core/network/retry_hint.dart';
+import 'signup_mascot_companion.dart';
 
 const List<AppSelectOption> _monthOptions = <AppSelectOption>[
   AppSelectOption(value: '1', label: 'Jan'),
@@ -44,9 +45,10 @@ String? validateUsernameFormat(String raw) {
 
 /// Step 2 — username, birthday, and gender (`Step2Profile.jsx`).
 class StepProfile extends ConsumerStatefulWidget {
-  const StepProfile({super.key, this.actionKey});
+  const StepProfile({super.key, this.actionKey, this.onMascotCue});
 
   final Key? actionKey;
+  final ValueChanged<SignupMascotCue>? onMascotCue;
 
   @override
   ConsumerState<StepProfile> createState() => _StepProfileState();
@@ -56,10 +58,14 @@ class _StepProfileState extends ConsumerState<StepProfile> {
   late final TextEditingController _username;
   late final TextEditingController _day;
   late final TextEditingController _year;
+  final FocusNode _usernameFocus = FocusNode();
+  final FocusNode _dayFocus = FocusNode();
+  final FocusNode _yearFocus = FocusNode();
   late final AvailabilityCheck _usernameCheck;
 
   String _month = '';
   String _gender = '';
+  String _activeSection = 'username';
   bool _attempted = false;
 
   @override
@@ -86,7 +92,128 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     _username.addListener(_onUsernameChanged);
     _day.addListener(_syncDraft);
     _year.addListener(_syncDraft);
+    _usernameFocus.addListener(_onFocusChanged);
+    _dayFocus.addListener(_onFocusChanged);
+    _yearFocus.addListener(_onFocusChanged);
     _triggerUsernameCheck();
+  }
+
+  void _onFocusChanged() {
+    if (_usernameFocus.hasFocus) {
+      _activeSection = 'username';
+    } else if (_dayFocus.hasFocus || _yearFocus.hasFocus) {
+      _activeSection = 'birthday';
+    }
+    if (mounted) _publishMascotCue();
+  }
+
+  SignupMascotCue _computeMascotCue() {
+    final normalized = _username.text.trim().toLowerCase();
+    final fmtErr = validateUsernameFormat(_username.text);
+    final dob = validateDob(_year.text, _month, _day.text);
+    final hasValidDob = dob.error == null && (dob.date?.isNotEmpty ?? false);
+    final hasValidGender = isValidGender(_gender);
+
+    if (_usernameCheck.status == AvailabilityStatus.checking) {
+      return const SignupMascotCue(
+        id: 'step2_user_checking',
+        message: "Let's see if that handle's free...",
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.38, 0.26),
+        bodyTiltDeg: -4.0,
+        bodyYaw: 0.16,
+      );
+    }
+    if ((_attempted && fmtErr != null) ||
+        (fmtErr == null &&
+            (_usernameCheck.status == AvailabilityStatus.rejected ||
+                _usernameCheck.status == AvailabilityStatus.invalid))) {
+      return const SignupMascotCue(
+        id: 'step2_user_error',
+        message: 'Someone beat you to that one - try adding numbers or dots!',
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.28),
+        bodyTiltDeg: -4.8,
+        bodyYaw: 0.08,
+      );
+    }
+    if (_attempted && dob.error != null) {
+      return const SignupMascotCue(
+        id: 'step2_dob_error',
+        message: 'Double-check your birthday so we get the date right.',
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.24, 0.44),
+        bodyTiltDeg: -4.2,
+        bodyYaw: 0.12,
+      );
+    }
+    if (_attempted && !hasValidGender) {
+      return const SignupMascotCue(
+        id: 'step2_gender_error',
+        message: "Pick a gender option below and we're good to go.",
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.20, 0.56),
+        bodyTiltDeg: -3.5,
+        bodyYaw: 0.10,
+      );
+    }
+    if (_dayFocus.hasFocus || _yearFocus.hasFocus || (_activeSection == 'birthday' && !hasValidDob)) {
+      return const SignupMascotCue(
+        id: 'step2_birthday',
+        message: "When's your birthday? Pop in month, day, and year.",
+        expression: MascotExpression.warm,
+        gaze: Offset(0.24, 0.44),
+        bodyTiltDeg: 3.0,
+        bodyYaw: 0.16,
+      );
+    }
+    if (_usernameCheck.status == AvailabilityStatus.available &&
+        hasValidDob &&
+        hasValidGender &&
+        !_usernameFocus.hasFocus) {
+      return const SignupMascotCue(
+        id: 'step2_ready',
+        message: "Profile's looking great - let's keep rolling!",
+        expression: MascotExpression.playful,
+        gaze: Offset(0.26, 0.56),
+        bodyTiltDeg: 4.0,
+        bodyYaw: 0.16,
+        reaction: SignupMascotReaction.winkAndHop,
+      );
+    }
+    if (hasValidDob && !hasValidGender) {
+      return const SignupMascotCue(
+        id: 'step2_gender',
+        message: 'One last thing here - select your gender below.',
+        expression: MascotExpression.warm,
+        gaze: Offset(0.22, 0.54),
+        bodyTiltDeg: 2.5,
+        bodyYaw: 0.12,
+      );
+    }
+    if (_usernameCheck.status == AvailabilityStatus.available && normalized.isNotEmpty) {
+      return SignupMascotCue(
+        id: 'step2_user_ok',
+        message: "Ooh, @$normalized has a nice ring! Birthday's next.",
+        expression: MascotExpression.playful,
+        gaze: const Offset(0.26, 0.42),
+        bodyTiltDeg: 3.6,
+        bodyYaw: 0.16,
+        reaction: SignupMascotReaction.wink,
+      );
+    }
+    return const SignupMascotCue(
+      id: 'step2_username',
+      message: 'Claim a unique handle - make it unmistakably you!',
+      expression: MascotExpression.inviting,
+      gaze: Offset(0.28, 0.24),
+      bodyTiltDeg: -3.0,
+      bodyYaw: 0.15,
+    );
+  }
+
+  void _publishMascotCue() {
+    widget.onMascotCue?.call(_computeMascotCue());
   }
 
   void _onUsernameChanged() {
@@ -117,9 +244,15 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     _username.removeListener(_onUsernameChanged);
     _day.removeListener(_syncDraft);
     _year.removeListener(_syncDraft);
+    _usernameFocus.removeListener(_onFocusChanged);
+    _dayFocus.removeListener(_onFocusChanged);
+    _yearFocus.removeListener(_onFocusChanged);
     _username.dispose();
     _day.dispose();
     _year.dispose();
+    _usernameFocus.dispose();
+    _dayFocus.dispose();
+    _yearFocus.dispose();
     _usernameCheck.dispose();
     super.dispose();
   }
@@ -184,6 +317,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     final genderItems = <AppSelectOption>[
       for (final g in genderOptions) AppSelectOption(value: g.value, label: g.label),
     ];
+    _publishMascotCue();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -197,6 +331,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
         AuthField(
           label: 'Username',
           controller: _username,
+          focusNode: _usernameFocus,
           maxLength: 30,
           autofillHints: const [AutofillHints.username],
           inputFormatters: const [_UsernameFormatter()],
@@ -230,7 +365,10 @@ class _StepProfileState extends ConsumerState<StepProfile> {
                 minMenuWidth: 128,
                 error: dobErr != null ? '' : null,
                 onChanged: (next) {
-                  setState(() => _month = next);
+                  setState(() {
+                    _month = next;
+                    _activeSection = 'birthday';
+                  });
                   _syncDraft();
                 },
               ),
@@ -240,6 +378,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
               child: AuthField(
                 label: 'Day',
                 controller: _day,
+                focusNode: _dayFocus,
                 keyboardType: TextInputType.number,
                 maxLength: 2,
                 reserveMessage: false,
@@ -252,6 +391,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
               child: AuthField(
                 label: 'Year',
                 controller: _year,
+                focusNode: _yearFocus,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
                 maxLength: 4,
@@ -305,7 +445,10 @@ class _StepProfileState extends ConsumerState<StepProfile> {
           error: genderErr,
           reserveMessage: true,
           onChanged: (next) {
-            setState(() => _gender = next);
+            setState(() {
+              _gender = next;
+              _activeSection = 'gender';
+            });
             _syncDraft();
           },
         ),

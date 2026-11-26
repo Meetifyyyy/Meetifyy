@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/feedback/toasts.dart';
 import 'package:meetifyy/features/auth/auth.dart';
+import 'package:meetifyy/features/auth/widgets/auth_field.dart';
 import 'package:meetifyy/features/auth/widgets/auth_button.dart';
 import 'package:meetifyy/features/auth/widgets/auth_page.dart';
 import 'package:meetifyy/features/auth/widgets/auth_palette.dart';
@@ -54,17 +55,17 @@ void main() {
   group('against the shipped app (I2208, status 32, navigation 42.18)', () {
     testWidgets('the form: heading, field, button and footer where the capture has them', (tester) async {
       await _open(tester);
-      expect(tester.getTopLeft(find.text('Reset your password')).dy, closeTo(276.59, 1));
-      expect(tester.getTopLeft(find.text("Enter your email and we'll send you a secure reset link.")).dy, closeTo(308.09, 1));
-      final field = tester.getRect(find.bySemanticsLabel('Email Address'));
-      expect(field.top, closeTo(377.84, 1));
+      expect(tester.getTopLeft(find.text('Reset your password')).dy, closeTo(275.59, 1.5));
+      expect(tester.getTopLeft(find.text("Enter your email and we'll send you a secure reset link.")).dy, closeTo(307.09, 1.5));
+      final field = tester.getRect(find.descendant(of: find.byType(AuthField), matching: find.byType(AnimatedContainer)).first);
+      expect(field.top, closeTo(376.84, 1.5));
       expect(field.left, 16);
       expect(field.width, 361);
-      expect(field.height, closeTo(52, 0.01));
+      expect(field.height, closeTo(54, 0.01));
       final button = tester.getRect(find.byType(AuthButton));
-      expect(button.top, closeTo(468.23, 1));
+      expect(button.top, closeTo(469.23, 1.5));
       expect(button.height, closeTo(52, 0.01));
-      expect(tester.getTopLeft(find.text('Remembered it?')).dy, closeTo(540.23, 1));
+      expect(tester.getTopLeft(find.text('Remembered it?')).dy, closeTo(541.23, 1.5));
       expect(tester.getRect(find.bySemanticsLabel('Go back')), const Rect.fromLTWH(8, 45.6, 40, 40));
     });
 

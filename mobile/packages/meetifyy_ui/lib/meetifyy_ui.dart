@@ -2,6 +2,7 @@
 library;
 
 export 'src/components/avatar/meetifyy_avatar.dart';
+export 'src/components/brand/meetifyy_mascot.dart';
 export 'src/components/brand/wordmark.dart';
 export 'src/components/buttons/action_button.dart';
 export 'src/components/feedback/pull_to_refresh.dart';

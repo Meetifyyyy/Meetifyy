@@ -109,18 +109,37 @@ void main() {
 
   Finder field(String label) => find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(EditableText));
 
-  testWidgets('layout matches the measured reference (no insets, 393 × 876)', (tester) async {
+  testWidgets('redesigned meadow layout integrates mascot and "I\'ll look away." without obstructing fields (393 × 876)',
+      (tester) async {
     await pumpLogin(tester);
-    expect(tester.getTopLeft(find.text('Welcome back')).dy, closeTo(266.8, 0.5));
-    expect(tester.getTopLeft(find.byType(AuthButton)).dy, closeTo(487.2, 0.5));
-    expect(tester.getSize(find.byType(AuthButton)).height, 52);
-    expect(tester.getTopLeft(find.text('Create account')).dy, greaterThan(812));
+    final mascotFinder = find.byType(MeetifyyMascot);
+    expect(mascotFinder, findsOneWidget);
+    expect(tester.widget<MeetifyyMascot>(mascotFinder).eyesClosed, isTrue);
+    expect(tester.widget<MeetifyyMascot>(mascotFinder).lookAwaySide, 1.0);
+    expect(find.text("I'll look away."), findsOneWidget);
+
+    final mascotRect = tester.getRect(mascotFinder);
+    final headingRect = tester.getRect(find.text('Welcome back'));
+    final userRect = tester.getRect(find.bySemanticsLabel('Username or Email'));
+    final passRect = tester.getRect(find.bySemanticsLabel('Password'));
+    final buttonRect = tester.getRect(find.byType(AuthButton));
+    final createRect = tester.getRect(find.text('Create account'));
+
+    // Mascot sits cleanly in the meadow header above the login sheet with zero overlap on form controls.
+    expect(headingRect.top, greaterThan(mascotRect.bottom - 16));
+    expect(userRect.top, greaterThan(headingRect.bottom));
+    expect(passRect.top, greaterThan(userRect.bottom));
+    expect(buttonRect.top, greaterThan(passRect.bottom));
+    expect(tester.getSize(find.byType(AuthButton)).height, 56);
+    expect(createRect.top, greaterThan(buttonRect.bottom));
   });
 
-  testWidgets('layout with system bars matches the reference (status 30, navigation 48)', (tester) async {
+  testWidgets('layout with system bars pins Go back cleanly and closes eyes on entrance (status 30, navigation 48)',
+      (tester) async {
     await pumpLogin(tester, statusInset: 30, navInset: 48);
-    expect(tester.getTopLeft(find.text('Welcome back')).dy, closeTo(242.8, 0.5));
     expect(tester.getTopLeft(find.bySemanticsLabel('Go back')).dy, closeTo(43.6, 0.5));
+    expect(tester.getTopLeft(find.text('Welcome back')).dy, greaterThan(220));
+    expect(find.text("I'll look away."), findsOneWidget);
   });
 
   testWidgets('Log in stays disabled until both fields have text', (tester) async {

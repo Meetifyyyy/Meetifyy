@@ -3,11 +3,13 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import 'auth_palette.dart';
 
-/// `.topBack`: a 40 px circle with an 18 px chevron; translucent pill over the
-/// hero image, plain translucent fill on solid auth surfaces.
+/// `.topBack`: a 40 px circular glass pill button with a crisp chevron;
+/// uses [GlassTone.translucent] over hero imagery ([frosted] = true) and
+/// [GlassTone.neutral] on solid auth pages (Signup, Reset Password).
 ///
-/// Omits live [BackdropFilter] during route transitions to avoid Impeller
-/// OpenGL ES transient blur FBO allocation stalls (R-03) on Frame #0.
+/// Uses [GlassSurface] (cached custom-painted sheen + inset depth + hairline
+/// rim) without live [BackdropFilter] to avoid Impeller OpenGL ES transient
+/// blur FBO allocation stalls (R-03) on Frame #0.
 class AuthBackButton extends StatelessWidget {
   const AuthBackButton({
     super.key,
@@ -22,22 +24,26 @@ class AuthBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final icon = MeetifyyIcon(
+      MeetifyyIcons.chevronLeft,
+      size: 19,
+      strokeWidth: 2.0,
+      color: palette.text,
+    );
+
     return Pressable(
       onTap: onTap,
       semanticLabel: 'Go back',
-      pressedScale: 1,
+      pressedScale: 0.94,
       pressedOpacity: 1,
-      builder: (context, pressed) {
-        final fill = pressed ? palette.backFillPressed : palette.backFill;
-        final icon = MeetifyyIcon(MeetifyyIcons.chevronLeft, size: 18, color: palette.text);
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: fill,
-            shape: BoxShape.circle,
-          ),
-          child: SizedBox(width: 40, height: 40, child: Center(child: icon)),
-        );
-      },
+      child: SizedBox.square(
+        dimension: 40,
+        child: GlassSurface(
+          tone: frosted ? GlassTone.translucent : GlassTone.neutral,
+          shape: GlassShape.circle,
+          child: Center(child: icon),
+        ),
+      ),
     );
   }
 }

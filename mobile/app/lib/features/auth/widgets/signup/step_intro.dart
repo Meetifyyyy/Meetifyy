@@ -18,6 +18,7 @@ import '../auth_field.dart';
 import '../auth_page.dart' show LoginOrigin, SignupOrigin;
 import '../auth_parts.dart';
 import '../../../../core/network/retry_hint.dart';
+import 'signup_mascot_companion.dart';
 
 const String _legacyCollegeReason = 'Please select your college first.';
 const String _legacyCollegeMessage =
@@ -38,9 +39,10 @@ String? validateSignupName(String raw) {
 
 /// Step 1 — name & personal email (`Step1Intro.jsx`).
 class StepIntro extends ConsumerStatefulWidget {
-  const StepIntro({super.key, this.actionKey});
+  const StepIntro({super.key, this.actionKey, this.onMascotCue});
 
   final Key? actionKey;
+  final ValueChanged<SignupMascotCue>? onMascotCue;
 
   @override
   ConsumerState<StepIntro> createState() => _StepIntroState();
@@ -49,9 +51,13 @@ class StepIntro extends ConsumerStatefulWidget {
 class _StepIntroState extends ConsumerState<StepIntro> {
   late final TextEditingController _name;
   late final TextEditingController _email;
+  final FocusNode _nameFocus = FocusNode();
+  final FocusNode _emailFocus = FocusNode();
   late final AvailabilityCheck _emailCheck;
 
   bool _attempted = false;
+  bool _emailHadFocus = false;
+  bool _emailBlurred = false;
   bool _submitting = false;
   String _hardBlockReason = '';
 
@@ -69,7 +75,121 @@ class _StepIntroState extends ConsumerState<StepIntro> {
 
     _name.addListener(_syncNameDraft);
     _email.addListener(_onEmailChanged);
+    _nameFocus.addListener(_onFocusChanged);
+    _emailFocus.addListener(_onFocusChanged);
     _triggerEmailCheck();
+  }
+
+  void _onFocusChanged() {
+    if (!mounted) return;
+    final hasEmailFocus = _emailFocus.hasFocus;
+    var needsRebuild = false;
+    if (hasEmailFocus) {
+      _emailHadFocus = true;
+      if (_emailBlurred) {
+        _emailBlurred = false;
+        needsRebuild = true;
+      }
+    } else if (_emailHadFocus) {
+      _emailHadFocus = false;
+      if (_email.text.trim().isNotEmpty && !_emailBlurred) {
+        _emailBlurred = true;
+        needsRebuild = true;
+      }
+    }
+    if (needsRebuild) {
+      setState(() {});
+    } else {
+      _publishMascotCue();
+    }
+  }
+
+  SignupMascotCue _computeMascotCue() {
+    final nameErr = _attempted ? validateSignupName(_name.text) : null;
+    final emailErr = _resolvedEmailError;
+    final trimmedName = _name.text.trim();
+    final firstName = trimmedName.isEmpty ? '' : trimmedName.split(RegExp(r'\s+')).first;
+    final nameValid = validateSignupName(_name.text) == null;
+
+    if (emailErr != null) {
+      return const SignupMascotCue(
+        id: 'step1_email_error',
+        message: "Hmm, that email won't work - try another one?",
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.44),
+        bodyTiltDeg: -4.8,
+        bodyYaw: 0.08,
+      );
+    }
+    if (nameErr != null) {
+      return const SignupMascotCue(
+        id: 'step1_name_error',
+        message: 'Pop in your real name so classmates recognise you.',
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.24, 0.30),
+        bodyTiltDeg: -4.2,
+        bodyYaw: 0.12,
+      );
+    }
+    if (_submitting || _emailCheck.status == AvailabilityStatus.checking) {
+      return const SignupMascotCue(
+        id: 'step1_email_checking',
+        message: 'Checking that address real quick...',
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.36, 0.42),
+        bodyTiltDeg: -3.5,
+        bodyYaw: 0.16,
+      );
+    }
+    if (_emailCheck.status == AvailabilityStatus.available) {
+      if (nameValid) {
+        return SignupMascotCue(
+          id: 'step1_ready',
+          message: firstName.isNotEmpty
+              ? 'All set, $firstName! Ready for the next step.'
+              : 'All set! Ready for the next step.',
+          expression: MascotExpression.warm,
+          gaze: const Offset(0.28, 0.50),
+          bodyTiltDeg: 3.5,
+          bodyYaw: 0.16,
+          reaction: SignupMascotReaction.wink,
+        );
+      }
+      return const SignupMascotCue(
+        id: 'step1_need_name',
+        message: 'Email looks good! Just add your name above.',
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.22, 0.24),
+        bodyTiltDeg: 2.5,
+        bodyYaw: 0.12,
+      );
+    }
+    if (_emailFocus.hasFocus) {
+      return const SignupMascotCue(
+        id: 'step1_email_focus',
+        message: "Any email you check works - we'll send a quick code.",
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.28, 0.42),
+        bodyTiltDeg: -2.4,
+        bodyYaw: 0.16,
+      );
+    }
+    if (nameValid && !_nameFocus.hasFocus) {
+      return SignupMascotCue(
+        id: 'step1_name_ok',
+        message: 'Love the name, $firstName! Drop your email next.',
+        expression: MascotExpression.playful,
+        gaze: const Offset(0.26, 0.40),
+        bodyTiltDeg: 3.4,
+        bodyYaw: 0.14,
+        reaction: SignupMascotReaction.wink,
+      );
+    }
+    return SignupMascotCue.initialStep1;
+  }
+
+  void _publishMascotCue() {
+    widget.onMascotCue?.call(_computeMascotCue());
   }
 
   void _syncNameDraft() {
@@ -88,6 +208,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     final normalized = normalizeEmail(_email.text);
     ref.read(signupControllerProvider.notifier).updateDraft((d) => d.copyWith(email: normalized));
     if (_hardBlockReason.isNotEmpty) _hardBlockReason = '';
+    if (_emailFocus.hasFocus && _emailBlurred) _emailBlurred = false;
     _triggerEmailCheck();
     if (mounted) setState(() {});
   }
@@ -102,8 +223,12 @@ class _StepIntroState extends ConsumerState<StepIntro> {
   void dispose() {
     _name.removeListener(_syncNameDraft);
     _email.removeListener(_onEmailChanged);
+    _nameFocus.removeListener(_onFocusChanged);
+    _emailFocus.removeListener(_onFocusChanged);
     _name.dispose();
     _email.dispose();
+    _nameFocus.dispose();
+    _emailFocus.dispose();
     _emailCheck.dispose();
     super.dispose();
   }
@@ -116,9 +241,12 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     };
   }
 
+  bool get _shouldShowEmailFormatError =>
+      _attempted || (_emailBlurred && !_emailFocus.hasFocus && _email.text.trim().isNotEmpty);
+
   String? get _resolvedEmailError {
     final fmtErr = _emailFormatError;
-    if (fmtErr != null && (_attempted || _email.text.contains('@'))) {
+    if (fmtErr != null && _shouldShowEmailFormatError) {
       return fmtErr;
     }
     if (fmtErr != null) return null;
@@ -147,7 +275,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
   bool get _emailDefinitelyBlocked {
     final raw = _email.text;
     final fmt = checkEmailFormat(raw);
-    return (raw.contains('@') && fmt != EmailFormat.valid) ||
+    return (fmt != EmailFormat.valid && _shouldShowEmailFormatError) ||
         _emailCheck.status == AvailabilityStatus.rejected ||
         _emailCheck.status == AvailabilityStatus.invalid ||
         _emailCheck.status == AvailabilityStatus.error ||
@@ -215,6 +343,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
   Widget build(BuildContext context) {
     final nameErr = _attempted ? validateSignupName(_name.text) : null;
     final checking = _emailCheck.status == AvailabilityStatus.checking;
+    _publishMascotCue();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -227,6 +356,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
         AuthField(
           label: 'Your name',
           controller: _name,
+          focusNode: _nameFocus,
           textCapitalization: TextCapitalization.words,
           maxLength: 30,
           autofillHints: const [AutofillHints.name],
@@ -236,6 +366,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
         AuthField(
           label: 'Email',
           controller: _email,
+          focusNode: _emailFocus,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.email],

@@ -174,19 +174,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final openElementBefore = tester.element(find.byType(AppOpenScreen));
 
-    await tester.tap(find.text('Log in'));
+    await tester.tap(find.text('Get started'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(tester.element(find.byType(AppOpenScreen)), same(openElementBefore));
     final loginElementFirst = tester.element(find.byType(LoginScreen));
     expect(find.byType(BackdropFilter), findsNothing);
 
-    // Mid-flight (190 ms) and settled (380 ms): identical element instances throughout.
+    // Mid-flight (190 ms): mascot starts open-eyed while accompanying user onto LoginScreen!
     await tester.pump(const Duration(milliseconds: 174));
     expect(tester.element(find.byType(AppOpenScreen)), same(openElementBefore));
     expect(tester.element(find.byType(LoginScreen)), same(loginElementFirst));
-    await tester.pump(const Duration(milliseconds: 220));
+
+    // Settled (420 ms): mascot closes eyes and says "I'll look away."
+    await tester.pump(const Duration(milliseconds: 260));
     expect(tester.element(find.byType(LoginScreen)), same(loginElementFirst));
+    expect(find.text("I'll look away."), findsOneWidget);
+    final loginMascot = tester.widget<MeetifyyMascot>(
+      find.descendant(of: find.byType(LoginScreen), matching: find.byType(MeetifyyMascot)),
+    );
+    expect(loginMascot.eyesClosed, isTrue);
 
     // Pop back to AppOpenScreen: AppOpenScreen element is still the exact same instance.
     await tester.tap(find.bySemanticsLabel('Go back'));

@@ -9,23 +9,28 @@ AppSelectStyle authSelectStyle(BuildContext context) {
   final colors = context.colors;
   final palette = AuthPalette.of(colors);
   final isDark = colors.isDark;
+  final focusAccent = isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
   return AppSelectStyle(
     fill: palette.field,
-    fillPressed: isDark ? const Color(0xFF3E3B4A) : const Color(0xFFECEEF2),
+    focusedFill: palette.fieldFocused,
+    fillPressed: isDark ? const Color(0xFF3E3B4A) : const Color(0xFFDCE6EE),
     border: palette.fieldBorder,
-    focusedBorder: AuthPalette.brand,
-    invalidFill: AuthPalette.invalidFill,
-    invalidBorder: AuthPalette.danger,
+    focusedBorder: focusAccent.withValues(alpha: isDark ? 0.72 : 0.68),
+    invalidFill: palette.field,
+    invalidBorder: AuthPalette.danger.withValues(alpha: 0.75),
     text: palette.text,
     placeholder: palette.placeholder,
-    menuBg: isDark ? const Color(0xFF35333F) : const Color(0xFFF4F5F7),
+    menuBg: isDark ? const Color(0xFF35333F) : const Color(0xFFF4F7FA),
     menuBorder: palette.fieldBorder,
-    rowActive: isDark ? const Color(0xFF423F4D) : const Color(0xFFE8E9EE),
-    searchBg: isDark ? const Color(0xFF3C3A47) : const Color(0xFFECEEF2),
+    rowActive: isDark ? const Color(0xFF423F4D) : const Color(0xFFE6EEF4),
+    searchBg: isDark ? const Color(0xFF3C3A47) : const Color(0xFFE6EEF4),
     focusRing: palette.focusRing,
     invalidRing: AuthPalette.invalidRing,
     errorText: palette.messageError,
-    accent: AuthPalette.brand,
+    accent: focusAccent,
+    height: 54,
+    borderRadius: 18,
+    borderless: true,
   );
 }
 

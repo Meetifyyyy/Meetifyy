@@ -17,6 +17,7 @@ import '../auth_field.dart';
 import '../auth_palette.dart';
 import '../auth_parts.dart';
 import 'signup_banner_alert.dart';
+import 'signup_mascot_companion.dart';
 
 /// Step 4 — password creation, legal consent, and signup initiation
 /// (`Step4Password.jsx`).
@@ -25,10 +26,12 @@ class StepPassword extends ConsumerStatefulWidget {
     super.key,
     required this.onAlert,
     this.actionKey,
+    this.onMascotCue,
   });
 
   final ValueChanged<SignupBannerAlert?> onAlert;
   final Key? actionKey;
+  final ValueChanged<SignupMascotCue>? onMascotCue;
 
   @override
   ConsumerState<StepPassword> createState() => _StepPasswordState();
@@ -37,6 +40,8 @@ class StepPassword extends ConsumerStatefulWidget {
 class _StepPasswordState extends ConsumerState<StepPassword> {
   late final TextEditingController _password;
   late final TextEditingController _confirm;
+  final FocusNode _passwordFocus = FocusNode();
+  final FocusNode _confirmFocus = FocusNode();
   late final TapGestureRecognizer _termsTap = TapGestureRecognizer();
   late final TapGestureRecognizer _privacyTap = TapGestureRecognizer();
   late final TapGestureRecognizer _enterCodeTap = TapGestureRecognizer();
@@ -55,6 +60,8 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     _agreed = initial.agreedDraft;
     _password.addListener(_onFieldChanged);
     _confirm.addListener(_onFieldChanged);
+    _passwordFocus.addListener(_onFocusChanged);
+    _confirmFocus.addListener(_onFocusChanged);
 
     final siteUrl = ref.read(appConfigProvider).siteUrl;
     _termsTap.onTap = () => unawaited(
@@ -69,6 +76,91 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     };
   }
 
+  void _onFocusChanged() {
+    if (mounted) _publishMascotCue();
+  }
+
+  SignupMascotCue _computeMascotCue() {
+    final passValid = PasswordRules.validate(_password.text) == null;
+    final confirmMatches = _confirm.text.isNotEmpty && _confirm.text == _password.text;
+    final hasAttemptedError =
+        _attempted && (!passValid || !confirmMatches || !_agreed);
+
+    if (_submitting) {
+      return const SignupMascotCue(
+        id: 'step4_submitting',
+        message: 'Setting up your account - hang tight!',
+        expression: MascotExpression.warm,
+        gaze: Offset(0.26, 0.24),
+        bodyTiltDeg: 3.0,
+        bodyYaw: 0.14,
+      );
+    }
+    if (_passwordFocus.hasFocus) {
+      return const SignupMascotCue(
+        id: 'step4_pass_focus',
+        message: 'No peeking! Make it 8+ characters and tricky.',
+        expression: MascotExpression.shy,
+        eyesClosed: true,
+        lookAwaySide: -0.92,
+        bodyTiltDeg: -2.0,
+      );
+    }
+    if (_confirmFocus.hasFocus) {
+      return const SignupMascotCue(
+        id: 'step4_confirm_focus',
+        message: 'Still not looking - type it once more to match.',
+        expression: MascotExpression.shy,
+        eyesClosed: true,
+        lookAwaySide: -0.98,
+        bodyTiltDeg: -2.5,
+      );
+    }
+    if (hasAttemptedError) {
+      return const SignupMascotCue(
+        id: 'step4_error',
+        message: 'Almost! Fix the highlighted spot below to continue.',
+        expression: MascotExpression.shy,
+        gaze: Offset(0.24, 0.44),
+        bodyTiltDeg: -4.5,
+        bodyYaw: 0.08,
+      );
+    }
+    if (passValid && confirmMatches && _agreed) {
+      return const SignupMascotCue(
+        id: 'step4_ready',
+        message: "All locked in! Hit Create account whenever you're ready.",
+        expression: MascotExpression.warm,
+        gaze: Offset(0.26, 0.52),
+        bodyTiltDeg: 3.4,
+        bodyYaw: 0.14,
+        reaction: SignupMascotReaction.wink,
+      );
+    }
+    if (passValid && confirmMatches && !_agreed) {
+      return const SignupMascotCue(
+        id: 'step4_terms',
+        message: 'Both match! Just tick the terms box below.',
+        expression: MascotExpression.inviting,
+        gaze: Offset(0.22, 0.50),
+        bodyTiltDeg: 2.6,
+        bodyYaw: 0.12,
+      );
+    }
+    return const SignupMascotCue(
+      id: 'step4_intro',
+      message: "I'll close my eyes - go ahead and set a strong password.",
+      expression: MascotExpression.shy,
+      eyesClosed: true,
+      lookAwaySide: -0.88,
+      bodyTiltDeg: -1.8,
+    );
+  }
+
+  void _publishMascotCue() {
+    widget.onMascotCue?.call(_computeMascotCue());
+  }
+
   void _onFieldChanged() {
     ref.read(signupControllerProvider.notifier).updatePasswordDraft(
           password: _password.text,
@@ -81,8 +173,12 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
   void dispose() {
     _password.removeListener(_onFieldChanged);
     _confirm.removeListener(_onFieldChanged);
+    _passwordFocus.removeListener(_onFocusChanged);
+    _confirmFocus.removeListener(_onFocusChanged);
     _password.dispose();
     _confirm.dispose();
+    _passwordFocus.dispose();
+    _confirmFocus.dispose();
     _termsTap.dispose();
     _privacyTap.dispose();
     _enterCodeTap.dispose();
@@ -170,6 +266,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     final passError = _attempted ? PasswordRules.validate(_password.text) : null;
     final confirmError = _attempted ? _confirmError : null;
     final legalInvalid = _attempted && !_agreed;
+    _publishMascotCue();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -182,6 +279,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
         AuthField(
           label: 'Password',
           controller: _password,
+          focusNode: _passwordFocus,
           obscure: true,
           enabled: !_submitting,
           autofillHints: const [AutofillHints.newPassword],
@@ -193,6 +291,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
         AuthField(
           label: 'Confirm password',
           controller: _confirm,
+          focusNode: _confirmFocus,
           obscure: true,
           enabled: !_submitting,
           textInputAction: TextInputAction.done,
