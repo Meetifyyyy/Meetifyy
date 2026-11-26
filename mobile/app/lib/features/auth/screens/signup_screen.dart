@@ -266,7 +266,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SignupMascotCompanion(cueListenable: _mascotCue),
+              SignupMascotCompanion(cueListenable: _mascotCue, hero: state.finishing),
               AnimatedSwitcher(
                 duration: transitionDuration,
                 reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 150),

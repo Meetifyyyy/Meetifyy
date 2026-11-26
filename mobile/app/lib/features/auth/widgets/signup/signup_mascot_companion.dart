@@ -96,9 +96,15 @@ class SignupMascotCompanion extends StatefulWidget {
   const SignupMascotCompanion({
     super.key,
     required this.cueListenable,
+    this.hero = false,
   });
 
   final ValueListenable<SignupMascotCue> cueListenable;
+
+  /// The finishing screen: the mascot large and alive (blinks, reactions)
+  /// under its bubble, centred, instead of the small still one beside the
+  /// form.
+  final bool hero;
 
   @override
   State<SignupMascotCompanion> createState() => _SignupMascotCompanionState();
@@ -296,6 +302,57 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
     final bubbleFill = isDark ? const Color(0xFF2B2936) : const Color(0xFFF3F4FA);
     final bubbleBorder = isDark ? const Color(0xFF403D52) : const Color(0xFFE1E3EE);
     final bubbleShadow = isDark ? const Color(0x52000000) : const Color(0x160F172A);
+
+    if (widget.hero) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedBuilder(
+              animation: Listenable.merge([_bubbleSwap, _tapBump]),
+              builder: (context, child) {
+                final v = _bubbleSwap.value;
+                return Opacity(
+                  opacity: _reduceMotion ? 1.0 : Curves.easeOut.transform(v.clamp(0.0, 1.0)),
+                  child: Transform.scale(
+                    scale: _reduceMotion ? 1.0 : _bubbleScale(),
+                    alignment: Alignment.bottomCenter,
+                    child: child,
+                  ),
+                );
+              },
+              child: MascotSpeechBubble(
+                text: _displayedMessage,
+                fillColor: bubbleFill,
+                borderColor: bubbleBorder,
+                shadowColor: bubbleShadow,
+                textColor: palette.text,
+                tailSide: MascotBubbleTailSide.bottom,
+                fontSize: 14.4,
+                maxLines: 2,
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 132,
+              height: 132,
+              child: MeetifyyMascot(
+                size: 132,
+                animate: !_reduceMotion,
+                interactive: true,
+                expressive: true,
+                grounded: true,
+                expression: _activeCue.expression,
+                choreography: _choreography,
+                controller: _mascotController,
+                onTap: _handleMascotTap,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomGap),

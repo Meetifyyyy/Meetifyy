@@ -45,6 +45,14 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     'Almost done',
   ];
 
+  /// The mascot's line for each stage (same voice as the other steps, no em
+  /// dashes): it is the one setting things up for you.
+  static const List<String> _finishingLines = <String>[
+    'Making your profile look sharp...',
+    'Saving you a seat on campus...',
+    'Last little touches. Almost ready!',
+  ];
+
   late final AnimationController _ringSpin = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 1),
@@ -158,21 +166,31 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
       _done
           ? const SignupMascotCue(
               id: 'finish_done',
-              message: "You're in! Welcome to campus.",
+              message: "You're in! Welcome to Meetifyy, let's go!",
               expression: MascotExpression.playful,
               gaze: Offset(0.26, 0.18),
               bodyTiltDeg: 4.0,
               bodyYaw: 0.14,
               reaction: SignupMascotReaction.celebrate,
             )
-          : const SignupMascotCue(
-              id: 'finish_working',
-              message: 'Setting up your campus space - almost there!',
-              expression: MascotExpression.warm,
-              gaze: Offset(0.24, 0.30),
-              bodyTiltDeg: 2.4,
-              bodyYaw: 0.12,
-            ),
+          : _slow
+              ? const SignupMascotCue(
+                  id: 'finish_slow',
+                  message: 'Taking a little longer than usual. Hang tight with me!',
+                  expression: MascotExpression.inviting,
+                  gaze: Offset(0.22, 0.28),
+                  bodyTiltDeg: -2.0,
+                  bodyYaw: 0.10,
+                )
+              : SignupMascotCue(
+                  id: 'finish_working_$_index',
+                  message: _finishingLines[_index],
+                  expression: _index == 1 ? MascotExpression.playful : MascotExpression.warm,
+                  gaze: const Offset(0.24, 0.30),
+                  bodyTiltDeg: 2.4,
+                  bodyYaw: 0.12,
+                  reaction: _index == 0 ? SignupMascotReaction.wave : SignupMascotReaction.none,
+                ),
     );
 
     return Semantics(
