@@ -53,7 +53,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
     if (state.finishing) {
       return const SignupMascotCue(
         id: 'finish_working',
-        message: 'Setting up your campus space - almost there!',
+        message: 'Setting up your profile...',
         gaze: Offset(0.24, 0.30),
         bodyTiltDeg: 2.4,
       );
@@ -62,35 +62,35 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
       1 => SignupMascotCue.initialStep1,
       2 => const SignupMascotCue(
           id: 'step2_username',
-          message: 'Claim a unique handle - make it unmistakably you!',
+          message: 'Pick a username that feels like you.',
           gaze: Offset(0.28, 0.24),
           bodyTiltDeg: -3.0,
           bodyYaw: 0.15,
         ),
       3 => const SignupMascotCue(
           id: 'step3_intro',
-          message: "Tell me your major - I'll help find your batch!",
+          message: "What are you studying? Let's find your batch.",
           gaze: Offset(0.26, 0.34),
           bodyTiltDeg: -3.0,
           bodyYaw: 0.14,
         ),
       4 => const SignupMascotCue(
           id: 'step4_intro',
-          message: "I'll close my eyes - go ahead and set a strong password.",
+          message: 'Eyes closed! Pick a strong password.',
           eyesClosed: true,
           lookAwaySide: -0.88,
           bodyTiltDeg: -1.8,
         ),
       5 => const SignupMascotCue(
           id: 'step5_intro',
-          message: 'Just sent a 6-digit code - pop it in below!',
+          message: 'I sent you a 6-digit code. Enter it below.',
           gaze: Offset(0.18, 0.42),
           bodyTiltDeg: -2.5,
           bodyYaw: 0.14,
         ),
       _ => const SignupMascotCue(
           id: 'step6_intro',
-          message: 'Email verified! Add a photo or pick a fun character.',
+          message: 'Verified! Add a photo or pick a character.',
           gaze: Offset(0.24, 0.36),
           bodyTiltDeg: 3.2,
           bodyYaw: 0.14,

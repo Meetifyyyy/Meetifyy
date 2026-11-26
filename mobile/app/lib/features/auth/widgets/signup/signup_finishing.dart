@@ -48,9 +48,9 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
   /// The mascot's line for each stage (same voice as the other steps, no em
   /// dashes): it is the one setting things up for you.
   static const List<String> _finishingLines = <String>[
-    'Making your profile look sharp...',
-    'Saving you a seat on campus...',
-    'Last little touches. Almost ready!',
+    'Setting up your profile...',
+    'Saving your spot on campus...',
+    'Almost there, just the last bits!',
   ];
 
   late final AnimationController _ringSpin = AnimationController(
@@ -166,7 +166,7 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
       _done
           ? const SignupMascotCue(
               id: 'finish_done',
-              message: "You're in! Welcome to Meetifyy, let's go!",
+              message: "You're in! Welcome to Meetifyy.",
               expression: MascotExpression.playful,
               gaze: Offset(0.26, 0.18),
               bodyTiltDeg: 4.0,
@@ -176,7 +176,7 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
           : _slow
               ? const SignupMascotCue(
                   id: 'finish_slow',
-                  message: 'Taking a little longer than usual. Hang tight with me!',
+                  message: 'Taking a bit longer. Hang tight!',
                   expression: MascotExpression.inviting,
                   gaze: Offset(0.22, 0.28),
                   bodyTiltDeg: -2.0,

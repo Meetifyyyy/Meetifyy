@@ -3694,7 +3694,7 @@ class _SignupPreviewMenuState extends ConsumerState<_SignupPreviewMenu> {
   ];
 
   void _openStep(int step, bool finishing) {
-    ref.read(signupControllerProvider.notifier).previewStep(step, finishing: finishing);
+    ref.read(signupPreviewProvider.notifier).set((step: step, finishing: finishing));
     setState(() => _open = false);
     unawaited(context.openPage<void>(Routes.signup, effect: PageEffect.slide));
   }

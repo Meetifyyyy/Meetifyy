@@ -130,7 +130,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
                 _usernameCheck.status == AvailabilityStatus.invalid))) {
       return const SignupMascotCue(
         id: 'step2_user_error',
-        message: 'Someone beat you to that one - try adding numbers or dots!',
+        message: "That one's taken. Try adding numbers or dots.",
         expression: MascotExpression.shy,
         gaze: Offset(0.24, 0.28),
         bodyTiltDeg: -4.8,
@@ -140,7 +140,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     if (_attempted && dob.error != null) {
       return const SignupMascotCue(
         id: 'step2_dob_error',
-        message: 'Double-check your birthday so we get the date right.',
+        message: 'Check your birthday, something looks off.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.24, 0.44),
         bodyTiltDeg: -4.2,
@@ -150,7 +150,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     if (_attempted && !hasValidGender) {
       return const SignupMascotCue(
         id: 'step2_gender_error',
-        message: "Pick a gender option below and we're good to go.",
+        message: "Pick a gender and you're done here.",
         expression: MascotExpression.inviting,
         gaze: Offset(0.20, 0.56),
         bodyTiltDeg: -3.5,
@@ -160,7 +160,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     if (_dayFocus.hasFocus || _yearFocus.hasFocus || (_activeSection == 'birthday' && !hasValidDob)) {
       return const SignupMascotCue(
         id: 'step2_birthday',
-        message: "When's your birthday? Pop in month, day, and year.",
+        message: "When's your birthday? Month, day and year.",
         expression: MascotExpression.warm,
         gaze: Offset(0.24, 0.44),
         bodyTiltDeg: 3.0,
@@ -173,7 +173,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
         !_usernameFocus.hasFocus) {
       return const SignupMascotCue(
         id: 'step2_ready',
-        message: "Profile's looking great - let's keep rolling!",
+        message: 'Looking great! Tap Continue.',
         expression: MascotExpression.playful,
         gaze: Offset(0.26, 0.56),
         bodyTiltDeg: 4.0,
@@ -184,7 +184,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     if (hasValidDob && !hasValidGender) {
       return const SignupMascotCue(
         id: 'step2_gender',
-        message: 'One last thing here - select your gender below.',
+        message: 'Last thing: pick your gender below.',
         expression: MascotExpression.warm,
         gaze: Offset(0.22, 0.54),
         bodyTiltDeg: 2.5,
@@ -194,7 +194,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     if (_usernameCheck.status == AvailabilityStatus.available && normalized.isNotEmpty) {
       return SignupMascotCue(
         id: 'step2_user_ok',
-        message: "Ooh, @$normalized has a nice ring! Birthday's next.",
+        message: '@$normalized is all yours! Birthday next.',
         expression: MascotExpression.playful,
         gaze: const Offset(0.26, 0.42),
         bodyTiltDeg: 3.6,
@@ -204,7 +204,7 @@ class _StepProfileState extends ConsumerState<StepProfile> {
     }
     return const SignupMascotCue(
       id: 'step2_username',
-      message: 'Claim a unique handle - make it unmistakably you!',
+      message: 'Pick a username that feels like you.',
       expression: MascotExpression.inviting,
       gaze: Offset(0.28, 0.24),
       bodyTiltDeg: -3.0,

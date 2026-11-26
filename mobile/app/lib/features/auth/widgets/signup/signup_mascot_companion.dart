@@ -50,7 +50,7 @@ class SignupMascotCue {
 
   static const initialStep1 = SignupMascotCue(
     id: 'step1_intro',
-    message: 'Hey there! What should we call you?',
+    message: "Hey! What's your name?",
     expression: MascotExpression.warm,
     gaze: Offset(0.24, 0.30),
     bodyTiltDeg: 3.2,

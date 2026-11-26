@@ -372,6 +372,20 @@ void main() {
     expect(tester.widget<EditableText>(field('Username')).controller.text, 'mayarao');
   });
 
+  testWidgets('preview menu opens the picked screen even though the controller is created later', (tester) async {
+    // On the phone, "5 Verify code" opened step 1: the controller is
+    // auto-disposed, so a step set on it from the opening screen was lost.
+    resumeStore = _MemResumeStore();
+    await pumpFlow(tester, initialLocation: Routes.opening);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign-up screens'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('6 Photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a profile photo'), findsOneWidget);
+    expect(container.read(signupPreviewProvider), isNull, reason: 'read once, then cleared');
+  });
+
   testWidgets('mascot persists smoothly across all 6 signup steps with contextual messages and zero overlap',
       (tester) async {
     resumeStore = _MemResumeStore();
@@ -380,7 +394,7 @@ void main() {
     // Step 1: Mascot mounts once above heading with greeting.
     expect(find.byType(SignupMascotCompanion), findsOneWidget);
     final mascotElement = tester.element(find.byType(MeetifyyMascot));
-    expect(find.text('Hey there! What should we call you?'), findsOneWidget);
+    expect(find.text("Hey! What's your name?"), findsOneWidget);
 
     final mascotRect1 = tester.getRect(find.byType(MeetifyyMascot));
     final bubbleRect1 = tester.getRect(find.byType(MascotSpeechBubble));
@@ -396,11 +410,11 @@ void main() {
     // Focus Email -> contextual email prompt; typing '@' mid-entry must not show premature error.
     await tester.tap(find.bySemanticsLabel('Email'));
     await tester.pumpAndSettle();
-    expect(find.text("Any email you check works - we'll send a quick code."), findsOneWidget);
+    expect(find.text("Any email works. We'll send you a code."), findsOneWidget);
     await tester.enterText(field('Email'), 'sam@');
     await tester.pumpAndSettle();
     expect(find.text('Please enter a valid email address.'), findsNothing);
-    expect(find.text("Any email you check works - we'll send a quick code."), findsOneWidget);
+    expect(find.text("Any email works. We'll send you a code."), findsOneWidget);
 
     // Blurring an incomplete email reveals the validation error cleanly without tinting the input fill.
     FocusManager.instance.primaryFocus?.unfocus();
@@ -420,11 +434,11 @@ void main() {
 
     // Step 2: Same mascot element persists; username prompt -> birthday prompt.
     expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
-    expect(find.text('Claim a unique handle - make it unmistakably you!'), findsOneWidget);
+    expect(find.text('Pick a username that feels like you.'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Day'));
     await tester.pumpAndSettle();
-    expect(find.text("When's your birthday? Pop in month, day, and year."), findsOneWidget);
+    expect(find.text("When's your birthday? Month, day and year."), findsOneWidget);
 
     await tester.enterText(field('Username'), 'samlee');
     await tester.pump(const Duration(milliseconds: 350));
@@ -444,26 +458,26 @@ void main() {
 
     // Step 3: Same mascot element persists; guides course -> year -> branch -> class celebration.
     expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
-    expect(find.text("Tell me your major - I'll help find your batch!"), findsOneWidget);
+    expect(find.text("What are you studying? Let's find your batch."), findsOneWidget);
 
     await tester.tap(find.text('Select Course'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('B.Tech'));
     await tester.pumpAndSettle();
-    expect(find.text('Got your course! Which year do you graduate?'), findsOneWidget);
+    expect(find.text('Nice! Which year do you graduate?'), findsOneWidget);
 
     final currentYear = '${DateTime.now().year}';
     await tester.tap(find.text('Select Passing Year'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(currentYear));
     await tester.pumpAndSettle();
-    expect(find.text('Nice! Now pick your branch or specialization.'), findsOneWidget);
+    expect(find.text('Cool, now pick your branch.'), findsOneWidget);
 
     await tester.tap(find.text('Select Branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Computer Science'));
     await tester.pumpAndSettle();
-    expect(find.text("Class of $currentYear! You're gonna fit right in."), findsOneWidget);
+    expect(find.text("Class of $currentYear! You'll fit right in."), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
@@ -475,24 +489,24 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Password'));
     await tester.pumpAndSettle();
-    expect(find.text('No peeking! Make it 8+ characters and tricky.'), findsOneWidget);
+    expect(find.text('Not looking! Use 8+ characters.'), findsOneWidget);
     await tester.enterText(field('Password'), 'password123');
     await tester.enterText(field('Confirm password'), 'password123');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     expect(tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot)).eyesClosed, isFalse);
-    expect(find.text('Both match! Just tick the terms box below.'), findsOneWidget);
+    expect(find.text('They match! Now tick the terms box.'), findsOneWidget);
 
     await tester.tap(find.textContaining('I agree to the'));
     await tester.pumpAndSettle();
-    expect(find.text("All locked in! Hit Create account whenever you're ready."), findsOneWidget);
+    expect(find.text('All good! Tap Create account.'), findsOneWidget);
 
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
 
     // Step 5: Same mascot persists with inbox verification cue.
     expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
-    expect(find.text('Just sent a 6-digit code - pop it in below!'), findsOneWidget);
+    expect(find.text('I sent you a 6-digit code. Enter it below.'), findsOneWidget);
     final otpBoxes = find.descendant(of: find.byType(OtpCodeInput), matching: find.byType(EditableText));
     await tester.enterText(otpBoxes.first, '123456');
     await tester.pump();
@@ -501,7 +515,7 @@ void main() {
 
     // Step 6: Same mascot persists with photo cue.
     expect(tester.element(find.byType(MeetifyyMascot)), same(mascotElement));
-    expect(find.text('Email verified! Add a photo or pick a fun character.'), findsOneWidget);
+    expect(find.text('Verified! Add a photo or pick a character.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

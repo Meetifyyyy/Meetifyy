@@ -115,7 +115,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
       // The address may be fine; the check could not run.
       return const SignupMascotCue(
         id: 'step1_email_offline',
-        message: "I can't check that email right now. Is your internet awake?",
+        message: "Can't check that email. Is your internet on?",
         expression: MascotExpression.shy,
         gaze: Offset(0.24, 0.44),
         bodyTiltDeg: -4.0,
@@ -125,7 +125,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     if (emailErr != null) {
       return const SignupMascotCue(
         id: 'step1_email_error',
-        message: "Hmm, that email won't work - try another one?",
+        message: "That email won't work. Try another one?",
         expression: MascotExpression.shy,
         gaze: Offset(0.24, 0.44),
         bodyTiltDeg: -4.8,
@@ -135,7 +135,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     if (nameErr != null) {
       return const SignupMascotCue(
         id: 'step1_name_error',
-        message: 'Pop in your real name so classmates recognise you.',
+        message: 'Use your real name so friends can find you.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.24, 0.30),
         bodyTiltDeg: -4.2,
@@ -145,7 +145,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     if (_submitting || _emailCheck.status == AvailabilityStatus.checking) {
       return const SignupMascotCue(
         id: 'step1_email_checking',
-        message: 'Checking that address real quick...',
+        message: 'Checking your email...',
         expression: MascotExpression.inviting,
         gaze: Offset(0.36, 0.42),
         bodyTiltDeg: -3.5,
@@ -157,8 +157,8 @@ class _StepIntroState extends ConsumerState<StepIntro> {
         return SignupMascotCue(
           id: 'step1_ready',
           message: firstName.isNotEmpty
-              ? 'All set, $firstName! Ready for the next step.'
-              : 'All set! Ready for the next step.',
+              ? 'All set, $firstName! Tap Continue.'
+              : 'All set! Tap Continue.',
           expression: MascotExpression.warm,
           gaze: const Offset(0.28, 0.50),
           bodyTiltDeg: 3.5,
@@ -168,7 +168,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
       }
       return const SignupMascotCue(
         id: 'step1_need_name',
-        message: 'Email looks good! Just add your name above.',
+        message: 'Email works! Now add your name.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.22, 0.24),
         bodyTiltDeg: 2.5,
@@ -178,7 +178,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     if (_emailFocus.hasFocus) {
       return const SignupMascotCue(
         id: 'step1_email_focus',
-        message: "Any email you check works - we'll send a quick code.",
+        message: "Any email works. We'll send you a code.",
         expression: MascotExpression.inviting,
         gaze: Offset(0.28, 0.42),
         bodyTiltDeg: -2.4,
@@ -188,7 +188,7 @@ class _StepIntroState extends ConsumerState<StepIntro> {
     if (nameValid && !_nameFocus.hasFocus) {
       return SignupMascotCue(
         id: 'step1_name_ok',
-        message: 'Love the name, $firstName! Drop your email next.',
+        message: 'Nice name, $firstName! Your email next.',
         expression: MascotExpression.playful,
         gaze: const Offset(0.26, 0.40),
         bodyTiltDeg: 3.4,

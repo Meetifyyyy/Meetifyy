@@ -112,6 +112,22 @@ class SignupController extends Notifier<SignupState> {
       }
     });
 
+    // Mock and debug builds only: a screen picked from the opening screen's
+    // preview menu (compiled out of every release build).
+    if (AppConfig.localhostAllowed) {
+      final preview = ref.read(signupPreviewProvider);
+      if (preview != null) {
+        unawaited(Future<void>.microtask(() {
+          if (ref.mounted) ref.read(signupPreviewProvider.notifier).set(null);
+        }));
+        return SignupState(
+          step: preview.step.clamp(1, SignupSteps.total),
+          finishing: preview.finishing,
+          draft: _previewDraft,
+        );
+      }
+    }
+
     final pending = ref.read(pendingSignupResumeProvider);
     if (pending != null) {
       unawaited(
@@ -289,31 +305,6 @@ class SignupController extends Notifier<SignupState> {
     );
   }
 
-  /// Mock and debug builds only ([AppConfig.localhostAllowed]; a release
-  /// build compiles this to nothing): opens any sign-up screen directly, with
-  /// a sample draft so the earlier steps count as answered. For looking at a
-  /// screen, not for creating an account.
-  void previewStep(int step, {bool finishing = false}) {
-    if (!AppConfig.localhostAllowed) return;
-    state = state.copyWith(
-      step: step.clamp(1, SignupSteps.total),
-      slideDirection: 0,
-      finishing: finishing,
-      finishingAvatar: '',
-      draft: const SignupDraft(
-        firstName: 'Ananya',
-        lastName: 'Sharma',
-        email: 'ananya@example.com',
-        username: 'ananya',
-        birthday: '2005-03-14',
-        gender: 'female',
-        course: 'B.Tech',
-        branch: 'Computer Science',
-        passingYear: 2027,
-      ),
-    );
-  }
-
   void startFinishing(String chosenAvatar) {
     if (state.finishing) return;
     final clean = chosenAvatar.trim().isEmpty ? '' : MediaRefs.normalizeDicebear(chosenAvatar.trim());
@@ -380,3 +371,34 @@ class SignupController extends Notifier<SignupState> {
 
 final signupControllerProvider =
     NotifierProvider.autoDispose<SignupController, SignupState>(SignupController.new);
+
+/// Mock and debug builds only ([AppConfig.localhostAllowed], a compile-time
+/// constant, so every release build drops it): the sign-up screen the
+/// opening screen's preview menu asked for. Kept alive across the route
+/// change, because [signupControllerProvider] is auto-disposed and would
+/// forget it; the controller reads it once when it starts and clears it.
+final signupPreviewProvider =
+    NotifierProvider<SignupPreviewNotifier, ({int step, bool finishing})?>(SignupPreviewNotifier.new);
+
+class SignupPreviewNotifier extends Notifier<({int step, bool finishing})?> {
+  @override
+  ({int step, bool finishing})? build() => null;
+
+  void set(({int step, bool finishing})? value) {
+    if (!AppConfig.localhostAllowed) return;
+    state = value;
+  }
+}
+
+/// A sample answer for every step before the one being previewed.
+const _previewDraft = SignupDraft(
+  firstName: 'Ananya',
+  lastName: 'Sharma',
+  email: 'ananya@example.com',
+  username: 'ananya',
+  birthday: '2005-03-14',
+  gender: 'female',
+  course: 'B.Tech',
+  branch: 'Computer Science',
+  passingYear: 2027,
+);

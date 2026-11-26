@@ -59,15 +59,15 @@ class LoginScreen extends ConsumerStatefulWidget {
   /// warm, a little cheeky, and always in on the joke that it is not
   /// watching you type. No em dashes.
   static const mascotIdle = "I'll look away.";
-  static const mascotLoggingIn = 'Fingers crossed... knocking on the campus door.';
-  static const mascotNeedUser = "Who's logging in? Pop in your username or email.";
-  static const mascotNeedPassword = "Your password's missing. Don't worry, I'm still not peeking.";
+  static const mascotLoggingIn = 'Logging you in...';
+  static const mascotNeedUser = 'Enter your username or email first.';
+  static const mascotNeedPassword = "Need your password. I'm not looking!";
 
   static String mascotLineFor(ApiFailure failure) => switch (failure) {
-    NetworkFailure() || TimeoutFailure() => "I can't reach campus right now. Is your internet awake?",
-    HttpFailure(:final status) when status == 429 => "Whoa, that's a lot of tries. Let's take a little breather.",
-    HttpFailure(:final status) when status == 401 => "Hmm, that didn't match. I promise I didn't see a thing.",
-    _ => 'Something went sideways. Shall we try that again?',
+    NetworkFailure() || TimeoutFailure() => "Can't connect. Is your internet on?",
+    HttpFailure(:final status) when status == 429 => 'Too many tries. Wait a minute.',
+    HttpFailure(:final status) when status == 401 => "That didn't match. Try again?",
+    _ => 'Something broke. Try again?',
   };
 
   @override

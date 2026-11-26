@@ -94,7 +94,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     if (_submitting) {
       return const SignupMascotCue(
         id: 'step4_submitting',
-        message: 'Setting up your account - hang tight!',
+        message: 'Creating your account...',
         expression: MascotExpression.warm,
         gaze: Offset(0.26, 0.24),
         bodyTiltDeg: 3.0,
@@ -115,7 +115,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     if (_passwordFocus.hasFocus) {
       return const SignupMascotCue(
         id: 'step4_pass_focus',
-        message: 'No peeking! Make it 8+ characters and tricky.',
+        message: 'Not looking! Use 8+ characters.',
         expression: MascotExpression.shy,
         eyesClosed: true,
         lookAwaySide: -0.92,
@@ -125,7 +125,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     if (_confirmFocus.hasFocus) {
       return const SignupMascotCue(
         id: 'step4_confirm_focus',
-        message: 'Still not looking - type it once more to match.',
+        message: 'Still not looking. Type it again.',
         expression: MascotExpression.shy,
         eyesClosed: true,
         lookAwaySide: -0.98,
@@ -135,7 +135,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     if (hasAttemptedError) {
       return const SignupMascotCue(
         id: 'step4_error',
-        message: 'Almost! Fix the highlighted spot below to continue.',
+        message: 'Almost! Fix the red bit below.',
         expression: MascotExpression.shy,
         gaze: Offset(0.24, 0.44),
         bodyTiltDeg: -4.5,
@@ -145,7 +145,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     if (passValid && confirmMatches && _agreed) {
       return const SignupMascotCue(
         id: 'step4_ready',
-        message: "All locked in! Hit Create account whenever you're ready.",
+        message: 'All good! Tap Create account.',
         expression: MascotExpression.warm,
         gaze: Offset(0.26, 0.52),
         bodyTiltDeg: 3.4,
@@ -156,7 +156,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     if (passValid && confirmMatches && !_agreed) {
       return const SignupMascotCue(
         id: 'step4_terms',
-        message: 'Both match! Just tick the terms box below.',
+        message: 'They match! Now tick the terms box.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.22, 0.50),
         bodyTiltDeg: 2.6,
@@ -165,7 +165,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
     }
     return const SignupMascotCue(
       id: 'step4_intro',
-      message: "I'll close my eyes - go ahead and set a strong password.",
+      message: 'Eyes closed! Pick a strong password.',
       expression: MascotExpression.shy,
       eyesClosed: true,
       lookAwaySide: -0.88,
@@ -225,7 +225,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
           .initiateSignup(password: _password.text);
       if (!mounted) return;
       if (outcome == SignupInitOutcome.alreadyPending) {
-        _outcomeLine = 'Looks like I already sent a code to this email. Peek at your inbox!';
+        _outcomeLine = 'Already sent a code here. Check your inbox!';
         _alertNonce++;
         widget.onAlert(_buildAlreadyPendingAlert(_alertNonce));
       } else {
@@ -456,8 +456,8 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
 /// What the mascot says when creating the account fails (its usual voice;
 /// no em dashes).
 String signupMascotLine(Object error) => switch (error) {
-  NetworkFailure() || TimeoutFailure() => "I can't reach our server right now. Is your internet awake?",
-  HttpFailure(:final status) when status == 429 => "Whoa, lots of tries! Let's give it a minute.",
-  HttpFailure(:final status) when status == 409 => 'That email already has an account. Want to log in instead?',
-  _ => "Oops, that didn't go through. Let's try once more.",
+  NetworkFailure() || TimeoutFailure() => "Can't connect right now. Is your internet on?",
+  HttpFailure(:final status) when status == 429 => 'Too many tries. Give it a minute.',
+  HttpFailure(:final status) when status == 409 => 'That email has an account. Log in instead?',
+  _ => "That didn't work. Try once more?",
 };

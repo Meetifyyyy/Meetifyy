@@ -46,7 +46,7 @@ class _StepPhotoState extends ConsumerState<StepPhoto> {
     if (_uploading) {
       return const SignupMascotCue(
         id: 'step6_uploading',
-        message: 'Polishing up your new photo...',
+        message: 'Uploading your photo...',
         expression: MascotExpression.inviting,
         gaze: Offset(0.24, 0.34),
         bodyTiltDeg: -2.6,
@@ -56,7 +56,7 @@ class _StepPhotoState extends ConsumerState<StepPhoto> {
     if (avatar.isNotEmpty) {
       return const SignupMascotCue(
         id: 'step6_selected',
-        message: "Looking sharp! Tap Finish whenever you're ready.",
+        message: "Looking good! Tap Finish when you're ready.",
         expression: MascotExpression.warm,
         gaze: Offset(0.28, 0.28),
         bodyTiltDeg: 3.8,
@@ -66,7 +66,7 @@ class _StepPhotoState extends ConsumerState<StepPhoto> {
     }
     return const SignupMascotCue(
       id: 'step6_intro',
-      message: 'Email verified! Add a photo or pick a fun character.',
+      message: 'Verified! Add a photo or pick a character.',
       expression: MascotExpression.playful,
       gaze: Offset(0.24, 0.36),
       bodyTiltDeg: 3.2,

@@ -31,7 +31,7 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
     if (_attempted && errors.isNotEmpty) {
       return const SignupMascotCue(
         id: 'step3_error',
-        message: 'Pick the missing study details so we find your batch.',
+        message: 'Fill in the rest to find your batch.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.24, 0.38),
         bodyTiltDeg: -4.2,
@@ -43,7 +43,7 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
         choice.passingYear != null) {
       return SignupMascotCue(
         id: 'step3_ready_${choice.passingYear}',
-        message: "Class of ${choice.passingYear}! You're gonna fit right in.",
+        message: "Class of ${choice.passingYear}! You'll fit right in.",
         expression: MascotExpression.playful,
         gaze: const Offset(0.28, 0.36),
         bodyTiltDeg: 4.0,
@@ -54,7 +54,7 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
     if (choice.course.isNotEmpty && choice.passingYear == null) {
       return const SignupMascotCue(
         id: 'step3_need_year',
-        message: 'Got your course! Which year do you graduate?',
+        message: 'Nice! Which year do you graduate?',
         expression: MascotExpression.warm,
         gaze: Offset(0.40, 0.34),
         bodyTiltDeg: 3.0,
@@ -64,7 +64,7 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
     if (choice.course.isNotEmpty && choice.branch.isEmpty) {
       return const SignupMascotCue(
         id: 'step3_need_branch',
-        message: 'Nice! Now pick your branch or specialization.',
+        message: 'Cool, now pick your branch.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.24, 0.48),
         bodyTiltDeg: -2.8,
@@ -74,7 +74,7 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
     if (choice.course.isEmpty && choice.passingYear != null) {
       return const SignupMascotCue(
         id: 'step3_need_course',
-        message: 'Got your year! Pick your course to unlock branches.',
+        message: 'Got it! Now pick your course.',
         expression: MascotExpression.inviting,
         gaze: Offset(0.18, 0.34),
         bodyTiltDeg: -2.6,
@@ -83,7 +83,7 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
     }
     return const SignupMascotCue(
       id: 'step3_intro',
-      message: "Tell me your major - I'll help find your batch!",
+      message: "What are you studying? Let's find your batch.",
       expression: MascotExpression.inviting,
       gaze: Offset(0.26, 0.34),
       bodyTiltDeg: -3.0,

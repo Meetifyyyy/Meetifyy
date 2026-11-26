@@ -41,7 +41,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
     if (_verifying) {
       return const SignupMascotCue(
         id: 'step5_verifying',
-        message: 'Checking your code now...',
+        message: 'Checking your code...',
         expression: MascotExpression.warm,
         gaze: Offset(0.26, 0.22),
         bodyTiltDeg: 3.0,
@@ -61,7 +61,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
     if (_justResent) {
       return const SignupMascotCue(
         id: 'step5_resent',
-        message: 'Fresh code on its way! Peek at your inbox.',
+        message: 'New code sent! Check your inbox.',
         expression: MascotExpression.warm,
         gaze: Offset(0.28, 0.30),
         bodyTiltDeg: 3.4,
@@ -72,7 +72,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
     final progress = (_code.length / 6.0).clamp(0.0, 1.0);
     return SignupMascotCue(
       id: 'step5_intro',
-      message: 'Just sent a 6-digit code - pop it in below!',
+      message: 'I sent you a 6-digit code. Enter it below.',
       expression: MascotExpression.inviting,
       gaze: Offset(0.05 + progress * 0.45, 0.42),
       bodyTiltDeg: -2.5 + _code.length * 0.7,
@@ -350,11 +350,11 @@ String verifyMascotLine(Object? error, {bool resend = false}) {
     _ => '',
   };
   return switch (error) {
-    NetworkFailure() || TimeoutFailure() => "I can't reach our server right now. Is your internet awake?",
+    NetworkFailure() || TimeoutFailure() => "Can't connect right now. Is your internet on?",
     HttpFailure(:final status) when status == 429 =>
-      resend ? "Easy there! Let's wait a minute before asking for another code." : "That's a lot of tries. Let's take a tiny breather.",
-    HttpFailure() when lower.contains('expired') => 'That code went stale. Tap resend and I will grab you a fresh one.',
-    _ when resend => "Hmm, the new code didn't send. Let's try that again in a moment.",
-    _ => "Hmm, that code didn't match. Give it another try?",
+      resend ? 'Too many codes. Wait a minute, then resend.' : 'Too many tries. Wait a minute and retry.',
+    HttpFailure() when lower.contains('expired') => 'That code expired. Tap resend for a new one.',
+    _ when resend => "Couldn't send a new code. Try again soon.",
+    _ => 'Wrong code. Give it another try.',
   };
 }
