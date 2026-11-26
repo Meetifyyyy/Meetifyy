@@ -8,7 +8,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../../app/router/routes.dart';
 import '../../../../core/session/redirect_intent.dart';
-import '../../../../shared/widgets/user_avatar.dart';
 import '../../application/signup_controller.dart';
 import '../auth_palette.dart';
 import 'signup_mascot_companion.dart';
@@ -53,20 +52,9 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     'Almost there, just the last bits!',
   ];
 
-  late final AnimationController _ringSpin = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 1),
-    animationBehavior: AnimationBehavior.preserve,
-  )..repeat();
-
   late final AnimationController _dotsController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1200),
-  )..repeat();
-
-  late final AnimationController _pipSweep = AnimationController(
-    vsync: this,
-    duration: widget.messageDuration,
   )..repeat();
 
   int _index = 0;
@@ -89,15 +77,6 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    _ringSpin.duration = reduce ? const Duration(seconds: 3) : const Duration(seconds: 1);
-    if (!_done && !_ringSpin.isAnimating) {
-      unawaited(_ringSpin.repeat());
-    }
-  }
 
   void _scheduleMessageAdvance() {
     if (_done || _index >= _messages.length - 1) return;
@@ -123,9 +102,7 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     if (!mounted) return;
 
     setState(() => _done = true);
-    _ringSpin.stop();
     _dotsController.stop();
-    _pipSweep.stop();
 
     _navigateTimer = Timer(widget.doneHoldDuration, () {
       if (!mounted) return;
@@ -145,9 +122,7 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     _messageTimer?.cancel();
     _slowTimer?.cancel();
     _navigateTimer?.cancel();
-    _ringSpin.dispose();
     _dotsController.dispose();
-    _pipSweep.dispose();
     super.dispose();
   }
 
@@ -201,76 +176,6 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 120,
-              height: 120,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: _done
-                        ? CustomPaint(
-                            painter: _OrbitRingPainter(
-                              progress: 0,
-                              done: true,
-                              trackColor: colors.borderLight,
-                            ),
-                          )
-                        : AnimatedBuilder(
-                            animation: _ringSpin,
-                            builder: (context, _) => CustomPaint(
-                              painter: _OrbitRingPainter(
-                                progress: _ringSpin.value,
-                                done: false,
-                                trackColor: colors.borderLight,
-                              ),
-                            ),
-                          ),
-                  ),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: widget.targetHidden,
-                    builder: (context, hidden, child) => Opacity(
-                      opacity: (!hidden || _done) ? 1 : 0,
-                      child: child,
-                    ),
-                    child: AnimatedContainer(
-                      key: widget.targetKey,
-                      duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _done
-                            ? AuthPalette.success.withValues(alpha: 0.12)
-                            : colors.bgAlt,
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      alignment: Alignment.center,
-                      child: _done
-                          ? TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0.7, end: 1.0),
-                              duration: reduce ? Duration.zero : const Duration(milliseconds: 400),
-                              curve: const Cubic(0.34, 1.56, 0.64, 1),
-                              builder: (context, scale, icon) => Transform.scale(
-                                scale: scale,
-                                child: icon,
-                              ),
-                              child: const MeetifyyIcon(
-                                MeetifyyIcons.check,
-                                size: 34,
-                                color: AuthPalette.success,
-                              ),
-                            )
-                          : UserAvatar(
-                              avatar: widget.avatar.isEmpty ? null : widget.avatar,
-                              size: 96,
-                              thumbnail: false,
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
             const SizedBox(height: 24),
             SizedBox(
               height: 32,
@@ -333,148 +238,53 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < _messages.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6.4),
-                  _ProgressPip(
-                    done: _done || i < _index,
-                    active: !_done && i == _index && !reduce,
-                    trackColor: colors.borderLight,
-                    sweep: _pipSweep,
+            const SizedBox(height: 22),
+            // One bar instead of the ring and pips (owner, 2026-11-26): it
+            // fills a stage at a time and turns green when you are in. The
+            // photo from the previous step flies into its centre.
+            SizedBox(
+              width: 240,
+              height: 10,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.borderLight,
+                        borderRadius: BorderRadius.circular(Radii.full),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedFractionallySizedBox(
+                        duration: reduce ? Duration.zero : widget.messageDuration,
+                        curve: Curves.easeInOutCubic,
+                        widthFactor: _done ? 1.0 : (_index + 1) / (_messages.length + 1),
+                        heightFactor: 1,
+                        child: AnimatedContainer(
+                          duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
+                          decoration: BoxDecoration(
+                            color: _done ? AuthPalette.success : AuthPalette.brand,
+                            borderRadius: BorderRadius.circular(Radii.full),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 120 - 14,
+                    top: -9,
+                    child: IgnorePointer(
+                      child: SizedBox(key: widget.targetKey, width: 28, height: 28),
+                    ),
                   ),
                 ],
-              ],
+              ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OrbitRingPainter extends CustomPainter {
-  const _OrbitRingPainter({
-    required this.progress,
-    required this.done,
-    required this.trackColor,
-  });
-
-  final double progress;
-  final bool done;
-  final Color trackColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    const stroke = 4.0;
-    final radius = (size.shortestSide / 2) - stroke / 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    if (done) {
-      canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..color = AuthPalette.success
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke,
-      );
-      return;
-    }
-
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = trackColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke,
-    );
-
-    final sweep = SweepGradient(
-      startAngle: 0,
-      endAngle: 2 * math.pi,
-      colors: <Color>[
-        AuthPalette.brand.withValues(alpha: 0),
-        AuthPalette.brand.withValues(alpha: 0),
-        AuthPalette.brand,
-        AuthPalette.brandAccent,
-      ],
-      stops: const <double>[0.0, 0.55, 0.85, 1.0],
-      transform: GradientRotation(progress * 2 * math.pi - math.pi / 2),
-    );
-
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = sweep.createShader(rect)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = stroke,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_OrbitRingPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.done != done ||
-      oldDelegate.trackColor != trackColor;
-}
-
-class _ProgressPip extends StatelessWidget {
-  const _ProgressPip({
-    required this.done,
-    required this.active,
-    required this.trackColor,
-    required this.sweep,
-  });
-
-  final bool done;
-  final bool active;
-  final Color trackColor;
-  final Animation<double> sweep;
-
-  @override
-  Widget build(BuildContext context) {
-    if (done) {
-      return Container(
-        width: 28,
-        height: 4,
-        decoration: BoxDecoration(
-          color: AuthPalette.brand,
-          borderRadius: BorderRadius.circular(999),
-        ),
-      );
-    }
-    if (!active) {
-      return Container(
-        width: 28,
-        height: 4,
-        decoration: BoxDecoration(
-          color: trackColor,
-          borderRadius: BorderRadius.circular(999),
-        ),
-      );
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: SizedBox(
-        width: 28,
-        height: 4,
-        child: ColoredBox(
-          color: trackColor,
-          child: AnimatedBuilder(
-            animation: sweep,
-            builder: (context, _) => FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: sweep.value.clamp(0.05, 1.0),
-              child: const ColoredBox(color: AuthPalette.brand),
-            ),
-          ),
         ),
       ),
     );
