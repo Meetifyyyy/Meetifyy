@@ -14,7 +14,7 @@ Future<({int? maxMembers})?> showActivityCapacitySheet({
     context: context,
     semanticLabel: 'Activity capacity',
     style: const DragSheetStyle(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
+      padding: EdgeInsets.fromLTRB(20, 24, 20, 0),
       bottomPadding: 22,
     ),
     builder: (ctx) => _CapacitySheetBody(initialMaxMembers: initialMaxMembers),
@@ -99,8 +99,11 @@ class _CapacitySheetBodyState extends State<_CapacitySheetBody> {
           child: Stack(
             alignment: Alignment.centerLeft,
             children: [
-              if (_ctrl.text.isEmpty)
-                IgnorePointer(
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _ctrl,
+                builder: (context, value, child) =>
+                    value.text.isEmpty ? child! : const SizedBox.shrink(),
+                child: IgnorePointer(
                   child: Text(
                     '∞ Unlimited',
                     style: MeetifyyFonts.interStyle(
@@ -109,6 +112,7 @@ class _CapacitySheetBodyState extends State<_CapacitySheetBody> {
                     ),
                   ),
                 ),
+              ),
               EditableText(
                 controller: _ctrl,
                 focusNode: _focus,
@@ -129,7 +133,9 @@ class _CapacitySheetBodyState extends State<_CapacitySheetBody> {
                     AdaptiveTextSelectionToolbar.editableText(
                   editableTextState: editable,
                 ),
-                onChanged: (_) => setState(() => _error = null),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
                 onSubmitted: (_) => _save(),
               ),
             ],

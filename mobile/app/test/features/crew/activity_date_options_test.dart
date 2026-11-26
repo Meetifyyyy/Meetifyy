@@ -114,11 +114,19 @@ void main() {
     });
   });
 
-  test('a day has 288 five-minute slots, the past ones disabled today', () {
+  test('a day has 96 fifteen-minute slots, the past ones disabled today', () {
     final slots = buildActivityTimeSlots(day: day, minDateTime: DateTime(2026, 12, 1, 9, 2));
-    expect(slots, hasLength(288));
+    expect(slots, hasLength(96));
     expect(slots.first.minutes, 0);
-    expect(slots.last.minutes, 1435);
-    expect(slots.firstWhere((s) => !s.disabled).minutes, 9 * 60 + 5);
+    expect(slots.last.minutes, 1425);
+    expect(slots.firstWhere((s) => !s.disabled).minutes, 9 * 60 + 15);
+    expect(
+      firstAvailableActivityTimeSlot(day: day, minDateTime: DateTime(2026, 12, 1, 9, 2)),
+      9 * 60 + 15,
+    );
+    expect(
+      firstAvailableActivityTimeSlot(day: day, minDateTime: DateTime(2026, 12, 1, 23, 50)),
+      isNull,
+    );
   });
 }

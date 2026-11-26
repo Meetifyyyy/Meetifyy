@@ -21,6 +21,7 @@ import 'package:meetifyy/core/storage/app_directories.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/crew/crew.dart';
+import 'package:meetifyy/features/crew/sheets/activity_date_time_sheet.dart';
 import 'package:meetifyy/features/instant_match/instant_match.dart';
 import 'package:meetifyy/shared/widgets/page_gradient.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -651,16 +652,16 @@ void main() {
       expect(buckets.past.map((a) => a.id), ['3']);
     });
 
-    test('activityDateOptions 5-min slots, 30d span, and 9-rule validation order', () {
+    test('activityDateOptions 15-min slots, 30d span, and 9-rule validation order', () {
       final day = DateTime(2026, 11, 25);
       final slots = buildActivityTimeSlots(
         day: day,
         minDateTime: DateTime(2026, 11, 25, 10, 0),
       );
-      expect(slots.length, 288);
+      expect(slots.length, 96);
       expect(slots.first.disabled, isTrue);
-      expect(slots[120].minutes, 600);
-      expect(slots[120].disabled, isFalse);
+      expect(slots[40].minutes, 600);
+      expect(slots[40].disabled, isFalse);
 
       final now = DateTime(2026, 11, 24, 12, 0);
       expect(
@@ -1053,6 +1054,143 @@ void main() {
       await tester.tap(find.text('One-on-one'));
       await tester.pumpAndSettle();
       expect(find.text('One-on-one'), findsOneWidget);
+    });
+
+    testWidgets(
+        'CreateActivityScreen has borderless boxes, toggles visibility menu without stacking, and positions sheet handles consistently',
+        (tester) async {
+      final adapter = _MockCrewAdapter(verified: true);
+      await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew/create');
+
+      // 1. All form boxes use borderless liquid glass surfaces and generous sizing.
+      void expectLiquidGlassBox(Finder child, {required double minHeight}) {
+        final glassFinder = find
+            .ancestor(of: child, matching: find.byType(CustomPaint))
+            .first;
+        final paint = tester.widget<CustomPaint>(glassFinder);
+        expect(paint.painter, isA<GlassPainter>());
+        final glass = paint.painter! as GlassPainter;
+        expect(glass.spec.border.a, 0);
+        expect(glass.spec.insets, isEmpty);
+        expect(tester.getSize(glassFinder).height, greaterThanOrEqualTo(minHeight));
+      }
+
+      expectLiquidGlassBox(find.text('Untitled activity'), minHeight: 58);
+      expectLiquidGlassBox(find.text('Add a description'), minHeight: 112);
+      expectLiquidGlassBox(find.text('Date & Time'), minHeight: 58);
+      expectLiquidGlassBox(find.text('Add location'), minHeight: 58);
+      expectLiquidGlassBox(find.text('Who can see this activity'), minHeight: 58);
+      expectLiquidGlassBox(find.text('Capacity'), minHeight: 58);
+
+      // 2. Visibility menu toggles open on 1st tap and closes on 2nd tap (no stacking).
+      await tester.ensureVisible(find.text('Who can see this activity'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Who can see this activity'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private'), findsOneWidget);
+
+      await tester.tap(find.text('Who can see this activity'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private'), findsNothing);
+
+      // 3. Handle pill sits with proper top inset (>= 12 px) in all three sheets.
+      Future<void> verifySheetHandleTop(Finder trigger) async {
+        await tester.ensureVisible(trigger);
+        await tester.pumpAndSettle();
+        await tester.tap(trigger);
+        await tester.pumpAndSettle();
+        final handleRect = tester.getRect(find.byType(DragSheetHandle));
+        final surfaceClip = find
+            .ancestor(
+              of: find.byType(DragSheetHandle),
+              matching: find.byType(ClipRRect),
+            )
+            .first;
+        final sheetRect = tester.getRect(surfaceClip);
+        expect(handleRect.top - sheetRect.top, closeTo(12, 0.5));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await verifySheetHandleTop(find.text('Change'));
+      await verifySheetHandleTop(find.text('Date & Time'));
+      await verifySheetHandleTop(find.text('Capacity'));
+    });
+
+    testWidgets(
+        'Date & Time sheet uses 15-min intervals, auto-sets current time for today, and supports continuous range drag',
+        (tester) async {
+      final fixedNow = DateTime(2026, 11, 10, 14, 20); // Tue Nov 10, 2:20 PM
+      ActivityDateRangeDraft? result;
+
+      await tester.pumpWidget(
+        MeetifyyTheme(
+          data: MeetifyyThemeData.dark,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Navigator(
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                pageBuilder: (context, _, _) => Center(
+                  child: Pressable(
+                    onTap: () async {
+                      result = await showActivityDateTimeSheet(
+                        context: context,
+                        initial: const ActivityDateRangeDraft(),
+                        clock: () => fixedNow,
+                      );
+                    },
+                    child: const Text('Open Picker'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      usePhone(tester, top: 30, bottom: 48);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+      await tester.tap(find.text('Open Picker'));
+      await tester.pumpAndSettle();
+
+      // 15-minute interval label.
+      expect(find.text('Start time (15-min intervals)'), findsOneWidget);
+
+      // Selecting today's date (10) automatically moves start time to 2:30 PM.
+      await tester.tap(find.text('10'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nov 10 · 2:30 PM'), findsOneWidget);
+
+      // Drag from 10 across to 14 -> fills continuous range Nov 10..Nov 14.
+      final startPos = tester.getCenter(find.text('10'));
+      final midPos = tester.getCenter(find.text('14'));
+      final crossRowPos = tester.getCenter(find.text('18'));
+      final gesture = await tester.startGesture(startPos);
+      await tester.pump();
+      await gesture.moveTo(Offset.lerp(startPos, midPos, 0.5)!);
+      await tester.pump();
+      await gesture.moveTo(midPos);
+      await tester.pump();
+      expect(find.text('Nov 14 · Pick time'), findsOneWidget);
+
+      // Continue dragging downward across week boundary to 18 (must not dismiss sheet).
+      await gesture.moveTo(crossRowPos);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nov 18 · Pick time'), findsOneWidget);
+
+      // Tap Done -> returns selected range.
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.startDate, DateTime(2026, 11, 10));
+      expect(result!.startMinutes, 14 * 60 + 30);
+      expect(result!.endDate, DateTime(2026, 11, 18));
     });
   });
 }

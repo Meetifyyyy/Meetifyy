@@ -34,17 +34,51 @@ final class UploadedCoverSelection extends CoverSelectionResult {
   final String contentType;
 }
 
+/// Pre-parsed public R2 thumbnail/poster URIs so scrolling allocates zero URIs
+/// or source lists.
+final List<Uri> _presetImagePreviewUris = List<Uri>.unmodifiable(
+  presetActivityImages.map((m) => Uri.parse(m.previewUrl)),
+);
+final List<Uri> _presetGifPreviewUris = List<Uri>.unmodifiable(
+  presetActivityGifs.map((m) => Uri.parse(m.previewUrl)),
+);
+
+const Widget _gifBadge = Positioned(
+  left: 6,
+  bottom: 6,
+  child: DecoratedBox(
+    decoration: BoxDecoration(
+      color: Color.fromRGBO(0, 0, 0, 0.65),
+      borderRadius: BorderRadius.all(Radius.circular(6)),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Text(
+        'GIF',
+        style: TextStyle(
+          fontFamily: MeetifyyFonts.inter,
+          package: MeetifyyFonts.package,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFFFFFFFF),
+        ),
+      ),
+    ),
+  ),
+);
+
 /// Cover picker sheet (`ImageSearchModal.jsx`): 36 R2 preset images, 46 preset
-/// GIFs (rendered with static poster previews in grid), and custom upload via
-/// 1:1 [showMediaCropper].
+/// GIFs (rendered with static WebP poster previews via bounded-concurrency
+/// [TransientMediaImage]), and custom upload via 1:1 [showMediaCropper].
 Future<CoverSelectionResult?> showActivityCoverPickerSheet({
   required BuildContext context,
 }) {
   return showDragSheet<CoverSelectionResult>(
     context: context,
     semanticLabel: 'Choose cover image',
+    scrollable: false,
     style: const DragSheetStyle(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: EdgeInsets.fromLTRB(16, 24, 16, 0),
       bottomPadding: 16,
     ),
     builder: (ctx) => const _CoverPickerBody(),
@@ -61,6 +95,20 @@ class _CoverPickerBody extends ConsumerStatefulWidget {
 class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
   bool _showGifs = false;
   bool _picking = false;
+  MediaCancelGroup _cancelGroup = MediaCancelGroup();
+
+  @override
+  void dispose() {
+    _cancelGroup.cancel('sheet closed');
+    super.dispose();
+  }
+
+  void _setShowGifs(bool next) {
+    if (_showGifs == next) return;
+    _cancelGroup.cancel('tab switched');
+    _cancelGroup = MediaCancelGroup();
+    setState(() => _showGifs = next);
+  }
 
   Future<void> _pickUpload() async {
     if (_picking) return;
@@ -112,10 +160,17 @@ class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final loader = ref.watch(mediaLoaderProvider);
+    final screen = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final tileLogical = ((screen.width - 32 - 20) / 3).clamp(72.0, 140.0);
+    final thumbPx = (tileLogical * dpr).round().clamp(160, 260);
     final items = _showGifs ? presetActivityGifs : presetActivityImages;
+    final previewUris =
+        _showGifs ? _presetGifPreviewUris : _presetImagePreviewUris;
+    final cancelGroup = _cancelGroup;
 
     return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.62,
+      height: screen.height * 0.62,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -130,13 +185,13 @@ class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
                       _TabPill(
                         label: 'Images',
                         selected: !_showGifs,
-                        onTap: () => setState(() => _showGifs = false),
+                        onTap: () => _setShowGifs(false),
                       ),
                       const SizedBox(width: 8),
                       _TabPill(
                         label: 'GIFs',
                         selected: _showGifs,
-                        onTap: () => setState(() => _showGifs = true),
+                        onTap: () => _setShowGifs(true),
                       ),
                     ],
                   ),
@@ -179,7 +234,9 @@ class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
           const SizedBox(height: 12),
           Expanded(
             child: GridView.builder(
+              key: ValueKey<bool>(_showGifs),
               padding: const EdgeInsets.only(bottom: 12),
+              addAutomaticKeepAlives: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
                 crossAxisSpacing: 10,
@@ -189,69 +246,68 @@ class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
               itemCount: items.length,
               itemBuilder: (context, index) {
                 final item = items[index];
-                final sources = loader.signedSources(item.previewUrl);
-                return RepaintBoundary(
-                  child: Pressable(
-                    onTap: () => DragSheet.of(context).close(
-                      PresetCoverSelection(item.url),
-                    ),
-                    pressedScale: 0.96,
-                    semanticLabel: item.title,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ColoredBox(color: colors.bgSoft),
-                          if (sources.isNotEmpty)
-                            Image(
-                              image: ResizeImage(
-                                MediaImage(
-                                  ref: item.previewUrl,
-                                  variant: 'preset-cover-thumb',
-                                  sources: sources,
-                                  loader: loader,
-                                ),
-                                width: 260,
-                                height: 260,
-                                policy: ResizeImagePolicy.fit,
-                              ),
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                            ),
-                          if (item.isGif)
-                            Positioned(
-                              left: 6,
-                              bottom: 6,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color.fromRGBO(0, 0, 0, 0.65),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'GIF',
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 10,
-                                    weight: FontWeight.w700,
-                                    color: const Color(0xFFFFFFFF),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                return _CoverGridTile(
+                  key: ValueKey<String>(item.id),
+                  item: item,
+                  previewUri: previewUris[index],
+                  thumbPx: thumbPx,
+                  placeholderColor: colors.bgSoft,
+                  loader: loader,
+                  cancelGroup: cancelGroup,
                 );
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CoverGridTile extends StatelessWidget {
+  const _CoverGridTile({
+    super.key,
+    required this.item,
+    required this.previewUri,
+    required this.thumbPx,
+    required this.placeholderColor,
+    required this.loader,
+    required this.cancelGroup,
+  });
+
+  final ActivityPresetMedia item;
+  final Uri previewUri;
+  final int thumbPx;
+  final Color placeholderColor;
+  final MediaLoader loader;
+  final MediaCancelGroup cancelGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: () => DragSheet.of(context).close(PresetCoverSelection(item.url)),
+      pressedScale: 0.96,
+      semanticLabel: item.title,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radius.circular(14)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: placeholderColor),
+            Image(
+              image: TransientMediaImage(
+                url: previewUri,
+                pixelSize: thumbPx,
+                loader: loader,
+                cancelGroup: cancelGroup,
+              ),
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.low,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+            if (item.isGif) _gifBadge,
+          ],
+        ),
       ),
     );
   }

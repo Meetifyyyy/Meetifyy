@@ -16,7 +16,9 @@ export 'domain/activity_date_options.dart'
     show
         ActivityDateRangeDraft,
         activityPublishBlockReason,
+        activityTimeSlotMinutes,
         buildActivityTimeSlots,
+        firstAvailableActivityTimeSlot,
         maxActivitySpan,
         minActivityGap;
 export 'domain/crew_tabs.dart'

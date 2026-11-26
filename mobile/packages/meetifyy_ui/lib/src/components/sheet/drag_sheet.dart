@@ -547,6 +547,30 @@ class _HandleTag {
   const _HandleTag();
 }
 
+/// Marks a region whose touches must never arm the sheet's drag-to-dismiss
+/// gesture (for example, a 2D drag surface such as a calendar range picker).
+class DragSheetNoDrag extends StatelessWidget {
+  const DragSheetNoDrag({super.key, required this.child});
+
+  final Widget child;
+
+  /// Found in a touch's hit-test path by the sheet's drag gesture.
+  static const Object tag = _NoDragTag();
+
+  @override
+  Widget build(BuildContext context) {
+    return MetaData(
+      metaData: tag,
+      behavior: HitTestBehavior.translucent,
+      child: child,
+    );
+  }
+}
+
+class _NoDragTag {
+  const _NoDragTag();
+}
+
 /// The dim behind every sheet, both themes.
 const _dim = Color.fromRGBO(0, 0, 0, 0.55);
 
@@ -710,6 +734,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     for (final entry in result.path) {
       final target = entry.target;
       if (target is RenderMetaData && identical(target.metaData, DragSheetHandle.tag)) return true;
+      if (target is RenderMetaData && identical(target.metaData, DragSheetNoDrag.tag)) return false;
       if (target is RenderEditable) inField = true;
     }
     return !inField && !_insideScrolledContent(position);

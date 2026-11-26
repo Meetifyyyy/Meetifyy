@@ -32,7 +32,44 @@ import '../sheets/capacity_sheet.dart';
 import '../sheets/image_search_sheet.dart';
 import '../sheets/invite_friends_sheet.dart';
 
+/// Static poster lookup for preset GIFs so the blurred ambient backdrop never
+/// re-runs a full-screen sigma-36 Gaussian blur on every animated GIF frame.
+final Map<String, String> _presetGifPosterByUrl = Map<String, String>.unmodifiable({
+  for (final g in presetActivityGifs) g.url: g.previewUrl,
+});
+
 const String _lastCoverPickKey = 'meetifyy_last_cover_pick';
+
+/// Ultra-clear, zero-blur borderless liquid-glass recipe for Create Activity
+/// form boxes: diagonal translucent crystal gradient + whisper-thin top
+/// specular sheen. Zero border, zero inner shade, and zero cut-out outer drop
+/// shadow (no per-box clipPath stencil or MaskFilter.blur passes — 2 pure
+/// analytic RRect draw calls per box).
+final GlassSpec _createLiquidGlassSpec = GlassSpec(
+  fill: const Color.fromRGBO(255, 255, 255, 0.04),
+  highlight: const Color(0x00000000),
+  highlightEnd: 1,
+  border: const Color(0x00000000),
+  borderGradient: const LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    stops: [0.0, 0.45, 1.0],
+    colors: [
+      Color.fromRGBO(255, 255, 255, 0.085),
+      Color.fromRGBO(255, 255, 255, 0.032),
+      Color.fromRGBO(255, 255, 255, 0.055),
+    ],
+  ),
+  highlightStops: const [0.0, 0.14, 0.45, 1.0],
+  highlightColors: const [
+    Color.fromRGBO(255, 255, 255, 0.075),
+    Color.fromRGBO(255, 255, 255, 0.025),
+    Color.fromRGBO(255, 255, 255, 0.0),
+    Color.fromRGBO(255, 255, 255, 0.0),
+  ],
+  insets: const [],
+  drop: const [],
+);
 
 /// `/crew/create` — always-dark liquid-glass Create Activity screen
 /// (`CreateActivityPage.jsx`).
@@ -53,7 +90,6 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
   final FocusNode _titleFocus = FocusNode();
   final FocusNode _descFocus = FocusNode();
   final FocusNode _locFocus = FocusNode();
-  final GlobalKey _visibilityKey = GlobalKey();
 
   String? _coverImageUrl;
   Uint8List? _coverUploadBytes;
@@ -68,6 +104,13 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
   String? _publishHint;
   Timer? _hintTimer;
   Timer? _clockTimer;
+  final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
+  late final Listenable _publishValidityListenable = Listenable.merge([
+    _titleCtrl,
+    _descCtrl,
+    _locCtrl,
+    _clockTick,
+  ]);
   bool _publishing = false;
 
   // One key per activity, kept across "Publish" retries while the body is
@@ -82,7 +125,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
     super.initState();
     unawaited(_pickInitialCover());
     _clockTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted) setState(() {});
+      if (mounted) _clockTick.value++;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -132,6 +175,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
   void dispose() {
     _hintTimer?.cancel();
     _clockTimer?.cancel();
+    _clockTick.dispose();
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _locCtrl.dispose();
@@ -212,44 +256,6 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
     );
     if (res == null || !mounted) return;
     setState(() => _maxMembers = res.maxMembers);
-  }
-
-  void _openVisibilityMenu({required bool hasCampus, String? collegeName}) {
-    final box = _visibilityKey.currentContext?.findRenderObject();
-    Rect? anchor;
-    if (box is RenderBox && box.hasSize) {
-      final offset = box.localToGlobal(Offset.zero);
-      anchor = offset & box.size;
-    }
-    unawaited(
-      showPopoverMenu(
-        context: context,
-        anchor: anchor,
-        point: anchor == null ? const Offset(200, 420) : null,
-        semanticLabel: 'Who can see this activity',
-        children: [
-          PopoverMenuItem(
-            label: 'Anyone',
-            icon: MeetifyyIcons.eye,
-            onSelected: () =>
-                setState(() => _visibility = ActivityVisibility.public),
-          ),
-          if (hasCampus)
-            PopoverMenuItem(
-              label: collegeName ?? 'College',
-              icon: MeetifyyIcons.users,
-              onSelected: () =>
-                  setState(() => _visibility = ActivityVisibility.collegeOnly),
-            ),
-          PopoverMenuItem(
-            label: 'Private',
-            icon: MeetifyyIcons.lock,
-            onSelected: () =>
-                setState(() => _visibility = ActivityVisibility.private),
-          ),
-        ],
-      ),
-    );
   }
 
   String _visibilityLabel({required bool hasCampus, String? collegeName}) =>
@@ -441,16 +447,8 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
     final aff = ref.watch(campusAffiliationProvider);
     final hasCampus = aff.isActiveFor(user);
     final collegeName = aff.collegeNameFor(user);
-    final blockReason = activityPublishBlockReason(
-      title: _titleCtrl.text,
-      location: _locCtrl.text,
-      description: _descCtrl.text,
-      dateRange: _dateRange,
-    );
-    final isValid = blockReason == null;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final kbInset = KeyboardInset.of(context);
 
     final ambientColor = resolveActivityAmbientColor(
       coverImage: _coverImageUrl,
@@ -468,6 +466,11 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
             _CreateAmbientCanvas(
               coverImageUrl: _coverImageUrl,
               coverUploadBytes: _coverUploadBytes,
+              coverUploadIsGif:
+                  (_coverUploadContentType?.toLowerCase().contains('gif') ??
+                          false) ||
+                      (_coverUploadFilename?.toLowerCase().endsWith('.gif') ??
+                          false),
               coverColor: _coverColor,
               ambientColor: ambientColor,
             ),
@@ -509,46 +512,59 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                           ),
                         ),
                       ),
-                      Pressable(
-                        onTap: _publishing ? null : _publish,
-                        semanticLabel: 'Publish',
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          height: 38,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: isValid
-                                ? MeetifyyColors.dark.primary
-                                : const Color.fromRGBO(255, 255, 255, 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const MeetifyyIcon(
-                                MeetifyyIcons.send,
-                                size: 13.5,
-                                color: Color(0xFFFFFFFF),
+                      ListenableBuilder(
+                        listenable: _publishValidityListenable,
+                        builder: (context, _) {
+                          final isValid = activityPublishBlockReason(
+                                title: _titleCtrl.text,
+                                location: _locCtrl.text,
+                                description: _descCtrl.text,
+                                dateRange: _dateRange,
+                              ) ==
+                              null;
+                          return Pressable(
+                            onTap: _publishing ? null : _publish,
+                            semanticLabel: 'Publish',
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              height: 38,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              decoration: BoxDecoration(
+                                color: isValid
+                                    ? MeetifyyColors.dark.primary
+                                    : const Color.fromRGBO(255, 255, 255, 0.12),
+                                borderRadius: BorderRadius.circular(999),
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                _publishing ? 'Publishing…' : 'Publish',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 13.5,
-                                  weight: FontWeight.w700,
-                                  color: isValid
-                                      ? const Color(0xFFFFFFFF)
-                                      : const Color.fromRGBO(
-                                          255,
-                                          255,
-                                          255,
-                                          0.62,
-                                        ),
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const MeetifyyIcon(
+                                    MeetifyyIcons.send,
+                                    size: 13.5,
+                                    color: Color(0xFFFFFFFF),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _publishing ? 'Publishing…' : 'Publish',
+                                    style: MeetifyyFonts.interStyle(
+                                      size: 13.5,
+                                      weight: FontWeight.w700,
+                                      color: isValid
+                                          ? const Color(0xFFFFFFFF)
+                                          : const Color.fromRGBO(
+                                              255,
+                                              255,
+                                              255,
+                                              0.62,
+                                            ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -565,9 +581,6 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                       decoration: BoxDecoration(
                         color: const Color.fromRGBO(239, 68, 68, 0.22),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color.fromRGBO(248, 113, 113, 0.45),
-                        ),
                       ),
                       child: Text(
                         _publishHint!,
@@ -583,54 +596,50 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
 
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      18,
-                      8,
-                      18,
-                      math.max(bottomInset, kbInset) + 32,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Title input centered above cover on phone.
-                        Container(
+                        _LiquidGlassBox(
+                          minHeight: 58,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                            horizontal: 18,
+                            vertical: 16,
                           ),
-                          decoration: BoxDecoration(
-                            color: const Color.fromRGBO(255, 255, 255, 0.06),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: const Color.fromRGBO(255, 255, 255, 0.12),
-                            ),
-                          ),
+                          alignment: Alignment.center,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
-                              if (_titleCtrl.text.isEmpty)
-                                IgnorePointer(
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _titleCtrl,
+                                builder: (context, value, child) =>
+                                    value.text.isEmpty
+                                        ? child!
+                                        : const SizedBox.shrink(),
+                                child: IgnorePointer(
                                   child: Text(
                                     'Untitled activity',
                                     textAlign: TextAlign.center,
                                     style: MeetifyyFonts.interStyle(
-                                      size: 17,
+                                      size: 18.5,
                                       weight: FontWeight.w700,
                                       color: const Color.fromRGBO(
                                         255,
                                         255,
                                         255,
-                                        0.45,
+                                        0.48,
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
                               EditableText(
                                 controller: _titleCtrl,
                                 focusNode: _titleFocus,
                                 textAlign: TextAlign.center,
                                 style: MeetifyyFonts.interStyle(
-                                  size: 17,
+                                  size: 18.5,
                                   weight: FontWeight.w700,
                                   color: const Color(0xFFFFFFFF),
                                 ),
@@ -647,38 +656,37 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                                     AdaptiveTextSelectionToolbar.editableText(
                                   editableTextState: editable,
                                 ),
-                                onChanged: (_) => setState(() {}),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 18),
 
-                        // 280px square cover preview with Change & Remove buttons.
+                        // 260px square cover preview isolated in its own layer.
                         Center(
-                          child: SizedBox(
-                            width: 260,
-                            height: 260,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(24),
-                                  child: _coverUploadBytes != null
-                                      ? Image.memory(
-                                          _coverUploadBytes!,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : ActivityCoverImage(
-                                          seed: _titleCtrl.text.isNotEmpty
-                                              ? _titleCtrl.text
-                                              : 'new-activity',
-                                          size: 260,
-                                          borderRadius: 24,
-                                          coverImage: _coverImageUrl,
-                                          coverColor: _coverColor,
-                                        ),
-                                ),
+                          child: RepaintBoundary(
+                            child: SizedBox(
+                              width: 260,
+                              height: 260,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(24),
+                                    child: _coverUploadBytes != null
+                                        ? Image.memory(
+                                            _coverUploadBytes!,
+                                            fit: BoxFit.cover,
+                                            gaplessPlayback: true,
+                                          )
+                                        : ActivityCoverImage(
+                                            seed: 'new-activity',
+                                            size: 260,
+                                            borderRadius: 24,
+                                            coverImage: _coverImageUrl,
+                                            coverColor: _coverColor,
+                                          ),
+                                  ),
                                 Positioned(
                                   right: 10,
                                   bottom: 10,
@@ -782,43 +790,48 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        ),
+                        const SizedBox(height: 18),
 
                         // Description textarea.
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color.fromRGBO(255, 255, 255, 0.06),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: const Color.fromRGBO(255, 255, 255, 0.10),
-                            ),
+                        _LiquidGlassBox(
+                          minHeight: 112,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 16,
                           ),
+                          alignment: Alignment.topLeft,
                           child: Stack(
                             alignment: Alignment.topLeft,
                             children: [
-                              if (_descCtrl.text.isEmpty)
-                                IgnorePointer(
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _descCtrl,
+                                builder: (context, value, child) =>
+                                    value.text.isEmpty
+                                        ? child!
+                                        : const SizedBox.shrink(),
+                                child: IgnorePointer(
                                   child: Text(
                                     'Add a description',
                                     style: MeetifyyFonts.interStyle(
-                                      size: 14.5,
+                                      size: 15.5,
                                       color: const Color.fromRGBO(
                                         255,
                                         255,
                                         255,
-                                        0.45,
+                                        0.48,
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
                               EditableText(
                                 controller: _descCtrl,
                                 focusNode: _descFocus,
-                                minLines: 3,
-                                maxLines: 5,
+                                minLines: 4,
+                                maxLines: 6,
                                 style: MeetifyyFonts.interStyle(
-                                  size: 14.5,
+                                  size: 15.5,
                                   height: 1.45,
                                   color: const Color(0xFFFFFFFF),
                                 ),
@@ -835,12 +848,11 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                                     AdaptiveTextSelectionToolbar.editableText(
                                   editableTextState: editable,
                                 ),
-                                onChanged: (_) => setState(() {}),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
 
                         // Date & Time picker row.
                         _FormGlassRow(
@@ -850,53 +862,54 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                           onTap: _openDateTime,
                           semanticLabel: 'Date & Time',
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
 
                         // Location input row.
-                        Container(
+                        _LiquidGlassBox(
+                          minHeight: 58,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 13,
+                            horizontal: 18,
+                            vertical: 17,
                           ),
-                          decoration: BoxDecoration(
-                            color: const Color.fromRGBO(255, 255, 255, 0.06),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: const Color.fromRGBO(255, 255, 255, 0.10),
-                            ),
-                          ),
+                          alignment: Alignment.centerLeft,
                           child: Row(
                             children: [
                               const MeetifyyIcon(
                                 MeetifyyIcons.mapPin,
-                                size: 16,
-                                color: Color.fromRGBO(255, 255, 255, 0.72),
+                                size: 18.5,
+                                color: Color.fromRGBO(255, 255, 255, 0.78),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Stack(
                                   alignment: Alignment.centerLeft,
                                   children: [
-                                    if (_locCtrl.text.isEmpty)
-                                      IgnorePointer(
+                                    ValueListenableBuilder<TextEditingValue>(
+                                      valueListenable: _locCtrl,
+                                      builder: (context, value, child) =>
+                                          value.text.isEmpty
+                                              ? child!
+                                              : const SizedBox.shrink(),
+                                      child: IgnorePointer(
                                         child: Text(
                                           'Add location',
                                           style: MeetifyyFonts.interStyle(
-                                            size: 14.5,
+                                            size: 15.5,
                                             color: const Color.fromRGBO(
                                               255,
                                               255,
                                               255,
-                                              0.45,
+                                              0.48,
                                             ),
                                           ),
                                         ),
                                       ),
+                                    ),
                                     EditableText(
                                       controller: _locCtrl,
                                       focusNode: _locFocus,
                                       style: MeetifyyFonts.interStyle(
-                                        size: 14.5,
+                                        size: 15.5,
                                         color: const Color(0xFFFFFFFF),
                                       ),
                                       cursorColor: const Color(0xFF60A5FA),
@@ -914,7 +927,6 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                                               .editableText(
                                         editableTextState: editable,
                                       ),
-                                      onChanged: (_) => setState(() {}),
                                     ),
                                   ],
                                 ),
@@ -922,24 +934,48 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
 
-                        // Visibility selector row.
-                        _FormGlassRow(
-                          key: _visibilityKey,
-                          icon: MeetifyyIcons.eye,
-                          label: 'Who can see this activity',
-                          trailing: _visibilityLabel(
-                            hasCampus: hasCampus,
-                            collegeName: collegeName,
-                          ),
-                          onTap: () => _openVisibilityMenu(
-                            hasCampus: hasCampus,
-                            collegeName: collegeName,
-                          ),
+                        // Visibility selector row (toggles menu on repeat tap).
+                        PopoverMenuAnchor(
                           semanticLabel: 'Who can see this activity',
+                          menuChildren: [
+                            PopoverMenuItem(
+                              label: 'Anyone',
+                              icon: MeetifyyIcons.eye,
+                              onSelected: () => setState(
+                                () => _visibility = ActivityVisibility.public,
+                              ),
+                            ),
+                            if (hasCampus)
+                              PopoverMenuItem(
+                                label: collegeName ?? 'College',
+                                icon: MeetifyyIcons.users,
+                                onSelected: () => setState(
+                                  () => _visibility =
+                                      ActivityVisibility.collegeOnly,
+                                ),
+                              ),
+                            PopoverMenuItem(
+                              label: 'Private',
+                              icon: MeetifyyIcons.lock,
+                              onSelected: () => setState(
+                                () => _visibility = ActivityVisibility.private,
+                              ),
+                            ),
+                          ],
+                          builder: (context, menu) => _FormGlassRow(
+                            icon: MeetifyyIcons.eye,
+                            label: 'Who can see this activity',
+                            trailing: _visibilityLabel(
+                              hasCampus: hasCampus,
+                              collegeName: collegeName,
+                            ),
+                            onTap: menu.toggle,
+                            semanticLabel: 'Who can see this activity',
+                          ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
 
                         // Capacity row.
                         _FormGlassRow(
@@ -948,6 +984,17 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                           trailing: _capacityLabel(),
                           onTap: _openCapacity,
                           semanticLabel: 'Capacity',
+                        ),
+                        // KeyboardInset isolated to a spacer so IME animation
+                        // frames never rebuild the ambient canvas or form boxes.
+                        Builder(
+                          builder: (context) => SizedBox(
+                            height: math.max(
+                                  bottomInset,
+                                  KeyboardInset.of(context),
+                                ) +
+                                32,
+                          ),
                         ),
                       ],
                     ),
@@ -962,9 +1009,45 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
   }
 }
 
+class _LiquidGlassBox extends StatelessWidget {
+  const _LiquidGlassBox({
+    required this.child,
+    required this.padding,
+    this.minHeight = 0,
+    this.alignment = Alignment.centerLeft,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double minHeight;
+  final AlignmentGeometry alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: GlassPainter(
+        spec: _createLiquidGlassSpec,
+        shape: GlassShape.pill,
+        radius: 20,
+        resizable: true,
+        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
+        child: Padding(
+          padding: padding,
+          child: Align(
+            alignment: alignment,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FormGlassRow extends StatelessWidget {
   const _FormGlassRow({
-    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -985,53 +1068,47 @@ class _FormGlassRow extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       semanticLabel: semanticLabel,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          color: const Color.fromRGBO(255, 255, 255, 0.06),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color.fromRGBO(255, 255, 255, 0.10),
-          ),
-        ),
+      child: _LiquidGlassBox(
+        minHeight: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
         child: Row(
           children: [
             MeetifyyIcon(
               icon,
-              size: 16,
-              color: const Color.fromRGBO(255, 255, 255, 0.72),
+              size: 18.5,
+              color: const Color.fromRGBO(255, 255, 255, 0.78),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: MeetifyyFonts.interStyle(
-                  size: 14.5,
+                  size: 15.5,
                   weight: FontWeight.w500,
                   color: isPlaceholder
-                      ? const Color.fromRGBO(255, 255, 255, 0.48)
+                      ? const Color.fromRGBO(255, 255, 255, 0.50)
                       : const Color(0xFFFFFFFF),
                 ),
               ),
             ),
             if (trailing != null) ...[
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Text(
                 trailing!,
                 style: MeetifyyFonts.interStyle(
-                  size: 13.5,
+                  size: 14.5,
                   weight: FontWeight.w600,
-                  color: const Color.fromRGBO(255, 255, 255, 0.72),
+                  color: const Color.fromRGBO(255, 255, 255, 0.78),
                 ),
               ),
               const SizedBox(width: 4),
             ],
             const MeetifyyIcon(
               MeetifyyIcons.chevronRight,
-              size: 16,
-              color: Color.fromRGBO(255, 255, 255, 0.48),
+              size: 18,
+              color: Color.fromRGBO(255, 255, 255, 0.52),
             ),
           ],
         ),
@@ -1044,12 +1121,14 @@ class _CreateAmbientCanvas extends ConsumerWidget {
   const _CreateAmbientCanvas({
     required this.coverImageUrl,
     required this.coverUploadBytes,
+    required this.coverUploadIsGif,
     required this.coverColor,
     required this.ambientColor,
   });
 
   final String? coverImageUrl;
   final Uint8List? coverUploadBytes;
+  final bool coverUploadIsGif;
   final String? coverColor;
   final Color ambientColor;
 
@@ -1057,8 +1136,13 @@ class _CreateAmbientCanvas extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final loader = ref.watch(mediaLoaderProvider);
     final solid = parseCssColor(coverColor);
-    final sources = coverImageUrl != null
-        ? loader.signedSources(coverImageUrl!)
+    // Use static WebP poster for preset GIFs so the full-screen Gaussian blur
+    // rasterizes once instead of every animated GIF frame.
+    final ambientImageRef = coverImageUrl != null
+        ? (_presetGifPosterByUrl[coverImageUrl!] ?? coverImageUrl!)
+        : null;
+    final sources = ambientImageRef != null
+        ? loader.signedSources(ambientImageRef)
         : const <MediaSource>[];
 
     return RepaintBoundary(
@@ -1066,40 +1150,43 @@ class _CreateAmbientCanvas extends ConsumerWidget {
         fit: StackFit.expand,
         children: [
           ColoredBox(color: solid ?? const Color(0xFF0B0D14)),
-          if (coverUploadBytes != null)
-            Opacity(
-              opacity: 0.65,
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
-                child: Transform.scale(
-                  scale: 1.18,
-                  child: Image.memory(coverUploadBytes!, fit: BoxFit.cover),
+          if (coverUploadBytes != null && !coverUploadIsGif)
+            ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
+              child: Transform.scale(
+                scale: 1.18,
+                child: Image.memory(
+                  coverUploadBytes!,
+                  cacheWidth: 200,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  color: const Color.fromRGBO(255, 255, 255, 0.78),
+                  colorBlendMode: BlendMode.modulate,
                 ),
               ),
             )
           else if (sources.isNotEmpty)
-            Opacity(
-              opacity: 0.65,
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
-                child: Transform.scale(
-                  scale: 1.18,
-                  child: Image(
-                    image: ResizeImage(
-                      MediaImage(
-                        ref: coverImageUrl!,
-                        variant: 'activity-create-ambient',
-                        sources: sources,
-                        loader: loader,
-                      ),
-                      width: 200,
-                      height: 200,
-                      policy: ResizeImagePolicy.fit,
+            ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
+              child: Transform.scale(
+                scale: 1.18,
+                child: Image(
+                  image: ResizeImage(
+                    MediaImage(
+                      ref: ambientImageRef!,
+                      variant: 'activity-create-ambient',
+                      sources: sources,
+                      loader: loader,
                     ),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    width: 200,
+                    height: 200,
+                    policy: ResizeImagePolicy.fit,
                   ),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  color: const Color.fromRGBO(255, 255, 255, 0.78),
+                  colorBlendMode: BlendMode.modulate,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
             ),
@@ -1121,8 +1208,8 @@ class _CreateAmbientCanvas extends ConsumerWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color.fromRGBO(11, 13, 20, 0.55),
-                  Color.fromRGBO(11, 13, 20, 0.85),
+                  Color.fromRGBO(11, 13, 20, 0.42),
+                  Color.fromRGBO(11, 13, 20, 0.64),
                 ],
               ),
             ),

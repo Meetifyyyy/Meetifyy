@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import 'crew_tabs.dart';
 
-/// Exact constraints matching `activityDateOptions.js` & `CreateActivityPage.jsx`.
-const int activityTimeSlotMinutes = 5;
-const Duration minActivityGap = Duration(minutes: 5);
+/// Activity date/time scheduling constraints (15-min intervals, 30-day max span).
+const int activityTimeSlotMinutes = 15;
+const Duration minActivityGap = Duration(minutes: 15);
 const Duration maxActivitySpan = Duration(days: 30);
 const int maxActivityStartHorizonDays = 365;
 const int maxActivityTitleLength = 30;
@@ -21,7 +21,7 @@ class ActivityDateRangeDraft {
   });
 
   final DateTime? startDate; // local year/month/day at 00:00
-  final int? startMinutes; // 0..1435 in 5-min increments
+  final int? startMinutes; // 0..1425 in 15-min increments
   final DateTime? endDate;
   final int? endMinutes;
 
@@ -104,7 +104,7 @@ class ActivityDateRangeDraft {
             : (prevDur < minActivityGap ? const Duration(hours: 1) : prevDur);
         final shiftedEnd = newStart.add(clampedDur);
         nextEndDate = _dayOnly(shiftedEnd);
-        nextEndMin = _roundDown5(shiftedEnd.hour * 60 + shiftedEnd.minute);
+        nextEndMin = _roundDownSlot(shiftedEnd.hour * 60 + shiftedEnd.minute);
       } else if (nextEndDate != null && nextEndMin != null) {
         final curEnd = DateTime(
           nextEndDate.year,
@@ -117,7 +117,7 @@ class ActivityDateRangeDraft {
             curEnd.difference(newStart) > maxActivitySpan) {
           final fallbackEnd = newStart.add(const Duration(hours: 1));
           nextEndDate = _dayOnly(fallbackEnd);
-          nextEndMin = _roundDown5(fallbackEnd.hour * 60 + fallbackEnd.minute);
+          nextEndMin = _roundDownSlot(fallbackEnd.hour * 60 + fallbackEnd.minute);
         }
       }
     }
@@ -189,7 +189,7 @@ String? activityPublishBlockReason({
   return null;
 }
 
-/// Generates all 288 5-minute slots (`0..1435`) for a day, marking past slots
+/// Generates all 96 15-minute slots (`0..1425`) for a day, marking past slots
 /// when [day] is today.
 List<({int minutes, String label, bool disabled})> buildActivityTimeSlots({
   required DateTime day,
@@ -211,9 +211,26 @@ List<({int minutes, String label, bool disabled})> buildActivityTimeSlots({
   return slots;
 }
 
+/// First 15-minute slot on [day] that is not before [minDateTime] and not after
+/// [maxDateTime], or `null` if no slot on [day] fits.
+int? firstAvailableActivityTimeSlot({
+  required DateTime day,
+  DateTime? minDateTime,
+  DateTime? maxDateTime,
+}) {
+  final dayStart = _dayOnly(day);
+  for (var m = 0; m < 24 * 60; m += activityTimeSlotMinutes) {
+    final dt = DateTime(dayStart.year, dayStart.month, dayStart.day, m ~/ 60, m % 60);
+    final tooEarly = minDateTime != null && dt.isBefore(minDateTime);
+    final tooLate = maxDateTime != null && dt.isAfter(maxDateTime);
+    if (!tooEarly && !tooLate) return m;
+  }
+  return null;
+}
+
 DateTime _dayOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 
-int _roundDown5(int minutes) =>
+int _roundDownSlot(int minutes) =>
     ((minutes ~/ activityTimeSlotMinutes) * activityTimeSlotMinutes)
         .clamp(0, 24 * 60 - activityTimeSlotMinutes);
 

@@ -33,6 +33,10 @@ class AppSelectStyle {
     required this.invalidRing,
     required this.errorText,
     required this.accent,
+    this.focusedFill,
+    this.height = 52,
+    this.borderRadius = Radii.md,
+    this.borderless = false,
   });
 
   factory AppSelectStyle.standard(MeetifyyColors colors) {
@@ -42,7 +46,7 @@ class AppSelectStyle {
       fillPressed: colors.bgAlt,
       border: colors.border,
       focusedBorder: colors.primary,
-      invalidFill: AuthFillDefaults.invalidFill,
+      invalidFill: colors.bgSoft,
       invalidBorder: colors.danger,
       text: colors.textMain,
       placeholder: colors.textLight,
@@ -73,6 +77,10 @@ class AppSelectStyle {
   final Color invalidRing;
   final Color errorText;
   final Color accent;
+  final Color? focusedFill;
+  final double height;
+  final double borderRadius;
+  final bool borderless;
 }
 
 abstract final class AuthFillDefaults {
@@ -340,19 +348,31 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
     final invalid = widget.error != null;
 
     final Color fill;
-    final Color border;
+    final Border? boxBorder;
     final List<BoxShadow> ring;
-    if (invalid) {
+    if (style.borderless) {
+      ring = const [];
+      if (invalid) {
+        fill = _open ? (style.focusedFill ?? colors.bgWhite) : style.invalidFill;
+        boxBorder = Border.all(color: style.invalidBorder, width: 1.25);
+      } else if (_open) {
+        fill = style.focusedFill ?? colors.bgWhite;
+        boxBorder = Border.all(color: style.focusedBorder, width: 1.25);
+      } else {
+        fill = style.fill;
+        boxBorder = null;
+      }
+    } else if (invalid) {
       fill = style.invalidFill;
-      border = style.invalidBorder;
+      boxBorder = Border.all(color: style.invalidBorder);
       ring = _open ? [cssShadow(0, 0, 0, style.invalidRing, spread: 1.5)] : const [];
     } else if (_open) {
-      fill = colors.bgWhite;
-      border = style.focusedBorder;
+      fill = style.focusedFill ?? colors.bgWhite;
+      boxBorder = Border.all(color: style.focusedBorder);
       ring = [cssShadow(0, 0, 0, style.focusRing, spread: 1.5)];
     } else {
       fill = style.fill;
-      border = style.border;
+      boxBorder = Border.all(color: style.border);
       ring = const [];
     }
 
@@ -372,12 +392,12 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               curve: Motion.ease,
-              height: 52,
+              height: style.height,
               padding: const EdgeInsets.symmetric(horizontal: 13.6),
               decoration: BoxDecoration(
                 color: fill,
-                borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(color: border),
+                borderRadius: BorderRadius.circular(style.borderRadius),
+                border: boxBorder,
                 boxShadow: ring,
               ),
               child: Row(
