@@ -181,18 +181,25 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       16 + padding.left,
-                      padding.top + 8,
+                      // The same place as the Crew title: 10 below the status
+                      // bar, centred in a 44 px row, Changa 32.
+                      padding.top + 10,
                       16 + padding.right,
-                      // Room between the title and the search box.
-                      14,
+                      // 14 between the title text and the search box (the
+                      // centred 44 px row leaves 5 below the text).
+                      9,
                     ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Messages',
-                        style: MeetifyyFonts.changaOneStyle(
-                          size: 28,
-                          color: colors.textMain,
+                    child: SizedBox(
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Messages',
+                          style: MeetifyyFonts.changaOneStyle(
+                            size: 32,
+                            height: 1.05,
+                            color: colors.textMain,
+                          ),
                         ),
                       ),
                     ),

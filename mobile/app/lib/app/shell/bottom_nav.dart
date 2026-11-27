@@ -159,7 +159,7 @@ class _NavItem extends StatelessWidget {
     final Widget glyph;
     if (avatar != null) {
       glyph = AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: active ? const Duration(milliseconds: 220) : Duration.zero,
         curve: Curves.easeOut,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -180,7 +180,9 @@ class _NavItem extends StatelessWidget {
         // the outline one settles back; both cross-fade.
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 260),
-          reverseDuration: const Duration(milliseconds: 120),
+          // The tab being left switches off at once; only the newly active
+          // one animates, so the old highlight never lingers past the page.
+          reverseDuration: Duration.zero,
           switchInCurve: Curves.easeOutBack,
           switchOutCurve: Curves.easeIn,
           transitionBuilder: (child, a) => FadeTransition(
@@ -237,7 +239,7 @@ class _NavItem extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 220),
+              duration: active ? const Duration(milliseconds: 220) : Duration.zero,
               curve: Curves.easeOut,
               style: MeetifyyFonts.interStyle(
                 size: 11,

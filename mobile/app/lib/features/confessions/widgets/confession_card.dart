@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -34,37 +32,7 @@ class ConfessionCard extends StatefulWidget {
 }
 
 class _ConfessionCardState extends State<ConfessionCard> {
-  final GlobalKey _moreKey = GlobalKey();
   bool _expanded = false;
-
-  Future<void> _openMoreMenu() async {
-    final box = _moreKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return;
-    final anchor = box.localToGlobal(Offset.zero) & box.size;
-    await showPopoverMenu(
-      context: context,
-      anchor: anchor,
-      align: PopoverMenuAlign.end,
-      size: PopoverMenuSize.sm,
-      semanticLabel: 'Confession options',
-      children: [
-        if (widget.confession.isMine)
-          PopoverMenuItem(
-            icon: MeetifyyIcons.trash2,
-            label: 'Delete',
-            danger: true,
-            onSelected: widget.onDelete,
-          )
-        else
-          PopoverMenuItem(
-            icon: MeetifyyIcons.flag,
-            label: 'Report',
-            danger: true,
-            onSelected: widget.onReport,
-          ),
-      ],
-    );
-  }
 
   TextStyle _bodyStyle(MeetifyyColors colors, ConfessionTextSize sizeBucket) =>
       switch (sizeBucket) {
@@ -141,16 +109,33 @@ class _ConfessionCardState extends State<ConfessionCard> {
                   ],
                 ),
               ),
-              Pressable(
-                key: _moreKey,
-                onTap: () => unawaited(_openMoreMenu()),
-                semanticLabel: 'More options',
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: MeetifyyIcon(
-                    menuLinesIcon,
-                    size: 18,
-                    color: colors.textMuted,
+              // An anchored menu: a second tap on the button closes it.
+              PopoverMenuAnchor(
+                align: PopoverMenuAlign.end,
+                size: PopoverMenuSize.sm,
+                semanticLabel: 'Confession options',
+                menuChildren: [
+                  if (widget.confession.isMine)
+                    PopoverMenuItem(
+                      icon: MeetifyyIcons.trash2,
+                      label: 'Delete',
+                      danger: true,
+                      onSelected: widget.onDelete,
+                    )
+                  else
+                    PopoverMenuItem(
+                      icon: MeetifyyIcons.flag,
+                      label: 'Report',
+                      danger: true,
+                      onSelected: widget.onReport,
+                    ),
+                ],
+                builder: (context, menu) => Pressable(
+                  onTap: menu.toggle,
+                  semanticLabel: 'More options',
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: MeetifyyIcon(menuLinesIcon, size: 18, color: colors.textMuted),
                   ),
                 ),
               ),

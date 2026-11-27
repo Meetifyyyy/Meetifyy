@@ -214,7 +214,7 @@ class _CrewCardState extends ConsumerState<CrewCard> {
         ),
       ],
       builder: (context, menu) => Pressable(
-        onTap: menu.open,
+        onTap: menu.toggle,
         semanticLabel: 'Activity options',
         child: SizedBox(
           width: 30,
