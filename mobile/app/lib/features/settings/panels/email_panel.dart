@@ -212,6 +212,16 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
                   showChevron: false,
                   disabled: true,
                 )
+              else if (ownedCommunities.isNotEmpty)
+                // The server refuses switching campus for an owner as well;
+                // the communities are listed under Remove below.
+                const SettingsListRow(
+                  icon: MeetifyyIcons.refreshCw,
+                  label: 'Change college email',
+                  description: 'Transfer ownership of your communities first',
+                  showChevron: false,
+                  disabled: true,
+                )
               else
                 SettingsListRow(
                   icon: MeetifyyIcons.refreshCw,
