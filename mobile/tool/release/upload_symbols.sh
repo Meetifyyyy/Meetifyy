@@ -20,6 +20,19 @@ flavor="${1:-}" symbols="${2:-}" release="${3:-}"
 case "$flavor" in dev | playtest) org=meetifyy-dev ;; prod) org=meetifyy ;; *) echo "unknown flavour $flavor" >&2; exit 2 ;; esac
 project=meetifyy-android
 
+# The production token lives where the Capacitor release build reads it:
+# local/sentry-release.env (git-ignored, `export SENTRY_AUTH_TOKEN=…`). It is
+# used only for prod, and only when that file names the production org, so a
+# dev token can never upload there and a prod token never reaches a dev build.
+release_env="$(cd "$(dirname "$0")/../../.." && pwd)/local/sentry-release.env"
+if [[ -z "${SENTRY_AUTH_TOKEN:-}" && "$flavor" == prod && -f "$release_env" ]]; then
+  env_org="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\{0,1\}SENTRY_ORG=//p' "$release_env" | head -1 | tr -d "\"' ")"
+  if [[ "$env_org" == "$org" ]]; then
+    SENTRY_AUTH_TOKEN="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\{0,1\}SENTRY_AUTH_TOKEN=//p' "$release_env" | head -1 | tr -d "\"' ")"
+    export SENTRY_AUTH_TOKEN
+  fi
+fi
+
 if [[ -z "${SENTRY_AUTH_TOKEN:-}" ]]; then
   rc_org="$(sed -n 's/^[[:space:]]*org[[:space:]]*=[[:space:]]*//p' "$HOME/.sentryclirc" 2>/dev/null | head -1)"
   if [[ "$rc_org" != "$org" ]]; then
