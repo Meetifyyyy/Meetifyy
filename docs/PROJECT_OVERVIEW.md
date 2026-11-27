@@ -2,8 +2,9 @@
 
 Meetifyy is a campus network for university students — activities,
 communities, a feed, messaging and presence, in real time — delivered as a
-website (PWA), an installed Android app built from the same code, and an admin
-portal.
+website (PWA), an installed Android app and an admin portal. The Android app
+people have today is the website in a Capacitor WebView; a native Flutter app
+(`mobile/`, same package `app.meetifyy`) replaces it through a Play update.
 
 Related: [ARCHITECTURE.md](ARCHITECTURE.md) (how it is built),
 [FEATURES_AND_FLOWS.md](FEATURES_AND_FLOWS.md) (how documented features work),
@@ -19,7 +20,8 @@ them.
 | | What it is | Stack | Deployed to |
 |---|---|---|---|
 | `backend/` | API, queues, realtime | NestJS 11, Node ≥ 22 | Azure Container Apps |
-| `frontend/` | Student web app (PWA) and the Capacitor Android app | React 18, Vite 6 | Vercel (web); APK built locally |
+| `frontend/` | Student web app (PWA) and the Capacitor Android app (until the Flutter rollout) | React 18, Vite 6 | Vercel (web); APK built locally |
+| `mobile/` | Native Android app in Flutter, replacing the Capacitor app | Flutter 3.50, Dart 3.14 | Google Play |
 | `admin-frontend/` | Admin portal | React 19, Vite 8, TypeScript | Vercel |
 
 ```
@@ -38,6 +40,7 @@ meetifyy/
 │   ├── src/layout/, shared/, config/, styles/
 │   ├── android/, ios/        committed Capacitor native projects
 │   └── vercel.json
+├── mobile/                   Flutter Android app (app/, packages/, tool/, docs/)
 ├── admin-frontend/           admin portal
 ├── docs/                     this documentation
 ├── scripts/                  deploy gates (await-ci.sh, await-backend.sh)
@@ -92,7 +95,7 @@ orgs). Details: [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
 
 | Term | Meaning |
 |---|---|
-| **APK / installed app / the app** | The Capacitor Android build of `frontend/` (origin `https://localhost`). |
+| **APK / installed app / the app** | The Android app `app.meetifyy`: today the Capacitor build of `frontend/`, from the Play rollout of 2.0.0 the Flutter app in `mobile/`. Both call the API as origin `https://localhost`. |
 | **Website / web** | The same frontend served by Vercel. |
 | **Affiliation** | A verified college email linking a user to a college (`CollegeAffiliation`); grants Campus access. |
 | **Selfie verification / verified** | Admin-reviewed live selfie + ID (`User.verificationStatus`); gates messaging and creating content. |

@@ -235,7 +235,9 @@ Browser push for the website, native push for the Android app; one backend
 path delivers both. Push is **off** until a deployment is configured and
 `PUSH_ENABLED=true` is set.
 
-Status (last recorded 2026-11-14): live in both environments.
+Status (last recorded 2026-11-14): live in both environments. The Flutter app
+(`mobile/`) uses the same Firebase projects and endpoints; push verified end
+to end on its DEV APP build on 2026-11-27.
 - **Development:** a like on a phone running the debug APK (Firebase project
   `meetifyy-dev`) arrived end to end. The development website itself never
   receives push, by design: its service worker is blocked on non-production

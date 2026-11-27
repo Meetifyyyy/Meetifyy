@@ -109,7 +109,10 @@ from a cookie: a bearer caller is not CSRF-able.
 ## 3. The installed app: session-bound bearer tokens
 
 The Android app is the website running in a WebView at origin
-`https://localhost`. Its requests to the API are cross-site
+`https://localhost`. (The Flutter app that replaces it sends the same
+`Origin: https://localhost`, bearer and `x-session-id` headers, so everything
+below applies to it unchanged; its tokens live in an Android Keystore vault,
+and it imports the Capacitor app's sign-in on first launch.) Its requests to the API are cross-site
 (`sec-fetch-site: cross-site`, measured), so the browser **refuses to store
 `SameSite=Strict` cookies** from the API — on the first device run all four
 (`mf_access`, `mf_refresh`, `mf_sid`, `mf_csrf`) were blocked with

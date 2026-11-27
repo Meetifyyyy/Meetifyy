@@ -349,7 +349,11 @@ Workflows (`.github/workflows/`):
   lint, contract typecheck, ESLint (non-blocking), tests, build, "landing page
   is in the web bundle", "no Capacitor code in the web bundle"; mobile — build,
   "no service worker", "no landing page", bundle-size report; admin — Oxlint,
-  typecheck and build; `validate` — every app passed.
+  typecheck and build; flutter — `dart analyze --fatal-infos`, the import and
+  code rules, package and app tests on the SDK pinned in
+  `mobile/.flutter-version`; `validate` — every app passed. The Flutter app is
+  not deployed by CI: its release bundles are built locally
+  (`mobile/tool/release/build_release.sh`) and uploaded to Play by the owner.
 - Sentry releases and source-map upload are part of the deploy workflows
   ([OBSERVABILITY.md](OBSERVABILITY.md#releases-and-ci)).
 - Do not run `az containerapp update` to ship code. Use the pipeline. Never run

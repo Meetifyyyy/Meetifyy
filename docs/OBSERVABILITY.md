@@ -98,12 +98,16 @@ the deployments, not assumed.
 | Application | Sentry project (suggested slug) | Environments | Release |
 |---|---|---|---|
 | Website (Vite + React) | `meetifyy-web` | `development`, `production` | `meetifyy-web@<commit>` |
-| Android app (Capacitor 8) | `meetifyy-android` | `development`, `production` | `meetifyy-android@<versionName>+<commit12>` |
+| Android app (Capacitor 8; Flutter from 2.0.0) | `meetifyy-android` | `development`, `production` | `meetifyy-android@<versionName>+<commit12>` |
 | API (NestJS) | `meetifyy-api` | `development`, `production` | `meetifyy-api@<commit>` |
 
 The website is **not** Next.js. It is Vite 6 + React 18, so it uses
 `@sentry/react`; the app uses `@sentry/capacitor` (which wraps `@sentry/react`
-and adds the native Android SDK); the API uses `@sentry/nestjs`.
+and adds the native Android SDK); the API uses `@sentry/nestjs`. The Flutter
+app (`mobile/`) uses `sentry_flutter` with the same project, orgs and release
+format; its release builds upload Dart symbols, the obfuscation map and the R8
+mapping through `mobile/tool/release/upload_symbols.sh` (prod: the `meetifyy`
+token in `local/sentry-release.env`; dev and playtest: `meetifyy-dev`).
 
 ### How development and production stay apart
 

@@ -3,13 +3,14 @@
 A campus network for university students — activities, communities, feed,
 messaging and presence, in real time.
 
-The repository is a monorepo of three deployable applications and the
+The repository is a monorepo of the deployable applications and the
 infrastructure that runs them.
 
 | | What it is | Stack | Deployed to |
 |---|---|---|---|
 | `backend/` | API, queues, realtime | NestJS 11, Node ≥ 22 | Azure Container Apps |
-| `frontend/` | Student web app (PWA) and the Capacitor Android app | React 18, Vite 6 | Vercel |
+| `frontend/` | Student web app (PWA), and the current Capacitor Android app until the Flutter app replaces it | React 18, Vite 6 | Vercel |
+| `mobile/` | Native Android app (`app.meetifyy`), replacing the Capacitor app | Flutter 3.50, Dart 3.14 | Google Play |
 | `admin-frontend/` | Admin portal | React 19, Vite 8, TypeScript | Vercel |
 
 ## Quick start
@@ -35,6 +36,7 @@ Everything lives in [`docs/`](docs/README.md). Start with:
 - [Architecture and stack](docs/ARCHITECTURE.md)
 - [Infrastructure and operations](docs/INFRASTRUCTURE.md) — **read before changing anything in production**
 - [Decisions and guidelines](docs/DECISIONS_AND_GUIDELINES.md) — the rules every change follows
+- [Flutter app](mobile/README.md) — its own docs in `mobile/docs/`; the Play Store release runbook is [mobile/docs/reference/cutover-plan.md](mobile/docs/reference/cutover-plan.md)
 
 Branches: `development` deploys to DEV, `main` deploys to PROD, both
 automatically on merge. Never run `prisma db push`; every schema change ships

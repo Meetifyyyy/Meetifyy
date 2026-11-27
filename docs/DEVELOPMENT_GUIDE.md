@@ -12,7 +12,8 @@ apply to every change.
 - Development credentials for the DEV Supabase project, dev R2 bucket and a
   Redis you can run locally. Never use production values locally.
 - For the Android app: the JDK 21 + Android SDK toolchain in
-  [MOBILE_APP.md](MOBILE_APP.md#toolchain-on-this-machine).
+  [MOBILE_APP.md](MOBILE_APP.md#toolchain-on-this-machine); for the Flutter
+  app, the SDK in `mobile/.flutter-version` (`mobile/README.md`).
 
 ## 2. First run
 
@@ -154,6 +155,7 @@ printed hash list into **both** `vercel.json` files
 | `backend/` | `npm run email:test-all` | Send every email template (to Mailpit locally) |
 | `backend/` | `npx ts-node scripts/college-affiliation-report.ts` | Read-only affiliation backfill report |
 | `frontend/` | `npm run mobile:*` | Build/sync/open the Capacitor app ([MOBILE_APP.md](MOBILE_APP.md#2-building)) |
+| `mobile/` | `tool/live.sh`, `tool/release/build_release.sh` | Hot reload on the phone; signed Play bundles (`mobile/README.md`) |
 | `frontend/` | `npm run robots`, `sitemap`, `og:asset`, `pwa:assets`, `version:stamp` | Generated public assets |
 | root | `scripts/await-ci.sh`, `scripts/await-backend.sh` | Deploy gates used by CI and Vercel |
 

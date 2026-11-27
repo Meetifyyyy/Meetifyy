@@ -1,5 +1,16 @@
 # The installed app (Capacitor)
 
+> **Being replaced (2026-11-27).** The native Flutter app in `mobile/` replaces
+> this one: same package `app.meetifyy`, same signing key, Firebase projects
+> and Sentry project, version 2.0.0 (code 3 on closed testing, 4+ on
+> production). It is feature-complete, every review gate is signed off, push is
+> verified end to end, and the DEV APP (`app.meetifyy.dev`) on the test phone is
+> already the Flutter build. Its documentation is `mobile/README.md` and
+> `mobile/docs/`; the Play Store release runbook is
+> `mobile/docs/reference/cutover-plan.md`. This document stays accurate for the
+> Capacitor app until that is removed after the production rollout; the backend
+> version gate and session paths it describes keep serving old installs.
+
 The Android app is the **real website** — same `App`, providers, routes and
 screens — built a second time into a Capacitor 8 WebView. This document covers
 what differs, how it is built and tested on a device, and the measured state of

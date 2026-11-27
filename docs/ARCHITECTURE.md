@@ -15,7 +15,7 @@ Related: [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md),
                  ┌──────────────── Vercel ────────────────┐
  browser ───────▶│ frontend (React 18 PWA)   admin-frontend│◀── admin (Cloudflare Access)
                  └───────────┬────────────────────┬────────┘
- Android app ──(WebView, https://localhost)        │
+ Android app ──(Flutter, Origin https://localhost) │
      │                       │ HTTPS + Socket.IO   │ HTTPS (admin JWT cookies)
      ▼                       ▼                     ▼
  ┌──────────────── Azure Container Apps ──────────────────────────┐
@@ -45,6 +45,7 @@ Related: [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md),
 |---|---|---|---|
 | `backend/` | API, queues, realtime | NestJS 11, Node ≥ 22, TypeScript | Azure Container Apps |
 | `frontend/` | Student web app (PWA) **and** the source of the installed Android app | React 18, Vite 6, JavaScript (+ typed contracts) | Vercel; APK built locally |
+| `mobile/` | Native Android app (`app.meetifyy`), replacing the Capacitor build of `frontend/` | Flutter 3.50, Dart 3.14, Riverpod, go_router | Google Play |
 | `admin-frontend/` | Admin portal | React 19, Vite 8, TypeScript 6 | Vercel |
 
 The two frontends deliberately differ. `frontend` is JavaScript and carries the
