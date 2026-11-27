@@ -121,11 +121,13 @@ void main() {
       'radius-lg': Radii.lg,
       'radius-xl': Radii.xl,
       'community-card-radius': Radii.communityCard,
-      'bottom-nav-height': LayoutTokens.bottomNavHeight,
     };
     for (final MapEntry(:key, :value) in sizes.entries) {
       expect(px(root[key]!), closeTo(value, 0.001), reason: '--$key');
     }
+    // The app's nav is taller than the web's on purpose (owner, 2026-11-27:
+    // a name under each icon), so it is pinned on its own.
+    expect(LayoutTokens.bottomNavHeight, 64);
     final leading = {
       'leading-tight': TypeScale.leadingTight,
       'leading-snug': TypeScale.leadingSnug,

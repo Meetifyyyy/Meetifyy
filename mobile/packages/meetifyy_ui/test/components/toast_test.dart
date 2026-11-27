@@ -13,6 +13,11 @@ const _width = 393.0;
 const _height = 876.0;
 const _navBar = 42.18;
 
+/// How much taller the app's bottom nav is than the web's 52 px it was
+/// captured against (64 since 2026-11-27, labels under the icons): a toast
+/// above the navigation sits this much higher.
+const double _navGrowth = LayoutTokens.bottomNavHeight - 52;
+
 void _phone(WidgetTester tester, {double width = _width, double height = _height, double bottom = _navBar}) {
   usePhone(tester, width: width, height: height, bottom: bottom);
 }
@@ -58,7 +63,7 @@ Rect _rect(WidgetTester tester, String text) => tester.getRect(_card(text));
 double _opacity(WidgetTester tester, String text) =>
     tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
 
-/// The bottom navigation's clearance while it is on screen (52 px, no gap).
+/// The bottom navigation's clearance while it is on screen (no gap).
 const _nav = ToastClearance(bar: LayoutTokens.bottomNavHeight);
 
 void main() {
@@ -77,13 +82,13 @@ void main() {
       expect(card.left, 12);
       expect(card.width, 369);
       expect(card.height, closeTo(54, 0.01));
-      expect(card.top, closeTo(715.83, 0.02));
+      expect(card.top, closeTo(715.83 - _navGrowth, 0.02));
       final text = tester.getRect(find.text('Post saved'));
       expect(text.left, closeTo(65, 0.01));
       expect(text.width, closeTo(299, 0.01));
       // 20.16 px in Chrome: the engine rounds each line to a whole pixel (R-02).
       expect(text.height, 20);
-      expect(text.top, closeTo(732.75, 0.1));
+      expect(text.top, closeTo(732.75 - _navGrowth, 0.1));
     });
 
     testWidgets('no navigation on the page: near the bottom edge instead', (tester) async {
@@ -122,7 +127,7 @@ void main() {
       expect(card.width, closeTo(124.39, 1));
       expect(card.height, closeTo(52, 0.01));
       expect(card.center.dx, closeTo(_width / 2, 0.01));
-      expect(card.top, closeTo(360, 0.02));
+      expect(card.top, closeTo(360 - _navGrowth, 0.02));
     });
 
     testWidgets('large screens: 360 px at the bottom-right corner', (tester) async {
@@ -297,11 +302,11 @@ void main() {
       );
       toasts.show('Typed');
       await tester.pumpAndSettle();
-      expect(_rect(tester, 'Typed').bottom, closeTo(_height - _navBar - 12 - 52, 0.02));
+      expect(_rect(tester, 'Typed').bottom, closeTo(_height - _navBar - 12 - LayoutTokens.bottomNavHeight, 0.02));
       // A small keyboard still under the navigation's height: no change.
       keyboard.value = 80;
       await tester.pump();
-      expect(_rect(tester, 'Typed').bottom, closeTo(_height - _navBar - 12 - 52, 0.02));
+      expect(_rect(tester, 'Typed').bottom, closeTo(_height - _navBar - 12 - LayoutTokens.bottomNavHeight, 0.02));
       keyboard.value = 328;
       await tester.pump();
       expect(_rect(tester, 'Typed').bottom, closeTo(_height - 328 - 12, 0.02));
@@ -350,9 +355,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 130));
       final midway = _rect(tester, 'Riding').top;
-      expect(midway, inExclusiveRange(up, up + 52));
+      expect(midway, inExclusiveRange(up, up + LayoutTokens.bottomNavHeight));
       await tester.pump(const Duration(milliseconds: 140));
-      expect(_rect(tester, 'Riding').top, closeTo(up + 52, 0.01));
+      expect(_rect(tester, 'Riding').top, closeTo(up + LayoutTokens.bottomNavHeight, 0.01));
       shown.value = true;
       await tester.pumpAndSettle();
       // A full page over it: its region no longer counts.
