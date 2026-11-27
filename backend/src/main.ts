@@ -38,11 +38,6 @@ async function bootstrap() {
   // so all traffic shared one bucket. See config/rate-limit.config.ts.
   app.set('trust proxy', config.rateLimit.trustProxyHops);
 
-  // Opens the per-request database counters (queries, time) that the access
-  // log reports. First of all, so the guards' own queries are counted too. The
-  // Server-Timing header is a development aid and stays off in production.
-  app.use(requestContextMiddleware({ serverTiming: !config.app.isProduction }));
-
   // Refuse anything that did not come through our Cloudflare zone. Runs before
   // every other middleware so a refused request costs nothing. Off unless
   // ORIGIN_AUTH_SECRET is set. Socket.IO never reaches Express middleware and
@@ -60,6 +55,12 @@ async function bootstrap() {
       res.status(403).json({ statusCode: 403, message: 'Forbidden' });
     });
   }
+
+  // Opens the per-request database counters (queries, time) that the access
+  // log reports. Right after the origin check (a refused request opens nothing),
+  // and before everything else, so the guards' own queries are counted too. The
+  // Server-Timing header is a development aid and stays off in production.
+  app.use(requestContextMiddleware({ serverTiming: !config.app.isProduction }));
 
   // Normalize double slashes in incoming request URLs
   app.use((req: Request, _res: Response, next: NextFunction) => {
