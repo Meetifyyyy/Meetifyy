@@ -15,10 +15,7 @@ const String verifiedStatusCode = 'VERIFIED';
 ///
 /// The first observation for an account is recorded silently so already-verified
 /// users are never congratulated retroactively.
-({bool celebrate, String? nextStored}) resolveVerificationCelebration(
-  String? previous,
-  String? current,
-) {
+({bool celebrate, String? nextStored}) resolveVerificationCelebration(String? previous, String? current) {
   if (current == null || current.isEmpty) {
     return (celebrate: false, nextStored: null);
   }
@@ -37,11 +34,7 @@ Future<void> showVerifiedWelcomePreview(BuildContext context) {
     drag: false,
     dismissible: true,
     semanticLabel: 'Your account has been verified',
-    style: const DragSheetStyle(
-      dialogRadius: 28,
-      dialogWidth: 460,
-      dialogPadding: EdgeInsets.fromLTRB(24, 28, 24, 24),
-    ),
+    style: const DragSheetStyle(dialogRadius: 28, dialogWidth: 460, dialogPadding: EdgeInsets.fromLTRB(24, 28, 24, 24)),
     builder: (sheetContext) => const _VerifiedWelcomeBody(),
   );
 }
@@ -99,11 +92,7 @@ class _VerifiedWelcomeHostState extends ConsumerState<VerifiedWelcomeHost> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(
-      sessionControllerProvider.select(
-        (s) => (s.status, s.fromCache, s.user?.id, s.user?.verificationStatus),
-      ),
-    );
+    ref.watch(sessionControllerProvider.select((s) => (s.status, s.fromCache, s.user?.id, s.user?.verificationStatus)));
     _check();
     return const SizedBox.shrink();
   }
@@ -122,11 +111,7 @@ class _VerifiedWelcomeBody extends StatefulWidget {
       title: 'Message people',
       body: 'Start conversations and reply to people who message you.',
     ),
-    (
-      art: 'verified_share',
-      title: 'Share posts',
-      body: 'Post to your feed and to the communities you are in.',
-    ),
+    (art: 'verified_share', title: 'Share posts', body: 'Post to your feed and to the communities you are in.'),
     (
       art: 'verified_community',
       title: 'Start communities',
@@ -147,7 +132,30 @@ class _VerifiedWelcomeBody extends StatefulWidget {
 
 class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
   final PageController _pages = PageController();
-  int _index = 0;
+
+  bool _precached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Decode every slide's art up front, at the size drawn, so no image
+    // decodes mid-swipe.
+    if (_precached) return;
+    _precached = true;
+    final px = (132 * MediaQuery.devicePixelRatioOf(context)).round();
+    for (final name in const [
+      'verified_badge',
+      'verified_message',
+      'verified_share',
+      'verified_community',
+      'verified_calendar',
+      'verified_all_set',
+    ]) {
+      unawaited(
+        precacheImage(ResizeImage(AssetImage('assets/images/info/$name.webp'), width: px, height: px), context),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -155,10 +163,13 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
     super.dispose();
   }
 
+  /// The live page position (fractional mid-swipe).
+  double get _page => _pages.hasClients && _pages.position.haveDimensions ? (_pages.page ?? 0) : 0;
+
   void _next() {
     final reduce = MediaQuery.disableAnimationsOf(context);
     if (reduce) {
-      _pages.jumpToPage(_index + 1);
+      _pages.jumpToPage(_page.round() + 1);
     } else {
       unawaited(
         // An even ease, not a fast start: the slide reads as one motion.
@@ -182,23 +193,26 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
 
   Widget _slide(BuildContext context, {required String art, required String title, required String body}) {
     final colors = context.colors;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _art(context, art, 132),
-        const SizedBox(height: 22),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: MeetifyyFonts.interStyle(size: 21, weight: FontWeight.w800, height: 1.25, color: colors.textMain),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          body,
-          textAlign: TextAlign.center,
-          style: MeetifyyFonts.interStyle(size: 14.7, height: 1.55, color: colors.textLight),
-        ),
-      ],
+    // Each slide is its own layer: a swipe only moves it.
+    return RepaintBoundary(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _art(context, art, 132),
+          const SizedBox(height: 22),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: MeetifyyFonts.interStyle(size: 21, weight: FontWeight.w800, height: 1.25, color: colors.textMain),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: MeetifyyFonts.interStyle(size: 14.7, height: 1.55, color: colors.textLight),
+          ),
+        ],
+      ),
     );
   }
 
@@ -206,7 +220,6 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     const benefits = _VerifiedWelcomeBody._benefits;
-    final last = _index == _VerifiedWelcomeBody._count - 1;
     final scaler = MediaQuery.textScalerOf(context);
     // Tall enough for the art, a two-line title and a three-line body.
     final height = 300 + (MeetifyyFonts.scaledLine(scaler, size: 14.7, height: 1.55) - 14.7 * 1.55) * 3;
@@ -219,7 +232,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
           child: PageView(
             controller: _pages,
             physics: const _SoftPagePhysics(),
-            onPageChanged: (i) => setState(() => _index = i),
+            allowImplicitScrolling: true, // the next slide is built ahead
             children: [
               _slide(
                 context,
@@ -230,7 +243,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
               for (final b in benefits) _slide(context, art: b.art, title: b.title, body: b.body),
               _slide(
                 context,
-                art: 'verified_badge',
+                art: 'verified_all_set',
                 title: "You're all set",
                 body: 'Everything is unlocked. Go say hi to your campus.',
               ),
@@ -238,31 +251,70 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
           ),
         ),
         const SizedBox(height: 10),
-        // Dots: the current one stretches into a pill.
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < _VerifiedWelcomeBody._count; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == _index ? 24 : 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: i == _index ? colors.primary : colors.textMuted.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-          ],
+        // Dots and button follow the live page position, so they move with
+        // the finger and never rebuild the slides.
+        AnimatedBuilder(
+          animation: _pages,
+          builder: (context, _) {
+            final page = _page;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < _VerifiedWelcomeBody._count; i++)
+                  Builder(
+                    builder: (context) {
+                      final near = (1 - (page - i).abs()).clamp(0.0, 1.0);
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: 8 + 16 * near,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Color.lerp(colors.textMuted.withValues(alpha: 0.35), colors.primary, near),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 22),
+        // Next becomes Continue as the last slide slides in: one cross-fade
+        // tied to the swipe, not a swap.
         SizedBox(
           width: double.infinity,
-          child: ActionButton(
-            label: last ? 'Continue' : 'Next',
-            tone: last ? ActionButtonTone.primary : ActionButtonTone.secondary,
-            onPressed: last ? () => DragSheet.of(context).close() : _next,
+          child: AnimatedBuilder(
+            animation: _pages,
+            builder: (context, _) {
+              final t = (_page - (_VerifiedWelcomeBody._count - 2)).clamp(0.0, 1.0);
+              return Stack(
+                // Both buttons take the full width.
+                fit: StackFit.passthrough,
+                children: [
+                  IgnorePointer(
+                    ignoring: t >= 0.5,
+                    child: Opacity(
+                      opacity: 1 - t,
+                      child: ActionButton(label: 'Next', tone: ActionButtonTone.secondary, onPressed: _next),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      ignoring: t < 0.5,
+                      child: Opacity(
+                        opacity: t,
+                        child: ActionButton(
+                          label: 'Continue',
+                          tone: ActionButtonTone.primary,
+                          onPressed: () => DragSheet.of(context).close(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ],

@@ -398,9 +398,16 @@ void main() {
       expect(find.text('Your account has been verified'), findsOneWidget);
       expect(flags.map[verifiedCelebrationFlagKey('u1')], 'VERIFIED');
 
+      // Six slides: Next walks them and the dialog stays open throughout.
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PageView), findsOneWidget, reason: 'still open after Next ${i + 1}');
+      }
+      expect(find.text("You're all set"), findsOneWidget);
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Your account has been verified'), findsNothing);
+      expect(find.byType(PageView), findsNothing);
     });
 
     testWidgets('LegalUpdateGate opens on 403 LEGAL_ACKNOWLEDGEMENT_REQUIRED, previews document, and clears on Got it',
