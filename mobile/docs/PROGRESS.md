@@ -36,17 +36,17 @@ Audit of the Flutter app against the Capacitor app before cutover. Commits
 - Feed video (12903e87): the loading skeleton under a playing video without a poster ticked every frame (regression of 8318c78c, which broke `media_viewer_test`).
 - Docs: README, docs/README, 04-structure rewritten as built; 06-roadmap retired into 00-guidelines.
 
-**Blocking production (owner-held, cannot be done from this machine; item 1 now done)**
+**Blocking production (owner-held; items 1, 4 and 5 done)**
 
 1. **Push end to end.** Unblocked 2026-11-27 (D-110): the dev flavour is `app.meetifyy.dev` with the meetifyy-dev Firebase file, installed over the Capacitor DEV APP (sign-in carried over, dev App Links verified). **Verified by the owner on 2026-11-27:** notifications allowed in the app, a real message from another account arrived as a push on the I2208. Done.
-2. **Update in place through Play.** The installed `app.meetifyy` 1.1 (2) came from Play and is signed with Play's app-signing key, so a local build cannot install over it. The real test is a closed or internal track upload (cutover plan, step 1).
+2. **Update in place through Play.** The installed `app.meetifyy` 1.1 (2) came from Play and is signed with Play's app-signing key, so a local build cannot install over it. The real test is the closed-testing upload of the playtest bundle 2.0.0 (3), built 2026-11-27 (cutover plan, step 1); pending the owner's upload.
 3. **App Links on meetifyy.app** list no fingerprint (`frontend/app-links.json`). Owner's decision (2026-11-27): add the Play app-signing SHA-256 only with the production rollout, because the closed-testing build (same package and key) talks to the development API and would open production links against it.
 4. **Sentry for production: done 2026-11-27.** The prod build reports to `meetifyy`/`meetifyy-android` (DSN checked); `upload_symbols.sh` now uses the `meetifyy` token in `local/sentry-release.env` for prod only (8b35194b; token checked read-only). The launch build uploads its symbols itself.
-5. **G1/G3**: the redesigned opening and auth screens have no recorded sign-off.
+5. **G1/G3: signed off by the owner on 2026-11-27** (opening screen, login and the auth flow, together with G2).
 
 **Known, not blocking**: `parseMeetifyyPostLink` treats a pasted `dev.meetifyy.app` post link as in-app in production builds (it opens as "not found"); cosmetic.
 
-**Capacitor removal: not done.** The cutover plan removes it after the production rollout (step 6), and the items above are not verified. What it touches when it happens: `frontend/android`, `frontend/ios`, `capacitor.config.json`, `src/mobile/`, `src/platform/capacitor/`, 39 files with `IS_MOBILE_BUILD` branches, `vite.mobile.config.js`, `index.mobile.html`, `scripts/build-apk.mjs` and `check-mobile-bundle.mjs`, the CI `mobile` job, and the Capacitor packages. It must keep `frontend/src/styles/variables.css` and `frontend/public/icons/` (Flutter tests read them), `sentry-cli` in `frontend/node_modules` (symbol upload), the backend version gate and session import paths (installed Capacitor apps keep calling them), and the mock API in `mobile/tool/parity/web_reference/`. The dev Firebase file moves to `src/dev/` with the id switch to `app.meetifyy.dev`.
+**Capacitor removal: not done.** The cutover plan removes it after the production rollout (step 6), and the items above are not verified. What it touches when it happens: `frontend/android`, `frontend/ios`, `capacitor.config.json`, `src/mobile/`, `src/platform/capacitor/`, 39 files with `IS_MOBILE_BUILD` branches, `vite.mobile.config.js`, `index.mobile.html`, `scripts/build-apk.mjs` and `check-mobile-bundle.mjs`, the CI `mobile` job, and the Capacitor packages. It must keep `frontend/src/styles/variables.css` and `frontend/public/icons/` (Flutter tests read them), `sentry-cli` in `frontend/node_modules` (symbol upload), the backend version gate and session import paths (installed Capacitor apps keep calling them), and the mock API in `mobile/tool/parity/web_reference/`. The dev id switch and the dev Firebase file are already done (D-110).
 
 ## Phase overview
 
@@ -54,18 +54,18 @@ Audit of the Flutter app against the Capacitor app before cutover. Commits
 |---|---|---|
 | Planning (inventory, stack, architecture, structure, roadmap) | Done; owner answered Q-01, Q-04–Q-10 | Owner review of `mobile/docs/` |
 | P0 Toolchain and skeleton | Done | G0 |
-| P1 Core platform and walking skeleton | Built; G1 waits: the opening screen and login are being redesigned (owner, 2026-11-25) | G1 |
-| P2 Design system and shared components | Built; G2 kept as it is (owner, 2026-11-25) | G2 |
-| P3 Auth | Built; G3 waits for the same redesign (owner, 2026-11-25) | G3 |
+| P1 Core platform and walking skeleton | **Signed off (G1, 2026-11-27)** | G1 |
+| P2 Design system and shared components | **Signed off (G2, 2026-11-27)** | G2 |
+| P3 Auth | **Signed off (G3, 2026-11-27)** | G3 |
 | P4 Home and posts | **Done (G4 signed off 2026-11-22)** | G4 |
 | P5 Profile and social graph | **Signed off (G5, 2026-11-25)** | G5 |
 | P6 Messages | **Signed off (G6a, G6b, 2026-11-25)** | G6a, G6b |
-| P7 Notifications, search, push, links | **Signed off (G7, 2026-11-25; push checked when the Capacitor app's Firebase moves over)** | G7 |
+| P7 Notifications, search, push, links | **Signed off (G7, 2026-11-25; push verified end to end on 2026-11-27, D-110)** | G7 |
 | P8 Communities | **Signed off (G8, 2026-11-25)** | G8 |
 | P9 Campus | **Signed off (G9, 2026-11-25)** | G9 |
 | P10 Crew and Instant Match | **Signed off (G10, 2026-11-25)** | G10 |
 | P11 Settings | **Signed off (G11, 2026-11-25)** | G11 |
-| P12 Hardening and release | **Done: release candidate approved by the owner (2026-11-26)**; the opening and auth screens are still being redesigned (G1/G3) | Release candidate |
+| P12 Hardening and release | **Done: release candidate approved by the owner (2026-11-26)**; every gate G0–G11 signed off (2026-11-27); closed-testing bundle 2.0.0 (3) built | Release candidate |
 
 ## G1 review (ready 2026-11-18)
 
@@ -211,7 +211,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Query snapshots, guarded mutations | Done in P4 (D-089) | `FileFeedSnapshotStore`, `FileDraftsStore`, `MutationRegistry`, `LikeSync` |
 | Critical and route error screens | P12, with crash reporting (D-080) | |
 
-## P3 Auth: done (G3 waits for the opening/auth redesign sign-off)
+## P3 Auth: done (G3 signed off 2026-11-27)
 
 | Item | Status | Evidence |
 |---|---|---|
