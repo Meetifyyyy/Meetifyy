@@ -44,6 +44,13 @@ final realtimeProvider = Provider<RealtimeService?>((ref) {
 ///   tries once more; a socket the server closed is redialled only if the
 ///   session id has changed since (a refresh rotated it), never for the
 ///   session the server judged;
+/// - a socket the server shut, or one the client gave up on, is redialled
+///   with growing gaps (2, 5, 15, 30, then every 60 s) while the app is shown,
+///   online and signed in. A one-off refusal (a handshake whose token renewal
+///   failed, an auth-check blip, the connect rate limit) used to leave it down
+///   until the app restarted: everything on plain requests kept working while
+///   Instant Match sat on "Reconnecting". Only a revoked session or an
+///   unavailable account stops the redialling;
 /// - `session:revoked` is not taken on the socket's word: one signed-in
 ///   request asks the server, and its 401 signs the app out.
 ///
@@ -65,6 +72,20 @@ class RealtimeService {
   bool _released = false;
   bool _disposed = false;
   bool _hidden = false;
+
+  /// Redials a socket that is down for good (see the class notes).
+  Timer? _reviveTimer;
+  int _reviveAttempt = 0;
+  static const _reviveDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
+  /// The server refused this session or account: no redialling.
+  bool _refused = false;
 
   /// The session id presented by the latest handshake, and by the connection
   /// that is (or was last) up.
@@ -90,7 +111,22 @@ class RealtimeService {
   void _start() {
     _client = _ref.read(socketFactoryProvider)(_auth);
     _lifecycleSubscription = _client.lifecycle.listen((event) {
-      if (event is SocketConnected) _connectedSessionId = _presentedSessionId;
+      switch (event) {
+        case SocketConnected():
+          _connectedSessionId = _presentedSessionId;
+          _reviveAttempt = 0;
+          _reviveTimer?.cancel();
+          _reviveTimer = null;
+        case SocketDisconnected(willReconnect: false, reason: 'io server disconnect'):
+        case SocketReconnectFailed():
+          _scheduleRevive();
+        case SocketConnectError():
+          // A refused handshake leaves the client idle; a failed token
+          // renewal reports here too, before the handshake goes out.
+          if (!_client.active) _scheduleRevive();
+        default:
+          break;
+      }
     });
     _eventSubscription = _client.events.listen(_handleServerEvent);
     _appLifecycle = AppLifecycleListener(onHide: _onHidden, onShow: _onShown);
@@ -105,9 +141,15 @@ class RealtimeService {
     var tokens = await store.read();
     if (tokens != null && !tokens.isAccessUsable(DateTime.now(), margin: _tokenMargin) && !_disposed) {
       // The same rule as every API request: renew rather than present a token
-      // the gateway would refuse (and then never redial).
-      await _ref.read(apiProvider).client.refresh.refresh();
-      tokens = await store.read();
+      // the gateway would refuse. A renewal that fails (a blip) must not send
+      // a handshake with no token at all: present what is stored, and the
+      // redial below covers a refusal.
+      try {
+        await _ref.read(apiProvider).client.refresh.refresh();
+      } on Object {
+        // Kept: the stored token.
+      }
+      tokens = await store.read() ?? tokens;
     }
     _presentedSessionId = tokens?.sessionId;
     return {'token': tokens?.accessToken, 'sessionId': tokens?.sessionId};
@@ -121,6 +163,20 @@ class RealtimeService {
       if (!_client.connected) return;
       _released = true;
       _client.disconnect();
+    });
+  }
+
+  /// Redials after a growing gap while the socket stays down for good.
+  void _scheduleRevive() {
+    if (_disposed || _refused || _reviveTimer != null) return;
+    final delay = _reviveDelays[_reviveAttempt.clamp(0, _reviveDelays.length - 1)];
+    _reviveAttempt++;
+    _reviveTimer = Timer(delay, () {
+      _reviveTimer = null;
+      if (_disposed || _refused || _hidden || _released) return;
+      if (!_ref.read(onlineProvider)) return; // Regaining the network redials.
+      if (_client.status != SocketStatus.disconnected || _client.active) return;
+      _client.connect();
     });
   }
 
@@ -140,11 +196,11 @@ class RealtimeService {
   /// a session id that has since been replaced.
   Future<void> _revive() async {
     if (_disposed || _hidden || _released || _client.status != SocketStatus.disconnected) return;
-    if (_client.gaveUp) {
+    if (_client.gaveUp || (!_refused && !_client.active)) {
+      // Given up, or shut by a refusal that was not about the session.
       _client.connect();
       return;
     }
-    if (_client.active) return;
     final sessionId = (await _ref.read(sessionStoreProvider).read())?.sessionId;
     if (_disposed || _client.status != SocketStatus.disconnected) return;
     if (sessionId != null && sessionId != _connectedSessionId) {
@@ -157,8 +213,10 @@ class RealtimeService {
     if (_disposed) return;
     switch (event.name) {
       case 'session:revoked':
+        _refused = true;
         unawaited(_checkSession());
       case 'account:unavailable':
+        _refused = true;
         final data = event.data;
         if (data is Map) {
           final code = data['code']?.toString().trim();
@@ -209,6 +267,11 @@ class RealtimeService {
   Future<void> _checkSession() async {
     try {
       await _ref.read(apiProvider).auth.verify();
+      // The session is fine after all (a refresh rotated it): redial.
+      if (!_disposed) {
+        _refused = false;
+        _scheduleRevive();
+      }
     } on ApiFailure {
       // A refused session has already signed the app out (the client's 401
       // path); anything else (offline, 5xx) leaves it alone.
@@ -218,6 +281,7 @@ class RealtimeService {
   void _dispose() {
     _disposed = true;
     _backgroundTimer?.cancel();
+    _reviveTimer?.cancel();
     _appLifecycle?.dispose();
     _online?.close();
     unawaited(_lifecycleSubscription?.cancel());

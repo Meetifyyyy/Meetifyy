@@ -267,20 +267,38 @@ void main() {
     expect(socket.connects, 3);
   });
 
-  testWidgets('a socket the server closed is redialled only under a new session id', (tester) async {
+  testWidgets('a socket the server closed is redialled with a growing gap', (tester) async {
+    // A one-off refusal (a handshake with no token after a failed renewal,
+    // an auth-check blip, the connect rate limit) used to leave the socket
+    // down until the app restarted.
     await start(tester);
     socket.accept();
     socket.serverDisconnect();
     await settle(tester);
-    lifecycle(tester, hide);
-    lifecycle(tester, show);
+    expect(socket.connects, 1, reason: 'not at once');
+    await tester.pump(const Duration(seconds: 2));
     await settle(tester);
-    expect(socket.connects, 1, reason: 'the same session: the server judged it');
-    store.tokens = tokens(session: 's2');
-    lifecycle(tester, hide);
-    lifecycle(tester, show);
+    expect(socket.connects, 2, reason: 'redialled after the first gap');
+    socket.serverDisconnect();
     await settle(tester);
-    expect(socket.connects, 2, reason: 'a refresh rotated the session');
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(socket.connects, 2, reason: 'the second gap is longer');
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(socket.connects, 3);
+  });
+
+  testWidgets('an unavailable account is never redialled', (tester) async {
+    await start(tester);
+    socket.accept();
+    socket.push('account:unavailable', {'code': 'ACCOUNT_SUSPENDED'});
+    await settle(tester);
+    socket.serverDisconnect();
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 70));
+    await settle(tester);
+    expect(socket.connects, 1);
   });
 
   testWidgets('session:revoked asks the server instead of trusting the socket', (tester) async {
