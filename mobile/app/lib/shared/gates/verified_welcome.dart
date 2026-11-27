@@ -111,24 +111,25 @@ class _VerifiedWelcomeHostState extends ConsumerState<VerifiedWelcomeHost> {
 class _VerifiedWelcomeBody extends StatelessWidget {
   const _VerifiedWelcomeBody();
 
-  static const _benefits = <({IconPathData icon, String title, String body})>[
+  /// Each benefit's 3D icon (owner's artwork, 2026-11-27) in assets/images/info.
+  static const _benefits = <({String art, String title, String body})>[
     (
-      icon: MeetifyyIcons.messageSquare,
+      art: 'verified_message',
       title: 'Message people',
       body: 'Start conversations and reply to people who message you.',
     ),
     (
-      icon: MeetifyyIcons.send,
+      art: 'verified_share',
       title: 'Share posts',
       body: 'Post to your feed and to the communities you are in.',
     ),
     (
-      icon: MeetifyyIcons.users,
+      art: 'verified_community',
       title: 'Start communities',
       body: 'Create groups built around what you actually care about.',
     ),
     (
-      icon: MeetifyyIcons.calendar,
+      art: 'verified_calendar',
       title: 'Plan activities and Instant Match',
       body: 'Create activities and meet someone new in a quick match.',
     ),
@@ -139,7 +140,17 @@ class _VerifiedWelcomeBody extends StatelessWidget {
     final colors = context.colors;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final compact = MediaQuery.sizeOf(context).width <= 480;
-    final badgeSize = compact ? 56.0 : 64.0;
+    final badgeSize = compact ? 104.0 : 116.0;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    Widget art(String name, double size) => Image.asset(
+          'assets/images/info/$name.webp',
+          width: size,
+          height: size,
+          cacheWidth: (size * dpr).round(),
+          cacheHeight: (size * dpr).round(),
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+        );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -150,23 +161,10 @@ class _VerifiedWelcomeBody extends StatelessWidget {
             duration: reduce ? Duration.zero : const Duration(milliseconds: 340),
             curve: const Cubic(0.16, 1, 0.3, 1),
             builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-            child: Container(
-              width: badgeSize,
-              height: badgeSize,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.toastTintSuccess,
-              ),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(
-                MeetifyyIcons.checkCircle2,
-                size: 30,
-                color: colors.success,
-              ),
-            ),
+            child: art('verified_badge', badgeSize),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
         Text(
           'Your account has been verified',
           textAlign: TextAlign.center,
@@ -193,22 +191,8 @@ class _VerifiedWelcomeBody extends StatelessWidget {
             for (var i = 0; i < _benefits.length; i++) ...[
               if (i > 0) const SizedBox(height: 12),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: colors.confirmIconPrimaryBg,
-                      borderRadius: BorderRadius.circular(Radii.md),
-                    ),
-                    alignment: Alignment.center,
-                    child: MeetifyyIcon(
-                      _benefits[i].icon,
-                      size: 17,
-                      color: colors.confirmIconPrimary,
-                    ),
-                  ),
+                  art(_benefits[i].art, 44),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
