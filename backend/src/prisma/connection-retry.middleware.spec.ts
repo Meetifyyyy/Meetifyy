@@ -68,6 +68,23 @@ describe('connectionRetryMiddleware', () => {
     expect(sleep).toHaveBeenCalledTimes(1);
   });
 
+  it('retries a write the pooler could not check a connection out for', async () => {
+    // MEETIFYY-API-4: the expiry sweep's deleteMany during a deploy. The
+    // query never reached Postgres, so even a write is safe to send again.
+    const { middleware, sleep } = setup();
+    const busy = new Error(
+      'Error occurred during query execution: ConnectorError(... PostgresError { code: "XX000", message: "(ECHECKOUTRETRIES) failed to check out a connection after multiple retries", severity: "FATAL" })',
+    );
+    const params = { model: 'MatchQueueEntry', action: 'deleteMany' };
+    const next = jest
+      .fn<Promise<unknown>, [typeof params]>()
+      .mockRejectedValueOnce(busy)
+      .mockResolvedValueOnce({ count: 0 });
+    await expect(middleware(params, next)).resolves.toEqual({ count: 0 });
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
   it('fails with the original error once the retries are spent', async () => {
     const { middleware } = setup();
     const refused = new Error('connect ECONNREFUSED 10.0.0.1:6543');

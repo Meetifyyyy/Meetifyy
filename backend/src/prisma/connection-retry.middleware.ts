@@ -24,6 +24,10 @@ export function isConnectionNeverMade(error: unknown): boolean {
     // as the driver adapter reports it, and the socket's own wording
     // (MEETIFYY-API-6, -D, -E, -F in Sentry).
     message.includes('Failed to connect to database') ||
+    // Supavisor had no server connection free to hand over (every one busy,
+    // as when two revisions overlap during a deploy), so the query never
+    // reached Postgres (MEETIFYY-API-4).
+    message.includes('ECHECKOUTRETRIES') ||
     /econnrefused/i.test(message)
   );
 }
