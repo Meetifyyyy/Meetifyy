@@ -9,7 +9,7 @@ and what each step needs. Nothing here is automatic: every outward step
 | | Capacitor app | Flutter app | Why it matters |
 |---|---|---|---|
 | Application id (store) | `app.meetifyy` | `app.meetifyy` (playtest and prod flavours) | Same id: Play installs it as an update over the old app, keeping its data. |
-| Application id (dev) | `app.meetifyy.dev` | `app.meetifyy.flutter.dev` while both are installed; switch with `meetifyy.devApplicationId` in `app/android/gradle.properties` once Capacitor is gone | The dev builds live side by side until then. |
+| Application id (dev) | `app.meetifyy.dev` | `app.meetifyy.dev` since 2026-11-27 (D-110; `meetifyy.devApplicationId` in `app/android/gradle.properties`) | Installs over the Capacitor DEV APP and keeps its sign-in, Firebase and dev App Links. |
 | Signing | upload key `local/keystore/meetifyy-release.jks` + Play App Signing | the same file: `app/android/app/build.gradle.kts` reads `local/keystore/release.properties` | Play refuses an update signed with another key. |
 | Version code | 2 (`1.1`, `frontend/android/app/build.gradle`) | 3 (`2.0.0+3`, `app/pubspec.yaml`) | Must be higher than every upload on every track. Check the Play Console's highest code before each upload. |
 | Sign-in | `capacitor-secure-storage` (Keystore AES-GCM) | `SessionVault` (Keystore AES-GCM) | `LegacySessionImporter` carries the refresh token over on the first launch (Q-02); verified by installing over a signed-in Capacitor app on the I2208 (2026-11-26). |

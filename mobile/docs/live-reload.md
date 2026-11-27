@@ -93,7 +93,7 @@ fixtures (`tool/parity/web_reference/mock_api.mjs`).
   speed only in a profile build (below). Never record performance numbers from
   a live session.
 - **It replaces the installed Flutter DEV app** (same app id,
-  `app.meetifyy.flutter.dev`). Your sign-in and data stay. After `stop` the
+  `app.meetifyy.dev`, the DEV APP, D-110). Your sign-in and data stay. After `stop` the
   debug app still opens on its own, just slower. To put the fast build back:
 
   ```sh

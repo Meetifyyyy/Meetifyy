@@ -38,7 +38,7 @@ Audit of the Flutter app against the Capacitor app before cutover. Commits
 
 **Blocking production (owner-held, cannot be done from this machine)**
 
-1. **Push end to end is unverified on Flutter.** The dev flavour's id (`app.meetifyy.flutter.dev`) has no Firebase registration; the meetifyy-dev file registers `app.meetifyy.dev`. Verifying needs either the id switch (replaces the Capacitor DEV app on the phone; the sign-in carries over) or a playtest install from Play.
+1. **Push end to end.** Unblocked 2026-11-27 (D-110): the dev flavour is `app.meetifyy.dev` with the meetifyy-dev Firebase file, installed over the Capacitor DEV APP (sign-in carried over, dev App Links verified). Waiting for the owner: allow notifications in the app, then receive a real message from another account.
 2. **Update in place through Play.** The installed `app.meetifyy` 1.1 (2) came from Play and is signed with Play's app-signing key, so a local build cannot install over it. The real test is a closed or internal track upload (cutover plan, step 1).
 3. **App Links on meetifyy.app** list no fingerprint (`frontend/app-links.json`), for Capacitor and Flutter alike: add the Play app-signing SHA-256 from the Play Console.
 4. **Sentry for production**: a `meetifyy` org token to upload the prod symbols (they are kept locally).

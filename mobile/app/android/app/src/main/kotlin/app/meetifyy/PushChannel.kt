@@ -28,8 +28,8 @@ import io.flutter.plugin.common.MethodChannel
  *
  * Mirrors the Capacitor app's `PushSupportPlugin` and `PUSH_CHANNELS` contract:
  * - Guards Firebase SDK access behind `google_app_id` resource detection so builds
- *   without `google-services.json` (e.g. before `app.meetifyy.flutter.dev` is added
- *   to Firebase) degrade cleanly to `unsupported` without crashing.
+ *   without `google-services.json` (a fresh clone: the files are git-ignored)
+ *   degrade cleanly to `unsupported` without crashing.
  * - Creates the four permanent notification channels (`messages`, `social`,
  *   `activity`, `community`) with `VISIBILITY_PRIVATE`.
  * - Captures notification tap payloads from cold-start / warm intents (`{ v, t, ... }`)

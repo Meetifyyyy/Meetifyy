@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Live development on the phone: run the Flutter DEV app with hot reload, so a
+# Live development on the phone: run the DEV APP with hot reload, so a
 # code change shows on the phone in about a second, with no build or install.
 # See mobile/docs/live-reload.md.
 #
@@ -42,7 +42,7 @@ device() {
 }
 
 VM_PORT="${VM_PORT:-8181}"
-APP_ID="app.meetifyy.flutter.dev"
+APP_ID="app.meetifyy.dev"
 
 # Starts the installed debug app with its VM service on $VM_PORT (no auth
 # code, so the URL is known in advance) and forwards that port here.
