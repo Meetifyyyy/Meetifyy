@@ -427,10 +427,11 @@ class _Panel extends ConsumerWidget {
       // content inside a 300 px panel).
       child: CustomPaint(
         painter: _DrawerPanelShellPainter(
-          fill: colors.surfaceScreenCompact,
+          // White in light mode; the compact surface in dark.
+          fill: colors.isDark ? colors.surfaceScreenCompact : const Color(0xFFFFFFFF),
           border: colors.borderLight,
           isDark: colors.isDark,
-          pageColors: colors.isDark ? null : colors,
+          pageColors: null,
           screen: MediaQuery.sizeOf(context),
         ),
         child: Padding(
@@ -502,8 +503,7 @@ class _Panel extends ConsumerWidget {
                   Container(
                     padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + padding.bottom),
                     decoration: BoxDecoration(
-                      // Light: the panel's page gradient shows through.
-                      color: colors.isDark ? colors.surfaceScreenCompact : null,
+                      color: colors.isDark ? colors.surfaceScreenCompact : const Color(0xFFFFFFFF),
                       border: Border(top: BorderSide(color: colors.borderLight)),
                     ),
                     child: Column(

@@ -140,10 +140,8 @@ class _RichTextViewState extends State<RichTextView> {
           color: accentColor,
           fontWeight: FontWeight.w500,
         );
-    final toggleStyle = baseStyle.copyWith(
-      color: colors.textMuted,
-      fontWeight: FontWeight.w600,
-    );
+    // "See more" / "See less": link blue, the body's own weight.
+    final toggleStyle = baseStyle.copyWith(color: colors.primary);
 
     final truncation = widget.truncate
         ? truncateBodyText(

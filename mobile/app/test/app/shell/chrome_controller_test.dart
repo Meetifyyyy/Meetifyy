@@ -197,18 +197,72 @@ void main() {
       ),
     );
     final navTop = tester.getTopLeft(find.byType(BottomNav)).dy;
-    expect(navTop, closeTo(876 - 52 - 48, 0.01));
+    expect(navTop, closeTo(876 - LayoutTokens.bottomNavHeight - 48, 0.01));
 
     // No router here, so nothing settles: scroll well past the threshold.
     await tester.drag(find.byType(ListView), const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.byType(BottomNav)).dy,
-      closeTo(navTop + 52 + 48 + 24, 0.01),
+      closeTo(navTop + LayoutTokens.bottomNavHeight + 48 + 24, 0.01),
     );
 
     await tester.drag(find.byType(ListView), const Offset(0, 40));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byType(BottomNav)).dy, closeTo(navTop, 0.01));
+  });
+
+  testWidgets('a bar still on screen takes taps even once it is marked hidden', (tester) async {
+    usePhone(tester);
+    final chrome = ChromeController(vsync: const TestVSync());
+    addTearDown(chrome.dispose);
+    var barTaps = 0;
+    var pageTaps = 0;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChromeScope(
+          controller: chrome,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => pageTaps++),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 60,
+                child: ChromeSlide(
+                  distance: 84,
+                  child: GestureDetector(
+                    key: const Key('bar'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => barTaps++,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Marked hidden, but the slide has not moved it yet (the start of the
+    // slide-out, or a slide stalled while its ticker was muted).
+    chrome.onScroll(y: 200, scrollable: tall);
+    chrome.onScroll(y: 300, scrollable: tall);
+    expect(chrome.hidden, isTrue);
+    await tester.pump();
+    expect(chrome.progress.value, lessThan(0.5));
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('bar'))));
+    expect(barTaps, 1, reason: 'a visible bar must take the tap');
+    expect(pageTaps, 0, reason: 'the tap must not fall through to the page');
+
+    // Once it has slid away, the page under it gets the touches.
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(chrome.progress.value, 1);
+    await tester.tapAt(Offset(10, tester.view.physicalSize.height / tester.view.devicePixelRatio - 20));
+    expect(pageTaps, 1);
   });
 }

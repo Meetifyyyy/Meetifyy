@@ -34,9 +34,9 @@ void main() {
   List<MeetifyyIcon> icons(WidgetTester tester) =>
       tester.widgetList<MeetifyyIcon>(find.byType(MeetifyyIcon)).toList();
 
-  testWidgets('height is 52 plus the system inset, border included', (tester) async {
+  testWidgets('height is 64 plus the system inset, border included', (tester) async {
     await pumpNav(tester, bottomInset: 24);
-    expect(tester.getSize(find.byType(BottomNav)).height, 76);
+    expect(tester.getSize(find.byType(BottomNav)).height, 88);
   });
 
   testWidgets('phone-width icon sizes and strokes match BottomNav.module.css', (tester) async {

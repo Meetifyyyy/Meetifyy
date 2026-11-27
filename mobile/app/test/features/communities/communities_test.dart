@@ -907,8 +907,13 @@ void main() {
 
         // Step 4: privacy (Campus option visible for verified campus user)
         expect(find.text('Who can join?'), findsOneWidget);
-        expect(find.text('Campus'), findsOneWidget);
-        await tester.tap(find.text('Campus'));
+        // The bottom nav's "Campus" label is not the option.
+        final campusOption = find.descendant(
+          of: find.ancestor(of: find.text('Who can join?'), matching: find.byType(Column)).first,
+          matching: find.text('Campus'),
+        );
+        expect(campusOption, findsOneWidget);
+        await tester.tap(campusOption);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Create'));
         for (var i = 0;

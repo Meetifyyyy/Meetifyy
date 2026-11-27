@@ -3,7 +3,7 @@
 abstract final class LayoutTokens {
   /// `--bottom-nav-height`. Pages reserve this plus the bottom inset
   /// (`--bottom-nav-clearance`), never a literal.
-  static const double bottomNavHeight = 52;
+  static const double bottomNavHeight = 64;
 
   /// The web switches to its phone layout at ≤ 768 px; the dark full-screen
   /// surface rule uses the same breakpoint.

@@ -74,20 +74,14 @@ const _tabs = [
 
 /// The phone bottom navigation (layout/BottomNav.jsx at ≤ 768 px).
 ///
-/// Five icon-only tabs; the labels are for screen readers only. Height is
-/// `--bottom-nav-height` (52) plus the system navigation inset, with a 1 px
+/// Five tabs, each an icon with its name under it. Height is
+/// `LayoutTokens.bottomNavHeight` (64) plus the system navigation inset, with a 1 px
 /// `--color-border-light` top border and `--bottom-nav-bg` behind both, so it
 /// paints its own strip under the gesture bar. The active glyph swaps in
 /// instantly (BottomNav.module.css switches NavIcon's crossfade off here).
 /// No press feedback, as on the web.
 class BottomNav extends StatelessWidget {
-  const BottomNav({
-    super.key,
-    required this.activeIndex,
-    required this.onTab,
-    this.unreadMessages = 0,
-    this.avatar,
-  });
+  const BottomNav({super.key, required this.activeIndex, required this.onTab, this.unreadMessages = 0, this.avatar});
 
   /// 0–4, or -1 when no tab owns the current page.
   final int activeIndex;
@@ -168,7 +162,10 @@ class _NavItem extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: active ? [cssShadow(0, 0, 0, colors.primary, spread: 2)] : const [],
         ),
-        child: SizedBox.square(dimension: wrapper, child: ClipOval(child: avatar)),
+        child: SizedBox.square(
+          dimension: wrapper,
+          child: ClipOval(child: avatar),
+        ),
       );
     } else {
       glyph = OverflowBox(
@@ -194,10 +191,10 @@ class _NavItem extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.x1),
-          child: Center(
-            child: SizedBox.square(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox.square(
               dimension: wrapper,
               child: Stack(
                 clipBehavior: Clip.none,
@@ -221,7 +218,20 @@ class _NavItem extends StatelessWidget {
                 ],
               ),
             ),
-          ),
+            const SizedBox(height: 4),
+            Text(
+              tab.label,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              textScaler: TextScaler.noScaling,
+              style: MeetifyyFonts.interStyle(
+                size: 11,
+                weight: active ? FontWeight.w700 : FontWeight.w500,
+                height: 1.1,
+                color: active ? colors.primary : colors.textMuted,
+              ),
+            ),
+          ],
         ),
       ),
     );

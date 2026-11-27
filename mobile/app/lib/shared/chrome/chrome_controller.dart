@@ -199,8 +199,14 @@ class ChromeSlide extends StatelessWidget {
       offset: Offset(0, distance * t),
       child: child,
     );
+    // Touches follow what is drawn, not the hidden flag: the flag turns on
+    // at the start of the slide-out (bar still fully on screen) and a stalled
+    // or cut-short slide (tickers muted while a page covers this one) left a
+    // visible bar letting taps through to the page under it — a tap on Home
+    // opened the event card beneath (owner report, 2026-11-27). Now the bar
+    // stops taking touches only once it is more than half way off screen.
     return IgnorePointer(
-      ignoring: hidden,
+      ignoring: hidden && t >= 0.5,
       child: fade
           ? Opacity(opacity: (1 - t).clamp(0.0, 1.0), child: moved)
           : moved,
