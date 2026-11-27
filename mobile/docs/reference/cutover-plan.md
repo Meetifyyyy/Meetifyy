@@ -11,7 +11,7 @@ and what each step needs. Nothing here is automatic: every outward step
 | Application id (store) | `app.meetifyy` | `app.meetifyy` (playtest and prod flavours) | Same id: Play installs it as an update over the old app, keeping its data. |
 | Application id (dev) | `app.meetifyy.dev` | `app.meetifyy.dev` since 2026-11-27 (D-110; `meetifyy.devApplicationId` in `app/android/gradle.properties`) | Installs over the Capacitor DEV APP and keeps its sign-in, Firebase and dev App Links. |
 | Signing | upload key `local/keystore/meetifyy-release.jks` + Play App Signing | the same file: `app/android/app/build.gradle.kts` reads `local/keystore/release.properties` | Play refuses an update signed with another key. |
-| Version code | 2 (`1.1`, `frontend/android/app/build.gradle`) | 3 = the closed-testing bundle (`2.0.0+3`, built 2026-11-27); the production bundle is **4 or higher** | One sequence for the whole app across every track: a code used on closed testing can never be used on production. Raise `version:` in `app/pubspec.yaml` before each new bundle and check the Play Console's highest code first. |
+| Version code | 2 (`1.1`, `frontend/android/app/build.gradle`) | 3 = the first closed-testing bundle (`2.0.0+3`, 2026-11-27: could not start, see below); 4 = its replacement (`2.0.0+4`); the production bundle is **5 or higher** | One sequence for the whole app across every track: a code used on closed testing can never be used on production. Raise `version:` in `app/pubspec.yaml` before each new bundle and check the Play Console's highest code first. |
 | Sign-in | `capacitor-secure-storage` (Keystore AES-GCM) | `SessionVault` (Keystore AES-GCM) | `LegacySessionImporter` carries the refresh token over on the first launch (Q-02); verified by installing over a signed-in Capacitor app on the I2208 (2026-11-26). |
 | Push | Firebase, `google-services.json` per build | the same Firebase projects; files in `app/android/app/src/<flavour>/` (git-ignored) | Same app id and Firebase project, so the device normally keeps its FCM token; the app registers it on first launch and the server upserts it by token (`push-devices.service.ts`). A token that did change leaves the old row until FCM reports it invalid or the per-user cap prunes it. |
 | App Links | `meetifyy.app` (no fingerprint published yet) | `meetifyy.app` (playtest, prod), `dev.meetifyy.app` (dev, verified 2026-11-27) | `meetifyy.app` gets the Play app-signing SHA-256 at the production launch (production step 4). |
@@ -39,7 +39,13 @@ and what each step needs. Nothing here is automatic: every outward step
 
 ## Steps
 
-### A. Closed testing (2.0.0, version code 3)
+### A. Closed testing (2.0.0, version code 4)
+
+Version code 3 stopped on "Oops! Something Went Wrong" on every install: its
+config said `MEETIFYY_ENV` "playtest", which the app rejects at start-up. Code 4
+fixes it (`development`); `build_release.sh` and `app_config_test.dart` now
+refuse any other value. A release config error only shows on a phone, so the
+first launch of every store bundle is checked before it is rolled out.
 
 1. **Build**: `tool/release/build_release.sh playtest` →
    `app/build/app/outputs/bundle/playtestRelease/app-playtest-release.aab`.
@@ -55,7 +61,7 @@ and what each step needs. Nothing here is automatic: every outward step
    without signing out; push arrives; Sentry `meetifyy-dev` shows release
    `meetifyy-android@2.0.0+<commit>`. Give it a few days.
 
-### B. Production on the Play Store (2.0.0, version code 4 or higher)
+### B. Production on the Play Store (2.0.0, version code 5 or higher)
 
 Do these in one sitting, in this order.
 
