@@ -48,13 +48,9 @@ void main() {
       expect(tester.getSize(find.byKey(const Key('circle'))), const Size(40, 40));
       expect(tester.getSize(find.byKey(const Key('text'))), const Size(120, 16));
       expect(tester.getSize(find.byKey(const Key('rect'))), const Size(200, 50));
-      final clip = tester.widget<ClipPath>(
-        find.descendant(of: find.byKey(const Key('text')), matching: find.byType(ClipPath)),
-      );
-      expect(
-        (clip.clipper! as ShapeBorderClipper).shape,
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-      );
+      // Painted directly as an analytic rounded rectangle (zero ClipPath stencil pass).
+      expect(find.descendant(of: find.byKey(const Key('text')), matching: find.byType(ClipPath)), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('text')), matching: find.byType(CustomPaint)), findsOneWidget);
     });
 
     testWidgets('a lighter band sweeps across every 1.5 s', (tester) async {

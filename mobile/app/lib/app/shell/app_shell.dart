@@ -131,11 +131,12 @@ class _AppShellState extends ConsumerState<AppShell> {
           unawaited(context.openPage<void>('${Routes.communities}/$id', effect: PageEffect.none));
         },
         onAllCommunities: (any) {
-          _drawer.closeInstantly();
-          unawaited(
-            context.openPage<void>(
-              any ? Routes.communities : '${Routes.communities}?tab=explore',
-              effect: PageEffect.centre,
+          _afterDrawer(
+            () => unawaited(
+              context.openPage<void>(
+                any ? Routes.communities : '${Routes.communities}?tab=explore',
+                effect: PageEffect.centre,
+              ),
             ),
           );
         },

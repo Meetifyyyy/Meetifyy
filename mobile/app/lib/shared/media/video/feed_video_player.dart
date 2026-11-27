@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,7 +74,11 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
   bool _fullyVisible = false;
   bool _appResumed = true;
   bool _routeActive = true;
+  bool _transitionSettled = true;
+  bool _pendingInit = false;
   int _loadGeneration = 0;
+  ValueListenable<PageMotion>? _routeMotion;
+  Animation<double>? _secondaryAnimation;
 
   String get _registryId => 'feed-video:${widget.tileId}';
 
@@ -95,8 +99,31 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
       );
       registry.addListener(_onRegistryChanged);
     }
-    unawaited(_initVideo());
+    _pendingInit = true;
   }
+
+  bool _computeTransitionSettled() {
+    final ownSettled = _routeMotion == null || _routeMotion!.value == PageMotion.settled;
+    final coveringSettled = _secondaryAnimation == null || _secondaryAnimation!.status == AnimationStatus.dismissed;
+    return ownSettled && coveringSettled;
+  }
+
+  void _onTransitionChanged() {
+    if (!mounted) return;
+    final settled = _computeTransitionSettled();
+    if (settled == _transitionSettled) return;
+    _transitionSettled = settled;
+    if (!settled) {
+      _pauseController(notifyRegistry: true);
+    } else if (_pendingInit) {
+      _pendingInit = false;
+      unawaited(_initVideo());
+    } else if (_routeActive && _appResumed) {
+      _scheduleVisibilityCheck();
+    }
+  }
+
+  void _onSecondaryStatus(AnimationStatus _) => _onTransitionChanged();
 
   @override
   void didChangeDependencies() {
@@ -107,17 +134,35 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
       _scrollPosition = nextPos;
       _scrollPosition?.addListener(_scheduleVisibilityCheck);
     }
-    final modalCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final nextMotion = PageTransitionScope.maybeOf(context)?.motion;
+    if (nextMotion != _routeMotion) {
+      _routeMotion?.removeListener(_onTransitionChanged);
+      _routeMotion = nextMotion;
+      nextMotion?.addListener(_onTransitionChanged);
+    }
+    final route = ModalRoute.of(context);
+    final nextSecondary = route?.secondaryAnimation;
+    if (nextSecondary != _secondaryAnimation) {
+      _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
+      _secondaryAnimation = nextSecondary;
+      nextSecondary?.addStatusListener(_onSecondaryStatus);
+    }
+    _transitionSettled = _computeTransitionSettled();
+    final modalCurrent = route?.isCurrent ?? true;
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     final active = modalCurrent && tickerEnabled;
+    if (_pendingInit && _transitionSettled) {
+      _pendingInit = false;
+      unawaited(_initVideo());
+    }
     if (active != _routeActive) {
       _routeActive = active;
-      if (!active) {
+      if (!active || !_transitionSettled) {
         _pauseController(notifyRegistry: true);
       } else {
         _scheduleVisibilityCheck();
       }
-    } else {
+    } else if (active && _transitionSettled) {
       _scheduleVisibilityCheck();
     }
   }
@@ -148,6 +193,8 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
     _loadGeneration++;
     _visibilityDebounce?.cancel();
     _scrollPosition?.removeListener(_scheduleVisibilityCheck);
+    _routeMotion?.removeListener(_onTransitionChanged);
+    _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
     _registry?.removeListener(_onRegistryChanged);
     WidgetsBinding.instance.removeObserver(this);
     _unregisterVideo?.call();
@@ -159,7 +206,7 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
     if (!mounted || widget.previewOnly) return;
     // When a higher-priority player (e.g. MediaViewer) closes, activeId drops
     // to null — re-evaluate visibility so a fully visible inline video resumes.
-    if (_registry?.activeId == null && _initialized && _routeActive && _appResumed) {
+    if (_registry?.activeId == null && _initialized && _routeActive && _transitionSettled && _appResumed) {
       _scheduleVisibilityCheck();
     }
   }
@@ -307,7 +354,7 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
     if (widget.previewOnly || !_initialized || _failed) return;
     final ctrl = _controller;
     if (ctrl == null) return;
-    if (_fullyVisible && _appResumed && _routeActive) {
+    if (_fullyVisible && _appResumed && _routeActive && _transitionSettled) {
       if (!ctrl.value.isPlaying) {
         final registry = ref.read(feedVideoRegistryProvider);
         if (registry.requestPlay(_registryId)) {
@@ -483,7 +530,9 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (!isReady) _buildPoster(colors, loader),
+          // Keep the poster mounted beneath VideoPlayer so a snapshot or
+          // SurfaceTexture transition never reveals a solid black frame.
+          _buildPoster(colors, loader),
           if (isReady && value.size.width > 0 && value.size.height > 0)
             FittedBox(
               fit: BoxFit.cover,

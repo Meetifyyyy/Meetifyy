@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../motion/page_transition_scope.dart';
 import '../theme/theme_x.dart';
 import '../tokens/shape.dart';
 
@@ -50,21 +52,34 @@ class Skeleton extends StatefulWidget {
 
 class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
   late final AnimationController _sweep = AnimationController(vsync: this, duration: Skeleton.period);
+  ValueListenable<PageMotion>? _routeMotion;
   bool _reduced = false;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduced = MediaQuery.disableAnimationsOf(context);
-    if (_reduced) {
-      _sweep.stop();
+  void _syncSweep() {
+    final paused = _reduced || (_routeMotion != null && _routeMotion!.value != PageMotion.settled);
+    if (paused) {
+      if (_sweep.isAnimating) _sweep.stop();
     } else if (!_sweep.isAnimating) {
       _sweep.repeat();
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    final nextMotion = PageTransitionScope.maybeOf(context)?.motion;
+    if (nextMotion != _routeMotion) {
+      _routeMotion?.removeListener(_syncSweep);
+      _routeMotion = nextMotion;
+      nextMotion?.addListener(_syncSweep);
+    }
+    _syncSweep();
+  }
+
+  @override
   void dispose() {
+    _routeMotion?.removeListener(_syncSweep);
     _sweep.dispose();
     super.dispose();
   }
@@ -81,22 +96,17 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
           SkeletonShape.text => 4.0,
           SkeletonShape.rect => Radii.sm,
         };
-    final shape = radius == null
-        ? const CircleBorder()
-        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
     return ExcludeSemantics(
       child: SizedBox(
         width: width,
         height: height,
-        child: ClipPath(
-          clipper: ShapeBorderClipper(shape: shape),
-          child: CustomPaint(
-            painter: _SkeletonPainter(
-              sweep: _sweep,
-              base: SkeletonColors.maybeOf(context)?.base ?? (dark ? Skeleton._baseDark : Skeleton._baseLight),
-              band: SkeletonColors.maybeOf(context)?.band ?? Color.fromRGBO(255, 255, 255, dark ? 0.15 : 0.6),
-              animate: !_reduced,
-            ),
+        child: CustomPaint(
+          painter: _SkeletonPainter(
+            sweep: _sweep,
+            base: SkeletonColors.maybeOf(context)?.base ?? (dark ? Skeleton._baseDark : Skeleton._baseLight),
+            band: SkeletonColors.maybeOf(context)?.band ?? Color.fromRGBO(255, 255, 255, dark ? 0.15 : 0.6),
+            animate: !_reduced,
+            radius: radius,
           ),
         ),
       ),
@@ -105,32 +115,60 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
 }
 
 class _SkeletonPainter extends CustomPainter {
-  _SkeletonPainter({required this.sweep, required this.base, required this.band, required this.animate})
-      : super(repaint: animate ? sweep : null);
+  _SkeletonPainter({
+    required this.sweep,
+    required this.base,
+    required this.band,
+    required this.animate,
+    required this.radius,
+  }) : super(repaint: animate ? sweep : null);
 
   final Animation<double> sweep;
   final Color base;
   final Color band;
   final bool animate;
 
+  /// Null paints a circle/oval; otherwise a rounded rectangle of this radius.
+  final double? radius;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final box = Offset.zero & size;
-    canvas.drawRect(box, Paint()..color = base);
+    final basePaint = Paint()..color = base;
+    final double? r = radius;
+    final RRect? rrect = r == null
+        ? null
+        : (r <= 0 ? null : RRect.fromRectAndRadius(box, Radius.circular(r)));
+
+    void drawShape(Paint paint) {
+      if (r == null) {
+        canvas.drawOval(box, paint);
+      } else if (rrect != null) {
+        canvas.drawRRect(rrect, paint);
+      } else {
+        canvas.drawRect(box, paint);
+      }
+    }
+
+    // Paint base and shimmer directly onto the analytic shape (zero ClipPath
+    // tessellation and zero stencil pass on Impeller).
+    drawShape(basePaint);
     if (!animate) return;
     // The band is as wide as the block and crosses it, from -100 % to 100 %.
     final shift = (sweep.value * 2 - 1) * size.width;
     final bandBox = box.shift(Offset(shift, 0));
-    canvas.drawRect(
-      bandBox.intersect(box),
-      Paint()
-        ..shader = LinearGradient(colors: [band.withValues(alpha: 0), band, band.withValues(alpha: 0)])
-            .createShader(bandBox),
-    );
+    if (!bandBox.overlaps(box)) return;
+    final bandPaint = Paint()
+      ..shader = LinearGradient(
+        colors: [band.withValues(alpha: 0), band, band.withValues(alpha: 0)],
+      ).createShader(bandBox);
+    drawShape(bandPaint);
   }
 
   @override
-  bool shouldRepaint(_SkeletonPainter old) => old.base != base || old.band != band || old.animate != animate;
+  bool shouldRepaint(_SkeletonPainter old) =>
+      old.base != base || old.band != band || old.animate != animate || old.radius != radius;
 }
 
 /// Avatar-and-text rows while a list of people or items loads

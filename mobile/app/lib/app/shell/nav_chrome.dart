@@ -6,8 +6,9 @@ import '../../core/session/session_controller.dart';
 import '../../features/messages/messages.dart';
 import '../../shared/chrome/chrome_controller.dart';
 import '../../shared/widgets/user_avatar.dart';
-import '../router/transitions/centre_transition.dart';
 import '../router/routes.dart';
+import '../router/transitions/centre_transition.dart';
+import '../router/transitions/meetifyy_page.dart';
 import 'bottom_nav.dart';
 
 /// A page with the bottom nav fixed over its foot, as DashboardLayoutWrapper
@@ -55,6 +56,11 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_onFocus);
+    _chrome.addListener(_onChromeChanged);
+  }
+
+  void _onChromeChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -65,22 +71,24 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
       _router?.routerDelegate.removeListener(_onRoute);
       _router = router;
       router?.routerDelegate.addListener(_onRoute);
-      _path = router?.routerDelegate.currentConfiguration.uri.path;
+      _path = router?.topUri.path;
     }
     _chrome.reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   void _onRoute() {
-    final path = _router?.routerDelegate.currentConfiguration.uri.path;
+    final path = _router?.topUri.path;
     if (path == _path) return;
     _path = path;
-    // Only for this page's own arrival (a tab switch, or coming back to it):
-    // a page being covered keeps its chrome as it was, or a nav scrolled away
-    // would snap back under the page opening over it. Checked after the
-    // frame, when the navigator has settled which route is on top.
+    // Only settle for this page's own arrival (e.g. a tab switch) when no
+    // covering route is actively animating away over it: otherwise a scrolled-
+    // away nav would snap back into view behind a closing centre/slide card.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (ModalRoute.of(context)?.isCurrent ?? true) _chrome.settle();
+      final route = ModalRoute.of(context);
+      final isCurrent = route?.isCurrent ?? true;
+      final coveringSettled = route?.secondaryAnimation?.isDismissed ?? true;
+      if (isCurrent && coveringSettled) _chrome.settle();
     });
   }
 
@@ -105,6 +113,7 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
 
   @override
   void dispose() {
+    _chrome.removeListener(_onChromeChanged);
     FocusManager.instance.removeListener(_onFocus);
     _router?.routerDelegate.removeListener(_onRoute);
     _chrome.dispose();
@@ -113,64 +122,82 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    final scrollable = NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child);
+    // Pages without a BottomNav (e.g. /post/:id, /communities/:id, /crew/:id)
+    // do not mount CentreContent at all: route-level CentreTop/CentreUnder own
+    // the full-screen geometry directly with zero offscreen OpacityLayer on
+    // close and two fewer SnapshotWidgets.
+    if (!widget.showNav) return ChromeScope(controller: _chrome, child: scrollable);
+
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final inset = viewPadding.bottom;
-    // The content is what the centre transition moves (scale, corners,
-    // shade); the nav and the launcher below are fixed chrome and stay where
-    // they are, only fading with the page (CentreHostClaim).
-    final page = CentreContent(
-      child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
-    );
-    if (!widget.showNav) return ChromeScope(controller: _chrome, child: page);
-
     final navHeight = BottomNav.heightFor(inset);
     final launcher = widget.launcher;
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final unreadMessages = ref.watch(unreadMessagesCountProvider);
+    final navVisible = !_chrome.hidden || _chrome.progress.value < 0.5;
+
+    final bodyWithClearance = MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: Builder(
+        builder: (innerContext) {
+          final base = MediaQuery.of(innerContext);
+          return MediaQuery(
+            data: base.copyWith(padding: base.padding.copyWith(bottom: navHeight)),
+            child: scrollable,
+          );
+        },
+      ),
+    );
+
+    // Move the Instant Match launcher inside CentreContent alongside the body
+    // (only Home shows it, so it has no twin on pushed pages and should zoom
+    // and dim with Home's feed). Only BottomNav stays outside CentreContent so
+    // two aligned BottomNavs cross-fade in place when both routes show one.
+    final page = CentreContent(
+      navVisible: navVisible,
+      bottomClearance: navHeight,
+      child: launcher == null
+          ? bodyWithClearance
+          : Stack(
+              children: [
+                Positioned.fill(child: bodyWithClearance),
+                Positioned(
+                  right: 18 + viewPadding.right,
+                  bottom: 76 + inset,
+                  child: ChromeSlide(
+                    distance: 56 + 78 + inset,
+                    fade: true,
+                    duration: const Duration(milliseconds: 280),
+                    curve: const Cubic(0.22, 1, 0.36, 1),
+                    child: RepaintBoundary(child: launcher),
+                  ),
+                ),
+              ],
+            ),
+    );
+
     return ChromeScope(
       controller: _chrome,
       child: Stack(
         children: [
-          Positioned.fill(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: Builder(
-                builder: (innerContext) {
-                  final base = MediaQuery.of(innerContext);
-                  return MediaQuery(
-                    data: base.copyWith(padding: base.padding.copyWith(bottom: navHeight)),
-                    child: page,
-                  );
-                },
-              ),
-            ),
-          ),
-          if (launcher != null)
-            Positioned(
-              right: 18 + viewPadding.right,
-              bottom: 76 + inset,
-              child: ChromeSlide(
-                distance: 56 + 78 + inset,
-                fade: true,
-                duration: const Duration(milliseconds: 280),
-                curve: const Cubic(0.22, 1, 0.36, 1),
-                child: launcher,
-              ),
-            ),
+          Positioned.fill(child: page),
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             // translateY(calc(100% + 24px)) on the shared chrome transition.
-            child: ChromeSlide(
-              distance: navHeight + 24,
-              child: RepaintBoundary(
-                child: BottomNav(
-                activeIndex: widget.activeIndex,
-                onTab: widget.onTab,
-                unreadMessages: unreadMessages,
-                avatar: user == null ? null : UserAvatar(avatar: user.avatar, size: 28, name: user.shownName),
+            child: CentreNavFade(
+              child: ChromeSlide(
+                distance: navHeight + 24,
+                child: RepaintBoundary(
+                  child: BottomNav(
+                    activeIndex: widget.activeIndex,
+                    onTab: widget.onTab,
+                    unreadMessages: unreadMessages,
+                    avatar: user == null ? null : UserAvatar(avatar: user.avatar, size: 28, name: user.shownName),
+                  ),
                 ),
               ),
             ),

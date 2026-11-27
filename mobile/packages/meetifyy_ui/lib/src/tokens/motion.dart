@@ -39,14 +39,17 @@ abstract final class Motion {
   static const double pageCornerRadius = 20;
 
   /// Centre-zoom page transition: snappy decelerating open/close tuned for
-  /// 60–120 Hz Flutter/Impeller (instant Frame-1 response, silky tail).
-  static const centreOpen = Duration(milliseconds: 260);
-  static const centreClose = Duration(milliseconds: 220);
-  static const centreOpenCurve = Cubic(0.2, 0.85, 0.25, 1);
-  static const centreCloseCurve = Cubic(0.22, 0.85, 0.3, 1);
+  /// 60–120 Hz Flutter/Impeller. Spatial scale runs on these curves while
+  /// opacity, corner bloom and depth scrim run on linear elapsed time so
+  /// dissolves stay pop-free (≤ 0.16 alpha/frame at 60 Hz).
+  static const centreOpen = Duration(milliseconds: 280);
+  static const centreClose = Duration(milliseconds: 240);
+  static const centreOpenCurve = Cubic(0.18, 0.84, 0.22, 1.0);
+  static const centreCloseCurve = Cubic(0.22, 0.82, 0.28, 1.0);
 
-  /// The closing page is fully faded by this point of the motion.
-  static const double centreFadeEnd = 0.80;
+  /// Fraction of linear close time by which the closing page has fully
+  /// dissolved (~173 ms of the 240 ms close).
+  static const double centreFadeEnd = 0.72;
 
   // -- Chrome ------------------------------------------------------------------
 

@@ -6,8 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/router/transitions/centre_transition.dart';
 import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
 import 'package:meetifyy/app/router/transitions/slide_transition.dart';
-import 'package:meetifyy_ui/meetifyy_ui.dart';
 import 'package:meetifyy_test_support/phone.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 const _width = 400.0;
 
@@ -27,39 +27,87 @@ void main() {
       expect(SlideGeometry.dimAlpha(1, dark: false), closeTo(0.14, 1e-9));
     });
 
-    test('centre: smoothstep dissolve to 0.80, 0.94→1 open, 1→1.06 under, 1→0.92 close', () {
-      expect(centreDissolve(0, 0.80), 1);
-      expect(centreDissolve(0.80, 0.80), 0);
-      expect(centreDissolve(0.40, 0.80), closeTo(0.5, 1e-9));
-      expect(CentreGeometry.openingEnterScale(0), closeTo(0.94, 1e-9));
+    test('centre: decoupled linear fade/corners/scrim and full-screen vs shared-nav scales', () {
+      expect(centreDissolve(0, 0.72), 1);
+      expect(centreDissolve(0.72, 0.72), 0);
+      expect(centreDissolve(0.36, 0.72), closeTo(0.5, 1e-9));
+
+      // Full-screen scale bounds.
+      expect(CentreGeometry.openingEnterScale(0), closeTo(0.95, 1e-9));
       expect(CentreGeometry.openingEnterScale(1), closeTo(1.0, 1e-9));
-      expect(CentreGeometry.openingEnterAlpha(0), 0);
-      expect(CentreGeometry.openingEnterAlpha(0.65), 1);
-      expect(CentreGeometry.openingPictureScale(1), closeTo(1.06, 1e-9));
-      expect(CentreGeometry.closingScale(1), closeTo(0.92, 1e-9));
+      expect(CentreGeometry.openingPictureScale(1), closeTo(1.05, 1e-9));
+      expect(CentreGeometry.closingScale(1), closeTo(0.93, 1e-9));
       expect(CentreGeometry.closingUnderScale(0), closeTo(1.04, 1e-9));
       expect(CentreGeometry.closingUnderScale(1), closeTo(1.0, 1e-9));
-      expect(CentreGeometry.closingRadius(0.1), closeTo(8, 1e-9));
-      expect(CentreGeometry.closingRadius(0.5), 20);
+
+      // Shared-nav scale bounds (tighter, 0 px corners).
+      expect(CentreGeometry.openingEnterScale(0, sharedNav: true), closeTo(0.96, 1e-9));
+      expect(CentreGeometry.openingPictureScale(1, sharedNav: true), closeTo(1.04, 1e-9));
+      expect(CentreGeometry.closingScale(1, sharedNav: true), closeTo(0.95, 1e-9));
+      expect(CentreGeometry.closingUnderScale(0, sharedNav: true), closeTo(1.03, 1e-9));
+
+      // Linear open/close alpha.
+      expect(CentreGeometry.openingEnterAlpha(0), 0);
+      expect(CentreGeometry.openingEnterAlpha(0.25), closeTo(0.5, 1e-9));
+      expect(CentreGeometry.openingEnterAlpha(0.50), 1);
+      expect(CentreGeometry.closingAlpha(0), 1);
+      expect(CentreGeometry.closingAlpha(Motion.centreFadeEnd), 0);
+
+      // Linear close corners: smooth ease-out bloom in full-screen, 0 in shared-nav.
+      expect(CentreGeometry.closingRadius(0), 0);
+      expect(CentreGeometry.closingRadius(0.19), closeTo(15, 1e-9));
+      expect(CentreGeometry.closingRadius(0.38), 20);
+      expect(CentreGeometry.closingRadius(0.38, sharedNav: true), 0);
+
+      // Linear depth scrims.
+      expect(CentreGeometry.openingScrimAlpha(0, dark: false), 0);
+      expect(CentreGeometry.openingScrimAlpha(0.55, dark: false), closeTo(0.08, 1e-9));
+      expect(CentreGeometry.openingScrimAlpha(0.55, dark: true), closeTo(0.22, 1e-9));
+      expect(CentreGeometry.closingUnderScrimAlpha(0, dark: true), closeTo(0.18, 1e-9));
+      expect(CentreGeometry.closingUnderScrimAlpha(0.80, dark: true), 0);
     });
   });
 
   late GoRouter router;
+  late ValueNotifier<Brightness> brightness;
+  late ValueNotifier<double> keyboardInset;
 
   Future<void> pumpApp(WidgetTester tester) async {
+    brightness = ValueNotifier(Brightness.light);
+    keyboardInset = ValueNotifier(0);
     router = GoRouter(
       routes: [
         GoRoute(path: '/', pageBuilder: (context, state) => MeetifyyPage.of(state, const _Page('A'))),
         GoRoute(path: '/b', pageBuilder: (context, state) => MeetifyyPage.of(state, const _Page('B'))),
+        GoRoute(path: '/c', pageBuilder: (context, state) => MeetifyyPage.of(state, const _Page('C'))),
       ],
     );
-    addTearDown(router.dispose);
+    addTearDown(() {
+      router.dispose();
+      brightness.dispose();
+      keyboardInset.dispose();
+    });
     usePhone(tester, devicePixelRatio: 3, width: _width, height: 800, top: 0, bottom: 0);
     await tester.pumpWidget(
-      WidgetsApp.router(
-        routerConfig: router,
-        color: const Color(0xFF2563EB),
-        builder: (context, child) => MeetifyyTheme(data: MeetifyyThemeData.light, child: child!),
+      ValueListenableBuilder<Brightness>(
+        valueListenable: brightness,
+        builder: (context, mode, _) => ValueListenableBuilder<double>(
+          valueListenable: keyboardInset,
+          builder: (context, kb, _) => WidgetsApp.router(
+            routerConfig: router,
+            color: const Color(0xFF2563EB),
+            builder: (context, child) {
+              final mq = MediaQuery.of(context);
+              return MediaQuery(
+                data: mq.copyWith(viewInsets: EdgeInsets.only(bottom: kb)),
+                child: MeetifyyTheme(
+                  data: MeetifyyThemeData.of(mode),
+                  child: child!,
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -70,7 +118,8 @@ void main() {
     return transform.transform.getTranslation().x;
   }
 
-  void push(PageEffect effect) => unawaited(router.push<void>('/b', extra: PageOpen(effect: effect)));
+  void push(PageEffect effect, [String path = '/b']) =>
+      unawaited(router.push<void>(path, extra: PageOpen(effect: effect)));
 
   testWidgets('slide opens in 380 ms on its curve, drifting the page beneath', (tester) async {
     await pumpApp(tester);
@@ -107,22 +156,27 @@ void main() {
     expect(find.text('A'), findsOneWidget);
   });
 
-  testWidgets('centre: snapshots outgoing route on open & closing route on close, settles cleanly', (tester) async {
+  testWidgets('centre: snapshots on Frame 0 for open (CentreUnder) & close (CentreTop), settles cleanly',
+      (tester) async {
     await pumpApp(tester);
     push(PageEffect.centre);
+    // Frame 0 of open: CentreUnder already enables snapshotting while CentreTop
+    // paints 0 pixels at alpha == 0, preventing a Frame-1 double raster spike.
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 130));
-    // During open: CentreUnder snapshots the outgoing page; CentreTop stays live.
-    final openUnder = tester.widget<SnapshotWidget>(
+    final frame0Under = tester.widget<SnapshotWidget>(
       find.descendant(of: find.byType(CentreUnder), matching: find.byType(SnapshotWidget)).first,
     );
-    final openTop = tester.widget<SnapshotWidget>(
+    final frame0Top = tester.widget<SnapshotWidget>(
       find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
     );
-    expect(openUnder.controller.allowSnapshotting, isTrue);
-    expect(openTop.controller.allowSnapshotting, isFalse);
-    expect(openUnder.mode, SnapshotMode.permissive);
-    expect(openTop.mode, SnapshotMode.permissive);
+    expect(frame0Under.controller.allowSnapshotting, isTrue);
+    expect(frame0Top.controller.allowSnapshotting, isFalse);
+    expect(frame0Under.mode, SnapshotMode.permissive);
+    expect(frame0Top.mode, SnapshotMode.permissive);
+
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(frame0Under.controller.allowSnapshotting, isTrue);
+    expect(frame0Top.controller.allowSnapshotting, isFalse);
     await tester.pumpAndSettle();
 
     // Settled: snapshots released immediately.
@@ -131,10 +185,11 @@ void main() {
     );
     expect(settledTop.controller.allowSnapshotting, isFalse);
 
+    // Frame 0 of close: CentreTop enables snapshotting immediately while
+    // CentreUnder stays un-snapshotted on Frame 0 (occluded), then snapshots
+    // staggered on Frame 1 so close composites 2 GPU textures per frame.
     router.pop();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 110));
-    // During close: CentreTop snapshots the closing page; CentreUnder stays live.
     final closeTop = tester.widget<SnapshotWidget>(
       find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
     );
@@ -143,7 +198,106 @@ void main() {
     );
     expect(closeTop.controller.allowSnapshotting, isTrue);
     expect(closeUnder.controller.allowSnapshotting, isFalse);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(closeTop.controller.allowSnapshotting, isTrue);
+    expect(closeUnder.controller.allowSnapshotting, isTrue);
     await tester.pumpAndSettle();
+    expect(find.text('B'), findsNothing);
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('centre: mid-open reversal retraces smoothly without flipping to closing snapshot', (tester) async {
+    await pumpApp(tester);
+    push(PageEffect.centre);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    // Back pressed mid-open: motion stays latched to opening so it retraces cleanly.
+    router.pop();
+    await tester.pump();
+    final top = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(top.controller.allowSnapshotting, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('B'), findsNothing);
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('centre: stacked A → B → C rapid double-Back settles cleanly to A', (tester) async {
+    await pumpApp(tester);
+    push(PageEffect.centre, '/b');
+    await tester.pumpAndSettle();
+    push(PageEffect.centre, '/c');
+    await tester.pumpAndSettle();
+
+    // Pop C, then immediately pop B mid-close.
+    router.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    router.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+
+    expect(find.text('C'), findsNothing);
+    expect(find.text('B'), findsNothing);
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('centre: rapid re-push during close and go() reset mid-transition never throw', (tester) async {
+    await pumpApp(tester);
+    push(PageEffect.centre, '/b');
+    await tester.pumpAndSettle();
+
+    router.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // Re-push /c while /b is still popping.
+    push(PageEffect.centre, '/c');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // Drop the whole stack mid-transition via go().
+    router.go('/');
+    await tester.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('centre: theme flip mid-transition and keyboard-open close behave safely', (tester) async {
+    await pumpApp(tester);
+    push(PageEffect.centre, '/b');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    // Flip theme mid-open: should clear snapshot without error.
+    brightness.value = Brightness.dark;
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    // Keyboard open when closing: CentreTop stays live instead of freezing keyboard-lifted docks.
+    keyboardInset.value = 300;
+    await tester.pump();
+    router.pop();
+    await tester.pump();
+    final closeTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(CentreTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(closeTop.controller.allowSnapshotting, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('centre: dynamic disableAnimations applies immediately on close', (tester) async {
+    await pumpApp(tester);
+    push(PageEffect.centre, '/b');
+    await tester.pumpAndSettle();
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+
+    router.pop();
+    await tester.pump();
+    await tester.pump();
     expect(find.text('B'), findsNothing);
     expect(find.text('A'), findsOneWidget);
   });

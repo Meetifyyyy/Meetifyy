@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -104,24 +107,43 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
   MeetifyyPage<T> get _page => settings as MeetifyyPage<T>;
   PageEffect get _effect => _page.effect;
 
-  /// How far this page covers the screen, on its curve: the opening curve
-  /// forwards, the closing one reversed, latched for a whole run so a reversal
-  /// mid-motion retraces the path (CurvedAnimation's own latch).
+  /// How far this page covers the screen, on its spatial curve: the opening
+  /// curve forwards, the closing one reversed, latched for a whole run so a
+  /// reversal mid-motion retraces the path (CurvedAnimation's own latch).
   late final CurvedAnimation _progress;
+
+  /// Raw linear route animation (`0 → 1` on open, `1 → 0` on close), passed
+  /// alongside [_progress] so opacity, corner bloom and depth scrim evolve at
+  /// steady visual velocity instead of collapsing into 3–4 frames on steep
+  /// ease-out spatial curves.
+  late final Animation<double> _linear;
 
   /// Whether the run in progress opened or is closing the page (latched the
   /// same way), for the effects whose look differs by direction.
   final ValueNotifier<PageMotion> _motion = ValueNotifier(PageMotion.settled);
 
-  /// Held by the page's [CentreContent] (NavChrome) when it moves its own
-  /// content, so this route's centre layer only fades the page and the fixed
-  /// chrome stays put.
-  final CentreHostClaim _centreClaim = CentreHostClaim();
+  /// Paired chrome coordinator shared between this route's [CentreTop] and the
+  /// underlying route's [CentreUnder]: pins `BottomNav` only when both routes
+  /// currently display a visible `BottomNav`.
+  final CentreNavPair _centrePair = CentreNavPair();
+
+  /// Holds the Dart VM in latency-optimized mode during active transitions so
+  /// Frame-0 route inflation does not trigger a mid-flight GC pause.
+  PerformanceModeRequestHandle? _perfHandle;
+
+  bool get _isReducedMotion {
+    final navContext = navigator?.context;
+    if (navContext != null && navContext.mounted) {
+      return MediaQuery.maybeDisableAnimationsOf(navContext) ?? reduceMotion;
+    }
+    return reduceMotion;
+  }
 
   @override
   void install() {
     super.install();
     final raw = controller ?? animation!;
+    _linear = raw;
     final (curve, reverse) = switch (_effect) {
       PageEffect.centre => (Motion.centreOpenCurve, Motion.centreCloseCurve.flipped),
       PageEffect.slide || PageEffect.none => (Motion.slideCurve, Motion.slideCurve.flipped),
@@ -140,26 +162,51 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     // page offstage, causing a 1-frame flicker).
   }
 
+  void _syncPerfMode(PageMotion next) {
+    if (next == PageMotion.settled) {
+      final handle = _perfHandle;
+      _perfHandle = null;
+      if (handle != null) {
+        // Release after the settled/disposal frame finishes presenting so any
+        // deferred Dart GC runs quietly after the final frame is on screen.
+        SchedulerBinding.instance.addPostFrameCallback((_) => handle.dispose());
+      }
+    } else if (_perfHandle == null && _effect != PageEffect.none) {
+      _perfHandle = SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    }
+  }
+
   void _latchMotion(AnimationStatus status) {
-    _motion.value = switch (status) {
+    final next = switch (status) {
       AnimationStatus.dismissed || AnimationStatus.completed => PageMotion.settled,
       AnimationStatus.forward => _motion.value == PageMotion.settled ? PageMotion.opening : _motion.value,
       AnimationStatus.reverse => _motion.value == PageMotion.settled ? PageMotion.closing : _motion.value,
     };
+    if (next == PageMotion.settled) _centrePair.resetLatch();
+    _syncPerfMode(next);
+    _motion.value = next;
   }
 
   @override
   void dispose() {
     (controller ?? animation)?.removeStatusListener(_latchMotion);
+    _perfHandle?.dispose();
+    _perfHandle = null;
     _progress.dispose();
     _motion.dispose();
-    _centreClaim.dispose();
+    _centrePair.dispose();
     super.dispose();
   }
 
   @override
+  bool didPop(T? result) {
+    controller?.reverseDuration = reverseTransitionDuration;
+    return super.didPop(result);
+  }
+
+  @override
   Duration get transitionDuration {
-    if (reduceMotion) return Duration.zero;
+    if (_isReducedMotion) return Duration.zero;
     return switch (_effect) {
       PageEffect.none => Duration.zero,
       PageEffect.slide => Motion.slideOpen,
@@ -169,7 +216,7 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
 
   @override
   Duration get reverseTransitionDuration {
-    if (reduceMotion) return Duration.zero;
+    if (_isReducedMotion) return Duration.zero;
     return switch (_effect) {
       PageEffect.none => Duration.zero,
       PageEffect.slide => Motion.slideClose,
@@ -194,8 +241,9 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     return PageTransitionScope(
       effect: _effect,
       progress: _progress,
+      linear: _linear,
       motion: _motion,
-      child: CentreTopClaimScope(claim: _centreClaim, child: _page.child),
+      child: CentreTopClaimScope(pair: _centrePair, child: _page.child),
     );
   }
 
@@ -211,7 +259,13 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     return switch (_effect) {
       PageEffect.none => child,
       PageEffect.slide => SlideTop(progress: _progress, child: child),
-      PageEffect.centre => CentreTop(progress: _progress, motion: _motion, claim: _centreClaim, child: child),
+      PageEffect.centre => CentreTop(
+          progress: _progress,
+          linear: _linear,
+          motion: _motion,
+          pair: _centrePair,
+          child: child,
+        ),
     };
   }
 
@@ -224,8 +278,13 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     PageEffect.none => null,
     PageEffect.slide => (context, animation, secondaryAnimation, allowSnapshotting, child) =>
         SlideUnder(progress: _progress, child: child ?? const SizedBox.shrink()),
-    PageEffect.centre => (context, animation, secondaryAnimation, allowSnapshotting, child) =>
-        CentreUnder(progress: _progress, motion: _motion, child: child ?? const SizedBox.shrink()),
+    PageEffect.centre => (context, animation, secondaryAnimation, allowSnapshotting, child) => CentreUnder(
+          progress: _progress,
+          linear: _linear,
+          motion: _motion,
+          pair: _centrePair,
+          child: child ?? const SizedBox.shrink(),
+        ),
   };
 
   @override

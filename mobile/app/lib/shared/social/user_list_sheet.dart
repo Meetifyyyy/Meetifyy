@@ -250,7 +250,8 @@ class _UserListSheetBodyState extends ConsumerState<_UserListSheetBody> {
   }
 
   void _openProfile(String username) {
-    DragSheet.of(context).close();
+    FocusManager.instance.primaryFocus?.unfocus();
+    DragSheet.of(context).closeInstantly();
     unawaited(
       context.openPage<void>(
         Routes.userProfile(username),

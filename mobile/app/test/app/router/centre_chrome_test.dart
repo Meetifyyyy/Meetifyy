@@ -12,21 +12,25 @@ import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
 import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/app/shell/nav_chrome.dart';
 import 'package:meetifyy/features/messages/application/conversations_controller.dart';
-import 'package:meetifyy_ui/meetifyy_ui.dart';
 import 'package:meetifyy_test_support/phone.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// The centre transition between two pages that both show the bottom nav
-/// (owner, 2026-11-26): the content zooms, the nav stands still. It used to
-/// scale with each page, so two navs about 25 px apart slid through each
-/// other at the bottom of the screen.
+/// Centre transition chrome choreography (D-106 + paired NavChrome handshake):
+/// - `Nav ↔ Nav` (both visible): content (and Home's InstantMatchFab launcher)
+///   zooms while the two aligned `BottomNav`s stand still and cross-fade in place.
+/// - `Nav ↔ No-Nav` and `No-Nav ↔ Nav`: no detached `BottomNav` floats over a
+///   mismatched route; route-level `CentreTop`/`CentreUnder` own the full-screen
+///   geometry directly (zero offscreen `OpacityLayer` on close).
 void main() {
   const width = 400.0;
   const height = 800.0;
   final root = GlobalKey();
   late GoRouter router;
 
-  Widget page(String name, Color body) => NavChrome(
+  Widget navPage(String name, Color body, {bool showNav = true, Widget? launcher}) => NavChrome(
         activeIndex: 0,
+        showNav: showNav,
+        launcher: launcher,
         onTab: (_) {},
         child: ColoredBox(
           color: body,
@@ -34,16 +38,29 @@ void main() {
         ),
       );
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(WidgetTester tester, {Widget? homeLauncher}) async {
     router = GoRouter(
       routes: [
         GoRoute(
           path: '/',
-          pageBuilder: (context, state) => MeetifyyPage.of(state, page('A', const Color(0xFFE53935))),
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            navPage('A', const Color(0xFFE53935), showNav: true, launcher: homeLauncher),
+          ),
         ),
         GoRoute(
           path: '/b',
-          pageBuilder: (context, state) => MeetifyyPage.of(state, page('B', const Color(0xFF1E88E5))),
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            navPage('B', const Color(0xFF1E88E5), showNav: true),
+          ),
+        ),
+        GoRoute(
+          path: '/detail',
+          pageBuilder: (context, state) => MeetifyyPage.of(
+            state,
+            navPage('Detail', const Color(0xFF43A047), showNav: false),
+          ),
         ),
       ],
     );
@@ -88,7 +105,7 @@ void main() {
     return n / (a.length / 4);
   }
 
-  testWidgets('the nav stands still while the page opens and closes with the centre effect', (tester) async {
+  testWidgets('Nav → Nav: the nav stands still while content zooms on open and close', (tester) async {
     await pumpApp(tester);
     final rest = await navStrip(tester);
 
@@ -110,20 +127,22 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the content still zooms: the page beneath grows, the new one fades in', (tester) async {
-    await pumpApp(tester);
+  testWidgets('Nav → Nav: content and Home launcher sit inside CentreContent while BottomNav stays outside',
+      (tester) async {
+    await pumpApp(
+      tester,
+      homeLauncher: const SizedBox(key: Key('fab'), width: 56, height: 56),
+    );
     unawaited(router.openPage<void>('/b', effect: PageEffect.centre));
     await tester.pump();
-    // Early: the curve is fast, so the new page is nearly opaque by ~80 ms.
-    await tester.pump(const Duration(milliseconds: 24));
+    await tester.pump(const Duration(milliseconds: 56));
 
-    // Each page's content is what moves, inside its CentreContent; the nav
-    // is outside it.
+    // Content AND Home's launcher move inside CentreContent; only BottomNav stays outside.
     expect(find.ancestor(of: find.text('A body'), matching: find.byType(CentreContent)), findsOneWidget);
+    expect(find.ancestor(of: find.byKey(const Key('fab')), matching: find.byType(CentreContent)), findsOneWidget);
     expect(find.ancestor(of: find.byType(BottomNav), matching: find.byType(CentreContent)), findsNothing);
 
-    // Mid-open the strip above the nav mixes both bodies (a zoom and a fade
-    // are running), unlike either page at rest.
+    // Mid-open the strip above the nav mixes both bodies (zoom + linear fade).
     final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(root));
     final image = (await tester.runAsync(boundary.toImage))!;
     final bytes = (await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
@@ -133,6 +152,73 @@ void main() {
     expect(r, inExclusiveRange(0x1E + 8, 0xE5 - 8), reason: 'neither pure A red nor pure B blue');
     expect(b, inExclusiveRange(0x35 + 8, 0xE5 - 8));
     image.dispose();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Nav → No-Nav: detail page omits CentreContent and snapshots directly at route level on close',
+      (tester) async {
+    await pumpApp(tester);
+
+    unawaited(router.openPage<void>('/detail', effect: PageEffect.centre));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+
+    // Detail (showNav: false) has no CentreContent, so sharedNav == false and
+    // Home's route-level CentreUnder snapshots the whole page (BottomNav included).
+    expect(find.ancestor(of: find.text('Detail body'), matching: find.byType(CentreContent)), findsNothing);
+    final routeUnder = tester.widget<CentreUnder>(
+      find.byWidgetPredicate((w) => w is CentreUnder && !w.hostWhenShared).first,
+    );
+    expect(routeUnder.pair?.sharedNav, isFalse);
+    final underSnap = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byWidget(routeUnder), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(underSnap.controller.allowSnapshotting, isTrue);
+
+    await tester.pumpAndSettle();
+
+    // Closing Detail snapshots directly on route-level CentreTop (zero OpacityLayer).
+    router.pop();
+    await tester.pump();
+    final routeTop = tester.widget<CentreTop>(
+      find.byWidgetPredicate((w) => w is CentreTop && !w.hostWhenShared).last,
+    );
+    final topSnap = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byWidget(routeTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(topSnap.controller.allowSnapshotting, isTrue);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('No-Nav → Nav: pushing a nav page over a detail page keeps BottomNav attached to the zooming card',
+      (tester) async {
+    await pumpApp(tester);
+    unawaited(router.openPage<void>('/detail', effect: PageEffect.centre));
+    await tester.pumpAndSettle();
+
+    // Open /b (showNav: true) over /detail (showNav: false).
+    unawaited(router.openPage<void>('/b', effect: PageEffect.centre));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+
+    // sharedNav must be false because the route beneath has no BottomNav.
+    final routeTop = tester.widget<CentreTop>(
+      find.byWidgetPredicate((w) => w is CentreTop && !w.hostWhenShared).last,
+    );
+    expect(routeTop.pair?.sharedNav, isFalse);
+
+    await tester.pumpAndSettle();
+
+    // Closing /b snapshots the whole route (including its BottomNav) directly at route level.
+    router.pop();
+    await tester.pump();
+    final closeTop = tester.widget<CentreTop>(
+      find.byWidgetPredicate((w) => w is CentreTop && !w.hostWhenShared).last,
+    );
+    final closeSnap = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byWidget(closeTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(closeSnap.controller.allowSnapshotting, isTrue);
     await tester.pumpAndSettle();
   });
 }

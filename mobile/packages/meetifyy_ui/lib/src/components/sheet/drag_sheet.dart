@@ -338,6 +338,11 @@ class DragSheetController {
   /// Confirm and Done buttons). A second call while leaving does nothing.
   void close([Object? result]) => _route._closeWith(result);
 
+  /// Closes the sheet immediately without its exit animation (e.g. when
+  /// handing straight off to a full-screen page transition so the exiting
+  /// sheet and dim scrim never collide with the incoming route).
+  void closeInstantly([Object? result]) => _route._closeNow(result);
+
   /// The exit is playing.
   bool get leaving => _route._leaving;
 }
@@ -495,11 +500,12 @@ class DragSheetRoute<T> extends PopupRoute<T> {
   }
 
   /// Leaves at once, without the exit: the drag has already taken the sheet
-  /// off the screen (DragSheet.jsx `onDragClose`).
-  void _closeNow() {
+  /// off the screen (DragSheet.jsx `onDragClose`), or a caller is handing off
+  /// directly to another route transition.
+  void _closeNow([Object? result]) {
     if (_leaving) return;
     controller?.reverseDuration = Duration.zero;
-    _closeWith(null);
+    _closeWith(result);
   }
 
   /// A drag that catches the entrance takes the sheet from where it rests,

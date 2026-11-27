@@ -382,9 +382,11 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
     } else {
       final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
       final dpr = MediaQuery.devicePixelRatioOf(context);
-      // Decode at display width × DPR (capped at 1440 px) so a fallback full
-      // original never uploads a 48 MB 12 MP RGBA texture for a 360 px tile.
-      final cacheWidth = (widget.displayWidth * dpr).round().clamp(240, 1440);
+      // Bucket decode width to 256 px tiers (256..1536) so Home PostCard and
+      // PostDetailScreen hit the exact same ImageCache entry on Frame 0 instead
+      // of re-decoding and blurring on every centre open.
+      final rawPx = (widget.displayWidth * dpr).clamp(256.0, 1536.0);
+      final cacheWidth = ((rawPx / 256.0).ceil() * 256).clamp(256, 1536);
       final provider = ResizeImage.resizeIfNeeded(
         cacheWidth,
         null,
