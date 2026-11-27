@@ -845,6 +845,10 @@ void main() {
           matching: find.byType(SwipeToReply),
         )
         .first;
+    // Keyboard down, no reply: the plain clearance (nav bar 48 + 72), with
+    // the nav bar counted once even though the composer pads itself by it.
+    expect(tester.widget<MessageList>(find.byType(MessageList)).bottomClearance, 48 + 72);
+
     // Typing with the keyboard open when the swipe starts.
     final composerField = find.descendant(of: find.byType(ChatInputBar), matching: find.byType(EditableText)).first;
     await tester.tap(composerField);

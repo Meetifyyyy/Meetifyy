@@ -813,7 +813,10 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
           // higher (KeyboardLift), never on both: adding them left a nav-bar
           // gap under the newest message while typing. 72 is the plain
           // composer's clearance; a taller one (reply dock, lines) pushes it.
-          bottomClearance: math.max(kb, bottomInset) + math.max(72.0, composer + 12),
+          // The composer's measured height already includes its own bottom
+          // padding (the nav bar when the keyboard is down): take that out
+          // so the nav bar is not counted twice.
+          bottomClearance: math.max(kb, bottomInset) + math.max(72.0, composer - bottomInset + 12),
           topClearance: topClearance,
           swipeEnabled: canSend,
           online: online,
