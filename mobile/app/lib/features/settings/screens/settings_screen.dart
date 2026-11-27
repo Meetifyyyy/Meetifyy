@@ -164,6 +164,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _openTarget(String location) async {
     if (!await _confirmLeaveIfDirty() || !mounted) return;
+    // A tab (Campus) is switched to, never pushed: pushing a tab's page over
+    // the tabs duplicated the shell's page key (a red-screen assertion).
+    if (Routes.tabRoots.contains(Uri.parse(location).path)) {
+      context.go(location);
+      return;
+    }
     unawaited(context.openPage<void>(location));
   }
 

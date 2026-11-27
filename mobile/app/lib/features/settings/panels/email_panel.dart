@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -11,6 +10,7 @@ import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/account/account_errors.dart';
+import '../../communities/communities.dart' show CommunityAvatar, myCommunitiesProvider;
 import '../../../shared/account/personal_email_form.dart';
 import '../../../shared/account/reauth_sheet.dart';
 import '../application/settings_controller.dart';
@@ -268,128 +268,97 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
   }
 }
 
-class _OwnedCommunityBlocker extends StatefulWidget {
-  const _OwnedCommunityBlocker({
-    required this.owned,
-    required this.onNavigate,
-  });
+/// "Remove college email" is blocked while the user owns campus
+/// communities: the disabled row says why, then each community follows as a
+/// row (avatar, name, "You're the owner") that opens it to transfer ownership.
+class _OwnedCommunityBlocker extends ConsumerStatefulWidget {
+  const _OwnedCommunityBlocker({required this.owned, required this.onNavigate});
 
   final List<CampusOwnedCommunity> owned;
   final ValueChanged<String> onNavigate;
 
   @override
-  State<_OwnedCommunityBlocker> createState() => _OwnedCommunityBlockerState();
+  ConsumerState<_OwnedCommunityBlocker> createState() => _OwnedCommunityBlockerState();
 }
 
-class _OwnedCommunityBlockerState extends State<_OwnedCommunityBlocker> {
-  final List<TapGestureRecognizer> _recognizers = [];
-
+class _OwnedCommunityBlockerState extends ConsumerState<_OwnedCommunityBlocker> {
   @override
   void initState() {
     super.initState();
-    _rebuildRecognizers();
-  }
-
-  @override
-  void didUpdateWidget(covariant _OwnedCommunityBlocker oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.owned != widget.owned || oldWidget.onNavigate != widget.onNavigate) {
-      _rebuildRecognizers();
-    }
-  }
-
-  void _rebuildRecognizers() {
-    for (final rec in _recognizers) {
-      rec.dispose();
-    }
-    _recognizers.clear();
-    for (final comm in widget.owned) {
-      _recognizers.add(
-        TapGestureRecognizer()
-          ..onTap = () => widget.onNavigate(Routes.community(comm.id)),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    for (final rec in _recognizers) {
-      rec.dispose();
-    }
-    super.dispose();
+    // The owned list carries only id and name; the avatars come from the
+    // user's own communities.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(ref.read(myCommunitiesProvider.notifier).prime());
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final spans = <InlineSpan>[const TextSpan(text: 'You own ')];
-    for (var i = 0; i < widget.owned.length; i++) {
-      if (i > 0) {
-        spans.add(TextSpan(text: i == widget.owned.length - 1 ? ' and ' : ', '));
-      }
-      final comm = widget.owned[i];
-      spans.add(
-        TextSpan(
-          text: comm.name,
-          recognizer: _recognizers[i],
-          style: MeetifyyFonts.interStyle(
-            size: 12.2,
-            weight: TypeScale.medium,
-            color: colors.textMain,
-          ).copyWith(decoration: TextDecoration.underline),
+    final mine = {for (final c in ref.watch(myCommunitiesProvider).communities) c.id: c};
+    final n = widget.owned.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsListRow(
+          icon: MeetifyyIcons.trash2,
+          label: 'Remove college email',
+          description: n == 1
+              ? 'Transfer ownership of this community first'
+              : 'Transfer ownership of these $n communities first',
+          showChevron: false,
+          disabled: true,
         ),
-      );
-    }
-    spans.add(
-      const TextSpan(
-        text: '. Transfer ownership before removing your college email.',
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: settingsGutter, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: colors.bgSoft,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: MeetifyyIcon(MeetifyyIcons.trash2, size: 18, color: colors.textLight),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Remove college email',
-                  style: MeetifyyFonts.interStyle(
-                    size: 14.7,
-                    weight: TypeScale.medium,
-                    color: colors.textLight,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text.rich(
-                  TextSpan(
-                    style: MeetifyyFonts.interStyle(
-                      size: 12.2,
-                      height: 1.4,
-                      color: colors.textMuted,
+        for (final comm in widget.owned)
+          Pressable(
+            onTap: () => widget.onNavigate(Routes.community(comm.id)),
+            semanticLabel: '${comm.name}. You are the owner',
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(settingsGutter, 8, settingsGutter, 10),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 40,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: mine[comm.id] != null
+                          ? CommunityAvatar(community: mine[comm.id]!, size: 40)
+                          : ColoredBox(
+                              color: colors.bgSoft,
+                              child: Center(
+                                child: Text(
+                                  comm.name.trim().isEmpty ? '?' : comm.name.trim().characters.first.toUpperCase(),
+                                  style: MeetifyyFonts.interStyle(size: 16, weight: FontWeight.w700, color: colors.textMain),
+                                ),
+                              ),
+                            ),
                     ),
-                    children: spans,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          comm.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(size: 14.7, weight: TypeScale.medium, color: colors.textMain),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "You're the owner",
+                          style: MeetifyyFonts.interStyle(size: 12.4, color: colors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  MeetifyyIcon(MeetifyyIcons.chevronRight, size: 17, color: colors.textMuted),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
