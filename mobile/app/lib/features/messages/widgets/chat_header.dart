@@ -5,14 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-import '../../../core/network/api_provider.dart';
-import '../../../core/session/session_controller.dart';
 import '../../../core/utils/time_format.dart';
-import '../../../shared/report/report_sheet.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/conversations_controller.dart';
 import '../application/typing_controller.dart';
-import '../sheets/clear_chat_sheet.dart';
 import '../sheets/mute_alerts_sheet.dart';
 import '../../../shared/icons/menu_lines_icon.dart';
 
@@ -48,13 +44,6 @@ class ChatHeader extends ConsumerWidget {
     final findInChat = onFindInChat;
     final title = conv?.displayTitle ?? (isGroup ? 'Group' : 'Chat');
     final convId = conv?.canonicalId ?? conversationKey;
-    final viewerId =
-        ref.watch(sessionControllerProvider.select((s) => s.user?.id));
-    final isOwner = isGroup &&
-        conv != null &&
-        viewerId != null &&
-        viewerId.isNotEmpty &&
-        conv.ownerId == viewerId;
     final aliases = typingAliasKey(
       conversationKey,
       conv?.id ?? '',
@@ -177,11 +166,8 @@ class ChatHeader extends ConsumerWidget {
               size: PopoverMenuSize.lg,
               semanticLabel: 'Conversation menu',
               menuChildren: [
-                PopoverMenuItem(
-                  label: isGroup ? 'Group info' : 'Chat details',
-                  icon: MeetifyyIcons.info,
-                  onSelected: onOpenDetails,
-                ),
+                // Find and Mute only: details open from the header itself,
+                // and the destructive actions live in the details menu.
                 if (findInChat != null)
                   PopoverMenuItem(
                     label: 'Find in chat',
@@ -210,97 +196,6 @@ class ChatHeader extends ConsumerWidget {
                     }());
                   },
                 ),
-                PopoverMenuItem(
-                  label: 'Clear chat',
-                  icon: MeetifyyIcons.trash2,
-                  onSelected: () {
-                    unawaited(() async {
-                      final ok = await showClearChatSheet(context, title: title);
-                      if (ok) await onClearChat();
-                    }());
-                  },
-                ),
-                const PopoverMenuSeparator(),
-                if (!isGroup && conv.targetUser != null)
-                  PopoverMenuItem(
-                    label: conv.isBlockedByMe ? 'Unblock user' : 'Block user',
-                    icon: conv.isBlockedByMe
-                        ? MeetifyyIcons.shieldOff
-                        : MeetifyyIcons.ban,
-                    danger: !conv.isBlockedByMe,
-                    onSelected: () {
-                      unawaited(_toggleBlock(context, ref, conv));
-                    },
-                  ),
-                if (isGroup && conv.isMember && !conv.isClosed)
-                  PopoverMenuItem(
-                    label: 'Leave group',
-                    icon: MeetifyyIcons.logOut,
-                    danger: true,
-                    onSelected: () {
-                      final convNotifier =
-                          ref.read(conversationsProvider.notifier);
-                      unawaited(() async {
-                        final ok = await showConfirmSheet(
-                          context: context,
-                          title: 'Leave Group?',
-                          description: isOwner
-                              ? 'Because you are the group owner, leaving will transfer ownership to another member.'
-                              : 'You will stop receiving messages from "$title".',
-                          confirmText: 'Leave',
-                          destructive: true,
-                          icon: MeetifyyIcons.logOut,
-                        );
-                        if (ok) {
-                          final left = await convNotifier.leaveGroup(convId);
-                          if (left && context.mounted) onBack();
-                        }
-                      }());
-                    },
-                  ),
-                if (isOwner && !conv.isClosed)
-                  PopoverMenuItem(
-                    label: 'End group',
-                    icon: MeetifyyIcons.ban,
-                    danger: true,
-                    onSelected: () {
-                      final convNotifier =
-                          ref.read(conversationsProvider.notifier);
-                      unawaited(() async {
-                        final ok = await showConfirmSheet(
-                          context: context,
-                          title: 'End Group?',
-                          description:
-                              'Closing "$title" stops new messages for everyone.',
-                          confirmText: 'End group',
-                          destructive: true,
-                          icon: MeetifyyIcons.ban,
-                        );
-                        if (ok) {
-                          await convNotifier.endGroup(convId);
-                        }
-                      }());
-                    },
-                  ),
-                PopoverMenuItem(
-                  label: 'Report',
-                  icon: MeetifyyIcons.flag,
-                  danger: true,
-                  onSelected: () {
-                    unawaited(
-                      showReportSheet(
-                        context: context,
-                        targetType: isGroup
-                            ? ReportTargetType.message
-                            : ReportTargetType.user,
-                        targetId: isGroup
-                            ? convId
-                            : (conv.targetUser?.id ?? convId),
-                        targetSubtitle: title,
-                      ),
-                    );
-                  },
-                ),
               ],
               builder: (context, controller) => Pressable(
                 onTap: controller.toggle,
@@ -327,40 +222,6 @@ class ChatHeader extends ConsumerWidget {
     );
   }
 
-  Future<void> _toggleBlock(
-    BuildContext context,
-    WidgetRef ref,
-    ConversationSummary conv,
-  ) async {
-    final targetId = conv.targetUser?.id;
-    if (targetId == null || targetId.isEmpty) return;
-    final usersApi = ref.read(apiProvider).users;
-    final convNotifier = ref.read(conversationsProvider.notifier);
-    final currentlyBlocked = conv.isBlockedByMe;
-    final ok = await showConfirmSheet(
-      context: context,
-      title: currentlyBlocked
-          ? 'Unblock ${conv.displayTitle}?'
-          : 'Block ${conv.displayTitle}?',
-      description: currentlyBlocked
-          ? 'They will be able to message you again.'
-          : 'You won\'t be able to send or receive messages from them.',
-      confirmText: currentlyBlocked ? 'Unblock' : 'Block',
-      destructive: !currentlyBlocked,
-      icon: MeetifyyIcons.ban,
-    );
-    if (!ok) return;
-    try {
-      if (currentlyBlocked) {
-        await usersApi.unblockUser(targetId);
-      } else {
-        await usersApi.blockUser(targetId);
-      }
-      unawaited(convNotifier.refresh());
-    } on ApiFailure {
-      // Errors handled gracefully on refresh.
-    }
-  }
 }
 
 class _ChatHeaderSubtitle extends ConsumerWidget {

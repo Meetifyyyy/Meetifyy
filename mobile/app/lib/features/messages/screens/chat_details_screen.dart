@@ -83,10 +83,8 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
     if (user == null) return null;
     final parts = <String>[];
     final degBranch = <String>[
-      if (user.course != null && user.course!.trim().isNotEmpty)
-        user.course!.trim(),
-      if (user.branch != null && user.branch!.trim().isNotEmpty)
-        user.branch!.trim(),
+      if (user.course != null && user.course!.trim().isNotEmpty) user.course!.trim(),
+      if (user.branch != null && user.branch!.trim().isNotEmpty) user.branch!.trim(),
     ].join(' · ');
     if (degBranch.isNotEmpty) parts.add(degBranch);
     if (user.passingYear != null && user.passingYear! > 0) {
@@ -102,70 +100,39 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final padding = MediaQuery.paddingOf(context);
-    final conv = widget.conversation ??
-        ref
-            .read(conversationsProvider.notifier)
-            .findById(widget.conversationKey);
+    final conv = widget.conversation ?? ref.read(conversationsProvider.notifier).findById(widget.conversationKey);
     final convId = conv?.canonicalId ?? widget.conversationKey;
     final isGroup = conv?.isGroup ?? false;
-    final viewerId =
-        ref.watch(sessionControllerProvider.select((s) => s.user?.id));
+    final viewerId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
 
-    final GroupDetailsState? groupState = isGroup
-        ? ref.watch(groupDetailsControllerProvider(convId))
-        : null;
+    final GroupDetailsState? groupState = isGroup ? ref.watch(groupDetailsControllerProvider(convId)) : null;
     final details = groupState?.details;
 
     if (_showEdit && details != null) {
-      return GroupEditScreen(
-        groupId: convId,
-        details: details,
-        onBack: () => setState(() => _showEdit = false),
-      );
+      return GroupEditScreen(groupId: convId, details: details, onBack: () => setState(() => _showEdit = false));
     }
 
-    final isOwner = isGroup &&
-        ((details?.isOwner ?? false) ||
-            (viewerId != null &&
-                viewerId.isNotEmpty &&
-                conv?.ownerId == viewerId));
-    final isAdmin = isGroup &&
-        (isOwner ||
-            (details?.isAdmin ?? false) ||
-            (viewerId != null &&
-                (details?.admins.contains(viewerId) ?? false)));
+    final isOwner =
+        isGroup &&
+        ((details?.isOwner ?? false) || (viewerId != null && viewerId.isNotEmpty && conv?.ownerId == viewerId));
+    final isAdmin =
+        isGroup &&
+        (isOwner || (details?.isAdmin ?? false) || (viewerId != null && (details?.admins.contains(viewerId) ?? false)));
     final isMember = isGroup ? (conv?.isMember ?? true) : true;
-    final isClosed = isGroup &&
-        ((details?.isClosed ?? false) ||
-            (conv?.status.toLowerCase() == 'closed'));
+    final isClosed = isGroup && ((details?.isClosed ?? false) || (conv?.status.toLowerCase() == 'closed'));
 
-    final whoCanJoin =
-        GroupWhoCanJoin.normalize(details?.whoCanJoin ?? conv?.whoCanJoin);
-    final editPerm = GroupEditPermission.normalize(
-      details?.editGroupPermission ?? conv?.editGroupPermission,
-    );
-    final canEditInfo = isGroup &&
-        !isClosed &&
-        isMember &&
-        (editPerm == GroupEditPermission.everyone || isAdmin);
+    final whoCanJoin = GroupWhoCanJoin.normalize(details?.whoCanJoin ?? conv?.whoCanJoin);
+    final editPerm = GroupEditPermission.normalize(details?.editGroupPermission ?? conv?.editGroupPermission);
+    final canEditInfo = isGroup && !isClosed && isMember && (editPerm == GroupEditPermission.everyone || isAdmin);
 
-    final pendingCount =
-        details?.pendingRequests.length ?? conv?.pendingRequestCount ?? 0;
-    final showRequestsBtn = isGroup &&
-        !isClosed &&
-        isMember &&
-        isAdmin &&
-        (whoCanJoin == GroupWhoCanJoin.approval || pendingCount > 0);
+    final pendingCount = details?.pendingRequests.length ?? conv?.pendingRequestCount ?? 0;
+    final showRequestsBtn =
+        isGroup && !isClosed && isMember && isAdmin && (whoCanJoin == GroupWhoCanJoin.approval || pendingCount > 0);
 
-    final title = isGroup
-        ? (details?.name ?? conv?.displayTitle ?? 'Group')
-        : (conv?.displayTitle ?? 'Chat');
-    final groupAvatar =
-        details?.avatar ?? details?.avatarKey ?? conv?.avatar ?? conv?.avatarKey;
-    final groupDescription =
-        (details?.description ?? conv?.description ?? '').trim();
-    final createdAtText =
-        _formatCreatedDate(details?.createdAt ?? conv?.createdAt);
+    final title = isGroup ? (details?.name ?? conv?.displayTitle ?? 'Group') : (conv?.displayTitle ?? 'Chat');
+    final groupAvatar = details?.avatar ?? details?.avatarKey ?? conv?.avatar ?? conv?.avatarKey;
+    final groupDescription = (details?.description ?? conv?.description ?? '').trim();
+    final createdAtText = _formatCreatedDate(details?.createdAt ?? conv?.createdAt);
 
     final targetUser = conv?.targetUser;
     final targetBio = targetUser?.bio?.trim() ?? '';
@@ -179,12 +146,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
           // Header (`ChatDetailsPanel.jsx` lines 451-492)
           Container(
             color: colors.surfaceScreenCompact,
-            padding: EdgeInsets.fromLTRB(
-              10 + padding.left,
-              padding.top + 8,
-              10 + padding.right,
-              10,
-            ),
+            padding: EdgeInsets.fromLTRB(10 + padding.left, padding.top + 8, 10 + padding.right, 10),
             child: Row(
               children: [
                 Pressable(
@@ -195,13 +157,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                     dimension: 36,
                     child: GlassSurface(
                       shape: GlassShape.circle,
-                      child: Center(
-                        child: MeetifyyIcon(
-                          MeetifyyIcons.chevronLeft,
-                          size: 20,
-                          color: colors.textMain,
-                        ),
-                      ),
+                      child: Center(child: MeetifyyIcon(MeetifyyIcons.chevronLeft, size: 20, color: colors.textMain)),
                     ),
                   ),
                 ),
@@ -212,43 +168,63 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: MeetifyyFonts.interStyle(
-                      size: 18,
-                      weight: FontWeight.w700,
-                      color: colors.textMain,
-                    ),
+                    style: MeetifyyFonts.interStyle(size: 18, weight: FontWeight.w700, color: colors.textMain),
                   ),
                 ),
                 const SizedBox(width: 6),
-                if (isGroup && conv != null && !conv.isDraft)
+                // The chat's options, including every destructive action
+                // (the chat screen's own menu keeps only Find and Mute).
+                if (conv != null && !conv.isDraft)
                   PopoverMenuAnchor(
                     size: PopoverMenuSize.md,
-                    semanticLabel: 'Group options',
+                    semanticLabel: isGroup ? 'Group options' : 'Chat options',
                     menuChildren: [
-                      PopoverMenuItem(
-                        label: conv.pinned ? 'Unpin group' : 'Pin group',
-                        icon: MeetifyyIcons.pin,
-                        onSelected: () => unawaited(
-                          ref
-                              .read(conversationsProvider.notifier)
-                              .togglePin(convId),
+                      if (isGroup)
+                        PopoverMenuItem(
+                          label: conv.pinned ? 'Unpin group' : 'Pin group',
+                          icon: MeetifyyIcons.pin,
+                          onSelected: () => unawaited(ref.read(conversationsProvider.notifier).togglePin(convId)),
                         ),
-                      ),
                       PopoverMenuItem(
                         label: 'Clear chat',
                         icon: MeetifyyIcons.trash2,
                         danger: true,
                         onSelected: () {
                           unawaited(() async {
-                            final ok = await showClearChatSheet(
-                              context,
-                              title: title,
-                            );
+                            final ok = await showClearChatSheet(context, title: title);
                             if (!ok || !mounted) return;
                             await widget.onClearChat();
                             if (mounted) widget.onBack();
                           }());
                         },
+                      ),
+                      const PopoverMenuSeparator(),
+                      if (!isGroup && conv.targetUser != null)
+                        PopoverMenuItem(
+                          label: conv.isBlockedByMe ? 'Unblock user' : 'Block user',
+                          icon: conv.isBlockedByMe ? MeetifyyIcons.shieldOff : MeetifyyIcons.ban,
+                          danger: !conv.isBlockedByMe,
+                          onSelected: () => unawaited(_toggleBlock(conv)),
+                        ),
+                      if (isGroup && isMember && !isClosed)
+                        PopoverMenuItem(
+                          label: isOwner ? 'End group' : 'Leave group',
+                          icon: isOwner ? MeetifyyIcons.ban : MeetifyyIcons.logOut,
+                          danger: true,
+                          onSelected: () => unawaited(_leaveOrEnd(convId, isOwner: isOwner)),
+                        ),
+                      PopoverMenuItem(
+                        label: 'Report',
+                        icon: MeetifyyIcons.flag,
+                        danger: true,
+                        onSelected: () => unawaited(
+                          showReportSheet(
+                            context: context,
+                            targetType: isGroup ? ReportTargetType.message : ReportTargetType.user,
+                            targetId: isGroup ? convId : (conv.targetUser?.id ?? convId),
+                            targetSubtitle: title,
+                          ),
+                        ),
                       ),
                     ],
                     builder: (_, controller) => Pressable(
@@ -259,13 +235,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                         dimension: 36,
                         child: GlassSurface(
                           shape: GlassShape.circle,
-                          child: Center(
-                            child: MeetifyyIcon(
-                              menuLinesIcon,
-                              size: 20,
-                              color: colors.textMain,
-                            ),
-                          ),
+                          child: Center(child: MeetifyyIcon(menuLinesIcon, size: 20, color: colors.textMain)),
                         ),
                       ),
                     ),
@@ -281,12 +251,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
             child: CustomScrollView(
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    16 + padding.left,
-                    24,
-                    16 + padding.right,
-                    0,
-                  ),
+                  padding: EdgeInsets.fromLTRB(16 + padding.left, 24, 16 + padding.right, 0),
                   sliver: SliverList.list(
                     children: [
                       // `.avatarSection`
@@ -306,15 +271,9 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                   : null,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                    isGroup ? 120 * 0.24 : 60,
-                                  ),
+                                  borderRadius: BorderRadius.circular(isGroup ? 120 * 0.24 : 60),
                                   boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x24000000),
-                                      blurRadius: 24,
-                                      offset: Offset(0, 8),
-                                    ),
+                                    BoxShadow(color: Color(0x24000000), blurRadius: 24, offset: Offset(0, 8)),
                                   ],
                                 ),
                                 child: isGroup
@@ -326,13 +285,11 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                         thumbnail: false,
                                       )
                                     : UserAvatar(
-                                        avatar:
-                                            targetUser?.avatar ?? conv?.avatar,
+                                        avatar: targetUser?.avatar ?? conv?.avatar,
                                         size: 120,
                                         name: title,
                                         thumbnail: false,
-                                        online: !(conv?.blocked ?? false) &&
-                                            (targetUser?.isOnline ?? false),
+                                        online: !(conv?.blocked ?? false) && (targetUser?.isOnline ?? false),
                                       ),
                               ),
                             ),
@@ -354,10 +311,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                 ),
                                 if (isClosed)
                                   Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
                                       color: colors.danger,
                                       borderRadius: BorderRadius.circular(12),
@@ -373,9 +327,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                   ),
                               ],
                             ),
-                            if (!isGroup &&
-                                (targetUser?.username.isNotEmpty ??
-                                    false)) ...[
+                            if (!isGroup && (targetUser?.username.isNotEmpty ?? false)) ...[
                               const SizedBox(height: 4),
                               Text(
                                 '@${targetUser!.username}',
@@ -398,9 +350,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                       label: 'Profile',
                                       onTap: () => unawaited(
                                         context.openPage<void>(
-                                          Routes.userProfile(
-                                            targetUser!.username,
-                                          ),
+                                          Routes.userProfile(targetUser!.username),
                                           effect: PageEffect.slide,
                                         ),
                                       ),
@@ -408,8 +358,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                   if (conv != null && targetUser != null)
                                     _ActionCircleButton(
                                       icon: MeetifyyIcons.ban,
-                                      label:
-                                          isBlockedByMe ? 'Unblock' : 'Block',
+                                      label: isBlockedByMe ? 'Unblock' : 'Block',
                                       danger: isBlockedByMe,
                                       onTap: () => unawaited(_toggleBlock(conv)),
                                     ),
@@ -418,13 +367,8 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                     _ActionCircleButton(
                                       icon: MeetifyyIcons.userPlus,
                                       label: 'Invite',
-                                      onTap: () => unawaited(
-                                        showGroupInviteSheet(
-                                          context,
-                                          groupId: convId,
-                                          details: details,
-                                        ),
-                                      ),
+                                      onTap: () =>
+                                          unawaited(showGroupInviteSheet(context, groupId: convId, details: details)),
                                     ),
                                   if (showRequestsBtn)
                                     _ActionCircleButton(
@@ -446,39 +390,23 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                       // 1. ONE-ON-ONE CHAT DETAILS (`ChatDetailsPanel.jsx` lines 638-660)
                       if (!isGroup) ...[
                         if (targetBio.isNotEmpty) ...[
-                          _DetailsSectionCard(
-                            title: 'Bio',
-                            value: targetBio,
-                          ),
+                          _DetailsSectionCard(title: 'Bio', value: targetBio),
                           const SizedBox(height: 20),
                         ],
-                        if (academicSummary != null &&
-                            academicSummary.isNotEmpty) ...[
-                          _DetailsSectionCard(
-                            title: 'Academics',
-                            value: academicSummary,
-                          ),
+                        if (academicSummary != null && academicSummary.isNotEmpty) ...[
+                          _DetailsSectionCard(title: 'Academics', value: academicSummary),
                           const SizedBox(height: 20),
                         ],
-                        _GalleryPreviewCard(
-                          conversationId: convId,
-                          onOpenGallery: widget.onOpenGallery,
-                        ),
+                        _GalleryPreviewCard(conversationId: convId, onOpenGallery: widget.onOpenGallery),
                       ],
 
                       // 2. GROUP CHAT DETAILS (`ChatDetailsPanel.jsx` lines 663-846)
                       if (isGroup) ...[
                         if (groupDescription.isNotEmpty) ...[
-                          _DetailsSectionCard(
-                            title: 'Description',
-                            value: groupDescription,
-                          ),
+                          _DetailsSectionCard(title: 'Description', value: groupDescription),
                           const SizedBox(height: 20),
                         ],
-                        _GalleryPreviewCard(
-                          conversationId: convId,
-                          onOpenGallery: widget.onOpenGallery,
-                        ),
+                        _GalleryPreviewCard(conversationId: convId, onOpenGallery: widget.onOpenGallery),
                         if (isMember) ...[
                           const SizedBox(height: 20),
                           Pressable(
@@ -487,10 +415,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                             pressedOpacity: 0.85,
                             child: Container(
                               width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                               decoration: BoxDecoration(
                                 color: colors.bgSoft,
                                 borderRadius: BorderRadius.circular(12),
@@ -499,11 +424,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  MeetifyyIcon(
-                                    MeetifyyIcons.settings,
-                                    size: 15,
-                                    color: colors.textMain,
-                                  ),
+                                  MeetifyyIcon(MeetifyyIcons.settings, size: 15, color: colors.textMain),
                                   const SizedBox(width: 6),
                                   Text(
                                     'Group settings',
@@ -525,34 +446,21 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                 ),
                 if (isGroup) ...[
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      16 + padding.left,
-                      0,
-                      16 + padding.right,
-                      0,
-                    ),
+                    padding: EdgeInsets.fromLTRB(16 + padding.left, 0, 16 + padding.right, 0),
                     sliver: SliverToBoxAdapter(
                       child: Container(
                         padding: EdgeInsets.fromLTRB(
                           18,
                           18,
                           18,
-                          (details != null && details.memberDetails.isNotEmpty)
-                              ? 10
-                              : 14,
+                          (details != null && details.memberDetails.isNotEmpty) ? 10 : 14,
                         ),
                         decoration: BoxDecoration(
-                          color: colors.isDark
-                              ? const Color(0x08FFFFFF)
-                              : colors.bgWhite,
-                          borderRadius: (details != null &&
-                                  details.memberDetails.isNotEmpty)
-                              ? const BorderRadius.vertical(
-                                  top: Radius.circular(14),
-                                )
+                          color: colors.isDark ? const Color(0x08FFFFFF) : colors.bgWhite,
+                          borderRadius: (details != null && details.memberDetails.isNotEmpty)
+                              ? const BorderRadius.vertical(top: Radius.circular(14))
                               : BorderRadius.circular(14),
-                          border: (details != null &&
-                                  details.memberDetails.isNotEmpty)
+                          border: (details != null && details.memberDetails.isNotEmpty)
                               ? Border(
                                   top: BorderSide(color: colors.borderLight),
                                   left: BorderSide(color: colors.borderLight),
@@ -572,9 +480,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                                 color: colors.textLight,
                               ),
                             ),
-                            if (groupState != null &&
-                                groupState.loading &&
-                                details == null)
+                            if (groupState != null && groupState.loading && details == null)
                               const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 20),
                                 child: Center(child: MeetifyySpinner(size: 24)),
@@ -586,58 +492,31 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                   ),
                   if (details != null && details.memberDetails.isNotEmpty)
                     SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        16 + padding.left,
-                        0,
-                        16 + padding.right,
-                        0,
-                      ),
+                      padding: EdgeInsets.fromLTRB(16 + padding.left, 0, 16 + padding.right, 0),
                       sliver: SliverList.builder(
                         itemCount: details.memberDetails.length,
                         addAutomaticKeepAlives: false,
                         itemBuilder: (context, index) {
                           final m = details.memberDetails[index];
-                          final isLast =
-                              index == details.memberDetails.length - 1;
+                          final isLast = index == details.memberDetails.length - 1;
                           return DecoratedBox(
                             key: ValueKey('member_${m.userId}'),
                             decoration: BoxDecoration(
-                              color: colors.isDark
-                                  ? const Color(0x08FFFFFF)
-                                  : colors.bgWhite,
-                              borderRadius: isLast
-                                  ? const BorderRadius.vertical(
-                                      bottom: Radius.circular(14),
-                                    )
-                                  : null,
+                              color: colors.isDark ? const Color(0x08FFFFFF) : colors.bgWhite,
+                              borderRadius: isLast ? const BorderRadius.vertical(bottom: Radius.circular(14)) : null,
                               border: isLast
                                   ? Border(
-                                      left: BorderSide(
-                                        color: colors.borderLight,
-                                      ),
-                                      right: BorderSide(
-                                        color: colors.borderLight,
-                                      ),
-                                      bottom: BorderSide(
-                                        color: colors.borderLight,
-                                      ),
+                                      left: BorderSide(color: colors.borderLight),
+                                      right: BorderSide(color: colors.borderLight),
+                                      bottom: BorderSide(color: colors.borderLight),
                                     )
                                   : Border(
-                                      left: BorderSide(
-                                        color: colors.borderLight,
-                                      ),
-                                      right: BorderSide(
-                                        color: colors.borderLight,
-                                      ),
+                                      left: BorderSide(color: colors.borderLight),
+                                      right: BorderSide(color: colors.borderLight),
                                     ),
                             ),
                             child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                10,
-                                0,
-                                10,
-                                isLast ? 14 : 0,
-                              ),
+                              padding: EdgeInsets.fromLTRB(10, 0, 10, isLast ? 14 : 0),
                               child: _GroupMemberRow(
                                 groupId: convId,
                                 member: m,
@@ -653,64 +532,21 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                     ),
                 ],
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    16 + padding.left,
-                    0,
-                    16 + padding.right,
-                    24 + padding.bottom,
-                  ),
+                  padding: EdgeInsets.fromLTRB(16 + padding.left, 0, 16 + padding.right, 24 + padding.bottom),
                   sliver: SliverList.list(
                     children: [
                       if (isGroup && !isClosed && isMember) ...[
                         const SizedBox(height: 20),
                         Pressable(
-                          onTap: () => unawaited(() async {
-                            final convNotifier =
-                                ref.read(conversationsProvider.notifier);
-                            if (isOwner) {
-                              final ok = await showConfirmSheet(
-                                context: context,
-                                title: 'End group',
-                                description:
-                                    'This will close the group permanently for all members.',
-                                confirmText: 'End group',
-                                destructive: true,
-                                icon: MeetifyyIcons.alertTriangle,
-                              );
-                              if (!ok || !mounted) return;
-                              final ended =
-                                  await convNotifier.endGroup(convId);
-                              if (ended && mounted) widget.onLeftOrEnded();
-                            } else {
-                              final ok = await showConfirmSheet(
-                                context: context,
-                                title: 'Leave group',
-                                description:
-                                    'You will stop receiving messages from this group.',
-                                confirmText: 'Leave',
-                                cancelText: 'Stay',
-                                destructive: true,
-                                icon: MeetifyyIcons.logOut,
-                              );
-                              if (!ok || !mounted) return;
-                              final left =
-                                  await convNotifier.leaveGroup(convId);
-                              if (left && mounted) widget.onLeftOrEnded();
-                            }
-                          }()),
+                          onTap: () => unawaited(_leaveOrEnd(convId, isOwner: isOwner)),
                           pressedOpacity: 0.85,
                           child: Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                             decoration: BoxDecoration(
                               color: colors.bgSoft,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: colors.danger.withValues(alpha: 0.22),
-                              ),
+                              border: Border.all(color: colors.danger.withValues(alpha: 0.22)),
                             ),
                             alignment: Alignment.center,
                             child: Text(
@@ -730,10 +566,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
                             'Created on $createdAtText',
-                            style: MeetifyyFonts.interStyle(
-                              size: 12.8,
-                              color: colors.textLight,
-                            ),
+                            style: MeetifyyFonts.interStyle(size: 12.8, color: colors.textLight),
                           ),
                         ),
                       ],
@@ -748,6 +581,37 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
     );
   }
 
+  /// End the group (owner) or leave it, after a confirm.
+  Future<void> _leaveOrEnd(String convId, {required bool isOwner}) async {
+    final convNotifier = ref.read(conversationsProvider.notifier);
+    if (isOwner) {
+      final ok = await showConfirmSheet(
+        context: context,
+        title: 'End group',
+        description: 'This will close the group permanently for all members.',
+        confirmText: 'End group',
+        destructive: true,
+        icon: MeetifyyIcons.alertTriangle,
+      );
+      if (!ok || !mounted) return;
+      final ended = await convNotifier.endGroup(convId);
+      if (ended && mounted) widget.onLeftOrEnded();
+    } else {
+      final ok = await showConfirmSheet(
+        context: context,
+        title: 'Leave group',
+        description: 'You will stop receiving messages from this group.',
+        confirmText: 'Leave',
+        cancelText: 'Stay',
+        destructive: true,
+        icon: MeetifyyIcons.logOut,
+      );
+      if (!ok || !mounted) return;
+      final left = await convNotifier.leaveGroup(convId);
+      if (left && mounted) widget.onLeftOrEnded();
+    }
+  }
+
   Future<void> _toggleBlock(ConversationSummary conv) async {
     final targetId = conv.targetUser?.id;
     if (targetId == null || targetId.isEmpty) return;
@@ -756,9 +620,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
     final convNotifier = ref.read(conversationsProvider.notifier);
     final ok = await showConfirmSheet(
       context: context,
-      title: currentlyBlocked
-          ? 'Unblock ${conv.displayTitle}?'
-          : 'Block ${conv.displayTitle}?',
+      title: currentlyBlocked ? 'Unblock ${conv.displayTitle}?' : 'Block ${conv.displayTitle}?',
       description: currentlyBlocked
           ? 'They will be able to message you again.'
           : 'You won\'t be able to send or receive messages from them.',
@@ -777,9 +639,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
       unawaited(convNotifier.refresh());
     } on ApiFailure catch (err) {
       if (mounted) {
-        ref.read(toastsProvider).error(
-              err.message.isNotEmpty ? err.message : 'Action failed',
-            );
+        ref.read(toastsProvider).error(err.message.isNotEmpty ? err.message : 'Action failed');
       }
     }
   }
@@ -838,15 +698,9 @@ class _ActionCircleButton extends StatelessWidget {
                     top: -2,
                     right: -2,
                     child: Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 18,
-                        minHeight: 18,
-                      ),
+                      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: BorderRadius.circular(9999),
-                      ),
+                      decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(9999)),
                       alignment: Alignment.center,
                       child: Text(
                         '$badgeCount',
@@ -863,11 +717,7 @@ class _ActionCircleButton extends StatelessWidget {
             const SizedBox(height: 5.5),
             Text(
               label,
-              style: MeetifyyFonts.interStyle(
-                size: 12,
-                weight: FontWeight.w500,
-                color: labelColor,
-              ),
+              style: MeetifyyFonts.interStyle(size: 12, weight: FontWeight.w500, color: labelColor),
             ),
           ],
         ),
@@ -878,10 +728,7 @@ class _ActionCircleButton extends StatelessWidget {
 
 /// Bordered `.section` card (`ChatDetailsPanel.module.css` lines 227-255).
 class _DetailsSectionCard extends StatelessWidget {
-  const _DetailsSectionCard({
-    required this.title,
-    required this.value,
-  });
+  const _DetailsSectionCard({required this.title, required this.value});
 
   final String title;
   final String value;
@@ -902,21 +749,10 @@ class _DetailsSectionCard extends StatelessWidget {
         children: [
           Text(
             title,
-            style: MeetifyyFonts.interStyle(
-              size: 13.6,
-              weight: FontWeight.w600,
-              color: colors.textLight,
-            ),
+            style: MeetifyyFonts.interStyle(size: 13.6, weight: FontWeight.w600, color: colors.textLight),
           ),
           const SizedBox(height: 10),
-          Text(
-            value,
-            style: MeetifyyFonts.interStyle(
-              size: 15.2,
-              height: 1.5,
-              color: colors.textMain,
-            ),
-          ),
+          Text(value, style: MeetifyyFonts.interStyle(size: 15.2, height: 1.5, color: colors.textMain)),
         ],
       ),
     );
@@ -926,10 +762,7 @@ class _DetailsSectionCard extends StatelessWidget {
 /// One-row `GalleryPreview` card (`galleryShared.jsx` + `ChatDetailsPanel.module.css`
 /// `.galleryCard`, `.galleryHeader`, `.galleryRow`, `.noMediaContainer`).
 class _GalleryPreviewCard extends ConsumerWidget {
-  const _GalleryPreviewCard({
-    required this.conversationId,
-    required this.onOpenGallery,
-  });
+  const _GalleryPreviewCard({required this.conversationId, required this.onOpenGallery});
 
   final String conversationId;
   final VoidCallback onOpenGallery;
@@ -938,9 +771,7 @@ class _GalleryPreviewCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final mediaState = ref.watch(conversationMediaProvider(conversationId));
-    void onRetry() => unawaited(
-          ref.read(conversationMediaProvider(conversationId).notifier).refresh(),
-        );
+    void onRetry() => unawaited(ref.read(conversationMediaProvider(conversationId).notifier).refresh());
     final shown = mediaState.items.take(3).toList(growable: false);
 
     Widget body;
@@ -952,22 +783,14 @@ class _GalleryPreviewCard extends ConsumerWidget {
           children: [
             Text(
               "Couldn't load media.",
-              style: MeetifyyFonts.interStyle(
-                size: 14,
-                weight: FontWeight.w500,
-                color: colors.textMuted,
-              ),
+              style: MeetifyyFonts.interStyle(size: 14, weight: FontWeight.w500, color: colors.textMuted),
             ),
             const SizedBox(width: 8),
             Pressable(
               onTap: onRetry,
               child: Text(
                 'Try again',
-                style: MeetifyyFonts.interStyle(
-                  size: 14,
-                  weight: FontWeight.w600,
-                  color: colors.primary,
-                ),
+                style: MeetifyyFonts.interStyle(size: 14, weight: FontWeight.w600, color: colors.primary),
               ),
             ),
           ],
@@ -999,19 +822,11 @@ class _GalleryPreviewCard extends ConsumerWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            MeetifyyIcon(
-              MeetifyyIcons.imageIcon,
-              size: 18,
-              color: colors.textLight,
-            ),
+            MeetifyyIcon(MeetifyyIcons.imageIcon, size: 18, color: colors.textLight),
             const SizedBox(width: 8),
             Text(
               'No media',
-              style: MeetifyyFonts.interStyle(
-                size: 14,
-                weight: FontWeight.w500,
-                color: colors.textMuted,
-              ),
+              style: MeetifyyFonts.interStyle(size: 14, weight: FontWeight.w500, color: colors.textMuted),
             ),
           ],
         ),
@@ -1023,10 +838,7 @@ class _GalleryPreviewCard extends ConsumerWidget {
             if (i > 0) const SizedBox(width: 12),
             Expanded(
               child: i < shown.length
-                  ? _PreviewMediaTile(
-                      item: shown[i],
-                      onTap: onOpenGallery,
-                    )
+                  ? _PreviewMediaTile(item: shown[i], onTap: onOpenGallery)
                   : const SizedBox.shrink(),
             ),
           ],
@@ -1053,17 +865,9 @@ class _GalleryPreviewCard extends ConsumerWidget {
               children: [
                 Text(
                   'Gallery',
-                  style: MeetifyyFonts.interStyle(
-                    size: 13.6,
-                    weight: FontWeight.w600,
-                    color: colors.textLight,
-                  ),
+                  style: MeetifyyFonts.interStyle(size: 13.6, weight: FontWeight.w600, color: colors.textLight),
                 ),
-                MeetifyyIcon(
-                  MeetifyyIcons.chevronRight,
-                  size: 20,
-                  color: colors.textMuted,
-                ),
+                MeetifyyIcon(MeetifyyIcons.chevronRight, size: 20, color: colors.textMuted),
               ],
             ),
           ),
@@ -1086,9 +890,7 @@ class _PreviewMediaTile extends ConsumerWidget {
     final colors = context.colors;
     final loader = ref.watch(mediaLoaderProvider);
     final key = item.isVideo ? (item.thumbnailUrl ?? '') : item.mediaUrl;
-    final sources = key.isNotEmpty
-        ? loader.postThumbSources(key)
-        : const <MediaSource>[];
+    final sources = key.isNotEmpty ? loader.postThumbSources(key) : const <MediaSource>[];
     return Pressable(
       onTap: onTap,
       child: AspectRatio(
@@ -1106,12 +908,7 @@ class _PreviewMediaTile extends ConsumerWidget {
               if (sources.isNotEmpty)
                 Image(
                   image: ResizeImage(
-                    MediaImage(
-                      ref: key,
-                      variant: 'details-thumb',
-                      sources: sources,
-                      loader: loader,
-                    ),
+                    MediaImage(ref: key, variant: 'details-thumb', sources: sources, loader: loader),
                     width: 240,
                     height: 240,
                     policy: ResizeImagePolicy.fit,
@@ -1122,9 +919,7 @@ class _PreviewMediaTile extends ConsumerWidget {
               else
                 Center(
                   child: MeetifyyIcon(
-                    item.isVideo
-                        ? MeetifyyIcons.video
-                        : MeetifyyIcons.imageIcon,
+                    item.isVideo ? MeetifyyIcons.video : MeetifyyIcons.imageIcon,
                     size: 20,
                     color: colors.textMuted,
                   ),
@@ -1134,18 +929,11 @@ class _PreviewMediaTile extends ConsumerWidget {
                   child: Container(
                     width: 28,
                     height: 28,
-                    decoration: const BoxDecoration(
-                      color: Color(0xA6000000),
-                      shape: BoxShape.circle,
-                    ),
+                    decoration: const BoxDecoration(color: Color(0xA6000000), shape: BoxShape.circle),
                     child: const Center(
                       child: Padding(
                         padding: EdgeInsets.only(left: 1.5),
-                        child: MeetifyyIcon(
-                          MeetifyyIcons.play,
-                          size: 13,
-                          color: Color(0xFFFFFFFF),
-                        ),
+                        child: MeetifyyIcon(MeetifyyIcons.play, size: 13, color: Color(0xFFFFFFFF)),
                       ),
                     ),
                   ),
@@ -1180,21 +968,13 @@ class _GroupMemberRow extends ConsumerWidget {
     final colors = context.colors;
     final isSelf = viewerId != null && member.userId == viewerId;
     final roleUpper = member.role.toUpperCase();
-    final isTargetOwner =
-        roleUpper == 'OWNER' || member.userId == details.ownerId;
-    final isTargetAdmin =
-        roleUpper == 'ADMIN' || details.admins.contains(member.userId);
-    final canPromote =
-        details.isOwner && !isSelf && !isTargetOwner && !isTargetAdmin;
-    final canDemote =
-        details.isOwner && !isSelf && !isTargetOwner && isTargetAdmin;
-    final canRemove = !isSelf &&
-        !isClosed &&
-        isMember &&
-        !isTargetOwner &&
-        (details.isOwner || (details.isAdmin && !isTargetAdmin));
-    final canViewProfile =
-        member.profileAvailable && !member.isDeleted && member.username.isNotEmpty;
+    final isTargetOwner = roleUpper == 'OWNER' || member.userId == details.ownerId;
+    final isTargetAdmin = roleUpper == 'ADMIN' || details.admins.contains(member.userId);
+    final canPromote = details.isOwner && !isSelf && !isTargetOwner && !isTargetAdmin;
+    final canDemote = details.isOwner && !isSelf && !isTargetOwner && isTargetAdmin;
+    final canRemove =
+        !isSelf && !isClosed && isMember && !isTargetOwner && (details.isOwner || (details.isAdmin && !isTargetAdmin));
+    final canViewProfile = member.profileAvailable && !member.isDeleted && member.username.isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1203,20 +983,12 @@ class _GroupMemberRow extends ConsumerWidget {
           Expanded(
             child: Pressable(
               onTap: canViewProfile
-                  ? () => unawaited(
-                        context.openPage<void>(
-                          Routes.userProfile(member.username),
-                          effect: PageEffect.slide,
-                        ),
-                      )
+                  ? () =>
+                        unawaited(context.openPage<void>(Routes.userProfile(member.username), effect: PageEffect.slide))
                   : null,
               child: Row(
                 children: [
-                  UserAvatar(
-                    avatar: member.avatar,
-                    size: 38,
-                    name: member.shownName,
-                  ),
+                  UserAvatar(avatar: member.avatar, size: 38, name: member.shownName),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1224,26 +996,17 @@ class _GroupMemberRow extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          isSelf
-                              ? '${member.shownName} (You)'
-                              : member.shownName,
+                          isSelf ? '${member.shownName} (You)' : member.shownName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: MeetifyyFonts.interStyle(
-                            size: 14.4,
-                            weight: FontWeight.w600,
-                            color: colors.textMain,
-                          ),
+                          style: MeetifyyFonts.interStyle(size: 14.4, weight: FontWeight.w600, color: colors.textMain),
                         ),
                         if (canViewProfile)
                           Text(
                             '@${member.username}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: MeetifyyFonts.interStyle(
-                              size: 12,
-                              color: colors.textMuted,
-                            ),
+                            style: MeetifyyFonts.interStyle(size: 12, color: colors.textMuted),
                           ),
                       ],
                     ),
@@ -1261,27 +1024,16 @@ class _GroupMemberRow extends ConsumerWidget {
               ),
               child: Text(
                 'Owner',
-                style: MeetifyyFonts.interStyle(
-                  size: 11.2,
-                  weight: FontWeight.w600,
-                  color: colors.primary,
-                ),
+                style: MeetifyyFonts.interStyle(size: 11.2, weight: FontWeight.w600, color: colors.primary),
               ),
             )
           else if (isTargetAdmin)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0x1A6366F1),
-                borderRadius: BorderRadius.circular(100),
-              ),
+              decoration: BoxDecoration(color: const Color(0x1A6366F1), borderRadius: BorderRadius.circular(100)),
               child: Text(
                 'Admin',
-                style: MeetifyyFonts.interStyle(
-                  size: 11.2,
-                  weight: FontWeight.w600,
-                  color: const Color(0xFF6366F1),
-                ),
+                style: MeetifyyFonts.interStyle(size: 11.2, weight: FontWeight.w600, color: const Color(0xFF6366F1)),
               ),
             ),
           if (!isSelf)
@@ -1294,10 +1046,7 @@ class _GroupMemberRow extends ConsumerWidget {
                     label: 'View profile',
                     icon: MeetifyyIcons.user,
                     onSelected: () => unawaited(
-                      context.openPage<void>(
-                        Routes.userProfile(member.username),
-                        effect: PageEffect.slide,
-                      ),
+                      context.openPage<void>(Routes.userProfile(member.username), effect: PageEffect.slide),
                     ),
                   ),
                 if (canPromote)
@@ -1305,9 +1054,7 @@ class _GroupMemberRow extends ConsumerWidget {
                     label: 'Promote to admin',
                     icon: MeetifyyIcons.shield,
                     onSelected: () => unawaited(
-                      ref
-                          .read(groupDetailsControllerProvider(groupId).notifier)
-                          .promoteAdmin(member.userId),
+                      ref.read(groupDetailsControllerProvider(groupId).notifier).promoteAdmin(member.userId),
                     ),
                   ),
                 if (canDemote)
@@ -1315,9 +1062,7 @@ class _GroupMemberRow extends ConsumerWidget {
                     label: 'Demote to member',
                     icon: MeetifyyIcons.userCheck,
                     onSelected: () => unawaited(
-                      ref
-                          .read(groupDetailsControllerProvider(groupId).notifier)
-                          .demoteAdmin(member.userId),
+                      ref.read(groupDetailsControllerProvider(groupId).notifier).demoteAdmin(member.userId),
                     ),
                   ),
                 if (canRemove)
@@ -1326,14 +1071,11 @@ class _GroupMemberRow extends ConsumerWidget {
                     icon: MeetifyyIcons.userX,
                     danger: true,
                     onSelected: () => unawaited(() async {
-                      final notifier = ref.read(
-                        groupDetailsControllerProvider(groupId).notifier,
-                      );
+                      final notifier = ref.read(groupDetailsControllerProvider(groupId).notifier);
                       final ok = await showConfirmSheet(
                         context: context,
                         title: 'Remove member',
-                        description:
-                            '${member.shownName} will be removed from this group.',
+                        description: '${member.shownName} will be removed from this group.',
                         confirmText: 'Remove',
                         destructive: true,
                         icon: MeetifyyIcons.userX,
@@ -1364,13 +1106,7 @@ class _GroupMemberRow extends ConsumerWidget {
                   padding: const EdgeInsets.only(left: 4),
                   child: SizedBox.square(
                     dimension: 36,
-                    child: Center(
-                      child: MeetifyyIcon(
-                        menuLinesIcon,
-                        size: 18,
-                        color: colors.textMuted,
-                      ),
-                    ),
+                    child: Center(child: MeetifyyIcon(menuLinesIcon, size: 18, color: colors.textMuted)),
                   ),
                 ),
               ),
