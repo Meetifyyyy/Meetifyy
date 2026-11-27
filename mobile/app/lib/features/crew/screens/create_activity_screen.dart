@@ -40,37 +40,6 @@ final Map<String, String> _presetGifPosterByUrl = Map<String, String>.unmodifiab
 
 const String _lastCoverPickKey = 'meetifyy_last_cover_pick';
 
-/// Ultra-clear, zero-blur borderless liquid-glass recipe for Create Activity
-/// form boxes: diagonal translucent crystal gradient + whisper-thin top
-/// specular sheen. Zero border, zero inner shade, and zero cut-out outer drop
-/// shadow (no per-box clipPath stencil or MaskFilter.blur passes — 2 pure
-/// analytic RRect draw calls per box).
-final GlassSpec _createLiquidGlassSpec = GlassSpec(
-  fill: const Color.fromRGBO(255, 255, 255, 0.04),
-  highlight: const Color(0x00000000),
-  highlightEnd: 1,
-  border: const Color(0x00000000),
-  borderGradient: const LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    stops: [0.0, 0.45, 1.0],
-    colors: [
-      Color.fromRGBO(255, 255, 255, 0.085),
-      Color.fromRGBO(255, 255, 255, 0.032),
-      Color.fromRGBO(255, 255, 255, 0.055),
-    ],
-  ),
-  highlightStops: const [0.0, 0.14, 0.45, 1.0],
-  highlightColors: const [
-    Color.fromRGBO(255, 255, 255, 0.075),
-    Color.fromRGBO(255, 255, 255, 0.025),
-    Color.fromRGBO(255, 255, 255, 0.0),
-    Color.fromRGBO(255, 255, 255, 0.0),
-  ],
-  insets: const [],
-  drop: const [],
-);
-
 /// `/crew/create` — always-dark liquid-glass Create Activity screen
 /// (`CreateActivityPage.jsx`).
 class CreateActivityScreen extends ConsumerStatefulWidget {
@@ -1024,13 +993,13 @@ class _LiquidGlassBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: GlassPainter(
-        spec: _createLiquidGlassSpec,
-        shape: GlassShape.pill,
-        radius: 20,
-        resizable: true,
-        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    // The same box as Activity details (owner, 2026-11-27): flat glass,
+    // 20 px corners, a hairline edge.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color.fromRGBO(255, 255, 255, 0.05),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color.fromRGBO(255, 255, 255, 0.09)),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: minHeight),

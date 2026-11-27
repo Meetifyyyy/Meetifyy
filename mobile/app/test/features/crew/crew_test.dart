@@ -1046,17 +1046,24 @@ void main() {
       final adapter = _MockCrewAdapter(verified: true);
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew/create');
 
-      // 1. All form boxes use borderless liquid glass surfaces and generous sizing.
+      // 1. Every form box is the box shared with Activity details (owner,
+      // 2026-11-27): flat glass, a hairline edge, 20 px corners, generous size.
       void expectLiquidGlassBox(Finder child, {required double minHeight}) {
-        final glassFinder = find
-            .ancestor(of: child, matching: find.byType(CustomPaint))
+        final boxFinder = find
+            .ancestor(
+              of: child,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is DecoratedBox &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).borderRadius == BorderRadius.circular(20),
+              ),
+            )
             .first;
-        final paint = tester.widget<CustomPaint>(glassFinder);
-        expect(paint.painter, isA<GlassPainter>());
-        final glass = paint.painter! as GlassPainter;
-        expect(glass.spec.border.a, 0);
-        expect(glass.spec.insets, isEmpty);
-        expect(tester.getSize(glassFinder).height, greaterThanOrEqualTo(minHeight));
+        final deco = tester.widget<DecoratedBox>(boxFinder).decoration as BoxDecoration;
+        expect(deco.color, const Color.fromRGBO(255, 255, 255, 0.05));
+        expect(deco.border, isNotNull);
+        expect(tester.getSize(boxFinder).height, greaterThanOrEqualTo(minHeight));
       }
 
       expectLiquidGlassBox(find.text('Untitled activity'), minHeight: 58);

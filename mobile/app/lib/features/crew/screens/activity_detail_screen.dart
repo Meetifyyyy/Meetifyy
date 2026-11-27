@@ -36,8 +36,7 @@ class ActivityDetailScreen extends ConsumerStatefulWidget {
   final String activityId;
 
   @override
-  ConsumerState<ActivityDetailScreen> createState() =>
-      _ActivityDetailScreenState();
+  ConsumerState<ActivityDetailScreen> createState() => _ActivityDetailScreenState();
 }
 
 class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
@@ -57,17 +56,14 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
       final confirmed = await showConfirmSheet(
         context: context,
         title: 'Not going?',
-        description:
-            "You can see this activity because you were invited. Once you're out, you won't be able to open it again unless the host invites you again.",
+        description: "You can see this activity because you were invited. Once you're out, you won't be able to open it again unless the host invites you again.",
         confirmText: "I'm out",
         cancelText: 'Keep it',
         destructive: true,
       );
       if (!confirmed || !mounted) return;
     }
-    final res = await ref
-        .read(activityDetailProvider(_cleanId).notifier)
-        .rsvpOut();
+    final res = await ref.read(activityDetailProvider(_cleanId).notifier).rsvpOut();
     if (res.lostAccess && mounted) {
       _goBack();
     }
@@ -77,16 +73,13 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     final confirmed = await showConfirmSheet(
       context: context,
       title: 'Cancel Activity',
-      description:
-          'This will cancel the activity and notify all participants.',
+      description: 'This will cancel the activity and notify all participants.',
       confirmText: 'Yes',
       cancelText: 'No',
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    final ok = await ref
-        .read(activityDetailProvider(_cleanId).notifier)
-        .cancelActivity();
+    final ok = await ref.read(activityDetailProvider(_cleanId).notifier).cancelActivity();
     if (ok && mounted) {
       _goBack();
     }
@@ -97,53 +90,37 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     final state = ref.watch(activityDetailProvider(_cleanId));
     final online = ref.watch(onlineProvider);
     final meId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
-    final isSaved = ref.watch(
-      savedActivitiesProvider.select((s) => s.contains(_cleanId)),
-    );
+    final isSaved = ref.watch(savedActivitiesProvider.select((s) => s.contains(_cleanId)));
 
     if (state.isAccessDenied) {
       final (title, subtitle) = switch (state.accessError) {
         ActivityAccessErrorKind.collegeRestricted => (
-            'This activity is from another college',
-            state.accessMessage ??
-                "You can't access this activity because it's from another college. Ask the host for an invite if you'd like to join.",
-          ),
+          'This activity is from another college',
+          state.accessMessage ?? "You can't access this activity because it's from another college. Ask the host for an invite if you'd like to join.",
+        ),
         ActivityAccessErrorKind.private => (
-            'This activity is private',
-            state.accessMessage ??
-                'This activity is private and you do not have access. Only people the host invites can view or join it.',
-          ),
+          'This activity is private',
+          state.accessMessage ??
+              'This activity is private and you do not have access. Only people the host invites can view or join it.',
+        ),
         ActivityAccessErrorKind.notFound => (
-            'Activity not found',
-            'This activity may have been removed or is no longer available.',
-          ),
+          'Activity not found',
+          'This activity may have been removed or is no longer available.',
+        ),
         _ => (
-            "You don't have access to this activity",
-            state.accessMessage ??
-                'You do not have permission to view this activity.',
-          ),
+          "You don't have access to this activity",
+          state.accessMessage ?? 'You do not have permission to view this activity.',
+        ),
       };
-      return NotFoundState(
-        title: title,
-        message: subtitle,
-        actionLabel: 'Back to Crew',
-        onAction: _goBack,
-      );
+      return NotFoundState(title: title, message: subtitle, actionLabel: 'Back to Crew', onAction: _goBack);
     }
 
     if (!online && state.activity == null && !state.loading) {
-      return OfflineScreen(
-        message: 'Connect to the internet to see this activity.',
-        onBack: _goBack,
-      );
+      return OfflineScreen(message: 'Connect to the internet to see this activity.', onBack: _goBack);
     }
 
     if (state.error != null && state.activity == null && !state.loading) {
-      return ErrorState(
-        onRetry: () => unawaited(
-          ref.read(activityDetailProvider(_cleanId).notifier).refresh(),
-        ),
-      );
+      return ErrorState(onRetry: () => unawaited(ref.read(activityDetailProvider(_cleanId).notifier).refresh()));
     }
 
     final activity = state.activity;
@@ -157,15 +134,8 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     );
 
     final isHost = activity != null && meId != null && meId == activity.creatorId;
-    final canManageLive = activity != null &&
-        isHost &&
-        !state.hasStarted &&
-        !activity.isCancelled &&
-        !state.hasEnded;
-    final timeStr = formatActivityDetailTime(
-      activity?.startDate,
-      activity?.endDate,
-    );
+    final canManageLive = activity != null && isHost && !state.hasStarted && !activity.isCancelled && !state.hasEnded;
+    final timeStr = formatActivityDetailTime(activity?.startDate, activity?.endDate);
 
     return SystemBarsRegion(
       dark: true,
@@ -178,9 +148,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
             _AmbientDarkCanvas(
               coverImage: activity?.coverImage,
               coverColor: activity?.coverColor,
-              seed: activity?.title.isNotEmpty == true
-                  ? activity!.title
-                  : _cleanId,
+              seed: activity?.title.isNotEmpty == true ? activity!.title : _cleanId,
               ambientColor: ambientColor,
             ),
 
@@ -210,8 +178,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               title: activity.title,
                               coverImage: activity.coverImage,
                               coverColor: activity.coverColor,
-                              startDateIso:
-                                  activity.startDate?.toIso8601String(),
+                              startDateIso: activity.startDate?.toIso8601String(),
                               timeLabel: timeStr,
                               location: activity.location,
                             ),
@@ -220,28 +187,16 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         const SizedBox(width: 10),
                         _GlassTopIconButton(
                           icon: MeetifyyIcons.bookmark,
-                          semanticLabel:
-                              isSaved ? 'Remove bookmark' : 'Bookmark activity',
-                          iconColor: isSaved
-                              ? const Color(0xFF60A5FA)
-                              : const Color(0xFFFFFFFF),
-                          onTap: () => unawaited(
-                            ref
-                                .read(savedActivitiesProvider.notifier)
-                                .toggle(activity.id),
-                          ),
+                          semanticLabel: isSaved ? 'Remove bookmark' : 'Bookmark activity',
+                          iconColor: isSaved ? const Color(0xFF60A5FA) : const Color(0xFFFFFFFF),
+                          onTap: () => unawaited(ref.read(savedActivitiesProvider.notifier).toggle(activity.id)),
                         ),
                         if (canManageLive) ...[
                           const SizedBox(width: 10),
                           _GlassTopIconButton(
                             icon: MeetifyyIcons.userPlus,
                             semanticLabel: 'Invite friends',
-                            onTap: () => unawaited(
-                              showInviteFriendsSheet(
-                                context: context,
-                                activityId: activity.id,
-                              ),
-                            ),
+                            onTap: () => unawaited(showInviteFriendsSheet(context: context, activityId: activity.id)),
                           ),
                           const SizedBox(width: 10),
                           _GlassTopIconButton(
@@ -260,21 +215,12 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                   child: activity == null
                       ? const _ActivityDetailSkeleton()
                       : SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(
-                            20,
-                            8,
-                            20,
-                            math.max(150.0, kbInset + bottomInset + 116),
-                          ),
+                          padding: EdgeInsets.fromLTRB(20, 8, 20, math.max(150.0, kbInset + bottomInset + 116)),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                truncateActivityTitle(
-                                  activity.title,
-                                  max: 30,
-                                  suffix: '...',
-                                ),
+                                truncateActivityTitle(activity.title, max: 30, suffix: '...'),
                                 textAlign: TextAlign.center,
                                 style: MeetifyyFonts.changaOneStyle(
                                   size: 32,
@@ -285,26 +231,14 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               const SizedBox(height: 18),
                               Center(
                                 child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 280,
-                                    maxHeight: 280,
-                                  ),
+                                  constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
                                   child: ActivityCoverImage(
-                                    seed: activity.title.isNotEmpty
-                                        ? activity.title
-                                        : activity.id,
+                                    seed: activity.title.isNotEmpty ? activity.title : activity.id,
                                     size: 280,
                                     borderRadius: 24,
                                     coverImage: activity.coverImage,
                                     coverColor: activity.coverColor,
-                                    border: Border.all(
-                                      color: const Color.fromRGBO(
-                                        255,
-                                        255,
-                                        255,
-                                        0.14,
-                                      ),
-                                    ),
+                                    border: Border.all(color: const Color.fromRGBO(255, 255, 255, 0.14)),
                                   ),
                                 ),
                               ),
@@ -317,8 +251,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                     Row(
                                       children: [
                                         CalendarBadge(
-                                          date: activity.startDate
-                                              ?.toIso8601String(),
+                                          date: activity.startDate?.toIso8601String(),
                                           size: CalendarBadgeSize.glass,
                                         ),
                                         const SizedBox(width: 14),
@@ -334,10 +267,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                         ),
                                       ],
                                     ),
-                                    if (activity.location != null &&
-                                        activity.location!
-                                            .trim()
-                                            .isNotEmpty) ...[
+                                    if (activity.location != null && activity.location!.trim().isNotEmpty) ...[
                                       const SizedBox(height: 14),
                                       Row(
                                         children: [
@@ -345,14 +275,8 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                             width: 32,
                                             height: 32,
                                             decoration: BoxDecoration(
-                                              color: const Color.fromRGBO(
-                                                255,
-                                                255,
-                                                255,
-                                                0.10,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
+                                              color: const Color.fromRGBO(255, 255, 255, 0.10),
+                                              borderRadius: BorderRadius.circular(6),
                                             ),
                                             alignment: Alignment.center,
                                             child: const MeetifyyIcon(
@@ -383,24 +307,16 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               // Host card.
                               if (activity.creator != null) ...[
                                 Pressable(
-                                  onTap: activity.creator!.profileAvailable &&
-                                          activity.creator!.username.isNotEmpty
+                                  onTap: activity.creator!.profileAvailable && activity.creator!.username.isNotEmpty
                                       ? () => unawaited(
-                                            context.openPage(
-                                              Routes.userProfile(
-                                                activity.creator!.username,
-                                              ),
-                                              effect: PageEffect.none,
-                                            ),
-                                          )
+                                          context.openPage(
+                                            Routes.userProfile(activity.creator!.username),
+                                            effect: PageEffect.none,
+                                          ),
+                                        )
                                       : null,
-                                  semanticLabel:
-                                      'Hosted by ${activity.creator!.shownName}',
+                                  semanticLabel: 'Hosted by ${activity.creator!.shownName}',
                                   child: _GlassSectionCard(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 14,
-                                    ),
                                     child: Row(
                                       children: [
                                         UserAvatar(
@@ -411,19 +327,13 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                         const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 'Hosted by',
                                                 style: MeetifyyFonts.interStyle(
                                                   size: 12,
-                                                  color: const Color.fromRGBO(
-                                                    255,
-                                                    255,
-                                                    255,
-                                                    0.72,
-                                                  ),
+                                                  color: const Color.fromRGBO(255, 255, 255, 0.72),
                                                 ),
                                               ),
                                               const SizedBox(height: 2),
@@ -431,23 +341,17 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                                 children: [
                                                   Flexible(
                                                     child: Text(
-                                                      activity
-                                                          .creator!.shownName,
+                                                      activity.creator!.shownName,
                                                       maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: MeetifyyFonts
-                                                          .interStyle(
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: MeetifyyFonts.interStyle(
                                                         size: 15,
                                                         weight: FontWeight.w700,
-                                                        color: const Color(
-                                                          0xFFFFFFFF,
-                                                        ),
+                                                        color: const Color(0xFFFFFFFF),
                                                       ),
                                                     ),
                                                   ),
-                                                  if (activity
-                                                      .creator!.isCampusRep) ...[
+                                                  if (activity.creator!.isCampusRep) ...[
                                                     const SizedBox(width: 5),
                                                     const CollegeRepresentativeBadge(),
                                                   ],
@@ -464,20 +368,14 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               ],
 
                               // Description card.
-                              if (activity.description != null &&
-                                  activity.description!.trim().isNotEmpty) ...[
+                              if (activity.description != null && activity.description!.trim().isNotEmpty) ...[
                                 _GlassSectionCard(
                                   child: Text(
                                     activity.description!.trim(),
                                     style: MeetifyyFonts.interStyle(
                                       size: 15,
                                       height: 1.55,
-                                      color: const Color.fromRGBO(
-                                        255,
-                                        255,
-                                        255,
-                                        0.90,
-                                      ),
+                                      color: const Color.fromRGBO(255, 255, 255, 0.90),
                                     ),
                                   ),
                                 ),
@@ -488,42 +386,26 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               _AttendeesGlassCard(
                                 activity: activity,
                                 state: state,
-                                onLoadMoreGoing: () => unawaited(
-                                  ref
-                                      .read(
-                                        activityDetailProvider(_cleanId)
-                                            .notifier,
-                                      )
-                                      .loadMoreGoing(),
-                                ),
-                                onLoadMoreNotGoing: () => unawaited(
-                                  ref
-                                      .read(
-                                        activityDetailProvider(_cleanId)
-                                            .notifier,
-                                      )
-                                      .loadMoreNotGoing(),
-                                ),
-                                onUserTap: (username) => unawaited(
-                                  context.openPage(Routes.userProfile(username), effect: PageEffect.none),
-                                ),
+                                onLoadMoreGoing: () =>
+                                    unawaited(ref.read(activityDetailProvider(_cleanId).notifier).loadMoreGoing()),
+                                onLoadMoreNotGoing: () =>
+                                    unawaited(ref.read(activityDetailProvider(_cleanId).notifier).loadMoreNotGoing()),
+                                onUserTap: (username) =>
+                                    unawaited(context.openPage(Routes.userProfile(username), effect: PageEffect.none)),
                               ),
                               const SizedBox(height: 16),
 
                               // Inline discussion.
                               ActivityDiscussionCard(
                                 activityId: activity.id,
-                                canPost: (isHost || activity.isJoined) &&
-                                    !activity.isCancelled &&
-                                    !state.hasEnded,
+                                canPost: (isHost || activity.isJoined) && !activity.isCancelled && !state.hasEnded,
                                 closedReason: activity.isCancelled
                                     ? 'This activity was cancelled.'
                                     : (state.hasEnded
-                                        ? 'This activity has ended.'
-                                        : 'Join this activity to take part in the discussion.'),
-                                onUserTap: (username) => unawaited(
-                                  context.openPage(Routes.userProfile(username), effect: PageEffect.none),
-                                ),
+                                          ? 'This activity has ended.'
+                                          : 'Join this activity to take part in the discussion.'),
+                                onUserTap: (username) =>
+                                    unawaited(context.openPage(Routes.userProfile(username), effect: PageEffect.none)),
                               ),
                             ],
                           ),
@@ -545,10 +427,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                       gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
-                        colors: [
-                          Color.fromRGBO(11, 13, 20, 0.72),
-                          Color.fromRGBO(11, 13, 20, 0.0),
-                        ],
+                        colors: [Color.fromRGBO(11, 13, 20, 0.72), Color.fromRGBO(11, 13, 20, 0.0)],
                       ),
                     ),
                   ),
@@ -564,11 +443,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 400),
-                    child: _buildStickyActionBar(
-                      activity: activity,
-                      state: state,
-                      isHost: isHost,
-                    ),
+                    child: _buildStickyActionBar(activity: activity, state: state, isHost: isHost),
                   ),
                 ),
               ),
@@ -594,56 +469,34 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     if (state.hasEnded) {
       return _StatusPill(
         label: 'Ended',
-        gradient: cssLinearGradient(
-          135,
-          const [Color(0xFF991B1B), Color(0xFFDC2626)],
-        ),
+        gradient: cssLinearGradient(135, const [Color(0xFF991B1B), Color(0xFFDC2626)]),
       );
     }
     if (state.hasStarted) {
       return _StatusPill(
         label: 'Already started!',
-        gradient: cssLinearGradient(
-          135,
-          const [Color(0xFF4F46E5), Color(0xFF3B82F6)],
-        ),
+        gradient: cssLinearGradient(135, const [Color(0xFF4F46E5), Color(0xFF3B82F6)]),
       );
     }
     if (isHost) {
       return Pressable(
-        onTap: () => unawaited(
-          showInviteFriendsSheet(
-            context: context,
-            activityId: activity.id,
-          ),
-        ),
+        onTap: () => unawaited(showInviteFriendsSheet(context: context, activityId: activity.id)),
         semanticLabel: 'Invite Friends',
         child: Container(
           height: 54,
           decoration: BoxDecoration(
-            gradient: cssLinearGradient(
-              135,
-              const [Color(0xFF6366F1), Color(0xFF4F46E5)],
-            ),
+            gradient: cssLinearGradient(135, const [Color(0xFF6366F1), Color(0xFF4F46E5)]),
             borderRadius: BorderRadius.circular(100),
           ),
           alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const MeetifyyIcon(
-                MeetifyyIcons.userPlus,
-                size: 18,
-                color: Color(0xFFFFFFFF),
-              ),
+              const MeetifyyIcon(MeetifyyIcons.userPlus, size: 18, color: Color(0xFFFFFFFF)),
               const SizedBox(width: 8),
               Text(
                 'Invite Friends',
-                style: MeetifyyFonts.interStyle(
-                  size: 15,
-                  weight: FontWeight.w700,
-                  color: const Color(0xFFFFFFFF),
-                ),
+                style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w700, color: const Color(0xFFFFFFFF)),
               ),
             ],
           ),
@@ -651,16 +504,11 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
       );
     }
     if (!activity.isJoined && !activity.isNotGoing && !activity.canJoin) {
-      final isCollege =
-          activity.joinRestrictionCode == JoinRestrictionCode.collegeRestricted;
+      final isCollege = activity.joinRestrictionCode == JoinRestrictionCode.collegeRestricted;
       return _StatusPill(
         label: isCollege ? 'Restricted to College' : 'Invitation Only',
-        bg: isCollege
-            ? const Color.fromRGBO(239, 68, 68, 0.16)
-            : const Color.fromRGBO(148, 163, 184, 0.18),
-        border: isCollege
-            ? const Color.fromRGBO(239, 68, 68, 0.4)
-            : const Color.fromRGBO(148, 163, 184, 0.35),
+        bg: isCollege ? const Color.fromRGBO(239, 68, 68, 0.16) : const Color.fromRGBO(148, 163, 184, 0.18),
+        border: isCollege ? const Color.fromRGBO(239, 68, 68, 0.4) : const Color.fromRGBO(148, 163, 184, 0.35),
         textColor: const Color(0xFFFFFFFF),
       );
     }
@@ -670,9 +518,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
       isOut: state.fromServer ? activity.isNotGoing : false,
       busy: state.rsvpBusy || !state.fromServer,
       isFullOrBlocked: activity.isFull || !activity.canJoin,
-      onIn: () => unawaited(
-        ref.read(activityDetailProvider(_cleanId).notifier).rsvpIn(),
-      ),
+      onIn: () => unawaited(ref.read(activityDetailProvider(_cleanId).notifier).rsvpIn()),
       onOut: () => unawaited(_handleRsvpOut(activity)),
     );
   }
@@ -696,12 +542,9 @@ class _AmbientDarkCanvas extends ConsumerWidget {
     final loader = ref.watch(mediaLoaderProvider);
     final imgRef = (coverImage?.trim().isNotEmpty == true)
         ? coverImage!.trim()
-        : (coverColor?.trim().isNotEmpty == true
-            ? null
-            : defaultActivityCoverUrl(seed));
+        : (coverColor?.trim().isNotEmpty == true ? null : defaultActivityCoverUrl(seed));
     final solid = parseCssColor(coverColor);
-    final sources =
-        imgRef != null ? loader.signedSources(imgRef) : const <MediaSource>[];
+    final sources = imgRef != null ? loader.signedSources(imgRef) : const <MediaSource>[];
 
     return RepaintBoundary(
       child: Stack(
@@ -717,12 +560,7 @@ class _AmbientDarkCanvas extends ConsumerWidget {
                   scale: 1.12,
                   child: Image(
                     image: ResizeImage(
-                      MediaImage(
-                        ref: imgRef!,
-                        variant: 'activity-ambient',
-                        sources: sources,
-                        loader: loader,
-                      ),
+                      MediaImage(ref: imgRef!, variant: 'activity-ambient', sources: sources, loader: loader),
                       width: 240,
                       height: 240,
                       policy: ResizeImagePolicy.fit,
@@ -740,10 +578,7 @@ class _AmbientDarkCanvas extends ConsumerWidget {
               gradient: RadialGradient(
                 center: const Alignment(-0.7, -0.5),
                 radius: 0.9,
-                colors: [
-                  ambientColor.withValues(alpha: 0.30),
-                  const Color(0x00000000),
-                ],
+                colors: [ambientColor.withValues(alpha: 0.30), const Color(0x00000000)],
               ),
             ),
           ),
@@ -752,10 +587,7 @@ class _AmbientDarkCanvas extends ConsumerWidget {
               gradient: RadialGradient(
                 center: const Alignment(0.7, 0.5),
                 radius: 0.9,
-                colors: [
-                  ambientColor.withValues(alpha: 0.22),
-                  const Color(0x00000000),
-                ],
+                colors: [ambientColor.withValues(alpha: 0.22), const Color(0x00000000)],
               ),
             ),
           ),
@@ -764,10 +596,7 @@ class _AmbientDarkCanvas extends ConsumerWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  Color.fromRGBO(11, 13, 20, 0.45),
-                  Color.fromRGBO(10, 11, 15, 0.78),
-                ],
+                colors: [Color.fromRGBO(11, 13, 20, 0.45), Color.fromRGBO(10, 11, 15, 0.78)],
               ),
             ),
           ),
@@ -802,9 +631,7 @@ class _GlassTopIconButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color.fromRGBO(255, 255, 255, 0.12),
           shape: BoxShape.circle,
-          border: Border.all(
-            color: const Color.fromRGBO(255, 255, 255, 0.16),
-          ),
+          border: Border.all(color: const Color.fromRGBO(255, 255, 255, 0.16)),
         ),
         alignment: Alignment.center,
         child: MeetifyyIcon(icon, size: 19, color: iconColor),
@@ -814,24 +641,23 @@ class _GlassTopIconButton extends StatelessWidget {
 }
 
 class _GlassSectionCard extends StatelessWidget {
-  const _GlassSectionCard({
-    required this.child,
-    this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-  });
+  const _GlassSectionCard({required this.child});
 
   final Widget child;
-  final EdgeInsets padding;
 
+  static const EdgeInsets padding = EdgeInsets.symmetric(horizontal: 18, vertical: 17);
+
+  /// The box shared with Create Activity (owner, 2026-11-27): this flat
+  /// glass look at Create's size (20 px corners, 18 × 17 padding, 58 min).
   @override
   Widget build(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(minHeight: 58),
       padding: padding,
       decoration: BoxDecoration(
         color: const Color.fromRGBO(255, 255, 255, 0.05),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color.fromRGBO(255, 255, 255, 0.09),
-        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color.fromRGBO(255, 255, 255, 0.09)),
       ),
       child: child,
     );
@@ -872,120 +698,125 @@ class _AttendeesGlassCard extends StatelessWidget {
         children: [
           Text(
             'Attendees',
-            style: MeetifyyFonts.interStyle(
-              size: 17,
-              weight: FontWeight.w600,
-              color: const Color(0xFFFFFFFF),
-            ),
+            style: MeetifyyFonts.interStyle(size: 17, weight: FontWeight.w600, color: const Color(0xFFFFFFFF)),
           ),
           const SizedBox(height: 14),
-          Text(
-            'GOING (${activity.memberCount})',
-            style: MeetifyyFonts.interStyle(
-              size: 11.5,
-              weight: FontWeight.w700,
-              letterSpacingEm: 0.06,
-              color: const Color.fromRGBO(255, 255, 255, 0.58),
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (orderedGoing.isEmpty)
-            Text(
-              'No one yet',
-              style: MeetifyyFonts.interStyle(
-                size: 13.5,
-                color: const Color.fromRGBO(255, 255, 255, 0.5),
-              ),
-            )
-          else
-            for (final m in orderedGoing)
-              _AttendeeRow(
-                member: m,
-                isHost: m.userId == activity.creatorId,
-                onTap: m.user.profileAvailable && m.user.username.isNotEmpty
-                    ? () => onUserTap(m.user.username)
-                    : null,
-              ),
-          if (state.goingHasMore)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Pressable(
-                onTap: state.loadingMoreGoing ? null : onLoadMoreGoing,
-                semanticLabel: 'Show all attendees',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    state.loadingMoreGoing
-                        ? 'Loading…'
-                        : (state.expandedGoing
-                            ? 'Load more'
-                            : 'Show all ${activity.memberCount} attendees'),
-                    style: MeetifyyFonts.interStyle(
-                      size: 13.2,
-                      weight: FontWeight.w600,
-                      color: const Color(0xFF93C5FD),
-                    ),
+          // Going and Not going side by side, half each.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'GOING (${activity.memberCount})',
+                        style: MeetifyyFonts.interStyle(
+                          size: 11.5,
+                          weight: FontWeight.w700,
+                          letterSpacingEm: 0.06,
+                          color: const Color.fromRGBO(255, 255, 255, 0.58),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (orderedGoing.isEmpty)
+                        Text(
+                          'No one yet',
+                          style: MeetifyyFonts.interStyle(size: 13.5, color: const Color.fromRGBO(255, 255, 255, 0.5)),
+                        )
+                      else
+                        for (final m in orderedGoing)
+                          _AttendeeRow(
+                            member: m,
+                            isHost: m.userId == activity.creatorId,
+                            onTap: m.user.profileAvailable && m.user.username.isNotEmpty
+                                ? () => onUserTap(m.user.username)
+                                : null,
+                          ),
+                      if (state.goingHasMore)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Pressable(
+                            onTap: state.loadingMoreGoing ? null : onLoadMoreGoing,
+                            semanticLabel: 'Show all attendees',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                state.loadingMoreGoing
+                                    ? 'Loading…'
+                                    : (state.expandedGoing
+                                          ? 'Load more'
+                                          : 'Show all ${activity.memberCount} attendees'),
+                                style: MeetifyyFonts.interStyle(
+                                  size: 13.2,
+                                  weight: FontWeight.w600,
+                                  color: const Color(0xFF93C5FD),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-            ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: Color.fromRGBO(255, 255, 255, 0.08)),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: SizedBox(width: 1, child: ColoredBox(color: Color.fromRGBO(255, 255, 255, 0.08))),
                 ),
-              ),
-              child: SizedBox(height: 1),
-            ),
-          ),
-          Text(
-            'NOT GOING (${activity.notGoingCount})',
-            style: MeetifyyFonts.interStyle(
-              size: 11.5,
-              weight: FontWeight.w700,
-              letterSpacingEm: 0.06,
-              color: const Color.fromRGBO(255, 255, 255, 0.58),
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (notGoing.isEmpty)
-            Text(
-              'No one yet',
-              style: MeetifyyFonts.interStyle(
-                size: 13.5,
-                color: const Color.fromRGBO(255, 255, 255, 0.5),
-              ),
-            )
-          else
-            for (final m in notGoing)
-              _AttendeeRow(
-                member: m,
-                isHost: false,
-                onTap: m.user.profileAvailable && m.user.username.isNotEmpty
-                    ? () => onUserTap(m.user.username)
-                    : null,
-              ),
-          if (state.notGoingHasMore)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Pressable(
-                onTap: state.loadingMoreNotGoing ? null : onLoadMoreNotGoing,
-                semanticLabel: 'Load more not going',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    state.loadingMoreNotGoing ? 'Loading…' : 'Load more',
-                    style: MeetifyyFonts.interStyle(
-                      size: 13.2,
-                      weight: FontWeight.w600,
-                      color: const Color(0xFF93C5FD),
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'NOT GOING (${activity.notGoingCount})',
+                        style: MeetifyyFonts.interStyle(
+                          size: 11.5,
+                          weight: FontWeight.w700,
+                          letterSpacingEm: 0.06,
+                          color: const Color.fromRGBO(255, 255, 255, 0.58),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (notGoing.isEmpty)
+                        Text(
+                          'No one yet',
+                          style: MeetifyyFonts.interStyle(size: 13.5, color: const Color.fromRGBO(255, 255, 255, 0.5)),
+                        )
+                      else
+                        for (final m in notGoing)
+                          _AttendeeRow(
+                            member: m,
+                            isHost: false,
+                            onTap: m.user.profileAvailable && m.user.username.isNotEmpty
+                                ? () => onUserTap(m.user.username)
+                                : null,
+                          ),
+                      if (state.notGoingHasMore)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Pressable(
+                            onTap: state.loadingMoreNotGoing ? null : onLoadMoreNotGoing,
+                            semanticLabel: 'Load more not going',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                state.loadingMoreNotGoing ? 'Loading…' : 'Load more',
+                                style: MeetifyyFonts.interStyle(
+                                  size: 13.2,
+                                  weight: FontWeight.w600,
+                                  color: const Color(0xFF93C5FD),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ),
+          ),
         ],
       ),
     );
@@ -993,11 +824,7 @@ class _AttendeesGlassCard extends StatelessWidget {
 }
 
 class _AttendeeRow extends StatelessWidget {
-  const _AttendeeRow({
-    required this.member,
-    required this.isHost,
-    required this.onTap,
-  });
+  const _AttendeeRow({required this.member, required this.isHost, required this.onTap});
 
   final ActivityMember member;
   final bool isHost;
@@ -1006,9 +833,7 @@ class _AttendeeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = member.user;
-    final handle = u.username.isNotEmpty
-        ? '@${u.username}${isHost ? ' (Host)' : ''}'
-        : (isHost ? '(Host)' : '');
+    final handle = u.username.isNotEmpty ? '@${u.username}${isHost ? ' (Host)' : ''}' : (isHost ? '(Host)' : '');
 
     return Pressable(
       onTap: onTap,
@@ -1017,8 +842,8 @@ class _AttendeeRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            UserAvatar(avatar: u.avatar, name: u.shownName, size: 42),
-            const SizedBox(width: 12),
+            UserAvatar(avatar: u.avatar, name: u.shownName, size: 34),
+            const SizedBox(width: 9),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1037,10 +862,7 @@ class _AttendeeRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (u.isCampusRep) ...[
-                        const SizedBox(width: 5),
-                        const CollegeRepresentativeBadge(),
-                      ],
+                      if (u.isCampusRep) ...[const SizedBox(width: 5), const CollegeRepresentativeBadge()],
                     ],
                   ),
                   if (handle.isNotEmpty)
@@ -1048,10 +870,7 @@ class _AttendeeRow extends StatelessWidget {
                       handle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 12.2,
-                        color: const Color.fromRGBO(255, 255, 255, 0.58),
-                      ),
+                      style: MeetifyyFonts.interStyle(size: 12.2, color: const Color.fromRGBO(255, 255, 255, 0.58)),
                     ),
                 ],
               ),
@@ -1091,11 +910,7 @@ class _StatusPill extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         label,
-        style: MeetifyyFonts.interStyle(
-          size: 15,
-          weight: FontWeight.w700,
-          color: textColor,
-        ),
+        style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w700, color: textColor),
       ),
     );
   }
