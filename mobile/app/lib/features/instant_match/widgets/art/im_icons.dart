@@ -49,6 +49,38 @@ class _BoltPainter extends CustomPainter {
 }
 
 /// Cohesive 24px stroke-1.8 Instant Match activity vector icon (`art/icons.jsx`).
+/// A category's 3D artwork (owner's set, 2026-11-27), for places big enough to
+/// show it (tiles, cards, badges). 192 px WebP with alpha under
+/// `assets/images/crew/`, decoded at the size drawn. Small inline marks
+/// (chips, 12-14 px) keep [ImActivityIcon].
+class ImActivityArt extends StatelessWidget {
+  const ImActivityArt({super.key, required this.activityId, this.size = 48});
+
+  final String? activityId;
+  final double size;
+
+  static const Set<String> _known = {
+    'study', 'coding', 'sports', 'coffee', 'food', 'gaming',
+    'walk', 'movie', 'event', 'chat', 'library', 'other',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final id = _known.contains(activityId) ? activityId! : 'other';
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return Image.asset(
+      'assets/images/crew/im_activity_$id.webp',
+      width: size,
+      height: size,
+      cacheWidth: px,
+      cacheHeight: px,
+      filterQuality: FilterQuality.medium,
+      gaplessPlayback: true,
+      excludeFromSemantics: true,
+    );
+  }
+}
+
 class ImActivityIcon extends StatelessWidget {
   const ImActivityIcon({
     super.key,

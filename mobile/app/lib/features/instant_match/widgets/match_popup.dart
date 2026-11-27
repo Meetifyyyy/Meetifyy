@@ -11,12 +11,14 @@ import '../../../shared/widgets/user_avatar.dart';
 import '../application/instant_match_controller.dart';
 import '../domain/match_constants.dart';
 import '../domain/unread_rules.dart';
-import 'art/campus_map.dart';
+import '../../campus/campus.dart';
 import 'art/im_icons.dart';
 import 'countdown.dart';
+import 'im_style.dart';
 
-/// Non-dismissible match decision / waiting / timed-out / celebration popup
-/// (`MatchPopup.jsx` + `match-popup.css`).
+/// The non-dismissible match popup (redesign, 2026-11-27): a violet hero with
+/// the person in the countdown ring and the mascot beside them, the details,
+/// then Pass / Accept. On a match the mascot celebrates between you both.
 class MatchPopupOverlay extends ConsumerWidget {
   const MatchPopupOverlay({super.key});
 
@@ -125,437 +127,347 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
       if (m.candidate.passingYear != null) '${m.candidate.passingYear}',
     ].join(' · ');
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.62)),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(18, 22, 18, bottomInset + 20),
-              decoration: BoxDecoration(
-                color: colors.bgWhite,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
+    final accept = widget.busy ? null : () => unawaited(ref.read(instantMatchProvider.notifier).acceptMatch());
+    final pass = widget.busy ? null : () => unawaited(ref.read(instantMatchProvider.notifier).declineOrWithdrawMatch());
+
+    return ImAccent(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.62)),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Container(
+                width: double.infinity,
+                padding: EdgeInsets.only(bottom: bottomInset + 18),
+                decoration: BoxDecoration(
+                  color: CampusPalette.page(colors),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                 ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color.fromRGBO(0, 0, 0, 0.28),
-                    blurRadius: 30,
-                    offset: Offset(0, -6),
-                  ),
-                ],
-              ),
-              child: isMatched
-                  ? _buildCelebration(context, me, m)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Top map hero with yellow tag + avatar inside CountdownHalo.
-                        Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.topCenter,
-                          children: [
-                            CampusMapScene(
-                              mode: CampusMapSceneMode.meet,
-                              height: 210,
-                              borderRadius: 20,
-                              overlayChild: Center(
-                                child: CountdownHalo(
-                                  progress: _progress,
-                                  urgent: urgent,
-                                  waiting: isWaiting,
-                                  size: 132,
+                child: isMatched
+                    ? _buildCelebration(context, me, m)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // The person in the countdown ring, the mascot cheering beside them.
+                          ImHeroBlock(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: CampusPalette.yellow,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        matchTagLabel(m),
+                                        style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w800, color: CampusPalette.ink),
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    CountdownPill(secondsLeft: secs, urgent: urgent),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 150,
                                   child: Stack(
                                     clipBehavior: Clip.none,
+                                    alignment: Alignment.center,
                                     children: [
-                                      UserAvatar(
-                                        avatar: m.candidate.avatar,
-                                        name: m.candidate.displayName,
-                                        size: 104,
+                                      CountdownHalo(
+                                        progress: _progress,
+                                        urgent: urgent,
+                                        waiting: isWaiting,
+                                        size: 140,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            UserAvatar(avatar: m.candidate.avatar, name: m.candidate.displayName, size: 110),
+                                            Positioned(
+                                              right: -2,
+                                              bottom: -2,
+                                              child: Container(
+                                                width: 44,
+                                                height: 44,
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFFFFFFF),
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(color: ImPalette.violetDeep, width: 3),
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: ImActivityArt(activityId: act.id, size: 30),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                       Positioned(
-                                        right: -2,
-                                        bottom: -2,
-                                        child: Container(
-                                          width: 36,
-                                          height: 36,
-                                          decoration: BoxDecoration(
-                                            color: act.wash(dark: false),
-                                            shape: BoxShape.circle,
-                                            border: Border.all(
-                                              color: const Color(0xFFFFFFFF),
-                                              width: 2.5,
-                                            ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: ImActivityIcon(
-                                            activityId: act.id,
-                                            size: 18,
-                                            color: act.ink(dark: false),
-                                          ),
+                                        left: 0,
+                                        bottom: -6,
+                                        child: _PopupMascot(
+                                          cue: isTimedOut ? 'timeout' : (isWaiting ? 'waiting' : 'found'),
+                                          expression: isTimedOut
+                                              ? MascotExpression.shy
+                                              : (isWaiting ? MascotExpression.playful : MascotExpression.inviting),
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                            ),
-                            Positioned(
-                              top: -12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFDE047),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  matchTagLabel(m),
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 12,
-                                    weight: FontWeight.w800,
-                                    color: const Color(0xFF1E293B),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                m.candidate.displayName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: MeetifyyFonts.interStyle(
-                                  size: 20,
-                                  weight: FontWeight.w800,
-                                  color: colors.textMain,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            CountdownPill(secondsLeft: secs, urgent: urgent),
-                          ],
-                        ),
-                        if (subline.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subline,
-                            style: MeetifyyFonts.interStyle(
-                              size: 13,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colors.bgSoft,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Wants to ${act.verb}',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 14,
-                                  weight: FontWeight.w700,
-                                  color: colors.textMain,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                areaLabel != null
-                                    ? 'Near $areaLabel'
-                                    : 'Anywhere on campus',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 12.8,
-                                  color: colors.textMuted,
-                                ),
-                              ),
-                              if (isMatchPartnerIn(m)) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${m.candidate.firstName} is in. Accept to start chatting.',
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 12.6,
-                                    weight: FontWeight.w600,
-                                    color: colors.primary,
-                                  ),
-                                ),
                               ],
-                            ],
-                          ),
-                        ),
-                        if (sharedInterests.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            'You both like',
-                            style: MeetifyyFonts.interStyle(
-                              size: 12,
-                              weight: FontWeight.w600,
-                              color: colors.textMuted,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final tag in sharedInterests)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.bgSoft,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: colors.borderLight,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    tag,
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 12,
-                                      weight: FontWeight.w600,
-                                      color: colors.textMain,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        if (isTimedOut)
-                          Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: colors.bgSoft,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const MeetifyySpinner(size: 16),
-                                const SizedBox(width: 8),
                                 Text(
-                                  "Time's up — syncing…",
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 14,
-                                    weight: FontWeight.w600,
-                                    color: colors.textMuted,
+                                  m.candidate.displayName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: campusHeading(26, colors.textMain),
+                                ),
+                                if (subline.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(subline, style: MeetifyyFonts.interStyle(size: 14, color: colors.textMuted)),
+                                ],
+                                const SizedBox(height: 14),
+                                Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: act.wash(dark: colors.isDark),
+                                    borderRadius: BorderRadius.circular(22),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      ImActivityArt(activityId: act.id, size: 52),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Wants to ${act.verb}',
+                                              style: MeetifyyFonts.interStyle(size: 15.5, weight: FontWeight.w800, color: colors.textMain),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              areaLabel != null ? 'Near $areaLabel' : 'Anywhere on campus',
+                                              style: MeetifyyFonts.interStyle(size: 13, color: colors.textMuted),
+                                            ),
+                                            if (isMatchPartnerIn(m)) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${m.candidate.firstName} is in. Accept to start chatting.',
+                                                style: MeetifyyFonts.interStyle(size: 13, weight: FontWeight.w700, color: ImPalette.violet),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
+                                if (sharedInterests.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'You both like',
+                                    style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w700, color: colors.textMuted),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (var i = 0; i < sharedInterests.length; i++)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: CampusPalette.cycle(i),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            sharedInterests[i],
+                                            style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w700, color: CampusPalette.ink),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                                const SizedBox(height: 18),
+                                if (isTimedOut)
+                                  const _StatusPill(text: "Time's up - syncing…")
+                                else if (isWaiting) ...[
+                                  _StatusPill(text: 'Waiting for ${m.candidate.firstName}…'),
+                                  if (isMatchRequestSent(m)) ...[
+                                    const SizedBox(height: 10),
+                                    ImButton(label: 'Withdraw request', quiet: true, onPressed: pass),
+                                  ],
+                                ] else
+                                  Row(
+                                    children: [
+                                      Expanded(flex: 10, child: ImButton(label: 'Pass', quiet: true, onPressed: pass)),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        flex: 18,
+                                        child: ImButton(label: 'Accept', icon: MeetifyyIcons.check, onPressed: accept),
+                                      ),
+                                    ],
+                                  ),
                               ],
                             ),
-                          )
-                        else if (isWaiting)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Container(
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: colors.bgSoft,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const MeetifyySpinner(size: 16),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Waiting for ${m.candidate.firstName}…',
-                                      style: MeetifyyFonts.interStyle(
-                                        size: 14,
-                                        weight: FontWeight.w600,
-                                        color: colors.textMain,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (isMatchRequestSent(m)) ...[
-                                const SizedBox(height: 8),
-                                ActionButton(
-                                  label: 'Withdraw request',
-                                  tone: ActionButtonTone.secondary,
-                                  onPressed: widget.busy
-                                      ? null
-                                      : () => unawaited(
-                                            ref
-                                                .read(
-                                                  instantMatchProvider.notifier,
-                                                )
-                                                .declineOrWithdrawMatch(),
-                                          ),
-                                ),
-                              ],
-                            ],
-                          )
-                        else
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 10,
-                                child: ActionButton(
-                                  label: 'Pass',
-                                  tone: ActionButtonTone.secondary,
-                                  onPressed: widget.busy
-                                      ? null
-                                      : () => unawaited(
-                                            ref
-                                                .read(
-                                                  instantMatchProvider.notifier,
-                                                )
-                                                .declineOrWithdrawMatch(),
-                                          ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 18,
-                                child: ActionButton(
-                                  label: 'Accept',
-                                  tone: ActionButtonTone.primary,
-                                  onPressed: widget.busy
-                                      ? null
-                                      : () => unawaited(
-                                            ref
-                                                .read(
-                                                  instantMatchProvider.notifier,
-                                                )
-                                                .acceptMatch(),
-                                          ),
-                                ),
-                              ),
-                            ],
                           ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCelebration(
-    BuildContext context,
-    CurrentUser? me,
-    MatchFoundPayload m,
-  ) {
-    final colors = context.colors;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CampusMapScene(
-          mode: CampusMapSceneMode.meet,
-          height: 200,
-          borderRadius: 20,
-          overlayChild: Center(
-            child: SizedBox(
-              width: 158,
-              height: 92,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned(
-                    left: 4,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFFFFFF),
-                        shape: BoxShape.circle,
+                        ],
                       ),
-                      child: UserAvatar(
-                        avatar: me?.avatar,
-                        name: me?.shownName ?? 'You',
-                        size: 76,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 4,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFFFFFF),
-                        shape: BoxShape.circle,
-                      ),
-                      child: UserAvatar(
-                        avatar: m.candidate.avatar,
-                        name: m.candidate.displayName,
-                        size: 76,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: const Color(0xFFFFFFFF),
-                          width: 2,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: const MatchMark(
-                        size: 16,
-                        color: Color(0xFFFFFFFF),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCelebration(BuildContext context, CurrentUser? me, MatchFoundPayload m) {
+    final colors = context.colors;
+    Widget face(String? avatar, String name) => Container(
+          padding: const EdgeInsets.all(3),
+          decoration: const BoxDecoration(color: Color(0xFFFFFFFF), shape: BoxShape.circle),
+          child: UserAvatar(avatar: avatar, name: name, size: 70),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ImHeroBlock(
+          padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+          child: SizedBox(
+            height: 150,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                face(me?.avatar, me?.shownName ?? 'You'),
+                const SizedBox(width: 6),
+                const _PopupMascot(cue: 'matched', expression: MascotExpression.warm, celebrate: true, size: 120),
+                const SizedBox(width: 6),
+                face(m.candidate.avatar, m.candidate.displayName),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Text(
           "It's a match",
-          style: MeetifyyFonts.interStyle(
-            size: 12.5,
-            weight: FontWeight.w700,
-            color: colors.primary,
-          ),
+          style: MeetifyyFonts.interStyle(size: 13, weight: FontWeight.w800, letterSpacingEm: 0.04, color: ImPalette.violet),
         ),
         const SizedBox(height: 4),
-        Text(
-          "You're matched",
-          style: MeetifyyFonts.interStyle(
-            size: 22,
-            weight: FontWeight.w800,
-            color: colors.textMain,
-          ),
-        ),
+        Text("You're matched", style: campusHeading(28, colors.textMain)),
         const SizedBox(height: 6),
         Text(
           'Opening your chat with ${m.candidate.firstName}…',
-          style: MeetifyyFonts.interStyle(
-            size: 14,
-            color: colors.textMuted,
-          ),
+          style: MeetifyyFonts.interStyle(size: 14.5, color: colors.textMuted),
         ),
+        const SizedBox(height: 6),
       ],
     );
   }
+}
+
+/// A quiet full-width pill with a spinner, for waiting states.
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(color: BlockAccent.soft(context), borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          MeetifyySpinner(size: 16, color: BlockAccent.ink(context)),
+          const SizedBox(width: 10),
+          Text(text, style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w700, color: colors.textMain)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The mascot on the popup's hero: waves when a match is found, celebrates
+/// on a match.
+class _PopupMascot extends StatefulWidget {
+  const _PopupMascot({required this.cue, required this.expression, this.celebrate = false, this.size = 84});
+
+  final String cue;
+  final MascotExpression expression;
+  final bool celebrate;
+  final double size;
+
+  @override
+  State<_PopupMascot> createState() => _PopupMascotState();
+}
+
+class _PopupMascotState extends State<_PopupMascot> {
+  final MeetifyyMascotController _mascot = MeetifyyMascotController();
+
+  @override
+  void initState() {
+    super.initState();
+    _react();
+  }
+
+  @override
+  void didUpdateWidget(_PopupMascot old) {
+    super.didUpdateWidget(old);
+    if (old.cue != widget.cue) _react();
+  }
+
+  void _react() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.celebrate) {
+        _mascot.celebrate();
+      } else if (widget.cue == 'found') {
+        _mascot.wave();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+            left: -widget.size * 0.1,
+            right: -widget.size * 0.1,
+            bottom: -widget.size * 0.1,
+            child: ImMascotGround(width: widget.size * 1.2),
+          ),
+          _mascotWidget(),
+        ],
+      );
+
+  Widget _mascotWidget() => MeetifyyMascot(
+        size: widget.size,
+        controller: _mascot,
+        expressive: true,
+        grounded: true,
+        rimLight: true,
+        expression: widget.expression,
+        // Looks up at the person in the ring.
+        gazeOffset: widget.celebrate ? null : const Offset(0.6, -0.4),
+        semanticLabel: 'Meetifyy mascot',
+      );
 }

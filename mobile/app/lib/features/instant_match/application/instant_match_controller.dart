@@ -1095,7 +1095,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       return (
         ok: false,
         data: const <String, Object?>{},
-        error: 'You are offline — try again when connected',
+        error: 'You are offline - try again when connected',
       );
     }
     try {
@@ -1116,7 +1116,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
         ok: false,
         data: const <String, Object?>{},
         error: err.toString().contains('timed out')
-            ? 'You are offline — try again when connected'
+            ? 'You are offline - try again when connected'
             : 'Connection lost. Try again.',
       );
     }

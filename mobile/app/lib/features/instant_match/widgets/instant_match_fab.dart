@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -22,8 +23,7 @@ class InstantMatchFab extends ConsumerStatefulWidget {
   ConsumerState<InstantMatchFab> createState() => _InstantMatchFabState();
 }
 
-class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
-    with SingleTickerProviderStateMixin {
+class _InstantMatchFabState extends ConsumerState<InstantMatchFab> with SingleTickerProviderStateMixin {
   late final AnimationController _orbit = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1100),
@@ -50,8 +50,7 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
   }
 
   void _syncOrbit(InstantMatchButtonState bs, bool disableAnim) {
-    final spin = bs == InstantMatchButtonState.searching ||
-        bs == InstantMatchButtonState.reconnecting;
+    final spin = bs == InstantMatchButtonState.searching || bs == InstantMatchButtonState.reconnecting;
     if (disableAnim || !spin) {
       _orbit.stop();
       return;
@@ -93,6 +92,15 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
     });
   }
 
+  void _peekNow(String label) {
+    unawaited(HapticFeedback.selectionClick());
+    _peekTimer?.cancel();
+    setState(() => _peekLabel = label);
+    _peekTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _peekLabel = null);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
@@ -104,7 +112,8 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
     _syncOrbit(bs, disableAnim);
     _maybePeek(bs);
 
-    final show = widget.visibleOnRoute &&
+    final show =
+        widget.visibleOnRoute &&
         user?.isVerified == true &&
         online &&
         !im.sheetOpen &&
@@ -116,17 +125,15 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
     final colors = context.colors;
     final isEnded = bs == InstantMatchButtonState.ended;
     final isMatched = bs == InstantMatchButtonState.matched;
-    final isSearching = bs == InstantMatchButtonState.searching ||
-        bs == InstantMatchButtonState.reconnecting;
+    final isSearching = bs == InstantMatchButtonState.searching || bs == InstantMatchButtonState.reconnecting;
     final isInitializing = bs == InstantMatchButtonState.initializing;
 
     double matchRingProgress = 1.0;
     if (isMatched) {
       final exp = im.chat?.expiresAtMs ?? im.recentMatch?.expiresAtMs;
       if (exp != null) {
-        final start = im.chat?.createdAtMs ??
-            im.recentMatch?.matchedAtMs ??
-            (exp - const Duration(hours: 24).inMilliseconds);
+        final start =
+            im.chat?.createdAtMs ?? im.recentMatch?.matchedAtMs ?? (exp - const Duration(hours: 24).inMilliseconds);
         final total = math.max(1, exp - start);
         final left = exp - DateTime.now().millisecondsSinceEpoch;
         matchRingProgress = (left / total).clamp(0.0, 1.0);
@@ -135,9 +142,8 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
 
     final semantic = switch (bs) {
       InstantMatchButtonState.searching => 'Instant Match: Searching',
-      InstantMatchButtonState.matched => im.unreadCount > 0
-          ? 'Instant Match: Matched, ${im.unreadCount} unread messages'
-          : 'Instant Match: Matched',
+      InstantMatchButtonState.matched =>
+        im.unreadCount > 0 ? 'Instant Match: Matched, ${im.unreadCount} unread messages' : 'Instant Match: Matched',
       InstantMatchButtonState.ended => 'Instant Match: Ended',
       _ => 'Instant Match',
     };
@@ -152,111 +158,93 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab>
               color: colors.bgWhite,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: colors.border),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color.fromRGBO(0, 0, 0, 0.12),
-                  blurRadius: 12,
-                  offset: Offset(0, 3),
-                ),
-              ],
+              boxShadow: const [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.12), blurRadius: 12, offset: Offset(0, 3))],
             ),
             child: Text(
               _peekLabel!,
-              style: MeetifyyFonts.interStyle(
-                size: 12.5,
-                weight: FontWeight.w600,
-                color: colors.textMain,
-              ),
+              style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w600, color: colors.textMain),
             ),
           ),
           const SizedBox(width: 8),
         ],
-        Pressable(
-          onTap: isInitializing
-              ? null
-              : () => ref.read(instantMatchProvider.notifier).openSheet(),
-          pressedScale: 0.92,
-          semanticLabel: semantic,
-          child: SizedBox(
-            width: 64,
-            height: 64,
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                if (isSearching)
-                  Positioned.fill(
-                    child: AnimatedBuilder(
-                      animation: _orbit,
-                      builder: (context, _) => Transform.rotate(
-                        angle: _orbit.value * math.pi * 2,
-                        child: CustomPaint(
-                          painter: _OrbitRingPainter(colors.primary),
+        GestureDetector(
+          // Press and hold: says what Instant Match is doing right now.
+          onLongPress: () => _peekNow(switch (bs) {
+            InstantMatchButtonState.searching => 'Searching…',
+            InstantMatchButtonState.reconnecting => 'Reconnecting…',
+            InstantMatchButtonState.initializing => 'Getting ready…',
+            InstantMatchButtonState.matched => 'Matched',
+            InstantMatchButtonState.ended => 'Ended',
+            InstantMatchButtonState.error => 'Retry match',
+            _ => 'Instant Match',
+          }),
+          child: Pressable(
+            onTap: isInitializing ? null : () => ref.read(instantMatchProvider.notifier).openSheet(),
+            pressedScale: 0.92,
+            semanticLabel: semantic,
+            child: SizedBox(
+              width: 64,
+              height: 64,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  if (isSearching)
+                    Positioned.fill(
+                      child: AnimatedBuilder(
+                        animation: _orbit,
+                        builder: (context, _) => Transform.rotate(
+                          angle: _orbit.value * math.pi * 2,
+                          child: CustomPaint(painter: _OrbitRingPainter(colors.primary)),
+                        ),
+                      ),
+                    ),
+                  if (isMatched)
+                    Positioned.fill(
+                      child: FabCountdownRing(progress: matchRingProgress, color: colors.primary),
+                    ),
+                  // The glass button of the app (primary tone, a circle), as the
+                  // post actions' share button is drawn (owner, 2026-11-25).
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: Color.fromRGBO(37, 99, 235, 0.30), blurRadius: 16, offset: Offset(0, 6)),
+                      ],
+                    ),
+                    child: Opacity(
+                      opacity: isInitializing ? 0.65 : 1,
+                      child: SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: GlassSurface(
+                          tone: isEnded ? GlassTone.neutral : GlassTone.primary,
+                          shape: GlassShape.circle,
+                          child: Center(
+                            child: isMatched
+                                ? const MeetifyyIcon(MeetifyyIcons.messageCircle, size: 24, color: Color(0xFFFFFFFF))
+                                : MatchMark(size: 24, color: isEnded ? colors.textMuted : const Color(0xFFFFFFFF)),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                if (isMatched)
-                  Positioned.fill(
-                    child: FabCountdownRing(
-                      progress: matchRingProgress,
-                      color: colors.primary,
-                    ),
-                  ),
-                // The glass button of the app (primary tone, a circle), as the
-                // post actions' share button is drawn (owner, 2026-11-25).
-                DecoratedBox(
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color.fromRGBO(37, 99, 235, 0.30),
-                        blurRadius: 16,
-                        offset: Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Opacity(
-                    opacity: isInitializing ? 0.65 : 1,
-                    child: SizedBox(
-                      width: 56,
-                      height: 56,
-                      child: GlassSurface(
-                        tone: isEnded ? GlassTone.neutral : GlassTone.primary,
-                        shape: GlassShape.circle,
-                        child: Center(
-                          child: isMatched
-                      ? const MeetifyyIcon(
-                          MeetifyyIcons.messageCircle,
-                          size: 24,
-                          color: Color(0xFFFFFFFF),
-                        )
-                      : MatchMark(
-                          size: 24,
-                          color: isEnded
-                              ? colors.textMuted
-                              : const Color(0xFFFFFFFF),
-                        ),
+                  if (isMatched && im.unreadCount > 0)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Container(
+                        width: 13,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.bgWhite, width: 2),
                         ),
                       ),
                     ),
-                  ),
-                ),
-                if (isMatched && im.unreadCount > 0)
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: Container(
-                      width: 13,
-                      height: 13,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: colors.bgWhite, width: 2),
-                      ),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
