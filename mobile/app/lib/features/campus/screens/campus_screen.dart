@@ -596,7 +596,7 @@ class _PeopleRow extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(2.5),
                           // Each face gets its own ring from the Campus palette.
-                          decoration: BoxDecoration(color: CampusPalette.ringOnCrimson(index), shape: BoxShape.circle),
+                          decoration: BoxDecoration(gradient: CampusPalette.ringOnCrimson(index), shape: BoxShape.circle),
                           child: UserAvatar(avatar: person.avatar, size: _face - 5, name: person.shownName),
                         ),
                         const SizedBox(height: 6),

@@ -42,11 +42,7 @@ class CampusHubSkeleton extends StatelessWidget {
                     const SizedBox(
                       height: 44,
                       child: Row(
-                        children: [
-                          Skeleton(width: 190, height: 30, radius: 10),
-                          Spacer(),
-                          Skeleton.circle(size: 44),
-                        ],
+                        children: [Skeleton(width: 190, height: 30, radius: 10), Spacer(), Skeleton.circle(size: 44)],
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -60,22 +56,27 @@ class CampusHubSkeleton extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     // Five faces with their names.
-                    Row(
-                      children: [
-                        for (var i = 0; i < 5; i++) ...[
-                          if (i > 0) const SizedBox(width: 12),
-                          const SizedBox(
-                            width: _face + 4,
-                            child: Column(
-                              children: [
-                                Skeleton.circle(size: _face),
-                                SizedBox(height: 6),
-                                Skeleton(width: 40, height: 11, radius: 4),
-                              ],
+                    // Clipped like the real row (it scrolls sideways).
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < 5; i++) ...[
+                            if (i > 0) const SizedBox(width: 12),
+                            const SizedBox(
+                              width: _face + 4,
+                              child: Column(
+                                children: [
+                                  Skeleton.circle(size: _face),
+                                  SizedBox(height: 6),
+                                  Skeleton(width: 40, height: 11, radius: 4),
+                                ],
+                              ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ],
                 ),
@@ -108,19 +109,12 @@ class CampusHubSkeleton extends StatelessWidget {
                 SizedBox(
                   height: 36,
                   child: Row(
-                    children: [
-                      Skeleton(width: 100, height: 24, radius: 8),
-                      Spacer(),
-                      Skeleton.circle(size: 36),
-                    ],
+                    children: [Skeleton(width: 100, height: 24, radius: 8), Spacer(), Skeleton.circle(size: 36)],
                   ),
                 ),
                 SizedBox(height: 12),
                 // One 4:5 poster card, 220 wide, as on the hub.
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Skeleton(width: 220, height: 275, radius: 24),
-                ),
+                Align(alignment: Alignment.centerLeft, child: Skeleton(width: 220, height: 275, radius: 24)),
               ],
             ),
           ),
@@ -169,16 +163,9 @@ class CollegePickerSkeletonGrid extends StatelessWidget {
       ),
       itemBuilder: (context, index) => Container(
         decoration: BoxDecoration(
-          color: colors.isDark
-              ? const Color.fromRGBO(255, 255, 255, 0.08)
-              : colors.bgSoft,
+          color: colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.08) : colors.bgSoft,
           borderRadius: BorderRadius.circular(28),
-          border: colors.isDark
-              ? null
-              : Border.all(
-                  color: const Color.fromRGBO(15, 23, 42, 0.16),
-                  width: 0.5,
-                ),
+          border: colors.isDark ? null : Border.all(color: const Color.fromRGBO(15, 23, 42, 0.16), width: 0.5),
         ),
         padding: const EdgeInsets.all(12),
         child: Column(
