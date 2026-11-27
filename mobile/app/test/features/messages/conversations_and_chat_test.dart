@@ -845,14 +845,23 @@ void main() {
           matching: find.byType(SwipeToReply),
         )
         .first;
+    final clearanceBefore = tester.widget<MessageList>(find.byType(MessageList)).bottomClearance;
     await tester.drag(incomingSwipe, const Offset(80, 0));
     await tester.pumpAndSettle();
     expect(find.byType(ComposerReplyBar), findsOneWidget);
     expect(find.text('Replying to Alice Verma'), findsOneWidget);
+    // The list (and its jump-to-latest button) clears the reply dock: no
+    // message sits behind it.
+    final screenH = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final dockTop = tester.getRect(find.byType(ComposerReplyBar)).top;
+    final clearanceWithReply = tester.widget<MessageList>(find.byType(MessageList)).bottomClearance;
+    expect(clearanceWithReply, greaterThan(clearanceBefore));
+    expect(clearanceWithReply, greaterThanOrEqualTo(screenH - dockTop));
 
     await tester.tap(find.bySemanticsLabel('Cancel reply'));
     await tester.pumpAndSettle();
     expect(find.byType(ComposerReplyBar), findsNothing);
+    expect(tester.widget<MessageList>(find.byType(MessageList)).bottomClearance, clearanceBefore);
 
     // Tapping DM chat header opens ChatDetailsScreen (not user profile).
     await tester.tap(find.bySemanticsLabel(RegExp('Open chat details')));

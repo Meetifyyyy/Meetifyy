@@ -74,19 +74,23 @@ class _SwipeToReplyState extends State<SwipeToReply>
     }
     final ctrl = _snapBack ??= AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 240),
     )..addListener(() {
         _offset.value =
-            _snapStart * (1.0 - Curves.easeOutCubic.transform(_snapBack!.value));
+            _snapStart * (1.0 - Curves.easeOutQuart.transform(_snapBack!.value));
       });
     ctrl.forward(from: 0.0);
   }
 
   void _onDragEnd(DragEndDetails details) {
-    if (_triggered && widget.enabled) {
-      widget.onReply();
-    }
     _startSnapBack();
+    if (_triggered && widget.enabled) {
+      // A frame after the spring-back starts, so the composer's reply dock
+      // and the bubble's return never land on the same frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onReply();
+      });
+    }
   }
 
   void _onDragCancel() {
@@ -141,7 +145,8 @@ class _SwipeToReplyState extends State<SwipeToReply>
           ),
           AnimatedBuilder(
             animation: _offset,
-            child: widget.child,
+            // Its own layer: the swipe only moves the bubble, never repaints it.
+            child: RepaintBoundary(child: widget.child),
             builder: (context, child) => Transform.translate(
               offset: Offset(_offset.value, 0),
               child: child,

@@ -633,12 +633,43 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
               },
             ),
           ),
-        if (widget.replyingTo != null)
-          ComposerReplyBar(
-            replyTo: widget.replyingTo!,
-            viewerId: widget.viewerId,
-            onDismiss: widget.onDismissReply,
+        // The reply dock slides up and fades in, and the composer grows to it
+        // in one eased motion (the list above follows the measured height).
+        AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.25),
+                  end: Offset.zero,
+                ).animate(a),
+                child: child,
+              ),
+            ),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.bottomCenter,
+              children: [...previous, ?current],
+            ),
+            child: widget.replyingTo == null
+                ? const SizedBox(
+                    key: ValueKey('no-reply'),
+                    width: double.infinity,
+                  )
+                : ComposerReplyBar(
+                    key: ValueKey('reply-${widget.replyingTo!.id}'),
+                    replyTo: widget.replyingTo!,
+                    viewerId: widget.viewerId,
+                    onDismiss: widget.onDismissReply,
+                  ),
           ),
+        ),
         if (showCharWarn)
           Padding(
             padding: EdgeInsets.fromLTRB(

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'dart:math' as math;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -63,6 +65,9 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
     with SingleTickerProviderStateMixin {
+  /// The composer's measured height (reply dock and extra lines included).
+  final ValueNotifier<double> _composerHeight = ValueNotifier<double>(0);
+
   final GlobalKey<MessageListState> _listKey = GlobalKey<MessageListState>();
   final List<_ChatSubView> _subStack = <_ChatSubView>[_ChatSubView.thread];
   final TextEditingController _findCtrl = TextEditingController();
@@ -103,6 +108,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   @override
   void dispose() {
+    _composerHeight.dispose();
     _findCtrl.dispose();
     _findFocus.dispose();
     _slideProgress.dispose();
@@ -548,7 +554,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               isReviewer: isReviewer,
               canSend: canSend,
               topClearance: headerHeight + findBarHeight,
-              bottomBase: padding.bottom + 72,
+              bottomInset: padding.bottom,
+              composerHeight: _composerHeight,
               groupMembers: groupMembers,
               findQuery: _findOpen ? _findQuery : '',
               onReviewJoinRequests: () => _pushSubView(_ChatSubView.requests),
@@ -596,19 +603,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               bottom: 0,
               child: KeyboardLift(
                 base: padding.bottom,
-                child: _ChatInputSlot(
-                  target: target,
-                  voiceKey: voiceKey,
-                  resolvedConversationId:
-                      chatMeta.resolvedConversationId ?? '',
-                  isGroup: isGroup,
-                  canSend: canSend,
-                  disabledReason: disabledReason,
-                  isBlockedByMe: conv?.isBlockedByMe ?? false,
-                  blockedUserId: conv?.targetUser?.id,
-                  blockedUserName: conv?.displayTitle,
-                  viewerId: viewerId,
-                  groupMembers: groupMembers,
+                child: _MeasureHeight(
+                  onHeight: (h) => _composerHeight.value = h,
+                  child: _ChatInputSlot(
+                    target: target,
+                    voiceKey: voiceKey,
+                    resolvedConversationId:
+                        chatMeta.resolvedConversationId ?? '',
+                    isGroup: isGroup,
+                    canSend: canSend,
+                    disabledReason: disabledReason,
+                    isBlockedByMe: conv?.isBlockedByMe ?? false,
+                    blockedUserId: conv?.targetUser?.id,
+                    blockedUserName: conv?.displayTitle,
+                    viewerId: viewerId,
+                    groupMembers: groupMembers,
+                  ),
                 ),
               ),
             ),
@@ -717,7 +727,8 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
     required this.isReviewer,
     required this.canSend,
     required this.topClearance,
-    required this.bottomBase,
+    required this.bottomInset,
+    required this.composerHeight,
     required this.groupMembers,
     required this.findQuery,
     required this.onReviewJoinRequests,
@@ -733,7 +744,12 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
   final bool isReviewer;
   final bool canSend;
   final double topClearance;
-  final double bottomBase;
+
+  /// The system inset under the composer, and the composer's measured height
+  /// (reply dock and extra lines included): the list keeps its newest message
+  /// and the jump-to-latest button above whatever the composer shows.
+  final double bottomInset;
+  final ValueListenable<double> composerHeight;
   final List<GroupMemberDetail> groupMembers;
   final String findQuery;
   final VoidCallback onReviewJoinRequests;
@@ -781,59 +797,63 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
           };
 
     final kb = KeyboardInset.of(context);
-    return MessageList(
-      key: listKey,
-      messages: msgState.messages,
-      viewerId: viewerId,
-      isGroup: isGroup,
-      hasMoreOlder: msgState.hasMoreOlder,
-      loading: msgState.loading,
-      loadingOlder: msgState.loadingOlder,
-      highlightedMessageId: msgState.highlightedMessageId,
-      highlightPulseEpoch: msgState.highlightPulseEpoch,
-      bottomClearance: kb + bottomBase,
-      topClearance: topClearance,
-      swipeEnabled: canSend,
-      online: online,
-      typingFirstName: typing.firstName,
-      typingCount: typing.count,
-      joinActivity: joinActivity,
-      onReviewJoinRequests: isReviewer ? onReviewJoinRequests : null,
-      matchingMessageIds: matchingIds,
-      onLoadOlder: controller.loadOlder,
-      onNearBottomChanged: (near) =>
-          controller.markSeenIfEligible(isNearBottom: near),
-      onReply: controller.setReplyingTo,
-      onUnsend: controller.unsendMessage,
-      onDeleteForMe: controller.deleteMessageForMe,
-      onRetry: controller.retryMessage,
-      onCancelUpload: controller.cancelUpload,
-      onJumpToMessage: (id) => unawaited(() async {
-        final alreadyLoaded = msgState.messages.any((m) => m.id == id);
-        if (alreadyLoaded) {
-          await listKey.currentState?.scrollToMessage(id);
-        }
-        final ok = await controller.jumpToMessage(id);
-        if (ok && !alreadyLoaded) {
-          await listKey.currentState?.scrollToMessage(id);
-        }
-      }()),
-      onOpenMedia: (msg) => onOpenMedia(msgState.messages, msg),
-      onTapSender: isGroup
-          ? (msg) {
-              for (final m in groupMembers) {
-                if (m.userId == msg.senderId && m.username.isNotEmpty) {
-                  unawaited(
-                    context.openPage<void>(
-                      Routes.userProfile(m.username),
-                      effect: PageEffect.slide,
-                    ),
-                  );
-                  return;
-                }
-              }
+    return ValueListenableBuilder<double>(
+      valueListenable: composerHeight,
+      builder: (context, composer, _) => MessageList(
+          key: listKey,
+          messages: msgState.messages,
+          viewerId: viewerId,
+          isGroup: isGroup,
+          hasMoreOlder: msgState.hasMoreOlder,
+          loading: msgState.loading,
+          loadingOlder: msgState.loadingOlder,
+          highlightedMessageId: msgState.highlightedMessageId,
+          highlightPulseEpoch: msgState.highlightPulseEpoch,
+          // 72 is the plain composer's clearance; a taller one pushes it up.
+          bottomClearance: kb + bottomInset + math.max(72.0, composer + 12),
+          topClearance: topClearance,
+          swipeEnabled: canSend,
+          online: online,
+          typingFirstName: typing.firstName,
+          typingCount: typing.count,
+          joinActivity: joinActivity,
+          onReviewJoinRequests: isReviewer ? onReviewJoinRequests : null,
+          matchingMessageIds: matchingIds,
+          onLoadOlder: controller.loadOlder,
+          onNearBottomChanged: (near) =>
+              controller.markSeenIfEligible(isNearBottom: near),
+          onReply: controller.setReplyingTo,
+          onUnsend: controller.unsendMessage,
+          onDeleteForMe: controller.deleteMessageForMe,
+          onRetry: controller.retryMessage,
+          onCancelUpload: controller.cancelUpload,
+          onJumpToMessage: (id) => unawaited(() async {
+            final alreadyLoaded = msgState.messages.any((m) => m.id == id);
+            if (alreadyLoaded) {
+              await listKey.currentState?.scrollToMessage(id);
             }
-          : null,
+            final ok = await controller.jumpToMessage(id);
+            if (ok && !alreadyLoaded) {
+              await listKey.currentState?.scrollToMessage(id);
+            }
+          }()),
+          onOpenMedia: (msg) => onOpenMedia(msgState.messages, msg),
+          onTapSender: isGroup
+              ? (msg) {
+                  for (final m in groupMembers) {
+                    if (m.userId == msg.senderId && m.username.isNotEmpty) {
+                      unawaited(
+                        context.openPage<void>(
+                          Routes.userProfile(m.username),
+                          effect: PageEffect.slide,
+                        ),
+                      );
+                      return;
+                    }
+                  }
+                }
+              : null,
+      ),
     );
   }
 }
@@ -1061,5 +1081,41 @@ class _ChatFindBar extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+/// Reports its child's height after layout (once per change).
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureHeight renderObject,
+  ) {
+    renderObject.onHeight = onHeight;
+  }
+}
+
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _lastHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if (_lastHeight == null || (_lastHeight! - h).abs() > 0.5) {
+      _lastHeight = h;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(h));
+    }
   }
 }
