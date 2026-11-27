@@ -27,8 +27,15 @@ and what each step needs. Nothing here is automatic: every outward step
    from the Capacitor release build; `app/config/prod.json` likewise.
 3. `local/keystore/release.properties` and the keystore (already on this
    machine for the playtest bundle).
-4. For symbol upload: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` (`meetifyy` for
-   production, `meetifyy-dev` for playtest) and `SENTRY_PROJECT=meetifyy-android`.
+4. For symbol upload: prod reads the `meetifyy` token from
+   `local/sentry-release.env` (present); playtest and dev use `~/.sentryclirc`
+   (`meetifyy-dev`). `SENTRY_AUTH_TOKEN` in the environment overrides both.
+5. App Links: in the same window as the production rollout (not before: the
+   closed-testing build shares the package and key but uses the development
+   API), add the Play **app-signing** SHA-256 (Play Console → Test and release
+   → App integrity → Play app signing → Settings) and the upload key
+   `B6:E0:CD:C0:…:B0:5A` to `"meetifyy.app"` in `frontend/app-links.json`,
+   deploy the website, and check `https://meetifyy.app/.well-known/assetlinks.json`.
 
 ## Steps
 

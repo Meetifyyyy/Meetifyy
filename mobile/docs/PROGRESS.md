@@ -40,8 +40,8 @@ Audit of the Flutter app against the Capacitor app before cutover. Commits
 
 1. **Push end to end.** Unblocked 2026-11-27 (D-110): the dev flavour is `app.meetifyy.dev` with the meetifyy-dev Firebase file, installed over the Capacitor DEV APP (sign-in carried over, dev App Links verified). **Verified by the owner on 2026-11-27:** notifications allowed in the app, a real message from another account arrived as a push on the I2208. Done.
 2. **Update in place through Play.** The installed `app.meetifyy` 1.1 (2) came from Play and is signed with Play's app-signing key, so a local build cannot install over it. The real test is a closed or internal track upload (cutover plan, step 1).
-3. **App Links on meetifyy.app** list no fingerprint (`frontend/app-links.json`), for Capacitor and Flutter alike: add the Play app-signing SHA-256 from the Play Console.
-4. **Sentry for production**: a `meetifyy` org token to upload the prod symbols (they are kept locally).
+3. **App Links on meetifyy.app** list no fingerprint (`frontend/app-links.json`). Owner's decision (2026-11-27): add the Play app-signing SHA-256 only with the production rollout, because the closed-testing build (same package and key) talks to the development API and would open production links against it.
+4. **Sentry for production: done 2026-11-27.** The prod build reports to `meetifyy`/`meetifyy-android` (DSN checked); `upload_symbols.sh` now uses the `meetifyy` token in `local/sentry-release.env` for prod only (8b35194b; token checked read-only). The launch build uploads its symbols itself.
 5. **G1/G3**: the redesigned opening and auth screens have no recorded sign-off.
 
 **Known, not blocking**: `parseMeetifyyPostLink` treats a pasted `dev.meetifyy.app` post link as in-app in production builds (it opens as "not found"); cosmetic.
