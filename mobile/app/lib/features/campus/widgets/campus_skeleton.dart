@@ -1,77 +1,131 @@
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// Skeletons for Campus Hub, Student Directory grid, and College Picker grid.
+import '../../../core/system_ui/system_bars.dart';
+import 'campus_style.dart';
+
+/// The Campus hub while it loads (redesign, 2026-11-27): the same shapes,
+/// sizes and places as the real page. The crimson top box (joined to the
+/// screen edges, 24 px bottom corners) holds translucent white placeholders
+/// for the title, + button, "You may know" and five faces; below, on the page
+/// background, the 2 x 2 tiles, "Up next" and one poster card.
 class CampusHubSkeleton extends StatelessWidget {
   const CampusHubSkeleton({super.key});
 
+  static const double _face = 60;
+
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-    return ListView(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
-      children: [
-        Container(
-          color: const Color(0xFF8F0C13),
-          padding: EdgeInsets.fromLTRB(16, topInset + 14, 16, 12),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Skeleton(width: 210, height: 28, radius: 8),
-              SizedBox(height: 14),
-              Row(
-                children: [
-                  Skeleton(width: 108, height: 34, radius: 999),
-                  SizedBox(width: 10),
-                  Skeleton(width: 88, height: 34, radius: 999),
-                  SizedBox(width: 10),
-                  Skeleton(width: 96, height: 34, radius: 999),
-                ],
+    final colors = context.colors;
+    final padding = MediaQuery.paddingOf(context);
+    return ColoredBox(
+      color: CampusPalette.page(colors),
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: padding.bottom + 24),
+        children: [
+          SystemBarsRegion(
+            dark: true,
+            child: Container(
+              decoration: const BoxDecoration(
+                color: CampusPalette.crimson,
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
               ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Skeleton.text(width: 140, height: 20),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (var i = 0; i < 4; i++)
-                    const Column(
+              padding: EdgeInsets.fromLTRB(16, padding.top + 10, 16, 20),
+              child: SkeletonColors(
+                base: const Color(0x29FFFFFF),
+                band: const Color(0x40FFFFFF),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Title and the + button.
+                    const SizedBox(
+                      height: 44,
+                      child: Row(
+                        children: [
+                          Skeleton(width: 190, height: 30, radius: 10),
+                          Spacer(),
+                          Skeleton.circle(size: 44),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    // "You may know" and the Directory pill.
+                    const Row(
                       children: [
-                        Skeleton.circle(size: 76),
-                        SizedBox(height: 8),
-                        Skeleton.text(width: 56, height: 11),
+                        Skeleton(width: 112, height: 18, radius: 6),
+                        Spacer(),
+                        Skeleton(width: 92, height: 32, radius: 999),
                       ],
                     ),
-                ],
+                    const SizedBox(height: 12),
+                    // Five faces with their names.
+                    Row(
+                      children: [
+                        for (var i = 0; i < 5; i++) ...[
+                          if (i > 0) const SizedBox(width: 12),
+                          const SizedBox(
+                            width: _face + 4,
+                            child: Column(
+                              children: [
+                                Skeleton.circle(size: _face),
+                                SizedBox(height: 6),
+                                Skeleton(width: 40, height: 11, radius: 4),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              const Skeleton(width: double.infinity, height: 42, radius: 12),
-              const SizedBox(height: 20),
-              const Skeleton.text(width: 190, height: 20),
-              const SizedBox(height: 10),
-              const Skeleton(width: double.infinity, height: 85, radius: 16),
-              const SizedBox(height: 20),
-              const Skeleton.text(width: 160, height: 20),
-              const SizedBox(height: 10),
-              const Row(
-                children: [
-                  Skeleton(width: 215, height: 280, radius: 16),
-                  SizedBox(width: 14),
-                  Expanded(child: Skeleton(height: 280, radius: 16)),
-                ],
-              ),
-            ],
+            ),
           ),
-        ),
-      ],
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The four tiles, at the real tiles' height and gaps.
+                Row(
+                  children: [
+                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                    SizedBox(width: 10),
+                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                  ],
+                ),
+                SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                    SizedBox(width: 10),
+                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                  ],
+                ),
+                SizedBox(height: 10),
+                // "Up next" and its arrow.
+                SizedBox(
+                  height: 36,
+                  child: Row(
+                    children: [
+                      Skeleton(width: 100, height: 24, radius: 8),
+                      Spacer(),
+                      Skeleton.circle(size: 36),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 12),
+                // One 4:5 poster card, 220 wide, as on the hub.
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Skeleton(width: 220, height: 275, radius: 24),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

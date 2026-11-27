@@ -93,8 +93,8 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
           child: CustomPaint(
             painter: _SkeletonPainter(
               sweep: _sweep,
-              base: dark ? Skeleton._baseDark : Skeleton._baseLight,
-              band: Color.fromRGBO(255, 255, 255, dark ? 0.15 : 0.6),
+              base: SkeletonColors.maybeOf(context)?.base ?? (dark ? Skeleton._baseDark : Skeleton._baseLight),
+              band: SkeletonColors.maybeOf(context)?.band ?? Color.fromRGBO(255, 255, 255, dark ? 0.15 : 0.6),
               animate: !_reduced,
             ),
           ),
@@ -331,4 +331,19 @@ class ProfilePreviewSkeleton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tints the skeletons below it, for placeholders on a coloured surface
+/// (translucent white on a crimson top box) where the slate ones would
+/// look grey and wrong. Without it skeletons use their usual colours.
+class SkeletonColors extends InheritedWidget {
+  const SkeletonColors({super.key, required this.base, required this.band, required super.child});
+
+  final Color base;
+  final Color band;
+
+  static SkeletonColors? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SkeletonColors>();
+
+  @override
+  bool updateShouldNotify(SkeletonColors old) => old.base != base || old.band != band;
 }

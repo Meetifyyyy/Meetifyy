@@ -28,6 +28,18 @@ abstract final class CampusPalette {
 
   static Color cycle(int index) => rotation[index % rotation.length];
 
+  /// Rings for the faces on the crimson top box: warm gold, white, peach,
+  /// mint and sky, each reading cleanly on crimson (the tile pastels clash).
+  static const List<Color> ringsOnCrimson = [
+    Color(0xFFFFC83D),
+    Color(0xFFFFFFFF),
+    Color(0xFFFFB199),
+    Color(0xFF7EE2B8),
+    Color(0xFF8FD3FF),
+  ];
+
+  static Color ringOnCrimson(int index) => ringsOnCrimson[index % ringsOnCrimson.length];
+
   /// The page behind everything.
   static Color page(MeetifyyColors c) => c.isDark ? const Color(0xFF000000) : const Color(0xFFF2F2EF);
 
