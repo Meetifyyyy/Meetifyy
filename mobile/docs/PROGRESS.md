@@ -36,9 +36,9 @@ Audit of the Flutter app against the Capacitor app before cutover. Commits
 - Feed video (12903e87): the loading skeleton under a playing video without a poster ticked every frame (regression of 8318c78c, which broke `media_viewer_test`).
 - Docs: README, docs/README, 04-structure rewritten as built; 06-roadmap retired into 00-guidelines.
 
-**Blocking production (owner-held, cannot be done from this machine)**
+**Blocking production (owner-held, cannot be done from this machine; item 1 now done)**
 
-1. **Push end to end.** Unblocked 2026-11-27 (D-110): the dev flavour is `app.meetifyy.dev` with the meetifyy-dev Firebase file, installed over the Capacitor DEV APP (sign-in carried over, dev App Links verified). Waiting for the owner: allow notifications in the app, then receive a real message from another account.
+1. **Push end to end.** Unblocked 2026-11-27 (D-110): the dev flavour is `app.meetifyy.dev` with the meetifyy-dev Firebase file, installed over the Capacitor DEV APP (sign-in carried over, dev App Links verified). **Verified by the owner on 2026-11-27:** notifications allowed in the app, a real message from another account arrived as a push on the I2208. Done.
 2. **Update in place through Play.** The installed `app.meetifyy` 1.1 (2) came from Play and is signed with Play's app-signing key, so a local build cannot install over it. The real test is a closed or internal track upload (cutover plan, step 1).
 3. **App Links on meetifyy.app** list no fingerprint (`frontend/app-links.json`), for Capacitor and Flutter alike: add the Play app-signing SHA-256 from the Play Console.
 4. **Sentry for production**: a `meetifyy` org token to upload the prod symbols (they are kept locally).
