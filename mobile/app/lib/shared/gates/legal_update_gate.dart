@@ -316,37 +316,33 @@ class _LegalUpdateGateState extends ConsumerState<LegalUpdateGate> {
       child: ColoredBox(
         color: colors.bgWhite,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            viewPadding.top + 20,
-            24,
-            viewPadding.bottom + 20,
-          ),
+          // The reader's header sits where every other page's does (10 in,
+          // 8 below the status bar); its text keeps the 24 px margin.
+          padding: readingDoc != null
+              ? EdgeInsets.fromLTRB(10, viewPadding.top + 8, 10, viewPadding.bottom + 20)
+              : EdgeInsets.fromLTRB(24, viewPadding.top + 20, 24, viewPadding.bottom + 20),
           child: readingDoc != null
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
+                        // The app's glass back button.
                         Pressable(
                           onTap: () => setState(() => _readingVersionId = null),
                           semanticLabel: 'Back to the summary',
-                          child: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: colors.bgSoft,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: MeetifyyIcon(
-                              MeetifyyIcons.chevronLeft,
-                              size: 18,
-                              color: colors.textMain,
+                          pressedScale: 0.94,
+                          child: SizedBox.square(
+                            dimension: 36,
+                            child: GlassSurface(
+                              shape: GlassShape.circle,
+                              child: Center(
+                                child: MeetifyyIcon(MeetifyyIcons.chevronLeft, size: 20, color: colors.textMain),
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             readingDoc.title.isNotEmpty
@@ -366,6 +362,7 @@ class _LegalUpdateGateState extends ConsumerState<LegalUpdateGate> {
                     const SizedBox(height: 16),
                     Expanded(
                       child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         child: Text(
                           formatLegalHtmlAsText(readingDoc.content).isNotEmpty
                               ? formatLegalHtmlAsText(readingDoc.content)
