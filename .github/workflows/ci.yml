@@ -350,6 +350,59 @@ jobs:
           bytes=$(find dist-mobile -type f -printf '%s\n' | paste -sd+ | bc)
           echo "dist-mobile: $bytes bytes ($((bytes / 1024)) KiB)"
 
+  # The Flutter app in mobile/ that replaces the Capacitor shell. Static checks
+  # and every test; no build, because a build needs the git-ignored flavour
+  # config and Firebase files, and release bundles are built and signed on the
+  # owner's machine (mobile/tool/release/build_release.sh), never here. Two of
+  # the tests read web files (frontend/src/styles/variables.css,
+  # frontend/public/icons/) to prove the tokens and badge match the website,
+  # so this job needs the whole checkout, not just mobile/.
+  flutter:
+    name: flutter
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read the pinned Flutter version
+        id: pin
+        run: echo "version=$(tr -d '[:space:]' < .flutter-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.pin.outputs.version }}
+          cache: true
+
+      - name: Resolve the workspace
+        run: flutter pub get
+
+      - name: Analyze (zero infos)
+        run: dart analyze --fatal-infos app packages
+
+      # Import boundaries, test conventions (usePhone()) and code rules
+      # (idempotency keys, no insecure Random on ids) — mobile/docs/00-guidelines.md.
+      - name: Workspace rules
+        run: dart run tool/check_imports.dart
+
+      - name: Package tests
+        run: |
+          for p in meetifyy_api meetifyy_realtime meetifyy_ui; do
+            echo "::group::$p"
+            (cd "packages/$p" && flutter test --reporter=expanded) || exit 1
+            echo "::endgroup::"
+          done
+
+      - name: App tests
+        working-directory: mobile/app
+        run: flutter test
+
   admin-frontend:
     name: admin-frontend
     runs-on: ubuntu-latest
@@ -389,7 +442,7 @@ jobs:
   validate:
     name: validate
     runs-on: ubuntu-latest
-    needs: [backend, frontend, mobile, admin-frontend]
+    needs: [backend, frontend, mobile, flutter, admin-frontend]
     # Runs even when a dependency fails, so the required check reports a real
     # failure instead of being skipped — a skipped required check reads as
     # pending forever.
@@ -401,10 +454,12 @@ jobs:
           echo "backend:        ${{ needs.backend.result }}"
           echo "frontend:       ${{ needs.frontend.result }}"
           echo "mobile:         ${{ needs.mobile.result }}"
+          echo "flutter:        ${{ needs.flutter.result }}"
           echo "admin-frontend: ${{ needs['admin-frontend'].result }}"
           if [ "${{ needs.backend.result }}" != "success" ] \
             || [ "${{ needs.frontend.result }}" != "success" ] \
             || [ "${{ needs.mobile.result }}" != "success" ] \
+            || [ "${{ needs.flutter.result }}" != "success" ] \
             || [ "${{ needs['admin-frontend'].result }}" != "success" ]; then
             echo "::error::One or more app checks did not succeed."
             exit 1
