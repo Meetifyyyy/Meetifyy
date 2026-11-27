@@ -809,8 +809,11 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
           loadingOlder: msgState.loadingOlder,
           highlightedMessageId: msgState.highlightedMessageId,
           highlightPulseEpoch: msgState.highlightPulseEpoch,
-          // 72 is the plain composer's clearance; a taller one pushes it up.
-          bottomClearance: kb + bottomInset + math.max(72.0, composer + 12),
+          // The composer sits on the keyboard or on the nav bar, whichever is
+          // higher (KeyboardLift), never on both: adding them left a nav-bar
+          // gap under the newest message while typing. 72 is the plain
+          // composer's clearance; a taller one (reply dock, lines) pushes it.
+          bottomClearance: math.max(kb, bottomInset) + math.max(72.0, composer + 12),
           topClearance: topClearance,
           swipeEnabled: canSend,
           online: online,

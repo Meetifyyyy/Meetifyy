@@ -113,6 +113,12 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   String? _draftScopeLoaded;
   DraftsStore? _cachedDraftsStore;
   String? _cachedUserId;
+  /// Where a touch outside the composer went down (see the TapRegion).
+  Offset? _outsideDown;
+
+  /// When the composer last took focus on purpose (a reply).
+  DateTime? _focusRequestedAt;
+
   double _lastKeyboardInset = 0.0;
 
   @override
@@ -160,7 +166,9 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     }
     if (oldWidget.replyingTo == null && widget.replyingTo != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusNode.requestFocus();
+        if (!mounted) return;
+        _focusRequestedAt = DateTime.now();
+        _focusNode.requestFocus();
       });
     }
   }
@@ -424,7 +432,12 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         : const Color(0x1C0F172A);
 
     final kbInset = KeyboardInset.of(context);
-    if (kbInset <= 0 && _lastKeyboardInset > 0 && _focusNode.hasFocus) {
+    // The keyboard was closed by the system (Back): drop focus. Not within a
+    // moment of focusing on purpose (a reply), when an earlier close may
+    // still be finishing and would close the keyboard straight away again.
+    final justFocused = _focusRequestedAt != null &&
+        DateTime.now().difference(_focusRequestedAt!) < const Duration(milliseconds: 800);
+    if (kbInset <= 0 && _lastKeyboardInset > 0 && _focusNode.hasFocus && !justFocused) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _focusNode.hasFocus) {
           _focusNode.unfocus();
@@ -545,8 +558,15 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         _textLength >= _messageLengthWarnThreshold;
     final atCharLimit = _textLength >= _maxMessageLength;
 
+    // Only a real tap outside closes the keyboard: finger down and up with
+    // little movement. Swiping a message to reply, or a scroll, keeps it
+    // (the list closes it itself when dragged).
     return TapRegion(
-      onTapOutside: (_) {
+      onTapOutside: (down) => _outsideDown = down.position,
+      onTapUpOutside: (up) {
+        final start = _outsideDown;
+        _outsideDown = null;
+        if (start == null || (up.position - start).distance > 12) return;
         if (_focusNode.hasFocus) {
           _focusNode.unfocus();
         }

@@ -845,9 +845,30 @@ void main() {
           matching: find.byType(SwipeToReply),
         )
         .first;
+    // Typing with the keyboard open when the swipe starts.
+    final composerField = find.descendant(of: find.byType(ChatInputBar), matching: find.byType(EditableText)).first;
+    await tester.tap(composerField);
+    await tester.pumpAndSettle();
+    final composerFocus = tester.widget<EditableText>(composerField).focusNode;
+    expect(composerFocus.hasFocus, isTrue);
+    usePhone(tester, top: 30, bottom: 48, keyboard: 300); // as the system reports an open keyboard
+    await tester.pumpAndSettle();
+
     final clearanceBefore = tester.widget<MessageList>(find.byType(MessageList)).bottomClearance;
+    // Every moment the composer loses focus closes the keyboard; the reply
+    // then reopens it (the down-up-down bounce). Count losses, not the end.
+    var focusLosses = 0;
+    void onFocus() {
+      if (!composerFocus.hasFocus) focusLosses++;
+    }
+
+    composerFocus.addListener(onFocus);
     await tester.drag(incomingSwipe, const Offset(80, 0));
     await tester.pumpAndSettle();
+    composerFocus.removeListener(onFocus);
+    // The swipe is not a tap outside the composer: the keyboard stays.
+    expect(focusLosses, 0, reason: 'swiping to reply never drops the keyboard');
+    expect(composerFocus.hasFocus, isTrue);
     expect(find.byType(ComposerReplyBar), findsOneWidget);
     expect(find.text('Replying to Alice Verma'), findsOneWidget);
     // The list (and its jump-to-latest button) clears the reply dock: no
@@ -857,11 +878,16 @@ void main() {
     final clearanceWithReply = tester.widget<MessageList>(find.byType(MessageList)).bottomClearance;
     expect(clearanceWithReply, greaterThan(clearanceBefore));
     expect(clearanceWithReply, greaterThanOrEqualTo(screenH - dockTop));
+    // ...and no more: the keyboard and the nav bar are not both added (that
+    // left a 48 px gap under the newest message while typing).
+    expect(clearanceWithReply, lessThan(screenH - dockTop + 20));
 
     await tester.tap(find.bySemanticsLabel('Cancel reply'));
     await tester.pumpAndSettle();
     expect(find.byType(ComposerReplyBar), findsNothing);
     expect(tester.widget<MessageList>(find.byType(MessageList)).bottomClearance, clearanceBefore);
+    usePhone(tester, top: 30, bottom: 48);
+    await tester.pumpAndSettle();
 
     // Tapping DM chat header opens ChatDetailsScreen (not user profile).
     await tester.tap(find.bySemanticsLabel(RegExp('Open chat details')));
