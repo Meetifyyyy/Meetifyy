@@ -148,7 +148,7 @@
       "brace-expansion": "^1.1.12"
     },
     "fast-uri": "^3.1.5",
-    "multer": "^2.3.1",
+    "multer": "^2.5.0",
     "proxy-addr": "^2.0.8",
     "undici": "^7.30.1"
   },
