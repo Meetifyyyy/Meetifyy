@@ -3,11 +3,50 @@
 Updated after every meaningful step. "Done" means implemented **and** verified
 as defined in [00-guidelines.md](00-guidelines.md) §5, with the evidence noted.
 
-**Current state (2026-11-25):** P0–P11 built; P1 and P2 closed; the P0–P11 review and its fixes, and a comparison with the Capacitor DEV app on the I2208, are in "Review of P0–P11 and its fixes" below (424 app and 83 API tests, analyzer and workspace rules clean, no overflow at 1.3x or 2.0x). P12 (including R8) waits for the owner.
+**Current state (2026-11-27):** see "Migration readiness" below. **Earlier (2026-11-25):** P0–P11 built; P1 and P2 closed; the P0–P11 review and its fixes, and a comparison with the Capacitor DEV app on the I2208, are in "Review of P0–P11 and its fixes" below (424 app and 83 API tests, analyzer and workspace rules clean, no overflow at 1.3x or 2.0x). P12 (including R8) waits for the owner.
 
 **Earlier state (2026-11-24):** P4 Home and posts is **Done (G4 signed off)**, P5 Profile and social graph is built/installed (waiting for G5 review), **P6 Messages** is implemented and verified (G6a & G6b), **P7 Notifications, search, push, and links** is installed on the I2208 (waiting for G7 review), and **P8 Communities** is implemented, deep-dive parity-audited against Capacitor, and verified across tests and profile APK build (on-device G8 check pending USB phone reconnection). P8 wires: `CommunitiesApi` + `community_models.dart` (`isJoined` defaulting `false` unless explicitly true / member role inferred, `mine()` stamping `isJoined: true`, `CommunityDetail.memberCount` fallback), `community_meta.dart` (ZWJ-safe normalizer, 32 exact categories, 26 exact multi-hue gradients, `tileColors` `#rgb` / pale-accent / linear-gradient parser, `formatMemberCount` 999,950 threshold, `sortCommunityMembers` with `ownerId` + sentinel, native `PictureRecorder` initial-avatar PNG generator), `MyCommunitiesController`, `ExploreCommunitiesController`, `CommunitySearchController`, `CommunityJoinController`, `CommunityDetailController` (`domainEvent` unwrapping, direct-only `community:moderator_promoted` deduplication, `meetify_muted_communities` persistence + logout reset, `publicUrl` media linking, `postsError` & 4xx `NotFoundState`), `CommunitiesScreen`, `CommunitySearchScreen`, `CommunityDetailScreen`, `CommunityAboutPage`, all 5 P8 sheets (`CreateCommunitySheet`, `CommunityAdminSheet`, `CommunityMembersSheet`, `ModeratorWelcomeSheet`, `PromoteModeratorSheet`), `ShareCommunitySheet` / `ForwardSheet` parity updates, `HomeCommunitiesStrip`, `AppShell` & `NavChrome` depth-1 scroll hide. Verified: 67 API tests, 363 app tests, zero analyzer infos/errors, workspace rules (`341` source files / `81` test files, 0 violations), `app-dev-profile.apk` (125.0 MB) installed & verified live on `10BD5708Z6000TG`.
 
 ---
+
+## Migration readiness (final audit, 2026-11-27)
+
+Audit of the Flutter app against the Capacitor app before cutover. Commits
+12903e87, 9d3524ab, 7a19db63, affc0a6c (development, not pushed).
+
+**Verified**
+
+| Area | Result |
+|---|---|
+| Static checks | `dart analyze --fatal-infos app packages`: no issues. `check_imports` / `check_tests` / `check_code`: 496 files, no violations. |
+| Tests | App 598 (every folder, capped, `--concurrency=1`), API 86, realtime 22, UI 138: all pass. Text-scale sweep of the changed areas at 1.3x and 2.0x: no overflow. |
+| Route parity | Every route of `App.jsx` exists, except dev previews and `/reset-password` (the email link is not an App Link path, so it opens on the website for the Capacitor app too). |
+| Overlays and gates | Update, legal, suspension, deletion, verification, verified welcome, profile completion, offline, island, toasts, media viewer present. The sign-out cover was missing: added (below). |
+| Manifest | Permissions, App Link paths, push defaults, FileProvider, Instagram query equal to the Capacitor manifest; backup and data-extraction rules identical. Push channels match the server's four. |
+| Firebase | `src/prod/google-services.json` moved from the Capacitor release build (meetifyy-prod, `app.meetifyy`); playtest file already present (meetifyy-dev). Both git-ignored. |
+| Prod config | `app/config/prod.json` written from `frontend/.env.production` (10/10 keys, values not printed). |
+| Prod release bundle | `tool/release/build_release.sh prod` at affc0a6c: `app-prod-release.aab`, `app.meetifyy` 2.0.0 (3), not debuggable, links `meetifyy.app`, Firebase `meetifyy-prod` only, Dart code names `api.meetifyy.app` and never `dev-api`; signed with the same upload key (SHA-256 B6:E0:CD:C0:…) as every Capacitor Play upload; `jar verified`; no DWARF in `libapp.so`. Symbols kept in `app/build/symbols/prod-affc0a6c5824` (not uploaded: no `meetifyy` Sentry token). |
+| Version code | 3, above Capacitor's 2. The owner confirmed (2026-11-27) that the 2026-11-26 playtest bundle (also 3) was not uploaded. Play accepts each code once: whichever track gets 3 first, the next upload needs 4. |
+| On the I2208 | Mock profile build (`app.meetifyy.flutter.mock`): sign-in, Settings, a double tap on Log Out: one revocation, the cover, then Login (screen recording). |
+| CI | New `flutter` job in `.github/workflows/ci.yml` (analyzer, rules, all tests on the pinned SDK), part of `validate`. Not yet run on GitHub (nothing pushed). |
+
+**Fixed in this audit**
+
+- Sign-out parity (9d3524ab): the "Logging out" cover, 2.5 s server cap, one sign-out at a time, /login after (it went to the opening screen and remembered /settings for the next user).
+- Feed video (12903e87): the loading skeleton under a playing video without a poster ticked every frame (regression of 8318c78c, which broke `media_viewer_test`).
+- Docs: README, docs/README, 04-structure rewritten as built; 06-roadmap retired into 00-guidelines.
+
+**Blocking production (owner-held, cannot be done from this machine)**
+
+1. **Push end to end is unverified on Flutter.** The dev flavour's id (`app.meetifyy.flutter.dev`) has no Firebase registration; the meetifyy-dev file registers `app.meetifyy.dev`. Verifying needs either the id switch (replaces the Capacitor DEV app on the phone; the sign-in carries over) or a playtest install from Play.
+2. **Update in place through Play.** The installed `app.meetifyy` 1.1 (2) came from Play and is signed with Play's app-signing key, so a local build cannot install over it. The real test is a closed or internal track upload (cutover plan, step 1).
+3. **App Links on meetifyy.app** list no fingerprint (`frontend/app-links.json`), for Capacitor and Flutter alike: add the Play app-signing SHA-256 from the Play Console.
+4. **Sentry for production**: a `meetifyy` org token to upload the prod symbols (they are kept locally).
+5. **G1/G3**: the redesigned opening and auth screens have no recorded sign-off.
+
+**Known, not blocking**: `parseMeetifyyPostLink` treats a pasted `dev.meetifyy.app` post link as in-app in production builds (it opens as "not found"); cosmetic.
+
+**Capacitor removal: not done.** The cutover plan removes it after the production rollout (step 6), and the items above are not verified. What it touches when it happens: `frontend/android`, `frontend/ios`, `capacitor.config.json`, `src/mobile/`, `src/platform/capacitor/`, 39 files with `IS_MOBILE_BUILD` branches, `vite.mobile.config.js`, `index.mobile.html`, `scripts/build-apk.mjs` and `check-mobile-bundle.mjs`, the CI `mobile` job, and the Capacitor packages. It must keep `frontend/src/styles/variables.css` and `frontend/public/icons/` (Flutter tests read them), `sentry-cli` in `frontend/node_modules` (symbol upload), the backend version gate and session import paths (installed Capacitor apps keep calling them), and the mock API in `mobile/tool/parity/web_reference/`. The dev Firebase file moves to `src/dev/` with the id switch to `app.meetifyy.dev`.
 
 ## Phase overview
 

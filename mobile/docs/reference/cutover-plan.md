@@ -23,7 +23,8 @@ and what each step needs. Nothing here is automatic: every outward step
    produced fresh, never copied from development).
 2. `app/android/app/src/prod/google-services.json` from the **meetifyy-prod**
    Firebase project (the release build stops without it,
-   `checkPushConfigProdRelease`).
+   `checkPushConfigProdRelease`). **On this machine since 2026-11-27**, moved
+   from the Capacitor release build; `app/config/prod.json` likewise.
 3. `local/keystore/release.properties` and the keystore (already on this
    machine for the playtest bundle).
 4. For symbol upload: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` (`meetifyy` for
