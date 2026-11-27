@@ -149,26 +149,12 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
             SettingsListRow(
               icon: MeetifyyIcons.mail,
               label: loginEmail.isNotEmpty ? loginEmail : 'Not set',
-              description: 'You sign in with this address',
+              // One line instead of a separate note box.
+              description: sameAsCollege
+                  ? 'Your college email. Add a personal one to keep access after graduating.'
+                  : 'Used to sign in',
               showChevron: false,
             ),
-            if (sameAsCollege && !_changingPersonal)
-              Container(
-                margin: const EdgeInsets.fromLTRB(settingsGutter, 0, settingsGutter, 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colors.isDark ? const Color(0xFF303033) : colors.bgSoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'This is your college email. Add a personal email so you keep your account after you graduate.',
-                  style: MeetifyyFonts.interStyle(
-                    size: 12.8,
-                    height: 1.45,
-                    color: colors.textMain,
-                  ),
-                ),
-              ),
             const SettingsRowDivider(inset: false),
             if (_changingPersonal && personalUntil == null)
               Padding(
@@ -193,8 +179,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
               SettingsListRow(
                 icon: MeetifyyIcons.clock,
                 label: 'Change sign-in email',
-                description:
-                    'For account security, you can change this again on ${formatEligibleDate(personalUntil)}',
+                description: 'Available again on ${formatEligibleDate(personalUntil)}',
                 showChevron: false,
                 disabled: true,
               )
@@ -202,7 +187,6 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
               SettingsListRow(
                 icon: sameAsCollege ? MeetifyyIcons.plus : MeetifyyIcons.pencil,
                 label: sameAsCollege ? 'Add personal email' : 'Change sign-in email',
-                description: "We'll send a code to the new address",
                 onTap: () => setState(() => _changingPersonal = true),
               ),
           ],
@@ -216,42 +200,15 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
                 label: (collegeEmail != null && collegeEmail.isNotEmpty)
                     ? collegeEmail
                     : 'Verified',
-                description: collegeName,
+                description: '$collegeName · Verified',
                 showChevron: false,
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color.fromRGBO(16, 185, 129, 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const MeetifyyIcon(
-                        MeetifyyIcons.checkCircle2,
-                        size: 13,
-                        color: Color(0xFF10B981),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Verified',
-                        style: MeetifyyFonts.interStyle(
-                          size: 11.8,
-                          weight: FontWeight.w700,
-                          color: const Color(0xFF10B981),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
               const SettingsRowDivider(),
               if (collegeUntil != null)
                 SettingsListRow(
                   icon: MeetifyyIcons.clock,
                   label: 'Change college email',
-                  description:
-                      'For account security, you can change this again on ${formatEligibleDate(collegeUntil)}',
+                  description: 'Available again on ${formatEligibleDate(collegeUntil)}',
                   showChevron: false,
                   disabled: true,
                 )
@@ -259,7 +216,6 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
                 SettingsListRow(
                   icon: MeetifyyIcons.refreshCw,
                   label: 'Change college email',
-                  description: 'Verify a different address on the Campus page',
                   onTap: () => widget.onNavigate('${Routes.campus}?verify=change'),
                 ),
               const SettingsRowDivider(),
@@ -282,8 +238,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
               SettingsListRow(
                 icon: MeetifyyIcons.clock,
                 label: 'Verify your college email',
-                description:
-                    'For account security, you can add one again on ${formatEligibleDate(collegeUntil)}',
+                description: 'Available again on ${formatEligibleDate(collegeUntil)}',
                 showChevron: false,
                 disabled: true,
               ),
@@ -291,7 +246,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
               SettingsListRow(
                 icon: MeetifyyIcons.shieldCheck,
                 label: 'Verify your college email',
-                description: 'Opens your college directory, events and communities',
+                description: 'Unlocks Campus',
                 onTap: () => widget.onNavigate(Routes.campus),
               ),
             ],
@@ -300,7 +255,7 @@ class _EmailPanelState extends ConsumerState<EmailPanel> {
         Padding(
           padding: const EdgeInsets.fromLTRB(settingsGutter + 4, 4, settingsGutter + 4, 8),
           child: Text(
-            "Your college email opens Campus. It isn't used to sign in unless it's also your sign-in email. For account security, each email can be changed once every 30 days.",
+            'Each email can be changed once every 30 days.',
             style: MeetifyyFonts.interStyle(
               size: 12.4,
               height: 1.5,

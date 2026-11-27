@@ -247,7 +247,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
     _layoutKey = '${MediaQuery.sizeOf(context).width}|${scaler.scale(100)}|$collegeName|$isCampusRep|${padding.top}';
     final cached = _heightCache[_layoutKey];
     // Exact for a one-line college name: 12 + the 44 px create button + 14.
-    final headerHeight = _measuredHeaderHeight ?? cached?.$1 ?? (padding.top + 70.0);
+    final headerHeight = _measuredHeaderHeight ?? cached?.$1 ?? (padding.top + 68.0);
     final nameGrowth = MeetifyyFonts.scaledLine(scaler, size: 12, height: 1.2) - 12 * 1.2;
     final peopleHeight = _measuredPeopleHeight ?? cached?.$2 ?? (152.0 + nameGrowth);
 
@@ -316,7 +316,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                       child: ClipRRect(
                         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_topBoxRadius)),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 6, 14, 20),
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
                           child: _PeopleRow(
                             people: suggestedUsers,
                             // Not fetched yet counts as loading, so the row never

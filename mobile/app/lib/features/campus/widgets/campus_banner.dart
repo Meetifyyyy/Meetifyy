@@ -62,7 +62,9 @@ class CampusBannerHeader extends StatelessWidget {
     final resolvedBottomPadding = bottomPadding ?? (child != null ? 20.0 : 14.0);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, topInset + 12, 14, resolvedBottomPadding),
+      // The same geometry as Crew's top box (16 in, 10 below the status bar),
+      // so the corner button stays put when switching tabs.
+      padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, resolvedBottomPadding),
       // Joined to the top and both sides of the screen; only the bottom is rounded.
       decoration: BoxDecoration(
         color: CampusPalette.crimson,

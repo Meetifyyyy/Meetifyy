@@ -142,16 +142,37 @@ class _AppShellState extends ConsumerState<AppShell> {
         onComponentLab: ref.read(devToolsProvider) ? () => unawaited(context.openPage<void>(Routes.devLab)) : null,
       );
 
+  /// The tab a page jumped here from (Campus "Activities" opens Crew):
+  /// Back returns there before Home. A nav-bar tap clears it.
+  int? _returnTab;
+  int? _lastIndex;
+  bool _tabTapped = false;
+
+  void _trackTab(int index) {
+    final last = _lastIndex;
+    if (last != null && last != index) {
+      _returnTab = _tabTapped || index == 0 ? null : last;
+    }
+    _tabTapped = false;
+    _lastIndex = index;
+  }
+
   @override
   Widget build(BuildContext context) {
     final shell = widget.navigationShell;
     final index = shell.currentIndex;
+    _trackTab(index);
     return PopScope(
       canPop: index == 0 && !_drawer.isOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_drawer.isOpen) {
           _drawer.close();
+        } else if (_returnTab != null) {
+          final back = _returnTab!;
+          _returnTab = null;
+          _tabTapped = true; // A return is not a new jump.
+          shell.goBranch(back);
         } else {
           shell.goBranch(0);
         }
@@ -171,6 +192,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   // tab's path (pages above the tabs are popped by the change).
                   // Re-tapping the already-active Home tab scrolls Home to top.
                   onTab: (tab) {
+                    _tabTapped = true;
                     if (tab == 0 && index == 0) {
                       ref.read(feedTopProvider.notifier).request();
                       return;
