@@ -30,6 +30,7 @@ const _user = {'id': 'u1', 'username': 'sam', 'displayName': 'Sam'};
 
 void main() {
   late _Adapter adapter;
+  late ProviderContainer container;
 
   Future<ProviderContainer> pumpSignedIn(WidgetTester tester) async {
     final dir = Directory.systemTemp.createTempSync('sign_out_cover_');
@@ -74,6 +75,7 @@ void main() {
       ],
     );
     addTearDown(c.dispose);
+    container = c;
     await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const MeetifyyApp()));
     await tester.pumpAndSettle();
     c.read(appRouterProvider).go('/settings');
@@ -83,10 +85,19 @@ void main() {
 
   /// Advances the fake clock by [total] in frames, letting the stores' real
   /// file I/O finish between them (it cannot complete inside fake time).
+  ///
+  /// While the flow is clearing (waiting on that I/O) the fake clock does not
+  /// move: real time is given until the clearing ends, up to 2 s, so a slow
+  /// disk (a CI runner) cannot make the cover look stuck. Every timing the
+  /// tests assert (fade, minimum time shown, the 2.5 s server cap) is on the
+  /// fake clock and unaffected.
   Future<void> advance(WidgetTester tester, Duration total) async {
     const step = Duration(milliseconds: 50);
     for (var t = Duration.zero; t < total; t += step) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      for (var i = 0; i < 100 && container.read(signOutFlowProvider) == SignOutPhase.clearing; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      }
       await tester.pump(step);
     }
   }
