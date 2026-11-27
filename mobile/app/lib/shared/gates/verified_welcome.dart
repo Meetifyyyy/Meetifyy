@@ -32,7 +32,8 @@ Future<void> showVerifiedWelcomePreview(BuildContext context) {
     centered: true,
     handle: false,
     drag: false,
-    dismissible: true,
+    // Only Continue on the last slide closes it: not a tap outside, not Back.
+    dismissible: false,
     semanticLabel: 'Your account has been verified',
     style: const DragSheetStyle(dialogRadius: 28, dialogWidth: 460, dialogPadding: EdgeInsets.fromLTRB(24, 28, 24, 24)),
     builder: (sheetContext) => const _VerifiedWelcomeBody(),
@@ -234,19 +235,34 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
             physics: const _SoftPagePhysics(),
             allowImplicitScrolling: true, // the next slide is built ahead
             children: [
-              _slide(
-                context,
-                art: 'verified_badge',
-                title: 'Your account has been verified',
-                body: 'You now have full access to Meetifyy. Swipe to see what just opened up.',
-              ),
-              for (final b in benefits) _slide(context, art: b.art, title: b.title, body: b.body),
-              _slide(
-                context,
-                art: 'verified_all_set',
-                title: "You're all set",
-                body: 'Everything is unlocked. Go say hi to your campus.',
-              ),
+              for (final (i, slide) in [
+                _slide(
+                  context,
+                  art: 'verified_badge',
+                  title: 'Your account has been verified',
+                  body: 'You now have full access to Meetifyy. Swipe to see what just opened up.',
+                ),
+                for (final b in benefits) _slide(context, art: b.art, title: b.title, body: b.body),
+                _slide(
+                  context,
+                  art: 'verified_all_set',
+                  title: "You're all set",
+                  body: 'Everything is unlocked. Go say hi to your campus.',
+                ),
+              ].indexed)
+                // The slide being left shrinks and fades; the one coming in
+                // grows and fades in, both tied to the swipe.
+                AnimatedBuilder(
+                  animation: _pages,
+                  child: slide,
+                  builder: (context, child) {
+                    final d = (_page - i).abs().clamp(0.0, 1.0);
+                    return Opacity(
+                      opacity: 1 - 0.65 * d,
+                      child: Transform.scale(scale: 1 - 0.14 * d, child: child),
+                    );
+                  },
+                ),
             ],
           ),
         ),

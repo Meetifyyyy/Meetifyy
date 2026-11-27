@@ -398,6 +398,14 @@ void main() {
       expect(find.text('Your account has been verified'), findsOneWidget);
       expect(flags.map[verifiedCelebrationFlagKey('u1')], 'VERIFIED');
 
+      // Only Continue closes it: a tap outside and Back leave it open.
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(PageView), findsOneWidget, reason: 'a tap outside');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PageView), findsOneWidget, reason: 'Back');
+
       // Six slides: Next walks them and the dialog stays open throughout.
       for (var i = 0; i < 5; i++) {
         await tester.tap(find.text('Next'));
