@@ -451,9 +451,13 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
     return const SizedBox.expand(child: Skeleton(radius: 0));
   }
 
-  Widget _buildPoster(MeetifyyColors colors, MediaLoader loader) {
+  /// The poster stays mounted under the playing video (no black frame in a
+  /// transition snapshot). Once the video draws frames ([videoReady]) its
+  /// loading backdrop is fully covered, so the skeleton's shimmer is muted:
+  /// left running it ticked every frame for as long as the video played.
+  Widget _buildPoster(MeetifyyColors colors, MediaLoader loader, {required bool videoReady}) {
     final posterSources = deriveVideoPosterSources(loader, widget.item);
-    final loadingBackdrop = _buildLoadingBackdrop(colors);
+    final loadingBackdrop = TickerMode(enabled: !videoReady, child: _buildLoadingBackdrop(colors));
     if (posterSources.isEmpty) {
       return loadingBackdrop;
     }
@@ -532,7 +536,7 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
         children: [
           // Keep the poster mounted beneath VideoPlayer so a snapshot or
           // SurfaceTexture transition never reveals a solid black frame.
-          _buildPoster(colors, loader),
+          _buildPoster(colors, loader, videoReady: isReady),
           if (isReady && value.size.width > 0 && value.size.height > 0)
             FittedBox(
               fit: BoxFit.cover,
