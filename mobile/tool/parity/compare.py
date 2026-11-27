@@ -13,7 +13,7 @@ Writes <out>/<name>-side.png (Capacitor | Flutter | difference) and prints the
 share of pixels whose largest channel differs by more than --threshold, and
 the rows where differences cluster (the first places to look). A difference is
 a lead, not a verdict: anti-aliasing, a clock, a relative time or a loading
-image all differ legitimately (06-roadmap-and-workflow.md §5).
+image all differ legitimately (mobile/docs/00-guidelines.md §6).
 """
 
 import argparse

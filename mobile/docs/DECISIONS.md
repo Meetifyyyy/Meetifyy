@@ -32,7 +32,7 @@ owner confirms them; the owner's answers of 2026-11-18 accepted the ones marked 
 | D-024 | 2026-11-18 | App Links via `app_links`, same intent filters; one intent parser shared with push. | Same routes. | Proposed |
 | D-025 | 2026-11-18 | `sentry_flutter`, initialised after the first frame, same scrubbing rules, reporting to the **existing Android Sentry project** (its DSN). | Same observability, no start-up cost; owner chose reuse (Q-04). | Accepted (Q-04) |
 | D-026 | 2026-11-18 | Code generation limited to `freezed` and `drift`, scoped `build_runner`. | Speed and memory on a 7 GB machine. | Proposed |
-| D-027 | 2026-11-18 | Workflow: thin visible foundation (P0–P2), then screen by screen with per-screen sign-off and phase gates. | [06](06-roadmap-and-workflow.md) §1. | Proposed |
+| D-027 | 2026-11-18 | Workflow: thin visible foundation (P0–P2), then screen by screen with per-screen sign-off and phase gates. | 06-roadmap-and-workflow.md §1 (retired 2026-11-27; its record is PROGRESS.md). | Proposed |
 | D-028 | 2026-11-18 | Testing: unit, widget, goldens (widths × text scales × themes), device parity rig, `integration_test`; `mocktail`. | [03](03-architecture.md) §17. | Proposed |
 | D-029 | 2026-11-18 | English only; no `gen_l10n` for now. | The app is English-only today. | Proposed |
 | D-030 | 2026-11-18 | Public config through `--dart-define-from-file=config/<flavour>.json` (git-ignored), read only in `core/config/app_config.dart`. | No secrets in the binary; one reader, like `env.ts`. | Proposed |

@@ -5,8 +5,8 @@ import '../../tokens/layout.dart';
 import '../../tokens/shape.dart';
 import '../../tokens/typography.dart';
 
-/// Stands in for a screen that is not built yet (mobile/docs/06-roadmap-and-
-/// workflow.md §4): names the screen, what is missing and the phase that
+/// Stands in for a screen that is not built yet (used only in the Component
+/// Lab since every route was built, P12): names the screen, what is missing and the phase that
 /// delivers it, so navigation, back and transitions can be exercised around it.
 ///
 /// Every route using one is listed in mobile/docs/PROGRESS.md; none may ship

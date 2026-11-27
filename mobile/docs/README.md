@@ -7,20 +7,21 @@ like the current Capacitor **dev** build, with no noticeable difference, while
 using better Flutter-native technology where that changes nothing the user can
 see.
 
-**Status (2026-11-19):** P0 done, P1 built and awaiting the G1 review, P2
-(design system and shared components) nearly done. See [PROGRESS.md](PROGRESS.md).
+**Status (2026-11-27):** every screen is built and P0–P12 are done. The final
+migration audit, with its test results and the items still blocking production
+and the Capacitor removal, is at the top of [PROGRESS.md](PROGRESS.md)
+("Migration readiness").
 
 ## Read in this order
 
 | # | Document | What it answers |
 |---|---|---|
-| 0 | [00-guidelines.md](00-guidelines.md) | The standing rules, the backend compatibility contract, the definition of done |
+| 0 | [00-guidelines.md](00-guidelines.md) | The standing rules, the backend compatibility contract, the definition of done, how parity is verified, this machine's limits |
 | 1 | [01-inventory/](01-inventory/README.md) | Everything the Capacitor app has: screens, components, motion, API, native behaviour |
 | 2 | [02-tech-stack.md](02-tech-stack.md) | Every package and technology choice, with the alternatives and why |
 | 3 | [03-architecture.md](03-architecture.md) | Layers, packages, dependency rules, data flow, session/realtime/caching design |
-| 4 | [04-structure.md](04-structure.md) | The complete planned file tree for `mobile/`, each file mapped to its web source |
+| 4 | [04-structure.md](04-structure.md) | What is where in `mobile/`, as built |
 | 5 | [05-design-system.md](05-design-system.md) | Tokens, typography, icons, theming, motion, responsive and text-scale rules |
-| 6 | [06-roadmap-and-workflow.md](06-roadmap-and-workflow.md) | The recommended workflow, phases, review gates and parity verification method |
 
 ## Living trackers (updated after every meaningful step)
 
@@ -34,7 +35,8 @@ see.
 
 [reference/](reference/): measured numbers and behaviour for what is built —
 `drag-sheet.md`, `menu.md`, `toast.md`, `pull-to-refresh.md`, `keyboard.md`,
-`home-chrome.md`, `login.md`, `auth-pages.md`, `update-gate.md`, `query.md`.
+`home-chrome.md`, `home-and-posts.md`, `login.md`, `auth-pages.md`, `update-gate.md`,
+`query.md`, and `cutover-plan.md` (how the Flutter app replaces the Capacitor app on Play).
 
 ## Conventions used in these docs
 

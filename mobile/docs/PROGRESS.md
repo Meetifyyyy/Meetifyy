@@ -172,7 +172,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Query snapshots, guarded mutations | Done in P4 (D-089) | `FileFeedSnapshotStore`, `FileDraftsStore`, `MutationRegistry`, `LikeSync` |
 | Critical and route error screens | P12, with crash reporting (D-080) | |
 
-## P3 Auth: done (waiting for G3 review)
+## P3 Auth: done (G3 waits for the opening/auth redesign sign-off)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -195,7 +195,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Posts feature (`features/posts/`): single-source `postEntityProvider` + `PostCacheController`, `PostActionsController` (like via `LikeSync`, save via `SerialToggles` + `MutationRegistry`, poll vote with largest-remainder percentages, 12s delete with `"Deleting post…"` overlay), `PostComposer` + `PollEditor` (draft persistence, background media upload up to 6 items, 2–5 poll options, tappable `N/2000` character-limit pill), `PostCard`, `PostActions` (`FadeEarly`), `MediaGrid`, `PollCard`, `LinkPreviewCard`, `PostDetailScreen` + `CommentsSkeleton` + 2-level `CommentTreeView` + `ReplyDock` (`KeyboardLift`), `PublicPostScreen`, bundled Unicode 16.0 `NotoColorEmoji.ttf` | Done (tests + device) | `app/test/features/feed/home_and_posts_test.dart` (12 end-to-end widget tests); verified on the I2208 in dark and light themes; G4 signed off by owner 2026-11-22 |
 | Feed & Saved (`features/feed/`): `HomeFeedController` (snapshot restore + head-only refresh + pagination + `ViewedPostDetector` + `FeedScrollMemory`), `HomeCommunitiesStrip` (`lastPostAt` sort, loading ghost, empty prompt), `HomePostSkeleton`, `HomeScreen` (`/home`), `SavedScreen` (`/saved`, expanded/compact toggle persisted in `LocalFlagsStore`), router wiring (`/saved`, `/post/:id`) | Done (tests + device) | `app/test/features/feed/home_and_posts_test.dart`, `app/test/app/router/app_router_test.dart`; verified on the I2208; G4 signed off 2026-11-22 |
 
-## P5 Profile and social graph: built (waiting for G5 review)
+## P5 Profile and social graph: done (G5 signed off 2026-11-25)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -203,7 +203,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Shared social graph, covers, interests & share: `userProfileCacheProvider`, tri-state `FollowGraphController` (`SerialToggles` + `MutationRegistry` + live session/drawer count sync), `FollowButton` (Follow / Requested / Following + Unfollow confirmation sheet), `showUserListSheet` (Followers/Following tabs + 250 ms debounced server search + `RowSkeleton` + infinite scroll), `CoverImage` (14 native canonical CSS patterns/gradients + R2 photos + local upload preview), `interests_catalog.dart` (140 emojis + 2-row balancer), `showShareProfileSheet` | Done (tests) | `app/test/features/profile/profile_and_social_test.dart`; `dart run tool/check_imports.dart` (235 source / 71 test files, 0 violations) |
 | Profile & Follow Requests screens (`features/profile/`): `ProfileScreen` (`/profile` tab root & `/profile/:username`, collapsing blurred cover header, `showCoverEditorSheet` with 8 patterns + 6 gradients + 3:1 cropped upload, avatar edit via `showAvatarPickerSheet` + 1:1 `showMediaCropper`, balanced academic/interest chips, `Posts`/`Followers`/`Following` stats, private-account lock state, `ProfilePageSkeleton`, paginated user posts, `⋮` menu with Settings / Share / Saved / Report / Block), `FollowRequestsScreen` (`/notifications/follow-requests`, hides `BottomNav`, optimistic Accept/Decline) | Done (tests; installed on I2208 for G5 review) | `app/test/features/profile/profile_and_social_test.dart` (4 end-to-end tests), `app/test/app/router/app_router_test.dart`; full app suite 282/282 passing; `flutter analyze --fatal-infos` clean; real `dev`-API profile APK installed on I2208 (`10BD5708Z6000TG`) |
 
-## P6 Messages: built (waiting for G6a, G6b review)
+## P6 Messages: done (G6a, G6b signed off 2026-11-25)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -211,7 +211,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Native Android voice channel & local persistence (`android/` + `core/`): `VoiceChannel.kt` (`app.meetifyy/voice` AAC `.m4a` `MediaRecorder` + `MediaPlayer` + `PlaybackPriority.voice`), `VoiceRecorderBackend` (`72`-bar `40 ms` amplitude stream), `AudioPlaybackController`, `FileMessagesLocalStore` & `FileOutboxStore` (user-scoped disk stores cleared on sign-out in `SessionController`), `image_upload` metadata/GIF detection | Done (tests) | `app/test/features/messages/messages_domain_and_outbox_test.dart`, `dart run tool/check_imports.dart` (295 source / 75 test files, 0 violations) |
 | G6a & G6b Messages feature (`features/messages/` + wiring): domain utilities (`conversation_url`, `message_preview`, `message_runs`, `unsend_window`, `send_failure`, `group_membership`, `group_settings`, `messaging_eligibility`), durable per-conversation FIFO `OutboxController`, `ConversationsController` (`unreadMessagesCountProvider`, 25 s presence heartbeat, reconnect `message:catchup`, debounced pin/mute), `ChatController`, `VoiceNoteController`, `GroupDetailsController`, `ConversationMediaController`, `GroupInviteController`, `ConversationsScreen`, `ChatScreen` (Spike S4 reversed `MessageList`, `MessageBubble`, `SwipeToReply`, `showMessageContextMenu`, `VoiceMessagePlayer`, `LiveWaveform`, `ChatHeader`, `ChatInputBar` on `KeyboardInset`), `ChatDetailsScreen`, `ChatGalleryScreen`, `GroupSettingsScreen`, `GroupEditScreen`, `GroupChangeOwnerScreen`, `GroupJoinRequestsScreen`, `showGroupInviteSheet`, `GroupInviteRouteScreen`, `showNewMessageSheet`, `showForwardSheet`, `ShareChatsSectionScope` wiring into `ShareSheet`, and `BottomNav` unread counter | Done (tests; installed on I2208 for G6a/G6b review) | `app/test/features/messages/messages_domain_and_outbox_test.dart` (12 tests), `app/test/features/messages/conversations_and_chat_test.dart` (3 end-to-end widget suites), `app/test/app/router/app_router_test.dart`; 321/321 app tests passing; `flutter analyze --fatal-infos` clean; profile APK installed and verified on `10BD5708Z6000TG` |
 
-## P7 Notifications, search, push, links: built (waiting for G7 review)
+## P7 Notifications, search, push, links: done (G7 signed off 2026-11-25; push end to end still unverified, see Migration readiness)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -220,7 +220,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Notifications screen, `NotificationIsland`, and `NotificationBell` (`features/notifications/` + `shared/island/`): `NotificationsController` (`Expando` formatting, `setScreenVisible` read-marking guard, unread-ID batch dedupe, live `notification:new` & invitation realtime sync), `NotificationsScreen` (sliver list, `--page-gradient` background, `changaOneStyle` title, `PushOptInCard`, `FollowRequestsRow`, filter chips, `NotificationTile`, `InvitationTile` w/ `InviteLifecycleController` & isolated cover grayscale + `CalendarBadge`, `loadMore`), `IslandController` & `NotificationIsland` (single-frame reduced-motion layout safety, pointer-listener pause/hold, horizontal swipe fling, inline `groupKey` stacking, `sticky`/custom durations, route dismissal), and `NotificationBell` `badgePop` animation | Done (tests) | `app/test/features/notifications/notifications_test.dart`, `app/test/features/feed/home_header_test.dart`, `app/test/features/profile/profile_and_social_test.dart`; `351/351` app tests passing; `flutter analyze --fatal-infos` clean; `app-dev-profile.apk` (124.0 MB) built & installed on `10BD5708Z6000TG` |
 | Global Search & shared Capacitor parity fixes (`features/search/` + `shared/`): route-scoped `SearchController` (`autoDispose.family`) w/ `postCacheControllerProvider` hydration & `deletedPostIdsProvider` sync, `SearchResultsScreen` (`Discovery`/`People`/`Posts`/`Communities`/`Activities` filter chips, Frame-0 skeleton wait, `OfflineState`, ellipsized recent search chips, IME-safe Empty/Error states), `SearchActivityTile` (90×90 cover + corner `CalendarBadge` + Bookmark), `SearchUserTile`, `SearchCommunityTile`, and `RichTextView` Unicode hashtag parsing (`linkHashtags: true` on posts/comments only) | Done (tests) | `app/test/features/search/search_test.dart` (2 end-to-end widget suites covering discovery, filters, recent searches CRUD, PostCard like, activity bookmark, hashtag linking, empty/error states); `351/351` app tests passing |
 
-## P8 Communities: built (waiting for G8 review, D-093)
+## P8 Communities: done (G8 signed off 2026-11-25, D-093)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -229,7 +229,7 @@ Capacitor users signed in across the update) can wait until P12.
 | P8 screens, widgets & home integration (`CommunitiesScreen`, `CommunitySearchScreen`, `CommunityDetailScreen`, `CommunityAboutPage`, `CommunityRow`, `CommunityAvatar`, `JoinAction`, `HomeCommunitiesStrip`, `AppShell`, `NavChrome`): native `PageView` + Changa One header + `ListView.builder` directory, glass-pill search, collapsing blurred cover header (`0.15 × width`, 3-stop/2-stop gradient, `SystemBarsRegion`), flush square hero card, `NotFoundState`, dashed empty-posts card + `PostComposerFocusController` `"Create Post"`, `isUniversity` `/campus` redirect, reactive `CommunityAboutPage` w/ sentence-case headings & dividers | Done (tests) | `app/test/features/communities/communities_test.dart` (11 suites), `app/test/features/feed/home_and_posts_test.dart`, `app/test/app/router/app_router_test.dart`; full `app` suite `363/363` passing; `flutter analyze --fatal-infos` clean |
 | P8 modals & share/forward parity (`CreateCommunitySheet`, `CommunityAdminSheet`, `CommunityMembersSheet`, `ModeratorWelcomeSheet`, `PromoteModeratorSheet`, `ShareCommunitySheet`, `ForwardSheet`): self `VerificationGate`, `!hasVerifiedCollege` campus fallback, `PictureRecorder` default-icon PNG upload + `publicUrl` & retry/idempotency caching, `CropShape.rect` 150 px icon step, monochrome pill footer & 6 px dots, `85%` admin/members heights, `Danger Zone` step-down copy, `@`-stripped & `branch` member filter w/ corner rep badge & `#EC4899` Owner pill, `permission.limit` italic row, `membersCount` invite payload & URL-stripped teaser, rounded-square group forward ring | Done (tests + device) | `app/test/features/communities/communities_test.dart`; `app-dev-profile.apk` (`125.0 MB`) installed via `install -r` & verified live on the I2208 (`10BD5708Z6000TG`) across Home `Your communities` strip, `/communities` (`Yours` & `Explore`), `/communities/search`, community detail (gradient & cover-photo variants), `CommunityAboutPage`, `Share Community`, `Members`, `Community Settings`, and `Create community` (0 fatal/Flutter logcat errors) |
 
-## P9 Campus: built (waiting for G9 review, D-094)
+## P9 Campus: done (G9 signed off 2026-11-25, D-094)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -238,7 +238,7 @@ Capacitor users signed in across the update) can wait until P12.
 | Campus Events (`features/campus_events/`): `CampusEventsController` (`Upcoming` chronological ascending vs `Past` descending partition), `CampusEventsScreen` (`/campus/events`), `EventCard` (`4:5` poster + straddling floating `DD MMM` date pill + `Live`/`Ended`), `CampusEventDetailScreen` (`/campus/events/:id` w/ hidden `BottomNav`, `CampusAffiliationGate`, 4:5 poster hero, metadata cards, owner/rep Edit & Delete), `showEventFormSheet` (`Single day` | `Multi-day`, native Flutter calendar (`_MonthCalendarSheet`) + wheel time (`_WheelTimeSheet`) pickers, 4:5 poster crop + R2 `key` upload + uncommitted key cleanup on close) | Done (tests + device) | `app/test/features/campus_events/campus_events_test.dart` (4 suites), `app/test/app/router/app_router_test.dart`; verified live on `10BD5708Z6000TG` (`/campus/events`, `/campus/events/:id`) |
 | Confessions (`features/confessions/`): `ConfessionsController` (boolean-only `LocalFlagsStore` hint, `confessions:join`/`leave` lifecycle-captured room binding, `domainEvent` `confession.reactions` monotonic counter guard, `focused` dedupe & draft persistence), `ConfessionReactionsController` (250 ms coalescing, single-in-flight serialized HTTP w/ dirty loop guard, lifecycle pause flush, 404 eviction), `ConfessionsDeck` + `HandleSetupScreen`, `ConfessionsScreen` (`/campus/confessions`, `/campus/confessions/:id` + `ConfessionIntent` deep link), `ConfessionCard` (FNV-1a `HandleMark`, `ConfessionReactions` anchored `OverlayPortal` + `RollingCount` + `ReactionCountsSheet` w/ frozen descending sort, `showShareConfessionSheet`, `showReportSheet`), `showConfessionComposerSheet` (draft retention + 15-char inline tooltip) | Done (tests + device) | `app/test/features/confessions/confessions_test.dart` (5 suites), `app/test/core/navigation/app_intent_test.dart`; full `app` suite `376/376` passing, `flutter analyze --fatal-infos` clean; `app-dev-profile.apk` (`141.4 MB`) installed & verified live on `10BD5708Z6000TG` across Confessions feed, `ReactionCountsSheet`, and `ConfessionComposer` (0 Flutter/Android logcat errors) |
 
-## P10 Crew and Instant Match: built (waiting for G10 review, D-095)
+## P10 Crew and Instant Match: done (G10 signed off 2026-11-25, D-095)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -249,7 +249,7 @@ Capacitor users signed in across the update) can wait until P12.
 
 **Note on live device coverage:** `/home` FAB, Instant Match wizard Steps 0–4 + drag-to-dismiss, `/crew`, `/crew/create` + `CapacitySheet`, and `/crew/:id` were visually verified live on `10BD5708Z6000TG`. Multi-user match popup/ephemeral chat, `/crew/search`, `ImageSearchSheet`, and `ActivityDateTimeSheet` are verified by widget tests (`crew_test.dart`, `instant_match_test.dart`); the dev test session signed out mid-run after the Instant Match wizard pass so those final overlays can be spot-checked after signing back in on `Flutter DEV`.
 
-## P11 Settings, Verification Camera, Help & Support, About, and Website Hand-offs: built (waiting for G11 review, D-096)
+## P11 Settings, Verification Camera, Help & Support, About, and Website Hand-offs: done (G11 signed off 2026-11-25, D-096)
 
 | Item | Status | Evidence |
 |---|---|---|

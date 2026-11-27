@@ -22,7 +22,7 @@ import '../../auth/auth.dart';
 
 /// The Component Lab (development builds only, `devToolsProvider`): every
 /// shared component in each of its states, for review on the phone beside
-/// the shipped app's (G2, mobile/docs/06-roadmap-and-workflow.md). Opened by
+/// the shipped app's (G2, mobile/docs/PROGRESS.md). Opened by
 /// a long press on the Home wordmark, or `--es route /dev/lab`.
 ///
 /// The theme switch and text size here apply to the whole app, so a sheet

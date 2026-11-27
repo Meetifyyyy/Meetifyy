@@ -57,9 +57,10 @@ from the owner's brief (2026-11-18) and from the repository's own rules
   `dart-run-static-analysis`. When skills conflict, the order is: existing project
   architecture, then official Flutter/Dart docs, then the specialist skills, then
   `ui-ux-pro-max`.
-- **Review regularly.** Work stops at each phase gate and after each screen for
-  the owner's review ([06-roadmap-and-workflow.md](06-roadmap-and-workflow.md)).
-  The next section is started only when the owner says so.
+- **Review regularly.** A change the owner will see is shown on the phone
+  (side by side with the Capacitor app while it still exists, §6) and signed
+  off before it is called done. The build phases P0–P12 and their gates are
+  finished; their record is [PROGRESS.md](PROGRESS.md).
 - **Measure, don't assume.** Performance claims come with before/after numbers
   from the device. Visual claims come with screenshots or recordings.
 
@@ -117,7 +118,7 @@ A screen or component is **done** only when all of these hold:
 3. Unit/widget tests cover its logic and states; goldens exist for design-system
    components. `flutter analyze` is clean at zero infos, and the import-boundary
    check passes.
-4. **Parity check** against the reference build ([06-roadmap-and-workflow.md](06-roadmap-and-workflow.md) §5):
+4. **Parity check** against the reference build (§6 below):
    light and dark, populated and edge states, side-by-side screenshots; motion
    compared from screen recordings.
 5. **Responsive check:** widths 320/360/393/412/600 dp and text scale 1.0/1.3/2.0
@@ -126,3 +127,29 @@ A screen or component is **done** only when all of these hold:
 6. Performance-sensitive surfaces (lists, transitions, media) checked in profile
    mode for janky frames.
 7. PROGRESS.md updated; the owner has reviewed it.
+
+## 6. How parity is verified
+
+| What | How |
+|---|---|
+| Reference screens | The Capacitor DEV APP on the I2208, signed in by the owner: `adb exec-out screencap` per state, both themes, saved under the git-ignored `mobile/.parity/<screen>/<state>-capacitor-{light,dark}.png`. |
+| States the dev data cannot show | The web dev build in Chrome at the phone's exact viewport (393 × 873 CSS px, DPR 2.75: the same Chromium engine as the WebView) against `tool/parity/mock_api` fixtures; or the Capacitor live APK against the same mock (this replaces the installed DEV APP, so only with the owner's permission). |
+| The Flutter side | The dev flavour on the I2208 against the dev API, or against the mock API through `adb reverse` (debug builds only allow plain HTTP to localhost). |
+| Comparison | `tool/parity/compare.py` aligns the pair and produces side-by-side and difference images per state; differences beyond anti-aliasing are fixed or recorded with a reason. |
+| Motion | `adb shell screenrecord --size 720x1604` of the same gesture on both apps, `ffmpeg` to frames, compare positions/opacity per frame (target: within one frame at 60 Hz). |
+| Responsiveness | Goldens at 320/360/393/412/600 dp × text scale 1.0/1.3/2.0; on the device at a larger font size (changing the phone's font setting only with the owner's OK; restored afterwards). |
+| Performance | Profile/release builds only; `am start -W` cold starts (interleaved runs, same data) and `tool/perf/frame_stats.py`; compared with the Capacitor perf build's published numbers (`docs/MOBILE_APP.md` §6). |
+
+## 7. Working constraints on this machine
+
+- **Every `flutter test`, analyzer run and build goes through `tool/capped.sh`**
+  (a memory cap per command, default 1800 MB): an uncapped runaway test made
+  the kernel kill the whole terminal twice on 2026-11-25 (R-22). Agents too.
+
+- ~7 GB RAM: one heavy job at a time (Gradle build, `build_runner`, full test
+  suites, the analyzer on the whole workspace); no full suites while a build
+  runs; scratch databases on disk, not in `/tmp` (tmpfs).
+- The Capacitor DEV APP stays installed and signed in for reference captures.
+  Never `am force-stop` it within ~3 s of a launch (refresh-token replay signs it
+  out).
+- No Mac: iOS is kept compiling in principle but is not run (R-07).

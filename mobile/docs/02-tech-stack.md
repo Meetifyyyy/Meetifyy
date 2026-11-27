@@ -118,7 +118,7 @@ the named phase confirms it before anything depends on it), **Deferred**
 
 | Component | Version | Note |
 |---|---|---|
-| Flutter / Dart | **3.50.0** / **3.14.0** (stable, 2026-11-11) | `~/.local/flutter`, sha256-verified archive; `mobile/.flutter-version` |
+| Flutter / Dart | **3.50.1** / **3.14.0** (stable; was 3.50.0 until 2026-11-27, the suite passes on 3.50.1) | `~/.local/flutter`, sha256-verified archive; `mobile/.flutter-version` |
 | Android Gradle Plugin / Gradle / Kotlin | 9.3.1 / 9.5.0 / 2.4.20 | From the Flutter 3.50 template |
 | JDK | Temurin 21.0.12 | `~/.local/android/jdk21` (`flutter config --jdk-dir`) |
 | Android SDK | compile/target 36, build-tools 37, NDK as Flutter requires | `~/.local/android/sdk` |

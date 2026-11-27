@@ -319,4 +319,4 @@ Capacitor app's closed-testing bundle.
 | Repositories/notifiers | `flutter_test` with provider overrides | optimistic patches and rollback, paging, cache invalidation, socket event handling |
 | Widgets | widget tests | states, interactions, semantics |
 | Design system | goldens at widths 320/360/393/412/600 × text scale 1.0/1.3/2.0 × light/dark | visual regression and overflow |
-| Device | `integration_test` on the I2208 + the parity rig ([06-roadmap-and-workflow.md](06-roadmap-and-workflow.md) §5) | real flows, motion, performance |
+| Device | `integration_test` on the I2208 + the parity rig ([00-guidelines.md](00-guidelines.md) §6) | real flows, motion, performance |
