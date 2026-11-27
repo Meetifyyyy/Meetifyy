@@ -85,15 +85,12 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
           Pressable(
             onTap: _goBack,
             semanticLabel: 'Back',
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.bgSoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: colors.borderLight),
-              ),
-              child: SizedBox(
-                width: 36,
-                height: 36,
+            pressedScale: 0.94,
+            // The app's glass back button.
+            child: SizedBox.square(
+              dimension: 36,
+              child: GlassSurface(
+                shape: GlassShape.circle,
                 child: Center(
                   child: MeetifyyIcon(
                     MeetifyyIcons.chevronLeft,
