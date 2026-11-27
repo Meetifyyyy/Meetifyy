@@ -38,7 +38,10 @@ KEYS = {
 
 REQUIRED = ("MEETIFYY_API_URL", "MEETIFYY_SITE_URL", "MEETIFYY_SUPABASE_URL", "MEETIFYY_SUPABASE_ANON_KEY")
 
-FLAVOR_ENV = {"dev": "development", "playtest": "playtest", "prod": "production"}
+# The app's environment (AppConfig accepts exactly these two). Playtest is the
+# development API in a store-signed build, so it is "development"; "playtest"
+# here once made every closed-testing build stop at start-up (2.0.0 (3)).
+FLAVOR_ENV = {"dev": "development", "playtest": "development", "prod": "production"}
 
 
 def read_env(path: Path) -> dict[str, str]:

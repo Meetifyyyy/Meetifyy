@@ -34,6 +34,13 @@ app="$mobile/app"
 flutter="${FLUTTER:-$HOME/.local/flutter/bin/flutter}"
 config="$app/config/$flavor.json"
 [[ -f "$config" ]] || { echo "missing $config (make it with tool/config/make_config.py)" >&2; exit 1; }
+# The app refuses to start on any other MEETIFYY_ENV (AppConfig.parse), and a
+# store build that cannot start is only found once it is on phones: 2.0.0 (3).
+env_value="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("MEETIFYY_ENV", ""))' "$config")"
+case "$flavor:$env_value" in
+  dev:development | playtest:development | prod:production) ;;
+  *) echo "$config: MEETIFYY_ENV is \"$env_value\"; $flavor needs $([[ $flavor == prod ]] && echo production || echo development)" >&2; exit 1 ;;
+esac
 
 commit="$(git -C "$mobile" rev-parse --short=12 HEAD)"
 if ! git -C "$mobile" diff --quiet -- app packages; then

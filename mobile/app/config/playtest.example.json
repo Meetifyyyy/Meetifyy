@@ -1,5 +1,5 @@
 {
-  "MEETIFYY_ENV": "playtest",
+  "MEETIFYY_ENV": "development",
   "MEETIFYY_API_URL": "",
   "MEETIFYY_SITE_URL": "",
   "MEETIFYY_STORAGE_PUBLIC_URL": "",

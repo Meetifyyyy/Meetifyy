@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/config/app_config.dart';
 
@@ -46,5 +49,33 @@ void main() {
     expect(() => AppConfig.parse(local, allowLocalhost: false), throwsA(isA<AppConfigError>()));
     final remote = {...valid, 'MEETIFYY_API_URL': 'http://api.example.test'};
     expect(() => AppConfig.parse(remote, allowLocalhost: true), throwsA(isA<AppConfigError>()));
+  });
+
+  // 2.0.0 (3) shipped to closed testing with MEETIFYY_ENV "playtest", which
+  // this parser rejects, so every install stopped on the critical error
+  // screen. Every flavour's value, from the examples and from the generator
+  // that writes the real files, must be one the app starts with.
+  group('every flavour config names an environment the app accepts', () {
+    final examples = Directory('config').listSync().whereType<File>().where((f) => f.path.endsWith('.example.json'));
+
+    test('there are examples to check', () => expect(examples, isNotEmpty));
+
+    for (final file in examples) {
+      test(file.uri.pathSegments.last, () {
+        final env = (jsonDecode(file.readAsStringSync()) as Map<String, Object?>)['MEETIFYY_ENV'];
+        expect(() => AppConfig.parse({...valid, 'MEETIFYY_ENV': '$env'}, allowLocalhost: false), returnsNormally);
+      });
+    }
+
+    test('tool/config/make_config.py', () {
+      final source = File('../tool/config/make_config.py').readAsStringSync();
+      final line = RegExp(r'^FLAVOR_ENV = \{(.*)\}$', multiLine: true).firstMatch(source);
+      expect(line, isNotNull, reason: 'FLAVOR_ENV not found');
+      final values = RegExp(r'"\w+": "(\w+)"').allMatches(line!.group(1)!).map((m) => m.group(1)!).toList();
+      expect(values, hasLength(3));
+      for (final env in values) {
+        expect(() => AppConfig.parse({...valid, 'MEETIFYY_ENV': env}, allowLocalhost: false), returnsNormally, reason: env);
+      }
+    });
   });
 }

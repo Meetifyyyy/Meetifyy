@@ -51,6 +51,8 @@ Future<void> bootstrap() async {
   try {
     await _start(binding, gate);
   } catch (error, stack) {
+    // Named in the device log too: Sentry has not started yet at this point.
+    debugPrint('Start-up failed: $error\n$stack');
     ErrorReporting.report(error, stack);
     runApp(const _CriticalErrorApp(onRetry: bootstrap));
     gate.firstBuildDone();
