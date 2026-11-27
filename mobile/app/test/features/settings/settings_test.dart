@@ -934,7 +934,9 @@ void main() {
       // Tap sign out now so the 15s countdown timer is cleanly cancelled before test ends.
       await tester.tap(find.text('Sign out now'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      // The revocation starts once the "Logging out" cover is opaque
+      // (SignOutFlow.begin: two frames plus the 160 ms fade), as on the web.
+      await tester.pump(const Duration(milliseconds: 250));
       expect(
         adapter.log.any((e) => e.$1 == 'POST' && e.$2 == '/api/auth/session/logout'),
         isTrue,

@@ -18,6 +18,7 @@ import '../shared/island/notification_island.dart';
 import '../shared/share/share_sheet.dart';
 import 'navigation/intent_router_host.dart';
 import 'router/app_router.dart';
+import 'sign_out_cover.dart';
 import 'update_gate.dart';
 
 /// The largest system text scale the app follows (D-022). The scaler stays
@@ -115,6 +116,7 @@ class _ThemedApp extends ConsumerWidget {
             ),
           ),
           const NotificationIsland(),
+          SignOutCover(router: ref.read(appRouterProvider)),
         ],
       ),
     );

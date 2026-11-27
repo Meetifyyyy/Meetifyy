@@ -18,6 +18,7 @@ import '../storage/messages_store.dart';
 import 'redirect_intent.dart';
 import 'session_status.dart';
 import 'session_store.dart';
+import 'sign_out_flow.dart';
 import 'sign_out_tasks.dart';
 
 /// Who is signed in (AuthContext.jsx).
@@ -125,16 +126,37 @@ class SessionController extends Notifier<SessionState> {
     await _adopt(current.copyWithJson(patch));
   }
 
-  /// Signs out: tells the server (best effort), then clears this device.
-  /// Push unregistration, socket teardown and cache clearing join here as
-  /// they are built (signOutFlow.js, resetClientStateForNewUser).
+  bool _loggingOut = false;
+
+  /// Signs out (AuthContext.jsx `logout`): the "Logging out" cover goes up
+  /// ([SignOutFlow]), the server is told (waited for at most
+  /// [SignOutFlow.serverWaitCap], so an offline or slow network never holds
+  /// the cover), then this device is cleared: tokens, profile, caches, drafts,
+  /// push registration, playback. The cover's host then opens /login.
+  ///
+  /// A second call while one is running does nothing (a double tap on
+  /// Log Out sent two revocations).
   Future<void> logout() async {
+    if (_loggingOut) return;
+    _loggingOut = true;
+    final flow = ref.read(signOutFlowProvider.notifier);
     try {
-      await _api.auth.logout();
-    } on ApiFailure {
-      // The server session will lapse; the local one ends regardless.
+      await flow.begin();
+      // Started before the clean-up, so it is built with the tokens in hand.
+      final revocation = _api.auth.logout().then<void>(
+        (_) {},
+        // The server session lapses on its own; the device signs out anyway.
+        onError: (Object _) {},
+      );
+      final capped = Completer<void>();
+      final cap = Timer(SignOutFlow.serverWaitCap, capped.complete);
+      await Future.any<void>([revocation, capped.future]);
+      cap.cancel();
+      await _resetLocal();
+    } finally {
+      _loggingOut = false;
+      flow.cleared();
     }
-    await _resetLocal();
   }
 
   /// The API refused the refresh token: the session is over (credentials
