@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../../shared/icons/menu_lines_icon.dart';
+
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/session/session_controller.dart';
@@ -55,20 +57,7 @@ class PostCard extends ConsumerWidget {
   final VoidCallback? onDeleted;
 
   /// Staggered two-line menu glyph from `Post.jsx` (top full, bottom shorter).
-  static const IconPathData twoLineMenuIcon = IconPathData(
-    name: 'twoLineMenu',
-    viewBox: Rect.fromLTWH(0, 0, 20, 20),
-    defaultStrokeWidth: 2,
-    elements: [
-      IconElement(
-        d: 'M3 7H17M3 13H11',
-        stroke: IconPaint.current,
-        strokeWidth: 2,
-        inheritsStrokeWidth: true,
-        cap: StrokeCap.round,
-      ),
-    ],
-  );
+  static const IconPathData twoLineMenuIcon = menuLinesIcon;
 
   void _openPost(BuildContext context) {
     if (isDetailed || post.isDeleting) return;

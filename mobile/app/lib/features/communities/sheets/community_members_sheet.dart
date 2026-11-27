@@ -14,6 +14,7 @@ import '../../../shared/widgets/user_avatar.dart';
 import '../application/community_detail_controller.dart';
 import '../domain/community_meta.dart';
 import 'moderation_sheets.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// Opens the searchable Members drag sheet (`CommunityMembersModal.jsx`) with
 /// live role badges, profile navigation, and Owner/Moderator/Member actions.
@@ -553,7 +554,7 @@ class _CommunityMembersSheetBodyState
                                     child: busy
                                         ? const MeetifyySpinner(size: 14)
                                         : MeetifyyIcon(
-                                            MeetifyyIcons.moreHorizontal,
+                                            menuLinesIcon,
                                             size: 18,
                                             color: colors.textMuted,
                                           ),

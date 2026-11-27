@@ -16,6 +16,7 @@ import '../../../shared/widgets/activity_cover.dart';
 import '../../../shared/widgets/calendar_badge.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../crew/crew.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// Shared `.resultItem` shell (`SearchResultsRoute.module.css`).
 class SearchResultShell extends StatelessWidget {
@@ -480,7 +481,7 @@ class _SearchActivityTileState extends ConsumerState<SearchActivityTile> {
                                 height: 28,
                                 child: Center(
                                   child: MeetifyyIcon(
-                                    MeetifyyIcons.moreHorizontal,
+                                    menuLinesIcon,
                                     size: 20,
                                     color: colors.textLight,
                                   ),

@@ -14,6 +14,7 @@ import '../application/conversations_controller.dart';
 import '../application/typing_controller.dart';
 import '../sheets/clear_chat_sheet.dart';
 import '../sheets/mute_alerts_sheet.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// Top bar inside an open DM or Group thread (`DMChatHeader.jsx` / `GroupChatHeader.jsx`).
 class ChatHeader extends ConsumerWidget {
@@ -311,7 +312,7 @@ class ChatHeader extends ConsumerWidget {
                     shape: GlassShape.circle,
                     child: Center(
                       child: MeetifyyIcon(
-                        MeetifyyIcons.moreVertical,
+                        menuLinesIcon,
                         size: 20,
                         color: colors.textMain,
                       ),

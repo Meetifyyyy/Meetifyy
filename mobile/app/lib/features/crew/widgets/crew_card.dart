@@ -13,6 +13,7 @@ import '../../../shared/widgets/user_avatar.dart';
 import '../../campus/campus.dart';
 import '../application/saved_activities_controller.dart';
 import '../domain/crew_tabs.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// An activity on Crew (redesign, 2026-11-27): the cover with its day, the
 /// time in the page accent, the title, who is going, and a save button.
@@ -218,7 +219,7 @@ class _CrewCardState extends ConsumerState<CrewCard> {
         child: SizedBox(
           width: 30,
           height: 24,
-          child: Center(child: MeetifyyIcon(MeetifyyIcons.moreHorizontal, size: 19, color: colors.textMuted)),
+          child: Center(child: MeetifyyIcon(menuLinesIcon, size: 19, color: colors.textMuted)),
         ),
       ),
     );

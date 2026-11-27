@@ -8,6 +8,7 @@ import '../domain/confession_rules.dart';
 import 'confession_reactions.dart';
 import 'handle_mark.dart';
 import '../../../shared/widgets/floating_glass_card.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// One confession card (`ConfessionCard.jsx`).
 class ConfessionCard extends StatefulWidget {
@@ -147,7 +148,7 @@ class _ConfessionCardState extends State<ConfessionCard> {
                 child: Padding(
                   padding: const EdgeInsets.all(6),
                   child: MeetifyyIcon(
-                    MeetifyyIcons.moreHorizontal,
+                    menuLinesIcon,
                     size: 18,
                     color: colors.textMuted,
                   ),

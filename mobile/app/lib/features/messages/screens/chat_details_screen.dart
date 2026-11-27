@@ -21,6 +21,7 @@ import '../domain/group_settings.dart';
 import '../sheets/clear_chat_sheet.dart';
 import '../sheets/invite_sheet.dart';
 import 'group_edit_screen.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// Conversation details view (`?view=details`): matches `ChatDetailsPanel.jsx`,
 /// `ChatDetailsPanel.module.css`, and `galleryShared.jsx` for both 1-on-1 DM
@@ -260,7 +261,7 @@ class _ChatDetailsScreenState extends ConsumerState<ChatDetailsScreen> {
                           shape: GlassShape.circle,
                           child: Center(
                             child: MeetifyyIcon(
-                              MeetifyyIcons.moreVertical,
+                              menuLinesIcon,
                               size: 20,
                               color: colors.textMain,
                             ),
@@ -1365,7 +1366,7 @@ class _GroupMemberRow extends ConsumerWidget {
                     dimension: 36,
                     child: Center(
                       child: MeetifyyIcon(
-                        MeetifyyIcons.moreVertical,
+                        menuLinesIcon,
                         size: 18,
                         color: colors.textMuted,
                       ),

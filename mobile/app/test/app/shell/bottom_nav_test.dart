@@ -67,6 +67,7 @@ void main() {
     expect(i[0].color, MeetifyyColors.dark.iconBase);
     // Home's solid heroicon takes no stroke prop on the web.
     await pumpNav(tester, active: 0);
+    await tester.pumpAndSettle(); // the glyph switch animates now
     expect(icons(tester)[0].strokeWidth, isNull);
   });
 

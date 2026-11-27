@@ -32,6 +32,7 @@ import '../../posts/posts.dart';
 import '../application/profile_controller.dart';
 import '../sheets/cover_editor_sheet.dart';
 import '../widgets/profile_skeleton.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// User profile screen for both `/profile` (tab root) and `/profile/:username`
 /// (`features/profile/pages/ProfilePage.jsx` + `ProfilePage.module.css` +
@@ -1305,7 +1306,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       height: 36,
                                       child: Center(
                                         child: MeetifyyIcon(
-                                          MeetifyyIcons.moreVertical,
+                                          menuLinesIcon,
                                           size: 19,
                                         ),
                                       ),

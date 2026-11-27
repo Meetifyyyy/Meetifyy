@@ -79,7 +79,8 @@ const _tabs = [
 /// `--color-border-light` top border and `--bottom-nav-bg` behind both, so it
 /// paints its own strip under the gesture bar. The active glyph swaps in
 /// instantly (BottomNav.module.css switches NavIcon's crossfade off here).
-/// No press feedback, as on the web.
+/// Micro-transitions (owner, 2026-11-27): a press squeezes the tab, the
+/// active glyph pops in, the label's colour and weight ease over.
 class BottomNav extends StatelessWidget {
   const BottomNav({super.key, required this.activeIndex, required this.onTab, this.unreadMessages = 0, this.avatar});
 
@@ -157,7 +158,9 @@ class _NavItem extends StatelessWidget {
 
     final Widget glyph;
     if (avatar != null) {
-      glyph = DecoratedBox(
+      glyph = AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: active ? [cssShadow(0, 0, 0, colors.primary, spread: 2)] : const [],
@@ -173,11 +176,24 @@ class _NavItem extends StatelessWidget {
         maxWidth: iconSize,
         minHeight: iconSize,
         maxHeight: iconSize,
-        child: MeetifyyIcon(
-          active ? tab.solid : tab.outline,
-          size: iconSize,
-          color: color,
-          strokeWidth: active ? tab.solidStroke : tab.outlineStroke,
+        // Micro-transition: the solid glyph pops in with a small overshoot,
+        // the outline one settles back; both cross-fade.
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          reverseDuration: const Duration(milliseconds: 120),
+          switchInCurve: Curves.easeOutBack,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: ScaleTransition(scale: Tween<double>(begin: 0.72, end: 1).animate(a), child: child),
+          ),
+          child: MeetifyyIcon(
+            key: ValueKey(active),
+            active ? tab.solid : tab.outline,
+            size: iconSize,
+            color: color,
+            strokeWidth: active ? tab.solidStroke : tab.outlineStroke,
+          ),
         ),
       );
     }
@@ -188,9 +204,10 @@ class _NavItem extends StatelessWidget {
       selected: active,
       label: label,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Pressable(
         onTap: onTap,
+        pressedScale: 0.88,
+        pressedOpacity: 1,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -219,16 +236,20 @@ class _NavItem extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              tab.label,
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              textScaler: TextScaler.noScaling,
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
               style: MeetifyyFonts.interStyle(
                 size: 11,
                 weight: active ? FontWeight.w700 : FontWeight.w500,
                 height: 1.1,
                 color: active ? colors.primary : colors.textMuted,
+              ),
+              child: Text(
+                tab.label,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                textScaler: TextScaler.noScaling,
               ),
             ),
           ],

@@ -30,6 +30,7 @@ import '../sheets/moderation_sheets.dart';
 import '../widgets/community_avatar.dart';
 import '../widgets/community_skeletons.dart';
 import 'community_about_page.dart';
+import '../../../shared/icons/menu_lines_icon.dart';
 
 /// `/communities/:id` (`CommunityView.jsx`):
 /// Single collapsing cover header with smoothstep blur & pull-zoom, mobile
@@ -895,7 +896,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                               height: 36,
                               child: Center(
                                 child: MeetifyyIcon(
-                                  MeetifyyIcons.moreVertical,
+                                  menuLinesIcon,
                                   size: 20,
                                   color: onCoverColor,
                                 ),
