@@ -38,6 +38,7 @@ Future<void> showVerifiedWelcomePreview(BuildContext context) {
     dismissible: true,
     semanticLabel: 'Your account has been verified',
     style: const DragSheetStyle(
+      dialogRadius: 28,
       dialogWidth: 460,
       dialogPadding: EdgeInsets.fromLTRB(24, 28, 24, 24),
     ),
@@ -160,7 +161,8 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
       _pages.jumpToPage(_index + 1);
     } else {
       unawaited(
-        _pages.nextPage(duration: const Duration(milliseconds: 380), curve: const Cubic(0.22, 1, 0.36, 1)),
+        // An even ease, not a fast start: the slide reads as one motion.
+        _pages.nextPage(duration: const Duration(milliseconds: 520), curve: Curves.easeInOutCubic),
       );
     }
   }
@@ -207,7 +209,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
     final last = _index == _VerifiedWelcomeBody._count - 1;
     final scaler = MediaQuery.textScalerOf(context);
     // Tall enough for the art, a two-line title and a three-line body.
-    final height = 330 + (MeetifyyFonts.scaledLine(scaler, size: 14.7, height: 1.55) - 14.7 * 1.55) * 3;
+    final height = 300 + (MeetifyyFonts.scaledLine(scaler, size: 14.7, height: 1.55) - 14.7 * 1.55) * 3;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -216,6 +218,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
           height: height,
           child: PageView(
             controller: _pages,
+            physics: const _SoftPagePhysics(),
             onPageChanged: (i) => setState(() => _index = i),
             children: [
               _slide(
@@ -234,7 +237,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 10),
         // Dots: the current one stretches into a pill.
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -244,10 +247,10 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
                 margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == _index ? 22 : 7,
-                height: 7,
+                width: i == _index ? 24 : 8,
+                height: 8,
                 decoration: BoxDecoration(
-                  color: i == _index ? colors.primary : colors.borderLight,
+                  color: i == _index ? colors.primary : colors.textMuted.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -265,4 +268,16 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
       ],
     );
   }
+}
+
+/// Page snapping with a softer, critically damped spring: a swipe settles
+/// smoothly onto the slide instead of snapping fast and bouncing.
+class _SoftPagePhysics extends PageScrollPhysics {
+  const _SoftPagePhysics({super.parent});
+
+  @override
+  _SoftPagePhysics applyTo(ScrollPhysics? ancestor) => _SoftPagePhysics(parent: buildParent(ancestor));
+
+  @override
+  SpringDescription get spring => SpringDescription.withDampingRatio(mass: 1, stiffness: 90, ratio: 1);
 }
