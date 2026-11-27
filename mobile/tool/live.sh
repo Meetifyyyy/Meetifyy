@@ -41,6 +41,26 @@ device() {
   echo "$found"
 }
 
+VM_PORT="${VM_PORT:-8181}"
+APP_ID="app.meetifyy.flutter.dev"
+
+# Starts the installed debug app with its VM service on $VM_PORT (no auth
+# code, so the URL is known in advance) and forwards that port here.
+launch_attached() {
+  local serial="$1"
+  "$ADB" -s "$serial" shell am force-stop "$APP_ID"
+  "$ADB" -s "$serial" shell am start -n "$APP_ID/app.meetifyy.MainActivity" \
+    -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+    --ez enable-dart-profiling true --ez disable-service-auth-codes true \
+    --ei vm-service-port "$VM_PORT" >/dev/null
+  "$ADB" -s "$serial" forward "tcp:$VM_PORT" "tcp:$VM_PORT" >/dev/null
+  for _ in $(seq 1 30); do
+    curl -s -m 2 -o /dev/null "http://127.0.0.1:$VM_PORT/getVM" && return 0
+    sleep 1
+  done
+  die "the app's VM service did not come up on port $VM_PORT"
+}
+
 start() {
   local env="${1:-dev}"
   [[ "$env" == dev || "$env" == mock ]] || die "environment is dev or mock, not '$env'"
@@ -61,20 +81,30 @@ start() {
   fi
 
   rm -f "$PIDFILE" "$LOG"
+  # Built and installed here, then attached over a fixed VM-service port:
+  # `flutter run` finds the app by reading its "VM service is listening" line
+  # from logcat, and the I2208 (Vivo) rate-limits app logs and drops that
+  # line, so `run` waited forever after installing (2026-11-27).
+  echo "live: building the debug app..."
+  (cd "$APP" && "$FLUTTER" build apk --debug --flavor dev "${defines[@]}") >"$LOG" 2>&1 \
+    || { tail -30 "$LOG"; die "the build failed (see above)"; }
+  "$ADB" -s "$serial" install -r "$APP/build/app/outputs/flutter-apk/app-dev-debug.apk" >>"$LOG" 2>&1 \
+    || { tail -10 "$LOG"; die "install failed"; }
+  launch_attached "$serial"
   # Its own session (setsid): the live session outlives the shell, terminal or
   # agent that started it, which would otherwise take it down on exit.
   # `tail -f /dev/null` keeps the tool's stdin open for as long as it runs:
-  # flutter run treats a closed stdin as the end of the session.
-  setsid nohup bash -c 'cd "$1" && tail -f /dev/null | exec "$2" run --debug --flavor dev -d "$3" --pid-file "$4" "${@:5}"' \
-    live "$APP" "$FLUTTER" "$serial" "$PIDFILE" "${defines[@]}" >"$LOG" 2>&1 </dev/null &
+  # flutter attach treats a closed stdin as the end of the session.
+  setsid nohup bash -c 'cd "$1" && tail -f /dev/null | exec "$2" attach -d "$3" --debug-url "http://127.0.0.1:$5/" --pid-file "$4" "${@:6}"' \
+    live "$APP" "$FLUTTER" "$serial" "$PIDFILE" "$VM_PORT" "${defines[@]}" >>"$LOG" 2>&1 </dev/null &
 
-  echo "live: building and installing the debug app on $serial (the first build takes a minute or two)..."
+  echo "live: attaching to the app on $serial..."
   for _ in $(seq 1 600); do
-    if grep -q "Flutter run key commands" "$LOG" 2>/dev/null; then
+    if grep -qE "Flutter run key commands|To hot reload" "$LOG" 2>/dev/null; then
       echo "live: ready. Edit code, then: tool/live.sh reload  (log: $LOG)"
       return 0
     fi
-    if grep -qE "^Error|Gradle task assembleDevDebug failed|BUILD FAILED|Exception:" "$LOG" 2>/dev/null && ! running; then
+    if grep -qE "^Error|Exception:" "$LOG" 2>/dev/null && ! running; then
       tail -30 "$LOG"; die "the session did not start (see above)"
     fi
     sleep 1
