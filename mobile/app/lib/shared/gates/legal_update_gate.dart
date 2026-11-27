@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -380,41 +381,54 @@ class _LegalUpdateGateState extends ConsumerState<LegalUpdateGate> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // The artwork, title and line as one centred block in the
+                    // space above the buttons (scrolls if text is very large).
                     Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 12),
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: colors.confirmIconPrimaryBg,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: MeetifyyIcon(
-                                MeetifyyIcons.fileText,
-                                size: 22,
-                                color: colors.confirmIconPrimary,
-                              ),
+                      child: LayoutBuilder(
+                        builder: (context, box) => SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: box.maxHeight),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Builder(
+                                  builder: (context) {
+                                    final size = math.min(230.0, box.maxWidth * 0.62);
+                                    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+                                    return Image.asset(
+                                      'assets/images/info/legal_update_3d.webp',
+                                      width: size,
+                                      height: size,
+                                      cacheWidth: px,
+                                      cacheHeight: px,
+                                      filterQuality: FilterQuality.medium,
+                                      excludeFromSemantics: true,
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 28),
+                                Text(
+                                  legalUpdateTitle(docs),
+                                  textAlign: TextAlign.center,
+                                  style: MeetifyyFonts.interStyle(
+                                    size: 24,
+                                    weight: FontWeight.w800,
+                                    height: 1.25,
+                                    color: colors.textMain,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  child: Text.rich(
+                                    TextSpan(style: bodyStyle, children: subtitleSpans),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 20),
-                            Text(
-                              legalUpdateTitle(docs),
-                              style: MeetifyyFonts.interStyle(
-                                size: 22,
-                                weight: FontWeight.w700,
-                                height: 1.25,
-                                color: colors.textMain,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text.rich(
-                              TextSpan(style: bodyStyle, children: subtitleSpans),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
