@@ -35,7 +35,17 @@ Future<void> showVerifiedWelcomePreview(BuildContext context) {
     // Only Continue on the last slide closes it: not a tap outside, not Back.
     dismissible: false,
     semanticLabel: 'Your account has been verified',
-    style: const DragSheetStyle(dialogRadius: 28, dialogWidth: 460, dialogPadding: EdgeInsets.fromLTRB(24, 28, 24, 24)),
+    // Its own motion: grows from 86 % with a soft settle past rest (about
+    // 0.8 %), and leaves shrinking to 92 % on a plain ease, no wind-up.
+    style: const DragSheetStyle(
+      dialogScaleFrom: 0.86,
+      dialogExitScale: 0.92,
+      dialogEnterCurve: BackOutCurve(1.2),
+      dialogExitCurve: Curves.easeInCubic,
+      dialogRadius: 28,
+      dialogWidth: 460,
+      dialogPadding: EdgeInsets.fromLTRB(24, 28, 24, 24),
+    ),
     builder: (sheetContext) => const _VerifiedWelcomeBody(),
   );
 }
@@ -144,6 +154,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
     if (_precached) return;
     _precached = true;
     final px = (132 * MediaQuery.devicePixelRatioOf(context)).round();
+    final big = (160 * MediaQuery.devicePixelRatioOf(context)).round();
     for (final name in const [
       'verified_badge',
       'verified_message',
@@ -153,7 +164,14 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
       'verified_all_set',
     ]) {
       unawaited(
-        precacheImage(ResizeImage(AssetImage('assets/images/info/$name.webp'), width: px, height: px), context),
+        precacheImage(
+          ResizeImage(
+            AssetImage('assets/images/info/$name.webp'),
+            width: name == 'verified_all_set' ? big : px,
+            height: name == 'verified_all_set' ? big : px,
+          ),
+          context,
+        ),
       );
     }
   }
@@ -192,14 +210,20 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
     );
   }
 
-  Widget _slide(BuildContext context, {required String art, required String title, required String body}) {
+  Widget _slide(
+    BuildContext context, {
+    required String art,
+    required String title,
+    required String body,
+    double artSize = 132,
+  }) {
     final colors = context.colors;
     // Each slide is its own layer: a swipe only moves it.
     return RepaintBoundary(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _art(context, art, 132),
+          _art(context, art, artSize),
           const SizedBox(height: 22),
           Text(
             title,
@@ -246,6 +270,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
                 _slide(
                   context,
                   art: 'verified_all_set',
+                  artSize: 160, // the mascot reads a little larger
                   title: "You're all set",
                   body: 'Everything is unlocked. Go say hi to your campus.',
                 ),

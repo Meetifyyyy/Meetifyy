@@ -267,7 +267,21 @@ class DragSheetStyle {
     this.dialogMargin,
     this.topRadius = Radii.xl,
     this.dialogRadius = Radii.lg,
+    this.dialogScaleFrom = 0.95,
+    this.dialogExitScale = 0.97,
+    this.dialogEnterCurve,
+    this.dialogExitCurve,
   });
+
+  /// A dialog's entrance grows from this scale; its exit shrinks to
+  /// [dialogExitScale]. The defaults are every dialog's usual motion.
+  final double dialogScaleFrom;
+  final double dialogExitScale;
+
+  /// A dialog's own entrance and exit curves (null: the app's sheet curves,
+  /// [Motion.sheetEnterCurve] and [Motion.sheetExitCurve]).
+  final Curve? dialogEnterCurve;
+  final Curve? dialogExitCurve;
 
   /// The phone sheet's top corners (`20px`; the share sheet's own are `28px`).
   final double topRadius;
@@ -845,13 +859,14 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
     final animation = _route.animation!;
     final t = animation.value;
     final leaving = animation.status == AnimationStatus.reverse || animation.status == AnimationStatus.dismissed;
+    final style = _route.style;
     if (!leaving) {
-      final eased = Motion.sheetEnterCurve.transform(t);
+      final eased = (_isDialog ? style.dialogEnterCurve : null)?.transform(t) ?? Motion.sheetEnterCurve.transform(t);
       return (overlay: eased, travel: 1 - eased, blur: eased, leaving: false);
     }
     // The exit's own clock runs forward from the moment it starts.
     final p = 1 - t;
-    final eased = Motion.sheetExitCurve.transform(p);
+    final eased = (_isDialog ? style.dialogExitCurve : null)?.transform(p) ?? Motion.sheetExitCurve.transform(p);
     final blur = (1 - eased) * math.max(0, 1 - p / Motion.sheetBlurGone);
     return (overlay: 1 - eased, travel: eased, blur: blur, leaving: true);
   }
@@ -1142,7 +1157,10 @@ class _RenderSheetMotion extends RenderProxyBox {
     final motion = _frame._transition();
     _matrix.setIdentity();
     if (_dialog) {
-      final scale = motion.leaving ? 1 - 0.03 * motion.travel : 0.95 + 0.05 * (1 - motion.travel);
+      final style = _frame._route.style;
+      final scale = motion.leaving
+          ? 1 - (1 - style.dialogExitScale) * motion.travel
+          : style.dialogScaleFrom + (1 - style.dialogScaleFrom) * (1 - motion.travel);
       final rise = motion.leaving ? 4 * motion.travel : 8 * motion.travel;
       final own = 1 - motion.travel;
       final alpha = Color.getAlphaFromOpacity((motion.overlay * own).clamp(0.0, 1.0));
