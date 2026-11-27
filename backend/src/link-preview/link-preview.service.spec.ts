@@ -112,6 +112,11 @@ describe('LinkPreviewService — private address detection', () => {
     // IPv4-compatible (deprecated) and multicast.
     '::7f00:1',
     'ff02::1',
+    // Reserved IPv4, and IPv6 forms that carry an IPv4 address inside.
+    '192.0.0.170',
+    '198.18.0.1',
+    '64:ff9b::a9fe:a9fe', // NAT64 of 169.254.169.254
+    '2002:a9fe:a9fe::1', // 6to4 of 169.254.169.254
   ];
 
   it.each(blocked)('treats %s as private', (address) => {

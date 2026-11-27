@@ -240,7 +240,7 @@ export class AdminVerificationService {
     if (adminNotes != null && typeof adminNotes !== 'string') {
       throw new BadRequestException('adminNotes must be a string');
     }
-    const notes = adminNotes ?? undefined;
+    const notes = typeof adminNotes === 'string' ? adminNotes : undefined;
 
     const request = await this.prisma.verificationRequest.findUnique({
       where: { id },

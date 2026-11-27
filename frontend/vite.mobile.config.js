@@ -94,7 +94,7 @@ function dropWebOnlyPublicAssets() {
   // launcher icon comes from the native resources. `logo-192.png` stays — the
   // instant-match notification uses it.
   const ICONS = ['favicon.ico', 'favicon.png', 'logo.png', 'logo-512.png', 'logo-512-maskable.png', 'logo-192-maskable.png'];
-  const WEB_ONLY = [/^splash\//, /^robots\.txt$/, /^sitemap\.xml$/, /^version\.json$/, /^og\//, ...ICONS.map((f) => new RegExp(`^${f.replace(/\./g, '\\.')}$`))];
+  const WEB_ONLY = [/^splash\//, /^robots\.txt$/, /^sitemap\.xml$/, /^version\.json$/, /^og\//, ...ICONS.map((f) => new RegExp(`^${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))];
   return {
     name: 'meetifyy-mobile-drop-web-assets',
     apply: 'build',

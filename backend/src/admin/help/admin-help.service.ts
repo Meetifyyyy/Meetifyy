@@ -541,7 +541,9 @@ function slugify(value: string): string {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
+      // Runs are already one dash (above), so trimming one is enough, and a
+      // single-character pattern cannot backtrack.
+      .replace(/^-|-$/g, '')
       .slice(0, 100)
   );
 }

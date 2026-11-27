@@ -371,11 +371,15 @@ const PRIVATE_RANGES = (() => {
     // Carrier-grade NAT. Several clouds put their metadata service in here
     // (Alibaba's sits at 100.100.100.200).
     ['100.64.0.0', 10],
+    ['192.0.0.0', 24], // IETF protocol assignments
+    ['198.18.0.0', 15], // benchmarking
     ['224.0.0.0', 3], // multicast and reserved
   ] as const)
     ranges.addSubnet(network, prefix, 'ipv4');
   for (const [network, prefix] of [
     ['::', 96], // unspecified, loopback and IPv4-compatible (::a.b.c.d)
+    ['64:ff9b::', 96], // NAT64: embeds an IPv4 address, private ones included
+    ['2002::', 16], // 6to4: likewise
     ['fc00::', 7], // unique local
     ['fe80::', 10], // link-local
     ['ff00::', 8], // multicast
