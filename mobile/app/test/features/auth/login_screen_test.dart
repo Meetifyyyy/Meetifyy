@@ -167,9 +167,8 @@ void main() {
   });
 
   testWidgets('a long line wraps inside the screen instead of running off it', (tester) async {
-    tester.view.physicalSize = const Size(360, 700);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    // A narrow phone, so a long line has to wrap.
+    usePhone(tester, width: 360, height: 700, devicePixelRatio: 1);
     await pumpLogin(tester);
     await tester.tap(field('Password'));
     await tester.pumpAndSettle();
