@@ -108,10 +108,13 @@ class _VerifiedWelcomeHostState extends ConsumerState<VerifiedWelcomeHost> {
   }
 }
 
-class _VerifiedWelcomeBody extends StatelessWidget {
+/// The verified celebration as six slides (owner, 2026-11-27): the badge and
+/// "verified", then one slide per benefit, then "You're all set" with
+/// Continue. Swipe or tap Next; the dots show where you are.
+class _VerifiedWelcomeBody extends StatefulWidget {
   const _VerifiedWelcomeBody();
 
-  /// Each benefit's 3D icon (owner's artwork, 2026-11-27) in assets/images/info.
+  /// Each benefit's 3D icon (owner's artwork) in assets/images/info.
   static const _benefits = <({String art, String title, String body})>[
     (
       art: 'verified_message',
@@ -135,101 +138,128 @@ class _VerifiedWelcomeBody extends StatelessWidget {
     ),
   ];
 
+  static const int _count = 6;
+
+  @override
+  State<_VerifiedWelcomeBody> createState() => _VerifiedWelcomeBodyState();
+}
+
+class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
+  final PageController _pages = PageController();
+  int _index = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      _pages.jumpToPage(_index + 1);
+    } else {
+      unawaited(
+        _pages.nextPage(duration: const Duration(milliseconds: 380), curve: const Cubic(0.22, 1, 0.36, 1)),
+      );
+    }
+  }
+
+  Widget _art(BuildContext context, String name, double size) {
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return Image.asset(
+      'assets/images/info/$name.webp',
+      width: size,
+      height: size,
+      cacheWidth: px,
+      cacheHeight: px,
+      filterQuality: FilterQuality.medium,
+      excludeFromSemantics: true,
+    );
+  }
+
+  Widget _slide(BuildContext context, {required String art, required String title, required String body}) {
+    final colors = context.colors;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _art(context, art, 132),
+        const SizedBox(height: 22),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: MeetifyyFonts.interStyle(size: 21, weight: FontWeight.w800, height: 1.25, color: colors.textMain),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          body,
+          textAlign: TextAlign.center,
+          style: MeetifyyFonts.interStyle(size: 14.7, height: 1.55, color: colors.textLight),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final compact = MediaQuery.sizeOf(context).width <= 480;
-    final badgeSize = compact ? 104.0 : 116.0;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    Widget art(String name, double size) => Image.asset(
-          'assets/images/info/$name.webp',
-          width: size,
-          height: size,
-          cacheWidth: (size * dpr).round(),
-          cacheHeight: (size * dpr).round(),
-          filterQuality: FilterQuality.medium,
-          excludeFromSemantics: true,
-        );
+    const benefits = _VerifiedWelcomeBody._benefits;
+    final last = _index == _VerifiedWelcomeBody._count - 1;
+    final scaler = MediaQuery.textScalerOf(context);
+    // Tall enough for the art, a two-line title and a three-line body.
+    final height = 330 + (MeetifyyFonts.scaledLine(scaler, size: 14.7, height: 1.55) - 14.7 * 1.55) * 3;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        RepaintBoundary(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: reduce ? 1.0 : 0.7, end: 1.0),
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 340),
-            curve: const Cubic(0.16, 1, 0.3, 1),
-            builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-            child: art('verified_badge', badgeSize),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Your account has been verified',
-          textAlign: TextAlign.center,
-          style: MeetifyyFonts.interStyle(
-            size: compact ? 19.2 : 21.6,
-            weight: FontWeight.w700,
-            height: 1.3,
-            color: colors.textMain,
-          ),
-        ),
-        const SizedBox(height: 6.4),
-        Text(
-          "You now have full access to Meetifyy. Here's what just opened up.",
-          textAlign: TextAlign.center,
-          style: MeetifyyFonts.interStyle(
-            size: 14.72,
-            height: 1.6,
-            color: colors.textLight,
-          ),
-        ),
-        const SizedBox(height: 24),
-        Column(
-          children: [
-            for (var i = 0; i < _benefits.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              Row(
-                children: [
-                  art(_benefits[i].art, 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _benefits[i].title,
-                          style: MeetifyyFonts.interStyle(
-                            size: 14.4,
-                            weight: TypeScale.semibold,
-                            color: colors.textMain,
-                          ),
-                        ),
-                        const SizedBox(height: 1.6),
-                        Text(
-                          _benefits[i].body,
-                          style: MeetifyyFonts.interStyle(
-                            size: 13.44,
-                            height: 1.5,
-                            color: colors.textLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+        SizedBox(
+          height: height,
+          child: PageView(
+            controller: _pages,
+            onPageChanged: (i) => setState(() => _index = i),
+            children: [
+              _slide(
+                context,
+                art: 'verified_badge',
+                title: 'Your account has been verified',
+                body: 'You now have full access to Meetifyy. Swipe to see what just opened up.',
+              ),
+              for (final b in benefits) _slide(context, art: b.art, title: b.title, body: b.body),
+              _slide(
+                context,
+                art: 'verified_badge',
+                title: "You're all set",
+                body: 'Everything is unlocked. Go say hi to your campus.',
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        // Dots: the current one stretches into a pill.
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < _VerifiedWelcomeBody._count; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _index ? 22 : 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: i == _index ? colors.primary : colors.borderLight,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
         SizedBox(
           width: double.infinity,
           child: ActionButton(
-            label: 'Continue',
-            tone: ActionButtonTone.primary,
-            onPressed: () => DragSheet.of(context).close(),
+            label: last ? 'Continue' : 'Next',
+            tone: last ? ActionButtonTone.primary : ActionButtonTone.secondary,
+            onPressed: last ? () => DragSheet.of(context).close() : _next,
           ),
         ),
       ],
