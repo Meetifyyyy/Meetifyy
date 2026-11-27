@@ -34,7 +34,8 @@ if [[ -z "${SENTRY_AUTH_TOKEN:-}" && "$flavor" == prod && -f "$release_env" ]]; 
 fi
 
 if [[ -z "${SENTRY_AUTH_TOKEN:-}" ]]; then
-  rc_org="$(sed -n 's/^[[:space:]]*org[[:space:]]*=[[:space:]]*//p' "$HOME/.sentryclirc" 2>/dev/null | head -1)"
+  # No ~/.sentryclirc (another machine) is "no credentials", not a failure.
+  rc_org="$(sed -n 's/^[[:space:]]*org[[:space:]]*=[[:space:]]*//p' "$HOME/.sentryclirc" 2>/dev/null | head -1 || true)"
   if [[ "$rc_org" != "$org" ]]; then
     echo "Sentry: not uploaded ($flavor reports to $org; set SENTRY_AUTH_TOKEN for it). Keep $symbols." >&2
     exit 0
