@@ -9,12 +9,13 @@ import '../../../core/session/session_controller.dart';
 import '../../../shared/report/report_sheet.dart';
 import '../../../shared/share/share_sheet.dart';
 import '../../../shared/widgets/activity_cover.dart';
-import '../../../shared/widgets/calendar_badge.dart';
 import '../../../shared/widgets/user_avatar.dart';
+import '../../campus/campus.dart';
 import '../application/saved_activities_controller.dart';
 import '../domain/crew_tabs.dart';
 
-/// Activity card matching Capacitor's `CrewCard.jsx` + `CrewCard.module.css`.
+/// An activity on Crew (redesign, 2026-11-27): the cover with its day, the
+/// time in the page accent, the title, who is going, and a save button.
 class CrewCard extends ConsumerStatefulWidget {
   const CrewCard({
     super.key,
@@ -65,63 +66,44 @@ class _CrewCardState extends ConsumerState<CrewCard> {
       }
     }
 
+    final accent = BlockAccent.ink(context);
+    final local = activity.startDate?.toLocal();
+
     return Pressable(
       onTap: widget.onTap,
       pressedScale: 0.98,
       semanticLabel: activity.title,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: colors.bgWhite,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.border),
-          boxShadow: const [
-            BoxShadow(
-              color: Color.fromRGBO(15, 23, 42, 0.03),
-              blurRadius: 8,
-              offset: Offset(0, 2),
-            ),
-          ],
+          color: CampusPalette.card(colors),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colors.isDark ? const Color(0x1FFFFFFF) : const Color(0x14000000), width: 0.8),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 90x90 cover + overlapping CalendarBadge at bottom-right.
-            SizedBox(
-              width: 90,
-              height: 98,
+            // Cover with the day on it.
+            SizedBox.square(
+              dimension: 92,
               child: Stack(
-                clipBehavior: Clip.none,
                 children: [
                   ActivityCoverImage(
                     seed: activity.title.isNotEmpty ? activity.title : activity.id,
-                    size: 90,
+                    size: 92,
                     borderRadius: 18,
                     coverImage: activity.coverImage,
                     coverColor: activity.coverColor,
                   ),
-                  if (activity.startDate != null)
-                    Positioned(
-                      right: -2,
-                      bottom: 0,
-                      child: Transform.scale(
-                        scale: 0.92,
-                        alignment: Alignment.bottomRight,
-                        child: CalendarBadge(
-                          date: activity.startDate!.toIso8601String(),
-                          size: CalendarBadgeSize.normal,
-                          borderColor: colors.bgWhite,
-                          borderWidth: 3.5,
-                        ),
-                      ),
-                    ),
+                  if (local != null)
+                    Positioned(left: 6, top: 6, child: _DayChip(date: local)),
                 ],
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 90),
+                constraints: const BoxConstraints(minHeight: 92),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -133,89 +115,26 @@ class _CrewCardState extends ConsumerState<CrewCard> {
                           children: [
                             Expanded(
                               child: Text(
-                                timeLabel,
+                                isPastStatus ? (activity.isCancelled ? 'Cancelled' : 'Ended') : timeLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: MeetifyyFonts.interStyle(
-                                  size: 11.2,
-                                  weight: FontWeight.w500,
-                                  color: colors.textMuted,
+                                  size: 12,
+                                  weight: FontWeight.w700,
+                                  color: isPastStatus ? colors.textMuted : accent,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 4),
-                            PopoverMenuAnchor(
-                              semanticLabel: 'Activity options',
-                              menuChildren: [
-                                if (!isHost)
-                                  PopoverMenuItem(
-                                    label: _reported
-                                        ? 'Already reported'
-                                        : 'Report activity',
-                                    icon: MeetifyyIcons.flag,
-                                    danger: !_reported,
-                                    enabled: !_reported,
-                                    onSelected: () => unawaited(
-                                      showReportSheet(
-                                        context: context,
-                                        targetType: ReportTargetType.activity,
-                                        targetId: activity.id,
-                                        targetTitle: activity.title,
-                                      ).then((submitted) {
-                                        if (submitted && mounted) {
-                                          setState(() => _reported = true);
-                                        }
-                                      }),
-                                    ),
-                                  ),
-                                PopoverMenuItem(
-                                  label: 'Share',
-                                  icon: MeetifyyIcons.share2,
-                                  onSelected: () => unawaited(
-                                    showShareActivitySheet(
-                                      context: context,
-                                      activityId: activity.id,
-                                      title: activity.title,
-                                      coverImage: activity.coverImage,
-                                      coverColor: activity.coverColor,
-                                      startDateIso:
-                                          activity.startDate?.toIso8601String(),
-                                      timeLabel: timeLabel,
-                                      location: activity.location,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              builder: (context, menu) => Pressable(
-                                onTap: menu.open,
-                                semanticLabel: 'Activity options',
-                                child: SizedBox(
-                                  width: 28,
-                                  height: 24,
-                                  child: Center(
-                                    child: MeetifyyIcon(
-                                      MeetifyyIcons.moreHorizontal,
-                                      size: 19,
-                                      color: colors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            _optionsMenu(context, activity, isHost, timeLabel),
                           ],
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: MeetifyyFonts.interStyle(
-                            size: 18,
-                            weight: FontWeight.w800,
-                            height: 1.18,
-                            letterSpacingEm: -0.02,
-                            color: colors.textMain,
-                          ),
+                          style: campusHeading(17, colors.textMain, height: 1.18),
                         ),
                       ],
                     ),
@@ -231,35 +150,16 @@ class _CrewCardState extends ConsumerState<CrewCard> {
                             countLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: MeetifyyFonts.interStyle(
-                              size: 11.8,
-                              weight: FontWeight.w500,
-                              color: colors.textMuted,
-                            ),
+                            style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w600, color: colors.textMuted),
                           ),
                         ),
-                        Pressable(
-                          onTap: () => unawaited(
-                            ref
-                                .read(savedActivitiesProvider.notifier)
-                                .toggle(activity.id),
-                          ),
+                        CampusCircleButton(
+                          icon: MeetifyyIcons.bookmark,
                           semanticLabel: isSaved ? 'Remove bookmark' : 'Bookmark activity',
-                          child: SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: Center(
-                              child: MeetifyyIcon(
-                                MeetifyyIcons.bookmark,
-                                size: 17,
-                                color: isSaved
-                                    ? (colors.isDark
-                                        ? const Color(0xFF3B82F6)
-                                        : colors.primary)
-                                    : colors.textMuted,
-                              ),
-                            ),
-                          ),
+                          size: 34,
+                          fill: isSaved ? BlockAccent.strongOf(context) : null,
+                          iconColor: isSaved ? const Color(0xFFFFFFFF) : null,
+                          onTap: () => unawaited(ref.read(savedActivitiesProvider.notifier).toggle(activity.id)),
                         ),
                       ],
                     ),
@@ -269,6 +169,85 @@ class _CrewCardState extends ConsumerState<CrewCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _optionsMenu(BuildContext context, CrewActivity activity, bool isHost, String timeLabel) {
+    final colors = context.colors;
+    return PopoverMenuAnchor(
+      semanticLabel: 'Activity options',
+      menuChildren: [
+        if (!isHost)
+          PopoverMenuItem(
+            label: _reported ? 'Already reported' : 'Report activity',
+            icon: MeetifyyIcons.flag,
+            danger: !_reported,
+            enabled: !_reported,
+            onSelected: () => unawaited(
+              showReportSheet(
+                context: context,
+                targetType: ReportTargetType.activity,
+                targetId: activity.id,
+                targetTitle: activity.title,
+              ).then((submitted) {
+                if (submitted && mounted) setState(() => _reported = true);
+              }),
+            ),
+          ),
+        PopoverMenuItem(
+          label: 'Share',
+          icon: MeetifyyIcons.share2,
+          onSelected: () => unawaited(
+            showShareActivitySheet(
+              context: context,
+              activityId: activity.id,
+              title: activity.title,
+              coverImage: activity.coverImage,
+              coverColor: activity.coverColor,
+              startDateIso: activity.startDate?.toIso8601String(),
+              timeLabel: timeLabel,
+              location: activity.location,
+            ),
+          ),
+        ),
+      ],
+      builder: (context, menu) => Pressable(
+        onTap: menu.open,
+        semanticLabel: 'Activity options',
+        child: SizedBox(
+          width: 30,
+          height: 24,
+          child: Center(child: MeetifyyIcon(MeetifyyIcons.moreHorizontal, size: 19, color: colors.textMuted)),
+        ),
+      ),
+    );
+  }
+}
+
+const List<String> _mon = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/// A small white date block on the cover: day large, month under it.
+class _DayChip extends StatelessWidget {
+  const _DayChip({required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(color: const Color(0xF2FFFFFF), borderRadius: BorderRadius.circular(11)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('${date.day}', style: campusHeading(15, CampusPalette.ink, height: 1)),
+          Text(
+            _mon[date.month - 1],
+            style: MeetifyyFonts.interStyle(size: 8.5, weight: FontWeight.w800, letterSpacingEm: 0.06, color: CampusPalette.ink),
+          ),
+        ],
       ),
     );
   }
@@ -301,7 +280,7 @@ class _AvatarStack extends StatelessWidget {
                 height: size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: colors.bgWhite, width: 2),
+                  border: Border.all(color: CampusPalette.card(colors), width: 2),
                 ),
                 child: ClipOval(
                   child: UserAvatar(
@@ -323,33 +302,5 @@ class CrewCardSkeleton extends StatelessWidget {
   const CrewCardSkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Skeleton(width: 90, height: 90, radius: 18),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Skeleton(width: 150, height: 18, radius: 6),
-                SizedBox(height: 10),
-                Skeleton(width: 96, height: 12, radius: 6),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Skeleton(height: 112, radius: 24);
 }

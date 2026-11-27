@@ -6,12 +6,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/features/campus/widgets/campus_banner.dart';
+import 'package:meetifyy/features/campus/widgets/campus_style.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// The Campus header (owner, 2026-11-26): the crimson band across the full
-/// width as before, and two equal glass pills, Events and Confessions. No
-/// Directory or Communities in the header.
+/// The Campus hub's yellow block (redesign 2026-11-27, owner): joined to the
+/// top and both sides of the screen, only its bottom corners rounded, no
+/// "your campus" tag.
 void main() {
   final shotDir = Platform.environment['CAMPUS_BANNER_SHOT_DIR'];
 
@@ -24,19 +25,12 @@ void main() {
           data: MeetifyyThemeData.of(brightness),
           child: Builder(
             builder: (context) => ColoredBox(
-              color: context.colors.bgWhite,
+              color: CampusPalette.page(context.colors),
               child: Align(
                 alignment: Alignment.topCenter,
                 child: RepaintBoundary(
                   key: const Key('banner'),
-                  child: CampusBannerHeader(
-                    collegeName: 'Test College',
-                    onCreatePressed: () {},
-                    onOpenConfessions: () {},
-                    onOpenEvents: () {},
-                    onOpenDirectory: () {},
-                    onOpenCommunities: () {},
-                  ),
+                  child: CampusBannerHeader(collegeName: 'Test College', onCreatePressed: () {}),
                 ),
               ),
             ),
@@ -52,45 +46,41 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('a full crimson band with Events and Confessions as two equal glass pills (${brightness.name})', (tester) async {
+    testWidgets('joined to the top and sides, rounded only at the bottom (${brightness.name})', (tester) async {
       await pump(tester, brightness);
-      expect(find.text('Directory'), findsNothing);
-      expect(find.text('Communities'), findsNothing);
+      expect(find.textContaining(RegExp('your campus', caseSensitive: false)), findsNothing);
+      expect(find.text('Test College'), findsOneWidget);
 
-      Rect pill(String label) =>
-          tester.getRect(find.ancestor(of: find.text(label), matching: find.byType(GlassSurface)));
-      final events = pill('Events');
-      final confessions = pill('Confessions');
       final banner = tester.getRect(find.byKey(const Key('banner')));
-      expect(events.left, 16);
-      expect(confessions.right, banner.width - 16);
-      expect(events.width, closeTo(confessions.width, 0.5), reason: 'two equal halves');
-      expect(confessions.left - events.right, closeTo(10, 0.5));
-      expect(events.top, confessions.top, reason: 'one row');
-      expect(events.height, 42);
-      final glass = tester.widgetList<GlassSurface>(find.byType(GlassSurface));
-      expect(glass.every((g) => g.tone == GlassTone.translucent), isTrue);
+      expect(banner.top, 0);
+      expect(banner.left, 0);
+      expect(banner.width, tester.view.physicalSize.width / tester.view.devicePixelRatio);
+      // The title sits below the status bar.
+      expect(tester.getRect(find.text('Test College')).top, greaterThan(30));
 
-      // Crimson right to every corner: no step, no rounding.
       final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('banner')));
-      final image = (await tester.runAsync(boundary.toImage))!;
-      final bytes = (await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
-      const crimson = campusCrimsonColor;
-      bool isCrimson(Color c) =>
-          (c.r - crimson.r).abs() < 0.03 && (c.g - crimson.g).abs() < 0.03 && (c.b - crimson.b).abs() < 0.03;
-      for (final corner in [
-        Offset(1, banner.height - 1),
-        Offset(banner.width - 2, banner.height - 1),
-        Offset(banner.width / 2, banner.height - 1),
-      ]) {
-        expect(isCrimson(pixelAt(bytes, image.width, corner)), isTrue, reason: '$corner');
-      }
+      late ByteData bytes;
+      late ui.Image image;
+      await tester.runAsync(() async {
+        image = await boundary.toImage();
+        bytes = (await image.toByteData())!;
+      });
+      bool isBanner(Color c) => c == CampusPalette.crimson;
+      final w = image.width.toDouble();
+      final h = image.height.toDouble();
+      // Top corners are square: banner colour right to the edge.
+      expect(isBanner(pixelAt(bytes, image.width, const Offset(0, 0))), isTrue);
+      expect(isBanner(pixelAt(bytes, image.width, Offset(w - 1, 0))), isTrue);
+      // Bottom corners are rounded: not banner colour at the very corner.
+      expect(isBanner(pixelAt(bytes, image.width, Offset(0, h - 1))), isFalse);
+      expect(isBanner(pixelAt(bytes, image.width, Offset(w - 1, h - 1))), isFalse);
+      // The middle of the bottom edge is the banner colour.
+      expect(isBanner(pixelAt(bytes, image.width, Offset(w / 2, h - 1))), isTrue);
 
       if (shotDir != null) {
         final png = await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.png));
-        File('$shotDir/campus-banner-${brightness.name}.png').writeAsBytesSync(png!.buffer.asUint8List());
+        File('$shotDir/campus_banner_${brightness.name}.png').writeAsBytesSync(png!.buffer.asUint8List());
       }
-      image.dispose();
     });
   }
 }

@@ -8,10 +8,14 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../communities/communities.dart';
 import '../application/campus_communities_controller.dart';
 import '../widgets/affiliation_gate.dart';
+import '../widgets/campus_3d_icons.dart';
 import '../widgets/campus_banner.dart';
+import '../widgets/campus_community_tile.dart';
+import '../widgets/campus_style.dart';
 
 /// Searchable Campus Communities directory (`/campus/communities`,
 /// `CampusCommunitiesPage.jsx`).
@@ -57,13 +61,11 @@ class _CampusCommunitiesScreenState
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final state = ref.watch(campusCommunitiesProvider);
     final bottomPad = MediaQuery.paddingOf(context).bottom + 24;
     final query = state.search.trim();
 
-    return ColoredBox(
-      color: colors.isDark ? const Color(0xFF000000) : colors.bgMain,
+    return PageGradient(
       child: CampusAffiliationGate(
         child: Column(
           children: [
@@ -79,7 +81,6 @@ class _CampusCommunitiesScreenState
                 CampusHeaderSquareButton(
                   icon: MeetifyyIcons.plus,
                   semanticLabel: 'Create Community',
-                  compact: true,
                   onTap: () => unawaited(_openCreate()),
                 ),
               ],
@@ -93,9 +94,11 @@ class _CampusCommunitiesScreenState
                   slivers: [
                     if (state.loading && state.communities.isEmpty)
                       SliverPadding(
-                        padding: EdgeInsets.fromLTRB(8, 12, 8, bottomPad),
-                        sliver: const SliverToBoxAdapter(
-                          child: CommunityRowSkeleton(count: 5),
+                        padding: EdgeInsets.fromLTRB(12, 14, 12, bottomPad),
+                        sliver: SliverList.separated(
+                          itemCount: 5,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (_, _) => const Skeleton(height: 76, radius: 24),
                         ),
                       )
                     else if (state.communities.isEmpty)
@@ -109,12 +112,11 @@ class _CampusCommunitiesScreenState
                       )
                     else
                       SliverPadding(
-                        padding: EdgeInsets.fromLTRB(8, 12, 8, bottomPad),
+                        padding: EdgeInsets.fromLTRB(12, 14, 12, bottomPad),
                         sliver: SliverList.separated(
                           itemCount: state.communities.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, index) => CommunityRow(
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) => CampusCommunityTile(
                             community: state.communities[index],
                           ),
                         ),
@@ -146,55 +148,53 @@ class _EmptyCampusCommunities extends StatelessWidget {
     final colors = context.colors;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: colors.isDark
-                    ? const Color.fromRGBO(255, 255, 255, 0.06)
-                    : colors.bgSoft,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(
-                searching ? MeetifyyIcons.search : MeetifyyIcons.users,
-                size: 22,
-                color: colors.textMuted,
-              ),
-            ),
-            const SizedBox(height: 14),
+            if (searching)
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(color: CampusPalette.control(colors), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: MeetifyyIcon(MeetifyyIcons.search, size: 24, color: colors.textMuted),
+              )
+            else
+              const Campus3DIcon(Campus3DKind.people, size: 84),
+            const SizedBox(height: 16),
             Text(
               searching ? 'No matches' : 'No communities yet',
               textAlign: TextAlign.center,
-              style: MeetifyyFonts.interStyle(
-                size: 16.5,
-                weight: FontWeight.w700,
-                color: colors.textMain,
-              ),
+              style: campusHeading(22, colors.textMain),
             ),
             const SizedBox(height: 6),
             Text(
-              searching
-                  ? 'Nothing on campus matches "$query".'
-                  : 'Start one for people at your college.',
+              searching ? 'Nothing on campus matches "$query".' : 'Start one for people at your college.',
               textAlign: TextAlign.center,
-              style: MeetifyyFonts.interStyle(
-                size: 14,
-                height: 1.45,
-                color: colors.textMuted,
-              ),
+              style: MeetifyyFonts.interStyle(size: 14.5, height: 1.45, color: colors.textMuted),
             ),
             if (!searching) ...[
-              const SizedBox(height: 16),
-              ActionButton(
-                label: 'Create community',
-                tone: ActionButtonTone.primary,
-                icon: MeetifyyIcons.plus,
-                onPressed: onCreate,
+              const SizedBox(height: 20),
+              Pressable(
+                onTap: onCreate,
+                semanticLabel: 'Create community',
+                child: Container(
+                  height: 52,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  decoration: BoxDecoration(color: CampusPalette.accentStrong, borderRadius: BorderRadius.circular(999)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const MeetifyyIcon(MeetifyyIcons.plus, size: 18, color: CampusPalette.onAccentStrong),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Create community',
+                        style: MeetifyyFonts.interStyle(size: 15, weight: FontWeight.w800, color: CampusPalette.onAccentStrong),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ],

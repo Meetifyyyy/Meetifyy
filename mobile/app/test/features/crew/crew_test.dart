@@ -20,9 +20,9 @@ import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/storage/app_directories.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
+import 'package:meetifyy/features/campus/campus.dart' show CampusEmptyCard;
 import 'package:meetifyy/features/crew/crew.dart';
 import 'package:meetifyy/features/crew/sheets/activity_date_time_sheet.dart';
-import 'package:meetifyy/features/instant_match/instant_match.dart';
 import 'package:meetifyy/shared/widgets/page_gradient.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
@@ -738,94 +738,78 @@ void main() {
   });
 
   group('Crew screens', () {
-    testWidgets('CrewScreen renders sections, InstantMatchCard for verified users, and My Activities buckets',
+    testWidgets('CrewScreen renders sections, the Instant Match tile for verified users, and My Activities buckets',
         (tester) async {
       final adapter = _MockCrewAdapter(verified: true);
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
 
       expect(find.byType(CrewScreen), findsOneWidget);
-      expect(find.byType(InstantMatchCard), findsOneWidget);
+      expect(find.byType(InstantMatchTile), findsOneWidget);
       expect(find.byType(CreateActivityCard), findsOneWidget);
       expect(find.text('Sunset Badminton'), findsOneWidget);
 
-      // Switch to My Activities -> verifies Ongoing / Upcoming / Past buckets.
+      // Switch to My Activities -> Happening now / Upcoming / Past.
       await tester.ensureVisible(find.text('My Activities'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('My Activities'));
       await tester.pumpAndSettle();
+      expect(find.text('Happening now'), findsOneWidget);
       expect(find.text('Live Jam Session'), findsOneWidget);
       expect(find.text('Hackathon Prep'), findsOneWidget);
       expect(find.text('Last Week Run'), findsOneWidget);
+      // The Instant Match tile lives on the All tab only.
+      expect(find.byType(InstantMatchTile), findsNothing);
     });
 
-    testWidgets('an empty All tab and the Instant Match card are drawn as the website draws them', (tester) async {
-      // Compared with the Capacitor app on the I2208 (2026-11-25).
+    testWidgets('an empty All tab shows one quiet empty card under the tiles', (tester) async {
       final adapter = _MockCrewAdapter(verified: true)
         ..discoverForYou = []
         ..discoverCollege = []
         ..discoverOneOnOne = [];
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
 
-      // `.subEmptyFull.subEmptyAll`: at least max(160, 100dvh - 485) tall, a
-      // faint dashed border (0.1 black in light) and a 0.02 fill.
-      final empty = find.ancestor(of: find.text('No activities yet.'), matching: find.byType(CustomPaint)).first;
-      final viewport = tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      expect(tester.getSize(empty).height, greaterThanOrEqualTo(viewport - 485 - 0.5));
-      final dashed = tester.widget<CustomPaint>(empty).foregroundPainter;
-      expect(dashed, isA<CssDashedBorder>());
-      expect((dashed! as CssDashedBorder).color, const Color.fromRGBO(0, 0, 0, 0.1));
-
-      // `.scene`: the map on the right 46% of the card at 0.85.
-      final card = find.byType(InstantMatchCard);
-      final fraction = tester.widget<FractionallySizedBox>(
-        find.descendant(of: card, matching: find.byType(FractionallySizedBox)),
+      expect(find.byType(CampusEmptyCard), findsOneWidget);
+      expect(find.text('No activities yet.'), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(CampusEmptyCard)).top,
+        greaterThan(tester.getRect(find.byType(CreateActivityCard)).bottom),
       );
-      expect(fraction.widthFactor, 0.46);
-      final opacity = tester.widget<Opacity>(
-        find.ancestor(
-          of: find.descendant(of: card, matching: find.byType(ShaderMask)),
-          matching: find.byType(Opacity),
-        ).first,
-      );
-      expect(opacity.opacity, 0.85);
     });
 
-    testWidgets('Crew sits on the Home page gradient with 16 px gutters, 8 px between like components, 16 px between kinds', (tester) async {
+    testWidgets('Crew: the blue top box, 12 px gutters, the two tiles side by side 10 px apart, cards 10 px apart', (tester) async {
       final adapter = _MockCrewAdapter(verified: true);
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
 
       expect(find.descendant(of: find.byType(CrewScreen), matching: find.byType(PageGradient)), findsOneWidget);
+      expect(find.byType(CrewTopBox), findsOneWidget);
 
       final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-      final instant = tester.getRect(find.byType(InstantMatchCard));
       final create = tester.getRect(find.byType(CreateActivityCard));
-      expect(instant.left, 16);
-      expect(width - instant.right, 16);
-      expect(create.left, 16);
-      expect(width - create.right, 16);
-      // The two banners are the same kind: 8 px apart.
-      expect(create.top - instant.bottom, 8);
-      // The tabs are a different kind from the banners: 16 px.
-      final tabs = tester.getRect(find.text('All').first);
-      final tabPill = tester.getRect(find.ancestor(of: find.text('All').first, matching: find.byType(Container)).first);
-      expect(tabs.isEmpty, isFalse);
-      expect(instant.top - tabPill.bottom, 16);
-      // Cards in a section are 8 px apart.
+      final instant = tester.getRect(find.byType(InstantMatchTile));
+      expect(create.left, 12);
+      expect(width - instant.right, 12);
+      expect(instant.left - create.right, 10);
+      expect(create.top, instant.top, reason: 'one row');
+      expect(create.width, closeTo(instant.width, 0.5), reason: 'equal halves');
+      // The tiles start 12 px under the top box.
+      expect(create.top - tester.getRect(find.byType(CrewTopBox)).bottom, 12);
+
       final cards = find.byType(CrewCard);
       if (cards.evaluate().length >= 2) {
         final a = tester.getRect(cards.at(0));
         final b = tester.getRect(cards.at(1));
-        if (b.top > a.bottom && b.top - a.bottom < 16) expect(b.top - a.bottom, 8);
-        expect(a.left, 16);
+        if (b.top > a.bottom && b.top - a.bottom < 16) expect(b.top - a.bottom, 10);
+        expect(a.left, 12);
       }
     });
 
-    testWidgets('CrewScreen hides InstantMatchCard for unverified users', (tester) async {
+    testWidgets('CrewScreen hides the Instant Match tile for unverified users', (tester) async {
       final adapter = _MockCrewAdapter(verified: false);
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
 
       expect(find.byType(CrewScreen), findsOneWidget);
-      expect(find.byType(InstantMatchCard), findsNothing);
+      expect(find.byType(InstantMatchTile), findsNothing);
+      expect(find.byType(CreateActivityCard), findsOneWidget);
     });
 
     testWidgets('CrewSearchScreen runs debounced remote search on All tab', (tester) async {

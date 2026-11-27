@@ -7,13 +7,19 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
+import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../core/feedback/toasts.dart';
+import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../campus/campus.dart';
 import '../application/events_controller.dart';
 import '../sheets/event_form_sheet.dart';
-import '../widgets/event_section.dart';
+import '../widgets/event_card.dart';
 
-/// Campus Events discovery board (`/campus/events`, `CampusEventsPage.jsx`).
+/// Campus Events (`/campus/events`), redesign 2026-11-27: a blue top block,
+/// one segmented switch (Live · Upcoming · Past) and a single list of event
+/// rows for the chosen part. Opens on Upcoming.
 class CampusEventsScreen extends ConsumerStatefulWidget {
   const CampusEventsScreen({super.key});
 
@@ -22,6 +28,37 @@ class CampusEventsScreen extends ConsumerStatefulWidget {
 }
 
 class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
+  static const _scopes = [CampusEventScope.ongoing, CampusEventScope.upcoming, CampusEventScope.past];
+
+  CampusEventScope _scope = CampusEventScope.upcoming;
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final s in _scopes) {
+        unawaited(ref.read(campusEventsProvider(s).notifier).ensureLoaded());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 320) {
+      unawaited(ref.read(campusEventsProvider(_scope).notifier).loadMore());
+    }
+  }
+
   void _goBack(BuildContext context) {
     final router = GoRouter.of(context);
     if (router.canPop()) {
@@ -33,22 +70,52 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
 
   Future<void> _refreshAll() async {
     await Future.wait([
-      ref.read(campusEventsProvider(CampusEventScope.ongoing).notifier).refresh(),
-      ref.read(campusEventsProvider(CampusEventScope.upcoming).notifier).refresh(),
-      ref.read(campusEventsProvider(CampusEventScope.past).notifier).refresh(),
+      for (final s in _scopes) ref.read(campusEventsProvider(s).notifier).refresh(),
     ]);
   }
 
+  Future<void> _deleteEvent(CampusEvent event) async {
+    final confirmed = await showConfirmSheet(
+      context: context,
+      title: 'Delete Event',
+      description: '"${event.title}" will be permanently removed.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ref.read(apiProvider).campusEvents.delete(event.id);
+      removeEventAcrossScopes(ref, event.id);
+      ref.read(toastsProvider).success('Event deleted');
+    } on ApiFailure catch (err) {
+      ref.read(toastsProvider).error(err.message.isNotEmpty ? err.message : "Couldn't delete event");
+    } on Object {
+      ref.read(toastsProvider).error("Couldn't delete event");
+    }
+  }
+
+  static String _label(CampusEventScope s) => switch (s) {
+        CampusEventScope.ongoing => 'Live',
+        CampusEventScope.upcoming => 'Upcoming',
+        CampusEventScope.past => 'Past',
+      };
+
+  static String _empty(CampusEventScope s) => switch (s) {
+        CampusEventScope.ongoing => 'No events are live right now.',
+        CampusEventScope.upcoming => 'No upcoming events yet. Check back soon!',
+        CampusEventScope.past => 'No past events to show.',
+      };
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final isCampusRep = ref.watch(
-      sessionControllerProvider.select((s) => s.user?.isCampusRep ?? false),
-    );
+    final isCampusRep = ref.watch(sessionControllerProvider.select((s) => s.user?.isCampusRep ?? false));
     final bottomPad = MediaQuery.paddingOf(context).bottom + 28;
+    final counts = {for (final s in _scopes) s: ref.watch(campusEventsProvider(s).select((v) => v.events.length))};
+    final state = ref.watch(campusEventsProvider(_scope));
+    final canManage = isCampusRep && _scope != CampusEventScope.past;
 
-    return ColoredBox(
-      color: colors.isDark ? const Color(0xFF000000) : colors.bgMain,
+    return PageGradient(
       child: CampusAffiliationGate(
         child: Column(
           children: [
@@ -58,46 +125,64 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
               trailing: [
                 if (isCampusRep)
                   CampusHeaderSquareButton(
-                    icon: MeetifyyIcons.calendar,
+                    icon: MeetifyyIcons.plus,
                     semanticLabel: 'Create Event',
-                    compact: true,
                     onTap: () => unawaited(showCampusEventFormSheet(context)),
                   ),
               ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+              child: _ScopeSwitch(
+                scopes: _scopes,
+                selected: _scope,
+                label: _label,
+                counts: counts,
+                onSelect: (s) {
+                  if (s == _scope) return;
+                  setState(() => _scope = s);
+                  if (_scroll.hasClients) _scroll.jumpTo(0);
+                },
+              ),
             ),
             Expanded(
               child: PullToRefresh(
                 onRefresh: _refreshAll,
                 child: ListView(
+                  controller: _scroll,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(12, 14, 12, bottomPad),
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, bottomPad),
                   children: [
-                    CampusEventSection(
-                      scope: CampusEventScope.ongoing,
-                      title: 'Happening now',
-                      leading: const _PulsingLiveDot(),
-                      emptyText: 'No events are live right now.',
-                      emptyEmoji: '🔴',
-                      canManage: isCampusRep,
-                    ),
-                    const SizedBox(height: 22),
-                    CampusEventSection(
-                      scope: CampusEventScope.upcoming,
-                      title: 'Upcoming events',
-                      leading: Text('🎟️', style: MeetifyyFonts.interStyle(size: 18)),
-                      emptyText: 'No upcoming events yet. Check back soon!',
-                      emptyEmoji: '🎟️',
-                      canManage: isCampusRep,
-                    ),
-                    const SizedBox(height: 22),
-                    CampusEventSection(
-                      scope: CampusEventScope.past,
-                      title: 'Past events',
-                      leading: Text('🗂️', style: MeetifyyFonts.interStyle(size: 18)),
-                      emptyText: 'No past events to show.',
-                      emptyEmoji: '🗂️',
-                      canManage: false,
-                    ),
+                    if (state.loading && state.events.isEmpty)
+                      _EventGrid(
+                        children: [for (var i = 0; i < 4; i++) const AspectRatio(aspectRatio: CampusEventCard.aspect, child: Skeleton(radius: 24))],
+                      )
+                    else if (state.events.isEmpty)
+                      CampusEmptyCard(icon: MeetifyyIcons.calendar, text: _empty(_scope))
+                    else ...[
+                      // The same poster card as Campus's "Up next", two to a row.
+                      _EventGrid(
+                        children: [
+                          for (final ev in state.events)
+                            CampusEventCard(
+                                event: ev,
+                                ended: _scope == CampusEventScope.past,
+                                width: double.infinity,
+                                canManage: canManage,
+                                onTap: () => unawaited(
+                                  context.openPage<void>(Routes.campusEvent(ev.id)),
+                                ),
+                                onEdit: canManage ? () => unawaited(showCampusEventFormSheet(context, event: ev)) : null,
+                                onDelete: canManage ? () => unawaited(_deleteEvent(ev)) : null,
+                              ),
+                        ],
+                      ),
+                      if (state.loadingMore)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: MeetifyySpinner(size: 20)),
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -109,58 +194,92 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
   }
 }
 
-class _PulsingLiveDot extends StatefulWidget {
-  const _PulsingLiveDot();
+/// Three equal segments in one rounded track; the chosen one is filled.
+class _ScopeSwitch extends StatelessWidget {
+  const _ScopeSwitch({
+    required this.scopes,
+    required this.selected,
+    required this.label,
+    required this.counts,
+    required this.onSelect,
+  });
 
-  @override
-  State<_PulsingLiveDot> createState() => _PulsingLiveDotState();
-}
-
-class _PulsingLiveDotState extends State<_PulsingLiveDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disable = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (disable) {
-      _ctrl.stop();
-      _ctrl.value = 0;
-    } else if (!_ctrl.isAnimating) {
-      unawaited(_ctrl.repeat());
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  final List<CampusEventScope> scopes;
+  final CampusEventScope selected;
+  final String Function(CampusEventScope) label;
+  final Map<CampusEventScope, int> counts;
+  final ValueChanged<CampusEventScope> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) {
-        final ringAlpha = (1.0 - _ctrl.value) * 0.5;
-        final spread = _ctrl.value * 6.0;
-        return Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: const Color(0xFF16A34A),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF16A34A).withValues(alpha: ringAlpha),
-                spreadRadius: spread,
+    final colors = context.colors;
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: CampusPalette.card(colors), borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        children: [
+          for (final s in scopes)
+            Expanded(
+              child: Pressable(
+                onTap: () => onSelect(s),
+                pressedScale: 0.97,
+                semanticLabel: label(s),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  decoration: BoxDecoration(
+                    color: s == selected ? CampusPalette.accentStrong : const Color(0x00000000),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (s == CampusEventScope.ongoing && (counts[s] ?? 0) > 0) ...[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        label(s),
+                        style: MeetifyyFonts.interStyle(
+                          size: 14,
+                          weight: FontWeight.w700,
+                          color: s == selected ? CampusPalette.onAccentStrong : colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Two equal columns with the Campus 10 px gaps.
+class _EventGrid extends StatelessWidget {
+  const _EventGrid({required this.children});
+
+  final List<Widget> children;
+
+  static const double _gap = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = (constraints.maxWidth - _gap) / 2;
+        return Wrap(
+          spacing: _gap,
+          runSpacing: _gap,
+          children: [for (final c in children) SizedBox(width: w, child: c)],
         );
       },
     );

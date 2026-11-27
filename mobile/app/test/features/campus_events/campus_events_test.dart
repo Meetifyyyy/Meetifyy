@@ -348,7 +348,7 @@ Future<({ProviderContainer container, GoRouter router, _MockEventsAdapter adapte
 
 void main() {
   group('CampusEmptyState', () {
-    testWidgets('is the website\'s dashed box: the size measured from the Capacitor app', (tester) async {
+    testWidgets('is a quiet centred message in a rounded card (redesign 2026-11-27)', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(
         WidgetsApp(
@@ -357,28 +357,14 @@ void main() {
             data: MeetifyyThemeData.dark,
             child: const Align(
               alignment: Alignment.topCenter,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24),
-                child: CampusEmptyState(text: 'No events yet.'),
-              ),
+              child: CampusEmptyState(text: 'No events yet.', emoji: '🎟️'),
             ),
           ),
         ),
       );
-      // On the I2208 (2026-11-25): rows 1766-1992 at 2.75x, 82.5 px tall;
-      // its border 2 device px, dashed 6 on and 4 off, #404040.
-      final box = tester.getSize(find.byType(CampusEmptyState));
-      expect(box.height, closeTo(82.5, 1));
-      final painter = tester
-          .widgetList<CustomPaint>(find.descendant(of: find.byType(CampusEmptyState), matching: find.byType(CustomPaint)))
-          .map((p) => p.painter)
-          .whereType<CssDashedBorder>()
-          .single;
-      expect(painter.drawnWidth * 2.75, closeTo(2, 0.001));
-      expect(painter.color, MeetifyyColors.dark.border);
       final text = tester.widget<Text>(find.text('No events yet.'));
-      expect(text.style?.color, MeetifyyColors.dark.textLight);
       expect(text.textAlign, TextAlign.center);
+      expect(find.text('🎟️'), findsNothing, reason: 'the redesign shows no emoji');
     });
   });
 
@@ -442,6 +428,51 @@ void main() {
     });
   });
 
+  testWidgets('a tap on the bottom nav never reaches an event card scrolled under it', (tester) async {
+    final now = DateTime.now();
+    final adapter = _MockEventsAdapter(
+      upcoming: [
+        _eventMap(
+          id: 'ev-up',
+          title: 'Hackathon Kickoff',
+          startTime: now.add(const Duration(days: 2)),
+          endTime: now.add(const Duration(days: 2, hours: 3)),
+        ),
+      ],
+    );
+    final h = await _pumpEventsApp(tester, adapter: adapter);
+    // A shorter screen, so the "Up next" card starts under the nav as it
+    // does on the phone.
+    usePhone(tester, height: 780, top: 30, bottom: 48);
+    h.router.go('/campus');
+    await tester.pumpAndSettle();
+
+    final card = find.text('Hackathon Kickoff');
+    expect(card, findsOneWidget);
+    final home = find.bySemanticsLabel('Home');
+    expect(home, findsWidgets);
+    final navTop = tester.getRect(home.first).top;
+
+    expect(tester.getRect(find.byType(CampusEventCard)).bottom, greaterThan(navTop));
+
+    // As on the phone: animations on, and an event opened and closed first.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+    // Tap the part of the card still above the nav.
+    final visible = tester.getRect(find.byType(CampusEventCard));
+    await tester.tapAt(Offset(visible.center.dx, (visible.top + navTop) / 2));
+    await tester.pumpAndSettle();
+    expect(find.byType(CampusEventDetailScreen), findsOneWidget);
+    h.router.pop();
+    await tester.pumpAndSettle();
+    final cardRect = tester.getRect(find.byType(CampusEventCard));
+    final homeRect = tester.getRect(home.first);
+    expect(cardRect.overlaps(homeRect), isTrue, reason: 'the card must be under the Home icon');
+
+    await tester.tapAt(homeRect.center);
+    await tester.pumpAndSettle();
+    expect(find.byType(CampusEventDetailScreen), findsNothing, reason: 'the nav tap opened the card under it');
+  });
+
   testWidgets('CampusEventsScreen & DetailScreen: sections, rep delete, Register/Ended, 404 override',
       (tester) async {
     final now = DateTime.now();
@@ -476,14 +507,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Events'), findsOneWidget);
-    // As on the website, "Happening now" stays, with its own empty box.
-    expect(find.text('Happening now'), findsOneWidget);
-    expect(find.text('No events are live right now.'), findsOneWidget);
-    expect(find.text('Upcoming events'), findsOneWidget);
-    expect(find.text('Past events'), findsOneWidget);
+    // One switch (Live · Upcoming · Past); it opens on Upcoming.
+    expect(_pressable('Live'), findsOneWidget);
+    expect(_pressable('Upcoming'), findsOneWidget);
+    expect(_pressable('Past'), findsOneWidget);
     expect(find.text('Hackathon Kickoff'), findsOneWidget);
-    expect(find.text('Orientation Night'), findsOneWidget);
+    expect(find.text('Orientation Night'), findsNothing);
     expect(_pressable('Create Event'), findsOneWidget);
+
+    await tester.tap(_pressable('Live'));
+    await tester.pumpAndSettle();
+    expect(find.text('No events are live right now.'), findsOneWidget);
+
+    await tester.tap(_pressable('Past'));
+    await tester.pumpAndSettle();
+    expect(find.text('Orientation Night'), findsOneWidget);
+    expect(find.bySemanticsLabel('Delete event'), findsNothing, reason: 'past events are not managed');
+
+    await tester.tap(_pressable('Upcoming'));
+    await tester.pumpAndSettle();
 
     // Navigate to Upcoming Detail -> shows Register button.
     await tester.tap(find.text('Hackathon Kickoff'));

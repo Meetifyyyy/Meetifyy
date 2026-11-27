@@ -23,6 +23,8 @@ export 'sheets/request_college_sheet.dart'
     show RequestCollegeCard, showRequestCollegeSheet;
 export 'widgets/affiliation_gate.dart' show CampusAffiliationGate;
 export 'widgets/campus_banner.dart'
-    show CampusBannerHeader, CampusCompactHeader, CampusHeaderSquareButton, campusCrimsonColor;
+    show CampusBannerHeader, CampusCompactHeader, CampusHeaderSquareButton;
+export 'widgets/campus_3d_icons.dart';
+export 'widgets/campus_style.dart';
 export 'widgets/college_logo.dart' show CollegeLogo;
 export 'widgets/join_flow.dart' show CampusJoinFlow;

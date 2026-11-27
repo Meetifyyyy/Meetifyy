@@ -155,18 +155,14 @@ class _CampusEventSectionState extends ConsumerState<CampusEventSection> {
         else
           Builder(
             builder: (context) {
-              final extraText =
-                  (MediaQuery.textScalerOf(context).scale(38) - 38)
-                      .clamp(0.0, 48.0)
-                      .toDouble();
               return SizedBox(
-                height: 326 + extraText,
+                height: 220 / CampusEventCard.aspect,
                 child: ListView.separated(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               itemCount: state.events.length + (state.loadingMore ? 1 : 0),
-              separatorBuilder: (_, _) => const SizedBox(width: 13.6),
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (context, index) {
                 if (index >= state.events.length) {
                   return const Center(
@@ -181,9 +177,7 @@ class _CampusEventSectionState extends ConsumerState<CampusEventSection> {
                   event: ev,
                   canManage: widget.canManage,
                   onTap: () => unawaited(
-                    context.openPage<void>(
-                      Routes.campusEvent(ev.id),
-                    ),
+                    context.openPage<void>(Routes.campusEvent(ev.id)),
                   ),
                   onEdit: widget.canManage
                       ? () => unawaited(

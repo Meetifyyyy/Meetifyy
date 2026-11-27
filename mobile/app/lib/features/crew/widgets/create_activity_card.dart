@@ -1,12 +1,77 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// Electric-blue hero banner for creating an activity (`CreateActivityCard.jsx`).
-class CreateActivityCard extends StatefulWidget {
-  const CreateActivityCard({
+import '../../../core/feedback/toasts.dart';
+import '../../../core/network/connectivity.dart';
+import '../../campus/campus.dart';
+import '../../instant_match/instant_match.dart';
+
+/// A Crew colour tile (the Campus hub's tile): 3D icon, title, a short line.
+class CrewTile extends StatelessWidget {
+  const CrewTile({
     super.key,
-    required this.onCreateTap,
+    required this.color,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.semanticLabel,
   });
+
+  final Color color;
+  final Campus3DKind icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      pressedScale: 0.96,
+      semanticLabel: semanticLabel ?? title,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 128),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(24)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Campus3DIcon(icon, size: 56),
+                const Spacer(),
+                const MeetifyyIcon(MeetifyyIcons.arrowRight, size: 18, color: CampusPalette.ink),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(title, maxLines: 1, style: campusHeading(19, CampusPalette.ink)),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: CampusPalette.inkMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the create-activity page. Taps within 700 ms of the last are ignored
+/// (a double tap must not open the page twice).
+class CreateActivityCard extends StatefulWidget {
+  const CreateActivityCard({super.key, required this.onCreateTap});
 
   final VoidCallback onCreateTap;
 
@@ -19,168 +84,48 @@ class _CreateActivityCardState extends State<CreateActivityCard> {
 
   void _handleTap() {
     final now = DateTime.now();
-    if (_lastTap != null &&
-        now.difference(_lastTap!) < const Duration(milliseconds: 700)) {
-      return;
-    }
+    if (_lastTap != null && now.difference(_lastTap!) < const Duration(milliseconds: 700)) return;
     _lastTap = now;
     widget.onCreateTap();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: _handleTap,
-      pressedScale: 0.975,
-      semanticLabel: 'Create Activity',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: SizedBox(
-          // 220 at the default size, plus what the two-line title and the
-          // three-line blurb grow by at a larger font (D-099).
-          height: 220 +
-              (MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 28, height: 0.95) - 28 * 0.95) * 2 +
-              (MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 12.5, height: 1.35) - 12.5 * 1.35) * 3,
-          width: double.infinity,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Color(0xFF003BFF)),
-              // Diagonal black slash on right 55% (`M120 0 L200 0 L200 300 L60 300 Z`).
-              const Positioned.fill(
-                child: CustomPaint(painter: _SlashPainter()),
-              ),
-              // Character illustration anchored bottom-right.
-              Positioned(
-                right: 5,
-                bottom: 0,
-                height: 205,
-                child: IgnorePointer(
-                  child: Image.asset(
-                    'assets/images/crew/createactivitybackgroundcharacter.webp',
-                    fit: BoxFit.contain,
-                    alignment: Alignment.bottomRight,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    FractionallySizedBox(
-                      widthFactor: 0.62,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          RichText(
-                            text: TextSpan(
-                              style: MeetifyyFonts.interStyle(
-                                size: 28,
-                                weight: FontWeight.w900,
-                                height: 0.95,
-                                letterSpacingEm: -0.03,
-                                color: const Color(0xFFFFFFFF),
-                              ),
-                              children: const [
-                                TextSpan(text: 'CREATE\nACTIVITY'),
-                                TextSpan(
-                                  text: '.',
-                                  style: TextStyle(color: Color(0xFFFFD700)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Create your activity in minutes, invite your crew, and start the fun.',
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: MeetifyyFonts.interStyle(
-                              size: 12.5,
-                              height: 1.35,
-                              color: const Color.fromRGBO(255, 255, 255, 0.85),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Bottom white pill CTA.
-                    Container(
-                      height: 44,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFFFF),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF003BFF),
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Transform.translate(
-                              offset: const Offset(0, 3.5),
-                              child: Text(
-                                '*',
-                                textScaler: TextScaler.noScaling,
-                                style: MeetifyyFonts.interStyle(
-                                  size: 24,
-                                  weight: FontWeight.w800,
-                                  height: 1.0,
-                                  color: const Color(0xFFFFFFFF),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'CREATE ACTIVITY',
-                            style: MeetifyyFonts.interStyle(
-                              size: 13.1,
-                              weight: FontWeight.w800,
-                              letterSpacingEm: 0.05,
-                              color: const Color(0xFF003BFF),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CrewTile(
+        color: CampusPalette.yellow,
+        icon: Campus3DKind.bolt,
+        title: 'Create',
+        subtitle: 'Plan an activity',
+        semanticLabel: 'Create Activity',
+        onTap: _handleTap,
+      );
 }
 
-class _SlashPainter extends CustomPainter {
-  const _SlashPainter();
+/// Instant Match as a Crew tile: opens the match sheet; the line under the
+/// title follows the match state.
+class InstantMatchTile extends ConsumerWidget {
+  const InstantMatchTile({super.key});
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final slashWidth = size.width * 0.55;
-    final leftX = size.width - slashWidth;
-    final path = Path()
-      ..moveTo(leftX + slashWidth * (120 / 200), 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(leftX + slashWidth * (60 / 200), size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = const Color(0xFF000000));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(instantMatchProvider.select((s) => s.buttonState));
+    final line = switch (state) {
+      InstantMatchButtonState.searching => 'Searching…',
+      InstantMatchButtonState.matched => 'Open your match',
+      _ => 'Meet someone now',
+    };
+    return CrewTile(
+      color: CampusPalette.lime,
+      icon: Campus3DKind.match,
+      title: 'Instant Match',
+      subtitle: line,
+      semanticLabel: 'Instant Match. Get paired with someone free right now.',
+      onTap: () {
+        if (!ref.read(onlineProvider)) {
+          ref.read(toastsProvider).notice(offlineMessage);
+          return;
+        }
+        ref.read(instantMatchProvider.notifier).openSheet();
+      },
+    );
   }
-
-  @override
-  bool shouldRepaint(covariant _SlashPainter oldDelegate) => false;
 }

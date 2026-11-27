@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +13,9 @@ import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/system_ui/system_bars.dart';
+import '../../../shared/widgets/app_pull_to_refresh.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../campus_events/campus_events.dart';
 import '../../communities/communities.dart';
@@ -18,7 +23,10 @@ import '../application/affiliation_controller.dart';
 import '../application/campus_hub_controller.dart';
 import '../domain/campus_shuffle.dart';
 import '../widgets/campus_banner.dart';
+import '../widgets/campus_3d_icons.dart';
+import '../widgets/campus_community_tile.dart';
 import '../widgets/campus_skeleton.dart';
+import '../widgets/campus_style.dart';
 import '../widgets/join_flow.dart';
 
 const int _minSuggestedUsers = 4;
@@ -28,8 +36,9 @@ const int _maxSuggestedUsers = 12;
 ///
 /// Renders:
 /// - `CampusJoinFlow` when unaffiliated or when opened with `?verify=change`
-/// - Verified Campus Hub with `#8F0C13` sticky banner, navigation pills,
-///   `you may know`, `discover communities`, `campus events`, and `campus activities`
+/// - the verified Campus hub (redesign 2026-11-27): the yellow college block
+///   with "You may know", four colour blocks (Events, Confessions,
+///   Communities, Activities), then Up next, Communities and Activities.
 class CampusScreen extends ConsumerStatefulWidget {
   const CampusScreen({super.key, this.verifyMode});
 
@@ -97,11 +106,64 @@ class _VerifiedCampusHub extends ConsumerStatefulWidget {
 }
 
 class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
+  static const double _topBoxRadius = 24;
+
   final GlobalKey _createBtnKey = GlobalKey();
+  final ScrollController _scroll = ScrollController();
+  final PullToRefreshController _pullController = PullToRefreshController();
+
+  final ValueNotifier<double> _scrollOffset = ValueNotifier(0);
+
+  /// Measured heights of the pinned college header and the scrollable
+  /// "You may know" section inside the shared crimson top box.
+  double? _measuredHeaderHeight;
+  double? _measuredPeopleHeight;
+
+  /// Heights measured earlier this session, by layout key (width, text
+  /// scale, college name, rep badge). The first frame uses them, so the top
+  /// box never opens at a guessed size and jumps a frame later (the flicker
+  /// seen when Campus opened).
+  static final Map<String, (double, double)> _heightCache = {};
+  String _layoutKey = '';
+
+  void _remember() {
+    final h = _measuredHeaderHeight, p = _measuredPeopleHeight;
+    if (h != null && p != null) _heightCache[_layoutKey] = (h, p);
+  }
+
+  void _onScroll() {
+    final next = _scroll.hasClients ? math.max(0.0, _scroll.offset) : 0.0;
+    if ((_scrollOffset.value - next).abs() > 0.1) {
+      _scrollOffset.value = next;
+    }
+  }
+
+  void _onHeaderHeight(double h) {
+    if (h > 0 && (_measuredHeaderHeight == null || (_measuredHeaderHeight! - h).abs() > 0.5)) {
+      setState(() => _measuredHeaderHeight = h);
+      _remember();
+    }
+  }
+
+  void _onPeopleHeight(double h) {
+    if (h > 0 && (_measuredPeopleHeight == null || (_measuredPeopleHeight! - h).abs() > 0.5)) {
+      setState(() => _measuredPeopleHeight = h);
+      _remember();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    _scrollOffset.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(ref.read(campusHubProvider.notifier).ensureLoaded());
@@ -149,17 +211,14 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final aff = ref.watch(campusAffiliationProvider);
     final hub = ref.watch(campusHubProvider);
     final online = ref.watch(onlineProvider);
-    final upcomingEvents = ref.watch(
-      campusEventsProvider(CampusEventScope.upcoming),
-    );
+    final upcomingEvents = ref.watch(campusEventsProvider(CampusEventScope.upcoming));
     final collegeName = aff.collegeNameFor(user) ?? 'Campus';
     final isCampusRep = user?.isCampusRep ?? false;
-    final bottomPad = MediaQuery.paddingOf(context).bottom + 24;
+    final padding = MediaQuery.paddingOf(context);
 
     final suggestedUsers = partialCampusShuffle(
       hub.users,
@@ -167,346 +226,397 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
       makeCampusRng(campusSessionShuffleSeed),
     ).take(_maxSuggestedUsers).toList(growable: false);
 
-    final discoverCommunities = partialCampusShuffle(
+    final shownCommunities = partialCampusShuffle(
       hub.communities,
-      1,
+      _shownCommunities,
       makeCampusRng(campusSessionShuffleSeed),
-    ).take(1).toList(growable: false);
+    ).take(_shownCommunities).toList(growable: false);
 
     final hasUpcoming = upcomingEvents.events.isNotEmpty;
-    final hasAnyContent = suggestedUsers.isNotEmpty ||
-        hub.communities.isNotEmpty ||
-        hasUpcoming ||
-        hub.activities.isNotEmpty;
+    final hasAnyContent = suggestedUsers.isNotEmpty || hub.communities.isNotEmpty || hasUpcoming || hub.activities.isNotEmpty;
 
     if (!online && !hasAnyContent && !hub.loadingUsers && !hub.loadingCommunities) {
-      return const OfflineScreen(
-        message: 'Campus will load when you are back online.',
-      );
+      return const OfflineScreen(message: 'Campus will load when you are back online.');
     }
 
-    return ColoredBox(
-      color: colors.isDark ? const Color(0xFF000000) : colors.bgMain,
-      child: Column(
-        children: [
-          CampusBannerHeader(
-            collegeName: collegeName,
-            isCampusRep: isCampusRep,
-            createButtonKey: _createBtnKey,
-            onCreatePressed: () => unawaited(_openCreateMenu(isCampusRep)),
-            onOpenConfessions: () => unawaited(
-              context.openPage<void>(Routes.confessions, effect: PageEffect.none),
-            ),
-            onOpenEvents: () => unawaited(
-              context.openPage<void>(Routes.campusEvents, effect: PageEffect.none),
-            ),
-            onOpenDirectory: () => unawaited(
-              context.openPage<void>(Routes.campusDirectory, effect: PageEffect.none),
-            ),
-            onOpenCommunities: () => unawaited(
-              context.openPage<void>(Routes.campusCommunities, effect: PageEffect.none),
-            ),
-          ),
-          Expanded(
-            child: PullToRefresh(
-              onRefresh: () async {
-                await Future.wait([
-                  ref.read(campusHubProvider.notifier).refresh(),
-                  ref
-                      .read(
-                        campusEventsProvider(CampusEventScope.upcoming)
-                            .notifier,
-                      )
-                      .refresh(),
-                ]);
-              },
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(8, 8, 8, bottomPad),
-                children: [
-                  // 1. 🤩 you may know
-                  const _SectionHeader(emoji: '🤩', title: 'you may know'),
-                  const SizedBox(height: 10),
-                  if (suggestedUsers.isEmpty && hub.loadingUsers)
-                    SizedBox(
-                      height: 118,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _minSuggestedUsers,
-                        separatorBuilder: (_, _) => const SizedBox(width: 16),
-                        itemBuilder: (_, _) => const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Skeleton.circle(size: 88),
-                            SizedBox(height: 8),
-                            Skeleton.text(width: 64, height: 11.2),
-                          ],
-                        ),
-                      ),
-                    )
-                  else if (suggestedUsers.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        'No suggestions available.',
-                        style: MeetifyyFonts.interStyle(
-                          size: 14.4,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      // 120 at the default font size, plus what the name line
-                      // grows by (D-099).
-                      height: 120 +
-                          MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 11.2, height: 1.2) -
-                          11.2 * 1.2,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: suggestedUsers.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 16),
-                        itemBuilder: (context, index) {
-                          final person = suggestedUsers[index];
-                          return _SuggestedPersonCard(
-                            user: person,
-                            onTap: () => unawaited(
-                              context.openPage<void>(
-                                Routes.userProfile(person.username),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  Pressable(
-                    onTap: () =>
-                        unawaited(context.openPage<void>(Routes.campusDirectory, effect: PageEffect.none)),
-                    semanticLabel: 'View directory',
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: colors.isDark
-                            ? const Color.fromRGBO(255, 255, 255, 0.12)
-                            : const Color.fromRGBO(0, 0, 0, 0.04),
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        border: Border.all(
-                          color: colors.isDark
-                              ? const Color.fromRGBO(255, 255, 255, 0.05)
-                              : colors.border,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'View directory',
-                        style: MeetifyyFonts.interStyle(
-                          size: 13.6,
-                          weight: FontWeight.w600,
-                          color: colors.textMain,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
+    void open(String route) => unawaited(context.openPage<void>(route, effect: PageEffect.none));
 
-                  // 2. 🫧 discover communities
-                  _SectionHeader(
-                    emoji: '🫧',
-                    title: 'discover communities',
-                    onSeeAll: hub.communities.isNotEmpty
-                        ? () => unawaited(
-                              context.openPage<void>(Routes.campusCommunities, effect: PageEffect.none),
-                            )
-                        : null,
-                    seeAllLabel: 'See all campus communities',
-                  ),
-                  const SizedBox(height: 10),
-                  if (hub.communities.isEmpty && hub.loadingCommunities)
-                    const CommunityRowSkeleton(count: 1)
-                  else if (discoverCommunities.isNotEmpty) ...[
-                    for (final comm in discoverCommunities)
-                      CommunityRow(community: comm),
-                    const SizedBox(height: 10),
-                  ],
-                  Pressable(
-                    onTap: () => unawaited(_openCreateCommunity()),
-                    semanticLabel: 'Create a campus community',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CustomPaint(
-                          painter: const _DashedRoundedBorderPainter(
-                            color: Color(0xFF0088CC),
-                            strokeWidth: 1.8,
-                            radius: 12,
-                          ),
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              color: const Color.fromRGBO(0, 136, 204, 0.06),
-                            ),
-                            child: const Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                MeetifyyIcon(
-                                  MeetifyyIcons.users,
-                                  size: 20,
-                                  color: Color(0xFF0088CC),
-                                ),
-                                Positioned(
-                                  right: 5,
-                                  bottom: 3,
-                                  child: Text(
-                                    '+',
-                                    style: TextStyle(
-                                      color: Color(0xFF0088CC),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+    // Exact initial estimates for frame 0 (updated automatically if text wraps
+    // or font scale changes).
+    final scaler = MediaQuery.textScalerOf(context);
+    _layoutKey = '${MediaQuery.sizeOf(context).width}|${scaler.scale(100)}|$collegeName|$isCampusRep|${padding.top}';
+    final cached = _heightCache[_layoutKey];
+    // Exact for a one-line college name: 12 + the 44 px create button + 14.
+    final headerHeight = _measuredHeaderHeight ?? cached?.$1 ?? (padding.top + 70.0);
+    final nameGrowth = MeetifyyFonts.scaledLine(scaler, size: 12, height: 1.2) - 12 * 1.2;
+    final peopleHeight = _measuredPeopleHeight ?? cached?.$2 ?? (152.0 + nameGrowth);
+
+    final topBoxMotion = Listenable.merge([_scrollOffset, _pullController.pullDistance]);
+
+    // The page sets the navigation bar's icons (it sits over the page); the
+    // crimson header below claims the status bar with light icons.
+    return SystemBarsRegion(
+      child: PageGradient(
+        child: AppPullToRefresh(
+          controller: _pullController,
+          topOffset: headerHeight,
+          onRefresh: () async {
+            await Future.wait([
+              ref.read(campusHubProvider.notifier).refresh(),
+              ref.read(campusEventsProvider(CampusEventScope.upcoming).notifier).refresh(),
+            ]);
+          },
+          child: Stack(
+            children: [
+              // Layer 0: The single crimson rounded top box behind the list.
+              // Counter-translates during pull-to-refresh so its top stays
+              // anchored to y = 0 while its bottom stretches seamlessly with
+              // the pulled "You may know" section. Once collapsed to
+              // headerHeight, Layer 2 takes over completely.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: topBoxMotion,
+                  builder: (_, _) {
+                    final scroll = _scrollOffset.value;
+                    final pull = _pullController.pullDistance.value;
+                    final boxHeight = math.max(headerHeight, headerHeight + peopleHeight - scroll) + pull;
+                    if (boxHeight <= headerHeight + 0.5 && pull <= 0) {
+                      return const SizedBox.shrink();
+                    }
+                    return Transform.translate(
+                      offset: Offset(0, -pull),
+                      child: IgnorePointer(
+                        child: Container(
+                          height: boxHeight,
+                          decoration: const BoxDecoration(
+                            color: CampusPalette.crimson,
+                            borderRadius: BorderRadius.vertical(bottom: Radius.circular(_topBoxRadius)),
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Flexible(
-                          child: Text(
-                            'Create a campus community',
-                            style: MeetifyyFonts.interStyle(
-                              size: 15.2,
-                              weight: FontWeight.w500,
-                              color: const Color(0xFF0088CC),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // 3. 🎟️ campus events
-                  _SectionHeader(
-                    emoji: '🎟️',
-                    title: 'campus events',
-                    onSeeAll: hasUpcoming
-                        ? () => unawaited(
-                              context.openPage<void>(Routes.campusEvents, effect: PageEffect.none),
-                            )
-                        : null,
-                    seeAllLabel: 'See all campus events',
-                  ),
-                  const SizedBox(height: 10),
-                  CampusEventSection(
-                    scope: CampusEventScope.upcoming,
-                    showHeader: false,
-                    emptyText: 'No events yet.',
-                    canManage: isCampusRep,
-                  ),
-                  const SizedBox(height: 20),
-
-                  // 4. 🎉 campus activities
-                  _SectionHeader(
-                    emoji: '🎉',
-                    title: 'campus activities',
-                    onSeeAll: hub.activities.isNotEmpty
-                        ? () => context.go('${Routes.crew}?tab=college')
-                        : null,
-                    seeAllLabel: 'See all campus activities',
-                  ),
-                  const SizedBox(height: 10),
-                  if (hub.loadingActivities && hub.activities.isEmpty)
-                    const Row(
-                      children: [
-                        Expanded(child: Skeleton(height: 96, radius: 16)),
-                        SizedBox(width: 12),
-                        Expanded(child: Skeleton(height: 96, radius: 16)),
-                      ],
-                    )
-                  else if (hub.activities.isEmpty)
-                    CampusEmptyState(
-                      text: online
-                          ? 'No activities yet.'
-                          : "You're offline. Activities will load when you're back online.",
-                    )
-                  else
-                    Column(
-                      children: [
-                        for (var i = 0; i < hub.activities.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 10),
-                          _CampusActivityPreviewCard(
-                            activity: hub.activities[i],
-                            onTap: () => unawaited(
-                              context.openPage<void>(
-                                Routes.activity(hub.activities[i].id),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
+
+              // Layer 1: Scrollable list ("You may know" sits transparently over
+              // Layer 0 so vertical & horizontal gestures work natively; cards
+              // below glide smoothly behind Layer 2's rounded bottom corners).
+              Positioned.fill(
+                child: ListView(
+                  controller: _scroll,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.only(top: headerHeight, bottom: padding.bottom + 28),
+                  children: [
+                    _MeasureHeight(
+                      onHeight: _onPeopleHeight,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_topBoxRadius)),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 6, 14, 20),
+                          child: _PeopleRow(
+                            people: suggestedUsers,
+                            // Not fetched yet counts as loading, so the row never
+                            // flashes its empty state before the first load.
+                            loading: hub.loadingUsers || !hub.hasLoaded,
+                            onOpenDirectory: () => open(Routes.campusDirectory),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 12),
+                          _HubGrid(
+                            upcomingCount: upcomingEvents.events.length,
+                            communityCount: hub.communities.length,
+                            activityCount: hub.activities.length,
+                            onEvents: () => open(Routes.campusEvents),
+                            onConfessions: () => open(Routes.confessions),
+                            onCommunities: () => open(Routes.campusCommunities),
+                            onActivities: () => context.go('${Routes.crew}?tab=college'),
+                          ),
+                          // The same 10 px the four tiles keep between them.
+                          const SizedBox(height: 10),
+
+                          CampusSectionTitle(
+                            title: 'Up next',
+                            onSeeAll: hasUpcoming ? () => open(Routes.campusEvents) : null,
+                            seeAllLabel: 'See all campus events',
+                          ),
+                          const SizedBox(height: 12),
+                          CampusEventSection(
+                            scope: CampusEventScope.upcoming,
+                            showHeader: false,
+                            emptyText: 'No events yet.',
+                            canManage: isCampusRep,
+                          ),
+                          const SizedBox(height: 26),
+
+                          CampusSectionTitle(
+                            title: 'Communities',
+                            count: hub.communities.length,
+                            onSeeAll: hub.communities.isNotEmpty ? () => open(Routes.campusCommunities) : null,
+                            seeAllLabel: 'See all campus communities',
+                          ),
+                          const SizedBox(height: 12),
+                          if (hub.communities.isEmpty && hub.loadingCommunities)
+                            const Skeleton(height: 76, radius: 24)
+                          else
+                            for (final comm in shownCommunities) ...[
+                              CampusCommunityTile(community: comm),
+                              const SizedBox(height: 10),
+                            ],
+                          _StartCommunityButton(onTap: () => unawaited(_openCreateCommunity())),
+                          const SizedBox(height: 26),
+
+                          CampusSectionTitle(
+                            title: 'Activities',
+                            count: hub.activities.length,
+                            onSeeAll: hub.activities.isNotEmpty ? () => context.go('${Routes.crew}?tab=college') : null,
+                            seeAllLabel: 'See all campus activities',
+                          ),
+                          const SizedBox(height: 12),
+                          if (hub.loadingActivities && hub.activities.isEmpty)
+                            const Skeleton(height: 76, radius: 24)
+                          else if (hub.activities.isEmpty)
+                            CampusEmptyCard(
+                              icon: MeetifyyIcons.heroBoltSolid,
+                              text: online ? 'No activities yet.' : "You're offline. Activities will load when you're back online.",
+                            )
+                          else
+                            for (var i = 0; i < hub.activities.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 10),
+                              _ActivityTile(
+                                activity: hub.activities[i],
+                                accent: CampusPalette.cycle(i + 1),
+                                onTap: () => unawaited(context.openPage<void>(Routes.activity(hub.activities[i].id))),
+                              ),
+                            ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Layer 2: Pinned college bar. Clipped by the exact same rounded
+              // bottom arc as Layer 0 so the bottom rounded corners glide up
+              // seamlessly and become the pinned header's own corners.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: topBoxMotion,
+                  child: _MeasureHeight(
+                    onHeight: _onHeaderHeight,
+                    child: SystemBarsRegion(
+                      dark: true,
+                      child: CampusBannerHeader(
+                      collegeName: collegeName,
+                      isCampusRep: isCampusRep,
+                      createButtonKey: _createBtnKey,
+                      bottomRadius: 0,
+                      onCreatePressed: () => unawaited(_openCreateMenu(isCampusRep)),
+                    ),
+                    ),
+                  ),
+                  builder: (_, headerChild) {
+                    final scroll = _scrollOffset.value;
+                    final pull = _pullController.pullDistance.value;
+                    final boxHeight = math.max(headerHeight, headerHeight + peopleHeight - scroll) + pull;
+                    return Transform.translate(
+                      offset: Offset(0, -pull),
+                      child: ClipPath(
+                        clipper: _BottomRoundedClipper(
+                          clipHeight: boxHeight,
+                          radius: _topBoxRadius,
+                        ),
+                        child: headerChild,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.emoji,
-    required this.title,
-    this.onSeeAll,
-    this.seeAllLabel,
-  });
+const int _shownCommunities = 2;
 
-  final String emoji;
-  final String title;
-  final VoidCallback? onSeeAll;
-  final String? seeAllLabel;
+/// Clips the pinned top bar to the exact same bottom-rounded rectangle as the
+/// full crimson box underneath it, so the bottom corners glide up seamlessly
+/// into the pinned header as "You may know" scrolls away.
+class _BottomRoundedClipper extends CustomClipper<Path> {
+  const _BottomRoundedClipper({required this.clipHeight, required this.radius});
+
+  final double clipHeight;
+  final double radius;
+
+  @override
+  Path getClip(Size size) {
+    final h = math.max(size.height, clipHeight);
+    return Path()
+      ..addRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(0, 0, size.width, h),
+          bottomLeft: Radius.circular(radius),
+          bottomRight: Radius.circular(radius),
+        ),
+      );
+  }
+
+  @override
+  bool shouldReclip(_BottomRoundedClipper old) =>
+      old.clipHeight != clipHeight || old.radius != radius;
+}
+
+/// Reports a child's laid-out height after layout when it changes.
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasureHeight(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasureHeight renderObject) {
+    renderObject.onHeight = onHeight;
+  }
+}
+
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _lastHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if (_lastHeight == null || (_lastHeight! - h).abs() > 0.5) {
+      _lastHeight = h;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(h));
+    }
+  }
+}
+
+/// "You may know" inside the crimson top box: round faces with first names.
+class _PeopleRow extends StatelessWidget {
+  const _PeopleRow({required this.people, required this.loading, required this.onOpenDirectory});
+
+  final List<CampusUserItem> people;
+  final bool loading;
+  final VoidCallback onOpenDirectory;
+
+  static const double _face = 60;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Row(
+    final nameGrowth = MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 12, height: 1.2) - 12 * 1.2;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(emoji, style: MeetifyyFonts.interStyle(size: 19)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            style: MeetifyyFonts.changaOneStyle(
-              size: 21.6,
-              letterSpacingEm: -0.01,
-              color: colors.textMain,
+        Row(
+          children: [
+            Text('You may know', style: campusHeading(16, CampusPalette.onCrimson)),
+            const Spacer(),
+            Pressable(
+              onTap: onOpenDirectory,
+              semanticLabel: 'View directory',
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(color: CampusPalette.crimsonControl, borderRadius: BorderRadius.circular(999)),
+                alignment: Alignment.center,
+                child: Text(
+                  'Directory',
+                  style: MeetifyyFonts.interStyle(size: 13, weight: FontWeight.w700, color: CampusPalette.onCrimson),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
-        if (onSeeAll != null)
-          Pressable(
-            onTap: onSeeAll,
-            semanticLabel: seeAllLabel ?? title,
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: colors.isDark ? colors.bgWhite : colors.bgWhite,
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.border),
+        const SizedBox(height: 12),
+        // Every state (skeletons, faces, empty) is the same height, so the
+        // top box never changes size as the directory arrives.
+        if (people.isEmpty && !loading)
+          SizedBox(
+            height: _face + 22 + nameGrowth,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'No suggestions available.',
+                style: MeetifyyFonts.interStyle(size: 14, color: CampusPalette.onCrimsonMuted),
               ),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(
-                MeetifyyIcons.chevronRight,
-                size: 16,
-                color: colors.primary,
-              ),
+            ),
+          )
+        else
+          SizedBox(
+            height: _face + 22 + nameGrowth,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: people.isEmpty ? _minSuggestedUsers : people.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                if (people.isEmpty) {
+                  return const Column(
+                    children: [
+                      Skeleton.circle(size: _face),
+                      SizedBox(height: 6),
+                      Skeleton.text(width: 44, height: 11),
+                    ],
+                  );
+                }
+                final person = people[index];
+                final first = person.shownName.trim().split(RegExp(r'\s+')).first;
+                return Pressable(
+                  onTap: () => unawaited(context.openPage<void>(Routes.userProfile(person.username))),
+                  pressedScale: 0.94,
+                  semanticLabel: person.shownName,
+                  child: SizedBox(
+                    width: _face + 4,
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(2.5),
+                          // Each face gets its own ring from the Campus palette.
+                          decoration: BoxDecoration(color: CampusPalette.cycle(index), shape: BoxShape.circle),
+                          child: UserAvatar(avatar: person.avatar, size: _face - 5, name: person.shownName),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: MeetifyyFonts.interStyle(
+                            size: 12,
+                            weight: FontWeight.w600,
+                            height: 1.2,
+                            color: CampusPalette.onCrimson,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
       ],
@@ -514,41 +624,126 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _SuggestedPersonCard extends StatelessWidget {
-  const _SuggestedPersonCard({required this.user, required this.onTap});
+/// Four colour blocks, one per place on campus.
+class _HubGrid extends StatelessWidget {
+  const _HubGrid({
+    required this.upcomingCount,
+    required this.communityCount,
+    required this.activityCount,
+    required this.onEvents,
+    required this.onConfessions,
+    required this.onCommunities,
+    required this.onActivities,
+  });
 
-  final CampusUserItem user;
+  final int upcomingCount;
+  final int communityCount;
+  final int activityCount;
+  final VoidCallback onEvents;
+  final VoidCallback onConfessions;
+  final VoidCallback onCommunities;
+  final VoidCallback onActivities;
+
+  @override
+  Widget build(BuildContext context) {
+    String count(int n, String one, String many, String none) =>
+        n == 0 ? none : (n == 1 ? '1 $one' : '$n $many');
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _HubTile(
+                color: CampusPalette.blue,
+                icon: Campus3DKind.ticket,
+                title: 'Events',
+                subtitle: count(upcomingCount, 'upcoming', 'upcoming', "See what's on"),
+                onTap: onEvents,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _HubTile(
+                color: CampusPalette.pink,
+                icon: Campus3DKind.bubble,
+                title: 'Confessions',
+                subtitle: 'Say it anonymously',
+                onTap: onConfessions,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _HubTile(
+                color: CampusPalette.lime,
+                icon: Campus3DKind.people,
+                title: 'Communities',
+                subtitle: count(communityCount, 'group', 'groups', 'Start the first'),
+                onTap: onCommunities,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _HubTile(
+                color: CampusPalette.violet,
+                icon: Campus3DKind.bolt,
+                title: 'Activities',
+                subtitle: count(activityCount, 'open', 'open', 'Plan something'),
+                onTap: onActivities,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _HubTile extends StatelessWidget {
+  const _HubTile({
+    required this.color,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Color color;
+  final Campus3DKind icon;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Pressable(
       onTap: onTap,
-      pressedScale: 0.95,
-      semanticLabel: user.shownName,
-      child: SizedBox(
-        width: 88,
+      pressedScale: 0.96,
+      semanticLabel: title,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 128),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(24)),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            UserAvatar(
-              avatar: user.avatar,
-              size: 88,
-              name: user.shownName,
+            Campus3DIcon(icon, size: 56),
+            const SizedBox(height: 12),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(title, maxLines: 1, style: campusHeading(19, CampusPalette.ink)),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 2),
             Text(
-              user.shownName,
+              subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: MeetifyyFonts.interStyle(
-                size: 11.2,
-                weight: FontWeight.w500,
-                height: 1.2,
-                color: colors.textMain,
-              ),
+              style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: CampusPalette.inkMuted),
             ),
           ],
         ),
@@ -557,131 +752,125 @@ class _SuggestedPersonCard extends StatelessWidget {
   }
 }
 
-class _CampusActivityPreviewCard extends StatelessWidget {
-  const _CampusActivityPreviewCard({
-    required this.activity,
-    required this.onTap,
-  });
+class _StartCommunityButton extends StatelessWidget {
+  const _StartCommunityButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: 'Create a campus community',
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: CampusPalette.accentSoft(colors), width: 1.5),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            MeetifyyIcon(MeetifyyIcons.plus, size: 18, color: CampusPalette.accent(colors)),
+            const SizedBox(width: 8),
+            Text(
+              'Start a campus community',
+              style: MeetifyyFonts.interStyle(size: 14.5, weight: FontWeight.w700, color: CampusPalette.accent(colors)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivityTile extends StatelessWidget {
+  const _ActivityTile({required this.activity, required this.accent, required this.onTap});
 
   final CampusActivityPreview activity;
+  final Color accent;
   final VoidCallback onTap;
 
   String _metaLine() {
     final parts = <String>[
-      if (activity.type != null && activity.type!.isNotEmpty) activity.type!,
-      if (activity.location != null && activity.location!.isNotEmpty)
-        activity.location!,
+      if (activity.location != null && activity.location!.isNotEmpty) activity.location!,
       if (activity.participantsCount > 0)
         activity.maxParticipants != null
             ? '${activity.participantsCount}/${activity.maxParticipants} going'
             : '${activity.participantsCount} going',
     ];
-    return parts.join(' • ');
+    return parts.join(' · ');
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final meta = _metaLine();
+    final type = activity.type;
+    final initial = (type != null && type.isNotEmpty ? type : activity.title).trim().characters.first.toUpperCase();
     return Pressable(
       onTap: onTap,
       semanticLabel: activity.title,
       child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: colors.isDark ? colors.bgSoft : colors.bgWhite,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: colors.borderLight),
-        ),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: CampusPalette.card(colors), borderRadius: BorderRadius.circular(24)),
         child: Row(
           children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(18)),
+              alignment: Alignment.center,
+              child: Text(initial, style: campusHeading(22, CampusPalette.ink)),
+            ),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (type != null && type.isNotEmpty)
+                    Text(
+                      type.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MeetifyyFonts.interStyle(
+                        size: 10.5,
+                        weight: FontWeight.w700,
+                        letterSpacingEm: 0.08,
+                        color: colors.textMuted,
+                      ),
+                    ),
                   Text(
                     activity.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: MeetifyyFonts.interStyle(
-                      size: 15,
-                      weight: FontWeight.w700,
-                      color: colors.textMain,
-                    ),
+                    style: MeetifyyFonts.interStyle(size: 16, weight: FontWeight.w700, color: colors.textMain),
                   ),
                   if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 12.8,
-                        color: colors.textMuted,
-                      ),
+                      style: MeetifyyFonts.interStyle(size: 13, color: colors.textMuted),
                     ),
                   ],
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            MeetifyyIcon(
-              MeetifyyIcons.chevronRight,
-              size: 18,
-              color: colors.textMuted,
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: CampusPalette.accentSoft(colors), shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: MeetifyyIcon(MeetifyyIcons.chevronRight, size: 16, color: CampusPalette.accent(colors)),
             ),
           ],
         ),
       ),
     );
   }
-}
-
-class _DashedRoundedBorderPainter extends CustomPainter {
-  const _DashedRoundedBorderPainter({
-    required this.color,
-    required this.strokeWidth,
-    required this.radius,
-  });
-
-  final Color color;
-  final double strokeWidth;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final inset = strokeWidth / 2;
-    final rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        inset,
-        inset,
-        size.width - strokeWidth,
-        size.height - strokeWidth,
-      ),
-      Radius.circular(radius),
-    );
-    final path = Path()..addRRect(rrect);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    const dash = 5.0;
-    const gap = 3.5;
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        final next = (distance + dash).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(distance, next), paint);
-        distance += dash + gap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedRoundedBorderPainter oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.strokeWidth != strokeWidth ||
-      oldDelegate.radius != radius;
 }

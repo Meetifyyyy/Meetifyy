@@ -497,10 +497,11 @@ void main() {
 
     // Transitions automatically into verified Campus Hub and loads sections.
     expect(find.byType(CampusJoinFlow), findsNothing);
-    expect(find.text('you may know'), findsOneWidget);
-    expect(find.text('discover communities'), findsOneWidget);
-    expect(find.text('campus events'), findsOneWidget);
-    expect(find.text('campus activities'), findsOneWidget);
+    expect(find.text('You may know'), findsOneWidget);
+    expect(find.text('Up next'), findsOneWidget);
+    // Each appears twice: its colour block and its section title.
+    expect(find.text('Communities'), findsNWidgets(2));
+    expect(find.text('Activities'), findsNWidgets(2));
   });
 
   testWidgets('Campus Hub: rep + menu shows Create event and ?verify=change returns on cancel',
@@ -526,7 +527,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CampusJoinFlow), findsNothing);
-    expect(find.text('IIT Delhi'), findsOneWidget);
+    // The rep badge sits inline at the end of the name (a WidgetSpan).
+    expect(find.textContaining('IIT Delhi'), findsOneWidget);
 
     await tester.tap(_pressable('Create menu'));
     await tester.pumpAndSettle();
@@ -547,7 +549,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Student Directory'), findsOneWidget);
-    expect(find.text('(You)'), findsOneWidget);
+    expect(find.text('Aarav Sharma'), findsOneWidget);
     expect(find.text('Diya Verma'), findsOneWidget);
     expect(find.text('Unavailable'), findsOneWidget);
 
@@ -557,14 +559,14 @@ void main() {
     await tester.tap(find.text('M.Tech').last);
     await tester.pumpAndSettle();
     expect(adapter.directoryQueries.last['course'], 'course-mtech');
-    expect(find.text('(You)'), findsNothing);
+    expect(find.text('Aarav Sharma'), findsNothing);
 
     await tester.tap(_pressable('Course: M.Tech'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('M.Tech').last);
     await tester.pumpAndSettle();
     expect(adapter.directoryQueries.last.containsKey('course'), isFalse);
-    expect(find.text('(You)'), findsOneWidget);
+    expect(find.text('Aarav Sharma'), findsOneWidget);
 
     // Search debounce queries backend.
     await tester.tap(_pressable('Search'));

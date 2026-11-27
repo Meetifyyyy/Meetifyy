@@ -2,41 +2,13 @@ import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 class CampusEventCardSkeleton extends StatelessWidget {
-  const CampusEventCardSkeleton({super.key, this.width = 215});
+  const CampusEventCardSkeleton({super.key, this.width = 220});
 
   final double width;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      width: width,
-      padding: const EdgeInsets.fromLTRB(7, 7, 7, 9),
-      decoration: BoxDecoration(
-        color: colors.isDark ? const Color(0xFF1C1C20) : colors.bgWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: colors.isDark
-              ? const Color.fromRGBO(255, 255, 255, 0.08)
-              : colors.border,
-        ),
-      ),
-      child: const Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 2 / 2.5,
-            child: Skeleton(radius: 15),
-          ),
-          SizedBox(height: 16),
-          Skeleton.text(width: 140, height: 15),
-          SizedBox(height: 6),
-          Skeleton.text(width: 96, height: 11),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      SizedBox(width: width, child: const AspectRatio(aspectRatio: 4 / 5, child: Skeleton(radius: 24)));
 }
 
 class CampusEventCarouselSkeleton extends StatelessWidget {
@@ -45,12 +17,12 @@ class CampusEventCarouselSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 318,
+      height: 220 * 5 / 4,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: 3,
-        separatorBuilder: (_, _) => const SizedBox(width: 13.6),
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (_, _) => const CampusEventCardSkeleton(),
       ),
     );
@@ -72,7 +44,7 @@ class CampusEventDetailSkeleton extends StatelessWidget {
         ),
         SizedBox(height: 16),
         AspectRatio(
-          aspectRatio: 3 / 4,
+          aspectRatio: 4 / 5,
           child: Skeleton(radius: 20),
         ),
         SizedBox(height: 20),

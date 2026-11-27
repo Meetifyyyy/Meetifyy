@@ -5,24 +5,113 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
-import '../domain/event_date_time.dart';
-import 'event_3d_icons.dart';
+import '../../campus/campus.dart';
 
-/// Official Campus Event card (`CampusEventCardView.jsx` + `CampusEvents.module.css`).
-///
-/// Features an inset `4:5` portrait poster, `Hero` transition to detail,
-/// rep-only top-right Edit/Delete glass pills, Draft-only amber badge, and the
-/// Bezier notched date pill straddling the bottom of the poster.
-class CampusEventCard extends ConsumerWidget {
+const List<String> _months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const List<String> _monthsTitle = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const List<String> _weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const List<String> _weekdaysTitle = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// The event's poster, or a colour block with its initial when it has none.
+class CampusEventPoster extends ConsumerWidget {
+  const CampusEventPoster({
+    super.key,
+    required this.event,
+    this.variant = 'event-poster',
+    this.borderRadius = BorderRadius.zero,
+  });
+
+  final CampusEvent event;
+  final String variant;
+  final BorderRadius borderRadius;
+
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loader = ref.watch(mediaLoaderProvider);
+    final signed = loader.signedSources(event.posterUrl);
+    final sources = signed.isNotEmpty ? signed : loader.postThumbSources(event.posterUrl);
+    final fallback = ColoredBox(
+      color: CampusPalette.cycle(event.id.hashCode),
+      child: Center(
+        child: Text(
+          event.title.trim().isEmpty ? '?' : event.title.trim().characters.first.toUpperCase(),
+          style: campusHeading(44, CampusPalette.ink),
+        ),
+      ),
+    );
+    final image = sources.isEmpty
+          ? fallback
+          : Image(
+              image: MediaImage(ref: event.posterUrl!, variant: variant, sources: sources, loader: loader),
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+              // Linear + mipmaps: sharp when shrunk, cheaper than cubic.
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => fallback,
+            );
+    if (borderRadius == BorderRadius.zero) return image;
+    return ClipRRect(borderRadius: borderRadius, child: image);
+  }
+}
+
+/// A white date block: day number large, month under it.
+class CampusDateBlock extends StatelessWidget {
+  const CampusDateBlock({super.key, required this.start});
+
+  final DateTime start;
+
+  @override
+  Widget build(BuildContext context) {
+    final local = start.toLocal();
+    return Container(
+      width: 50,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('${local.day}', style: campusHeading(20, CampusPalette.ink, height: 1)),
+          const SizedBox(height: 2),
+          Text(
+            _months[local.month - 1],
+            style: MeetifyyFonts.interStyle(size: 10, weight: FontWeight.w800, letterSpacingEm: 0.06, color: CampusPalette.ink),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "SAT · 6:30 PM" for an event's start.
+String campusEventWhen(DateTime start) {
+  final l = start.toLocal();
+  final h = l.hour % 12 == 0 ? 12 : l.hour % 12;
+  final m = l.minute.toString().padLeft(2, '0');
+  return '${_weekdays[l.weekday - 1]} · $h:$m ${l.hour < 12 ? 'AM' : 'PM'}';
+}
+
+/// The poster card of the hub's "Up next" row: the poster fills the card,
+/// the date sits on it, the title rests on a dark fade at the bottom.
+class CampusEventCard extends StatelessWidget {
   const CampusEventCard({
     super.key,
     required this.event,
-    this.width = 215,
+    this.width = 220,
     this.canManage = false,
     required this.onTap,
     this.onEdit,
     this.onDelete,
+    this.ended = false,
   });
+
+  /// A past event: marked with an "Ended" tag. The poster is never dimmed:
+  /// a faded card lets the page show through it as a haze.
+  final bool ended;
+
+  /// Width ÷ height of every event poster: the create-event form's 4:5 frame.
+  static const double aspect = 4 / 5;
 
   final CampusEvent event;
   final double width;
@@ -32,157 +121,299 @@ class CampusEventCard extends ConsumerWidget {
   final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final loader = ref.watch(mediaLoaderProvider);
-    final sources = loader.postThumbSources(event.posterUrl);
-    final dateText = formatEventCardDate(event.startTime);
+  Widget build(BuildContext context) {
     final isDraft = event.status == CampusEventStatus.draft;
-
-    final posterFallback = Container(
-      decoration: BoxDecoration(
-        color: colors.isDark ? const Color(0xFF1E1E24) : colors.bgSoft,
-      ),
-      alignment: Alignment.center,
-      child: const Calendar3DIcon(size: 48),
-    );
-
-    return Pressable(
-      onTap: onTap,
-      pressedScale: 0.98,
-      semanticLabel: event.title,
-      child: Container(
-        width: width,
-        padding: const EdgeInsets.fromLTRB(7, 7, 7, 9),
-        decoration: BoxDecoration(
-          color: colors.isDark ? const Color(0xFF1C1C20) : colors.bgWhite,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: colors.isDark
-                ? const Color.fromRGBO(255, 255, 255, 0.08)
-                : colors.border,
+    // The fade, date and title over the poster.
+    final details = Stack(
+      fit: StackFit.expand,
+      children: [
+        // A light fade, only as tall and dark as the title needs.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.6, 1],
+              colors: [Color(0x00000000), Color(0x99000000)],
+            ),
           ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.bottomCenter,
+        Positioned(top: 10, left: 10, child: CampusDateBlock(start: event.startTime)),
+        Positioned(
+          left: 14,
+          right: 14,
+          bottom: 14,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                event.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: campusHeading(18, const Color(0xFFFFFFFF), height: 1.15),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                event.hostedBy.isNotEmpty ? event.hostedBy : campusEventWhen(event.startTime),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: const Color(0xCCFFFFFF)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return Pressable(
+      onTap: onTap,
+      pressedScale: 0.97,
+      semanticLabel: event.title,
+      child: SizedBox(
+        width: width,
+        child: AspectRatio(
+          aspectRatio: aspect,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                AspectRatio(
-                  aspectRatio: 2 / 2.5,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Hero(
-                          tag: 'campus-event-poster-${event.id}',
-                          child: sources.isEmpty
-                              ? posterFallback
-                              : Image(
-                                  image: MediaImage(
-                                    ref: event.posterUrl!,
-                                    variant: 'event-card',
-                                    sources: sources,
-                                    loader: loader,
-                                  ),
-                                  fit: BoxFit.cover,
-                                  alignment: Alignment.topCenter,
-                                  gaplessPlayback: true,
-                                  errorBuilder: (_, _, _) => posterFallback,
-                                ),
-                        ),
-                        if (isDraft)
-                          Positioned(
-                            top: 8,
-                            left: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                'DRAFT',
-                                style: MeetifyyFonts.interStyle(
-                                  size: 10.5,
-                                  weight: FontWeight.w800,
-                                  color: const Color(0xFF000000),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (canManage)
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (onEdit != null)
-                                  _PosterActionButton(
-                                    icon: MeetifyyIcons.pencil,
-                                    semanticLabel: 'Edit event',
-                                    onTap: onEdit!,
-                                  ),
-                                if (onEdit != null && onDelete != null)
-                                  const SizedBox(width: 6),
-                                if (onDelete != null)
-                                  _PosterActionButton(
-                                    icon: MeetifyyIcons.trash2,
-                                    semanticLabel: 'Delete event',
-                                    danger: true,
-                                    onTap: onDelete!,
-                                  ),
-                              ],
-                            ),
-                          ),
-                      ],
+                CampusEventPoster(event: event, borderRadius: BorderRadius.circular(24)),
+                details,
+                if (ended && !isDraft && !canManage)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Container(
+                      height: 28,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: const Color(0xCC111111), borderRadius: BorderRadius.circular(999)),
+                      child: Text(
+                        'ENDED',
+                        style: MeetifyyFonts.interStyle(size: 10.5, weight: FontWeight.w800, letterSpacingEm: 0.06, color: const Color(0xFFFFFFFF)),
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  bottom: -11,
-                  child: _NotchedDatePill(label: dateText),
-                ),
+                if (isDraft || canManage)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: CampusEventManageRow(isDraft: isDraft, onEdit: canManage ? onEdit : null, onDelete: canManage ? onDelete : null),
+                  ),
               ],
             ),
-            const SizedBox(height: 15),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Draft tag and the rep's edit/delete circles, shown over a poster.
+class CampusEventManageRow extends StatelessWidget {
+  const CampusEventManageRow({super.key, required this.isDraft, this.onEdit, this.onDelete});
+
+  final bool isDraft;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isDraft)
+          Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: CampusPalette.yellow, borderRadius: BorderRadius.circular(999)),
+            child: Text(
+              'DRAFT',
+              style: MeetifyyFonts.interStyle(size: 10.5, weight: FontWeight.w800, letterSpacingEm: 0.06, color: CampusPalette.ink),
+            ),
+          ),
+        if (onEdit != null) ...[
+          const SizedBox(width: 6),
+          CampusCircleButton(
+            icon: MeetifyyIcons.pencil,
+            semanticLabel: 'Edit event',
+            size: 30,
+            fill: const Color(0xE6FFFFFF),
+            iconColor: CampusPalette.ink,
+            onTap: onEdit,
+          ),
+        ],
+        if (onDelete != null) ...[
+          const SizedBox(width: 6),
+          CampusCircleButton(
+            icon: MeetifyyIcons.trash2,
+            semanticLabel: 'Delete event',
+            size: 30,
+            fill: const Color(0xFFE5484D),
+            iconColor: const Color(0xFFFFFFFF),
+            onTap: onDelete,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One event as a list row (the Events page): poster thumbnail, when,
+/// title, host and venue.
+class CampusEventTile extends StatelessWidget {
+  const CampusEventTile({
+    super.key,
+    required this.event,
+    this.canManage = false,
+    required this.onTap,
+    this.onEdit,
+    this.onDelete,
+    this.dimmed = false,
+  });
+
+  final CampusEvent event;
+  final bool canManage;
+  final VoidCallback onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  /// Past events read quieter.
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final isDraft = event.status == CampusEventStatus.draft;
+    final venue = event.venue;
+    final localStart = event.startTime.toLocal();
+    final timeStr = campusEventWhen(event.startTime).split(' · ').last;
+    final dateLabel = '${_weekdaysTitle[localStart.weekday - 1]}, ${localStart.day} ${_monthsTitle[localStart.month - 1]} · $timeStr';
+    final accentText = dimmed
+        ? colors.textMuted
+        : (colors.isDark ? const Color(0xFFFF8A8E) : CampusPalette.crimson);
+    return Pressable(
+      onTap: onTap,
+      pressedScale: 0.985,
+      semanticLabel: event.title,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: CampusPalette.card(colors),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: colors.isDark ? const Color(0x14FFFFFF) : const Color(0x0D0F172A),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 112,
+              height: 140,
+              child: CampusEventPoster(
+                event: event,
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    event.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MeetifyyFonts.interStyle(
-                      size: 16.8,
-                      weight: FontWeight.w700,
-                      height: 1.25,
-                      color: colors.textMain,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          event.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: campusHeading(20, colors.textMain, height: 1.15),
+                        ),
+                      ),
+                      if (isDraft || canManage) ...[
+                        const SizedBox(width: 8),
+                        CampusEventManageRow(
+                          isDraft: isDraft,
+                          onEdit: canManage ? onEdit : null,
+                          onDelete: canManage ? onDelete : null,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: dimmed
+                          ? CampusPalette.control(colors)
+                          : CampusPalette.crimson.withValues(alpha: colors.isDark ? 0.24 : 0.11),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        MeetifyyIcon(MeetifyyIcons.calendar, size: 12.5, color: accentText),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            dateLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MeetifyyFonts.interStyle(
+                              size: 12,
+                              weight: FontWeight.w700,
+                              color: accentText,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (event.hostedBy.isNotEmpty) ...[
-                    const SizedBox(height: 2.5),
-                    Text(
-                      event.hostedBy.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 12.5,
-                        weight: FontWeight.w600,
-                        letterSpacingEm: 0.04,
-                        color: colors.textMuted,
-                      ),
+                  if (event.hostedBy.isNotEmpty || (venue != null && venue.isNotEmpty))
+                    const SizedBox(height: 10),
+                  if (event.hostedBy.isNotEmpty)
+                    Row(
+                      children: [
+                        MeetifyyIcon(MeetifyyIcons.users, size: 13.5, color: colors.textMuted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            event.hostedBy,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MeetifyyFonts.interStyle(
+                              size: 13.5,
+                              weight: FontWeight.w500,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (venue != null && venue.isNotEmpty) ...[
+                    if (event.hostedBy.isNotEmpty) const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        MeetifyyIcon(MeetifyyIcons.mapPin, size: 13.5, color: colors.textMuted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            venue,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MeetifyyFonts.interStyle(
+                              size: 13.5,
+                              weight: FontWeight.w500,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -193,121 +424,4 @@ class CampusEventCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _PosterActionButton extends StatelessWidget {
-  const _PosterActionButton({
-    required this.icon,
-    required this.semanticLabel,
-    required this.onTap,
-    this.danger = false,
-  });
-
-  final IconPathData icon;
-  final String semanticLabel;
-  final VoidCallback onTap;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Semantics(
-        button: true,
-        label: semanticLabel,
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: danger
-                ? const Color.fromRGBO(220, 38, 38, 0.85)
-                : const Color.fromRGBO(15, 23, 42, 0.72),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: const Color.fromRGBO(255, 255, 255, 0.24),
-            ),
-          ),
-          alignment: Alignment.center,
-          child: MeetifyyIcon(
-            icon,
-            size: 14,
-            color: const Color(0xFFFFFFFF),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NotchedDatePill extends StatelessWidget {
-  const _NotchedDatePill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return CustomPaint(
-      painter: _NotchedPillPainter(
-        fill: colors.isDark ? const Color(0xFF1C1C20) : colors.bgWhite,
-        border: colors.isDark
-            ? const Color.fromRGBO(255, 255, 255, 0.14)
-            : colors.border,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-        child: Text(
-          label,
-          style: MeetifyyFonts.changaOneStyle(
-            size: 13.1,
-            letterSpacingEm: 0.04,
-            color: colors.textMain,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Bezier notched badge (`CampusEventCardView.jsx` `datePillBg`).
-class _NotchedPillPainter extends CustomPainter {
-  const _NotchedPillPainter({required this.fill, required this.border});
-
-  final Color fill;
-  final Color border;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sx = size.width / 160.0;
-    final sy = size.height / 36.0;
-    final path = Path()
-      ..moveTo(22 * sx, 0)
-      ..lineTo(138 * sx, 0)
-      ..quadraticBezierTo(147 * sx, 0, 152 * sx, 9 * sy)
-      ..lineTo(156.5 * sx, 15 * sy)
-      ..quadraticBezierTo(160 * sx, 18 * sy, 156.5 * sx, 21 * sy)
-      ..lineTo(152 * sx, 27 * sy)
-      ..quadraticBezierTo(147 * sx, 36 * sy, 138 * sx, 36 * sy)
-      ..lineTo(22 * sx, 36 * sy)
-      ..quadraticBezierTo(13 * sx, 36 * sy, 8 * sx, 27 * sy)
-      ..lineTo(3.5 * sx, 21 * sy)
-      ..quadraticBezierTo(0, 18 * sy, 3.5 * sx, 15 * sy)
-      ..lineTo(8 * sx, 9 * sy)
-      ..quadraticBezierTo(13 * sx, 0, 22 * sx, 0)
-      ..close();
-
-    canvas.drawPath(path, Paint()..color = fill);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = border
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _NotchedPillPainter oldDelegate) =>
-      oldDelegate.fill != fill || oldDelegate.border != border;
 }

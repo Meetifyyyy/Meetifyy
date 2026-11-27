@@ -20,6 +20,7 @@ import '../widgets/confessions_deck.dart';
 import '../widgets/handle_mark.dart';
 import '../widgets/handle_setup.dart';
 import '../../../shared/widgets/floating_glass_card.dart';
+import '../../../shared/widgets/page_gradient.dart';
 
 /// Anonymous campus Confessions flow (`/campus/confessions` &
 /// `/campus/confessions/:id`, `ConfessionsPage.jsx`).
@@ -129,8 +130,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
     final state = ref.watch(confessionsProvider);
     final bottomPad = MediaQuery.paddingOf(context).bottom + 24;
 
-    return ColoredBox(
-      color: colors.isDark ? const Color(0xFF000000) : colors.bgMain,
+    return PageGradient(
       child: CampusAffiliationGate(
         child: Builder(
           builder: (context) {

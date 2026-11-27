@@ -15,6 +15,9 @@ import '../application/crew_controller.dart';
 import '../application/crew_search_controller.dart';
 import '../domain/crew_tabs.dart';
 import '../widgets/crew_card.dart';
+import '../widgets/crew_style.dart';
+import '../../campus/campus.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../../core/network/retry_hint.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 
@@ -130,7 +133,6 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
     final items = _resolveItems(search);
     final loading = _isTabLoading(search);
 
-    final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final kbInset = KeyboardInset.of(context);
 
@@ -141,193 +143,100 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
             ? 'Activities for you'
             : search.tab.label(collegeName: collegeName));
 
-    final screenBg = colors.surfaceScreen(MediaQuery.sizeOf(context).width);
-    return ColoredBox(
-      color: screenBg,
+    return CrewAccent(
+      child: PageGradient(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Sticky header.
-          Container(
-            padding: EdgeInsets.fromLTRB(12, topInset + 10, 12, 10),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors.borderLight)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          CrewTopBox(
+            top: Row(
               children: [
-                Row(
-                  children: [
-                    Pressable(
-                      onTap: _goBack,
-                      semanticLabel: 'Back to Crew',
-                      child: SizedBox(
-                        width: 38,
-                        height: 38,
-                        child: Center(
-                          child: MeetifyyIcon(
-                            MeetifyyIcons.chevronLeft,
-                            size: 21,
-                            color: colors.textMain,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Container(
-                        height: 42,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: colors.bgSoft,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: colors.borderLight),
-                        ),
-                        child: Row(
-                          children: [
-                            MeetifyyIcon(
-                              MeetifyyIcons.search,
-                              size: 18,
-                              color: colors.textMuted,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [
-                                  if (_input.text.isEmpty)
-                                    IgnorePointer(
-                                      child: Text(
-                                        'Search activities',
-                                        style: MeetifyyFonts.interStyle(
-                                          size: 14.5,
-                                          color: colors.textMuted,
-                                        ),
-                                      ),
-                                    ),
-                                  EditableText(
-                                    controller: _input,
-                                    focusNode: _focus,
-                                    style: MeetifyyFonts.interStyle(
-                                      size: 14.5,
-                                      color: colors.textMain,
-                                    ),
-                                    cursorColor: colors.primary,
-                                    backgroundCursorColor: colors.bgSoft,
-                                    selectionControls:
-                                        materialTextSelectionHandleControls,
-                                    contextMenuBuilder: (ctx, editable) =>
-                                        AdaptiveTextSelectionToolbar.editableText(
-                                      editableTextState: editable,
-                                    ),
-                                    onChanged: (v) {
-                                      setState(() {});
-                                      ref
-                                          .read(crewSearchProvider.notifier)
-                                          .setQuery(v);
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (search.updating)
-                              const Padding(
-                                padding: EdgeInsets.only(right: 6),
-                                child: MeetifyySpinner(size: 15),
-                              ),
-                            if (_input.text.isNotEmpty)
-                              Pressable(
-                                onTap: () {
-                                  _input.clear();
-                                  setState(() {});
-                                  ref
-                                      .read(crewSearchProvider.notifier)
-                                      .setQuery('');
-                                },
-                                semanticLabel: 'Clear search',
-                                child: SizedBox(
-                                  width: 28,
-                                  height: 28,
-                                  child: Center(
-                                    child: MeetifyyIcon(
-                                      MeetifyyIcons.x,
-                                      size: 16,
-                                      color: colors.textMuted,
-                                    ),
+                CrewBoxButton(icon: MeetifyyIcons.chevronLeft, semanticLabel: 'Back to Crew', onTap: _goBack),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    height: 44,
+                    padding: const EdgeInsets.only(left: 14, right: 4),
+                    decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(999)),
+                    child: Row(
+                      children: [
+                        const MeetifyyIcon(MeetifyyIcons.search, size: 18, color: CampusPalette.inkMuted),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [
+                              if (_input.text.isEmpty)
+                                IgnorePointer(
+                                  child: Text(
+                                    'Search activities',
+                                    style: MeetifyyFonts.interStyle(size: 15, color: CampusPalette.inkMuted),
                                   ),
                                 ),
+                              EditableText(
+                                controller: _input,
+                                focusNode: _focus,
+                                style: MeetifyyFonts.interStyle(size: 15, color: CampusPalette.ink),
+                                cursorColor: CrewPalette.blue,
+                                backgroundCursorColor: CampusPalette.inkMuted,
+                                selectionControls: materialTextSelectionHandleControls,
+                                contextMenuBuilder: (ctx, editable) =>
+                                    AdaptiveTextSelectionToolbar.editableText(editableTextState: editable),
+                                onChanged: (v) {
+                                  setState(() {});
+                                  ref.read(crewSearchProvider.notifier).setQuery(v);
+                                },
                               ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
+                        if (search.updating)
+                          const Padding(padding: EdgeInsets.only(right: 6), child: MeetifyySpinner(size: 15)),
+                        if (_input.text.isNotEmpty)
+                          CampusCircleButton(
+                            icon: MeetifyyIcons.x,
+                            semanticLabel: 'Clear search',
+                            size: 36,
+                            fill: const Color(0x00000000),
+                            iconColor: CampusPalette.ink,
+                            onTap: () {
+                              _input.clear();
+                              setState(() {});
+                              ref.read(crewSearchProvider.notifier).setQuery('');
+                            },
+                          ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 34,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: tabs.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 6),
-                    itemBuilder: (context, index) {
-                      final t = tabs[index];
-                      final active = search.tab == t;
-                      return Pressable(
-                        onTap: () =>
-                            ref.read(crewSearchProvider.notifier).setTab(t),
-                        semanticLabel: t.label(collegeName: collegeName),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 13),
-                          decoration: BoxDecoration(
-                            color: active ? colors.primary : colors.bgSoft,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            t.label(collegeName: collegeName),
-                            style: MeetifyyFonts.interStyle(
-                              size: 12.2,
-                              weight: FontWeight.w600,
-                              color: active
-                                  ? const Color(0xFFFFFFFF)
-                                  : colors.textMuted,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
                   ),
                 ),
               ],
+            ),
+            bottom: CrewTabPills<CrewTab>(
+              items: tabs,
+              selected: search.tab,
+              label: (t) => t.label(collegeName: collegeName),
+              onSelect: (t) => ref.read(crewSearchProvider.notifier).setTab(t),
             ),
           ),
 
           Expanded(
             child: ListView(
               padding: EdgeInsets.fromLTRB(
-                16,
-                14,
-                16,
+                CrewSpace.gutter,
+                CrewSpace.gutter + 4,
+                CrewSpace.gutter,
                 math.max(bottomInset, kbInset) + 24,
               ),
               children: [
-                Text(
-                  sectionLabel,
-                  style: MeetifyyFonts.interStyle(
-                    size: 12.8,
-                    weight: FontWeight.w600,
-                    color: colors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 12),
+                Text(sectionLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: campusHeading(20, colors.textMain)),
+                const SizedBox(height: CrewSpace.titleToList),
                 if (loading)
                   const Column(
                     children: [
                       CrewCardSkeleton(),
-                      SizedBox(height: 12),
+                      SizedBox(height: CrewSpace.item),
                       CrewCardSkeleton(),
-                      SizedBox(height: 12),
+                      SizedBox(height: CrewSpace.item),
                       CrewCardSkeleton(),
                     ],
                   )
@@ -369,28 +278,9 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                     ),
                   )
                 else if (items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 56),
-                    child: Column(
-                      children: [
-                        MeetifyyIcon(
-                          MeetifyyIcons.activity,
-                          size: 24,
-                          color: colors.textMuted,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          q.isNotEmpty
-                              ? 'No activities match'
-                              : 'Nothing here yet',
-                          style: MeetifyyFonts.interStyle(
-                            size: 15,
-                            weight: FontWeight.w600,
-                            color: colors.textMain,
-                          ),
-                        ),
-                      ],
-                    ),
+                  CampusEmptyCard(
+                    icon: q.isNotEmpty ? MeetifyyIcons.search : MeetifyyIcons.activity,
+                    text: q.isNotEmpty ? 'No activities match “$q”.' : 'Nothing here yet.',
                   )
                 else
                   AnimatedOpacity(
@@ -399,7 +289,7 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                     child: Column(
                       children: [
                         for (var i = 0; i < items.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 12),
+                          if (i > 0) const SizedBox(height: CrewSpace.item),
                           CrewCard(
                             activity: items[i],
                             onTap: () => unawaited(
@@ -435,6 +325,7 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

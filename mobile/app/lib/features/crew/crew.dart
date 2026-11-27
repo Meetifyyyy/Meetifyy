@@ -36,5 +36,6 @@ export 'screens/activity_detail_screen.dart' show ActivityDetailScreen;
 export 'screens/create_activity_screen.dart' show CreateActivityScreen;
 export 'screens/crew_screen.dart' show CrewScreen;
 export 'screens/crew_search_screen.dart' show CrewSearchScreen;
-export 'widgets/create_activity_card.dart' show CreateActivityCard;
+export 'widgets/create_activity_card.dart' show CreateActivityCard, CrewTile, InstantMatchTile;
+export 'widgets/crew_style.dart' show CrewAccent, CrewPalette, CrewSpace, CrewTopBox;
 export 'widgets/crew_card.dart' show CrewCard, CrewCardSkeleton;

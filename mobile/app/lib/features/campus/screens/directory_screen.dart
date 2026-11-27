@@ -12,11 +12,12 @@ import '../../../core/session/session_controller.dart';
 import '../../../shared/academics/academic_catalog.dart';
 import '../../../shared/academics/academic_selection.dart';
 import '../../../shared/badges/college_rep_badge.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/directory_controller.dart';
 import '../widgets/affiliation_gate.dart';
 import '../widgets/campus_banner.dart';
-import '../widgets/campus_skeleton.dart';
+import '../widgets/campus_style.dart';
 
 /// Student Directory (`/campus/directory`, `DirectoryPage.jsx`).
 class DirectoryScreen extends ConsumerStatefulWidget {
@@ -80,8 +81,7 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
         if (student.id != self?.id) (user: student, isSelf: false),
     ];
 
-    return ColoredBox(
-      color: colors.isDark ? const Color(0xFF000000) : colors.bgMain,
+    return PageGradient(
       child: CampusAffiliationGate(
         child: Column(
           children: [
@@ -103,12 +103,10 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                   slivers: [
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 10,
+                        padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                        child: Row(
                           children: [
-                            _DirectoryFilterSelect(
+                            Expanded(child: _DirectoryFilterSelect(
                               placeholder: 'Course',
                               value: state.course,
                               options: [
@@ -119,8 +117,9 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                               onChanged: (v) => ref
                                   .read(directoryProvider.notifier)
                                   .setCourse(v),
-                            ),
-                            _DirectoryFilterSelect(
+                            )),
+                            const SizedBox(width: 10),
+                            Expanded(child: _DirectoryFilterSelect(
                               placeholder: 'Passing Year',
                               value: state.year,
                               options: [
@@ -130,24 +129,24 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                               emptyMessage: 'No years found.',
                               onChanged: (v) =>
                                   ref.read(directoryProvider.notifier).setYear(v),
-                            ),
+                            )),
                           ],
                         ),
                       ),
                     ),
                     if (state.loading && state.users.isEmpty)
                       SliverPadding(
-                        padding: EdgeInsets.fromLTRB(8, 2, 8, bottomPad),
+                        padding: EdgeInsets.fromLTRB(12, 2, 12, bottomPad),
                         sliver: SliverGrid.builder(
                           itemCount: 6,
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
-                            mainAxisSpacing: 17.6,
-                            crossAxisSpacing: 12,
-                            mainAxisExtent: 140 + _tileTextGrowth(context),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            mainAxisExtent: 150 + _tileTextGrowth(context),
                           ),
-                          itemBuilder: (_, _) => const DirectoryCardSkeleton(),
+                          itemBuilder: (_, _) => const Skeleton(radius: 20),
                         ),
                       )
                     else if (rows.isEmpty)
@@ -168,20 +167,21 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
                         sliver: SliverGrid.builder(
                           itemCount: rows.length,
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
-                            mainAxisSpacing: 17.6,
-                            crossAxisSpacing: 12,
-                            mainAxisExtent: 142 + _tileTextGrowth(context),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            mainAxisExtent: 150 + _tileTextGrowth(context),
                           ),
                           itemBuilder: (context, index) {
                             final entry = rows[index];
                             return _DirectoryStudentTile(
                               user: entry.user,
+                              isSelf: entry.isSelf,
                               courses: courses,
                               onTap: entry.user.blocked ||
                                       entry.user.username == null ||
@@ -229,8 +229,9 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
 /// size, added to the tile's 1.0x height so the lines are never clipped (D-099).
 double _tileTextGrowth(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
-  return MeetifyyFonts.scaledLine(scaler, size: 12, height: 1.2) - 12 * 1.2 +
-      MeetifyyFonts.scaledLine(scaler, size: 10.9, height: 1.25) - 10.9 * 1.25;
+  return MeetifyyFonts.scaledLine(scaler, size: 13.5, height: 1.2) - 13.5 * 1.2 +
+      MeetifyyFonts.scaledLine(scaler, size: 11.5, height: 1.25) - 11.5 * 1.25 +
+      MeetifyyFonts.scaledLine(scaler, size: 10.5, height: 1.2) - 10.5 * 1.2;
 }
 
 class _DirectoryStudentTile extends StatelessWidget {
@@ -238,142 +239,161 @@ class _DirectoryStudentTile extends StatelessWidget {
     required this.user,
     required this.courses,
     required this.onTap,
+    this.isSelf = false,
   });
 
   final DirectoryUser user;
   final List<Course> courses;
   final VoidCallback? onTap;
 
+  /// Your own card, drawn in the Campus crimson.
+  final bool isSelf;
+
   String _subtitle() {
     if (user.blocked) return 'Unavailable';
     final courseName = user.course != null && user.course!.isNotEmpty
         ? (findCourse(courses, user.course!)?.name ?? user.course!)
         : null;
-    final parts = <String>[
-      if (courseName != null && courseName.isNotEmpty) courseName,
-      if (user.passingYear != null) '${user.passingYear}',
-    ];
-    return parts.isEmpty ? 'Campus Member' : parts.join(' • ');
+    return courseName != null && courseName.isNotEmpty ? courseName : 'Campus Member';
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final bg = isSelf ? CampusPalette.crimson : CampusPalette.card(colors);
+    final fg = isSelf ? CampusPalette.onCrimson : colors.textMain;
+    final muted = isSelf ? CampusPalette.onCrimsonMuted : colors.textMuted;
+    final chipBg = isSelf ? CampusPalette.crimsonControl : CampusPalette.control(colors);
     final baseName = user.displayName ?? user.username ?? 'Student';
-    final avatar = UserAvatar(
-      avatar: user.avatar,
-      size: 88,
-      name: baseName,
-      thumbnail: true,
-    );
-
-    final avatarWithBadge = SizedBox.square(
-      dimension: 88,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (user.isCampusRep)
-            ClipPath(clipper: const _RepBadgeNotchClipper(), child: avatar)
-          else
-            avatar,
-          if (user.isCampusRep)
-            Positioned(
-              right: -1,
-              bottom: 1,
-              child: CollegeRepresentativeBadge(
-                collegeName: user.collegeName,
-                size: CollegeRepresentativeBadge.lg,
-                inline: false,
-              ),
-            ),
-        ],
-      ),
-    );
 
     final content = Opacity(
-      opacity: user.blocked ? 0.62 : 1.0,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          avatarWithBadge,
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  baseName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: MeetifyyFonts.interStyle(
-                    size: 12,
-                    weight: FontWeight.w500,
-                    height: 1.2,
-                    color: colors.textMain,
-                  ),
+      opacity: user.blocked ? 0.55 : 1.0,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20),
+          // A hairline edge so the cards hold their shape on the light page.
+          border: Border.all(
+            color: isSelf ? const Color(0x33FFFFFF) : (colors.isDark ? const Color(0x1FFFFFFF) : const Color(0x14000000)),
+            width: 0.8,
+          ),
+        ),
+        child: Column(
+          children: [
+            _RepAvatar(
+              isRep: user.isCampusRep,
+              collegeName: user.collegeName,
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: isSelf ? CampusPalette.crimsonRing : CampusPalette.control(colors),
+                  shape: BoxShape.circle,
                 ),
+                child: UserAvatar(avatar: user.avatar, size: 58, name: baseName, thumbnail: true),
               ),
-              if (user.isSelf) ...[
-                const SizedBox(width: 3),
-                Text(
-                  '(You)',
-                  style: MeetifyyFonts.interStyle(
-                    size: 12,
-                    weight: FontWeight.w500,
-                    height: 1.2,
-                    color: colors.textMain,
+            ),
+            const Spacer(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    baseName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    // A shortened name keeps "(You)" right beside it.
+                    textWidthBasis: TextWidthBasis.longestLine,
+                    style: MeetifyyFonts.interStyle(size: 13.5, weight: FontWeight.w700, height: 1.2, color: fg),
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: 2.4),
-          Text(
-            _subtitle(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: MeetifyyFonts.interStyle(
-              size: 10.9,
-              height: 1.25,
-              color: colors.textMuted,
             ),
-          ),
-        ],
+            const SizedBox(height: 2),
+            Text(
+              _subtitle(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: MeetifyyFonts.interStyle(size: 11.5, height: 1.25, color: muted),
+            ),
+            const SizedBox(height: 6),
+            // Always one line tall, so every card's rows line up.
+            Opacity(
+              opacity: user.passingYear != null && !user.blocked ? 1 : 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                decoration: BoxDecoration(color: chipBg, borderRadius: BorderRadius.circular(999)),
+                child: Text(
+                  user.passingYear != null ? '${user.passingYear}' : '—',
+                  style: MeetifyyFonts.interStyle(size: 10.5, weight: FontWeight.w700, height: 1.2, color: fg),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
 
     if (onTap == null) return content;
-    return Pressable(
-      onTap: onTap,
-      pressedScale: 0.95,
-      semanticLabel: user.shownName,
-      child: content,
+    return Pressable(onTap: onTap, pressedScale: 0.96, semanticLabel: user.shownName, child: content);
+  }
+}
+
+/// The avatar with the campus rep badge on its bottom-right. A round notch
+/// is cut out of the avatar (and its ring) around the badge, so the card's
+/// own colour shows through the gap on any card, the crimson one included.
+class _RepAvatar extends StatelessWidget {
+  const _RepAvatar({required this.isRep, required this.collegeName, required this.child});
+
+  final bool isRep;
+  final String? collegeName;
+  final Widget child;
+
+  /// The avatar with its ring (58 + 2 × 2.5).
+  static const double _size = 63;
+  static const double _badge = 26;
+
+  /// The badge's centre, and the notch around it (the badge plus a 3 px gap).
+  static const Offset _centre = Offset(_size - 11, _size - 11);
+  static const double _notch = _badge / 2 + 3;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isRep) return child;
+    return SizedBox.square(
+      dimension: _size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ClipPath(clipper: const _NotchClipper(_centre, _notch), child: child),
+          Positioned(
+            left: _centre.dx - _badge / 2,
+            top: _centre.dy - _badge / 2,
+            child: CollegeRepresentativeBadge(collegeName: collegeName, size: _badge, inline: false, lift: false),
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// Cuts a 16.5 px circular notch around the lower-right `28×28` rep badge so
-/// the background surface shows cleanly in both themes (`.avatarWrapRep`).
-class _RepBadgeNotchClipper extends CustomClipper<Path> {
-  const _RepBadgeNotchClipper();
+/// A circle with a round bite taken out at [centre].
+class _NotchClipper extends CustomClipper<Path> {
+  const _NotchClipper(this.centre, this.radius);
+
+  final Offset centre;
+  final double radius;
 
   @override
-  Path getClip(Size size) {
-    final full = Path()..addOval(Offset.zero & size);
-    final hole = Path()
-      ..addOval(
-        Rect.fromCircle(
-          center: Offset(size.width - 13, size.height - 15),
-          radius: 16.5,
-        ),
+  Path getClip(Size size) => Path.combine(
+        PathOperation.difference,
+        Path()..addOval(Offset.zero & size),
+        Path()..addOval(Rect.fromCircle(center: centre, radius: radius)),
       );
-    return Path.combine(PathOperation.difference, full, hole);
-  }
 
   @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+  bool shouldReclip(_NotchClipper old) => old.centre != centre || old.radius != radius;
 }
 
 typedef _FilterOption = ({String value, String label});
@@ -439,6 +459,9 @@ class _DirectoryFilterSelectState extends State<_DirectoryFilterSelect> {
       controller: _portal,
       overlayChildBuilder: (overlayCtx) {
         final listed = _listedOptions();
+        // The menu is as wide as its pill.
+        final trigger = context.findRenderObject();
+        final menuWidth = trigger is RenderBox && trigger.hasSize ? trigger.size.width : 160.0;
         final menuBg = colors.isDark ? const Color(0xFF2C2C2E) : colors.bgWhite;
         final menuBorder =
             colors.isDark ? const Color(0xFF3A3A3C) : colors.border;
@@ -456,7 +479,7 @@ class _DirectoryFilterSelectState extends State<_DirectoryFilterSelect> {
               followerAnchor: Alignment.topLeft,
               offset: const Offset(0, 6),
               child: Container(
-                width: 160,
+                width: menuWidth,
                 constraints: const BoxConstraints(maxHeight: 300),
                 decoration: BoxDecoration(
                   color: menuBg,
@@ -543,14 +566,11 @@ class _DirectoryFilterSelectState extends State<_DirectoryFilterSelect> {
           onTap: _toggle,
           semanticLabel: '${widget.placeholder}: $displayLabel',
           child: Container(
-            width: 160,
-            padding: const EdgeInsets.fromLTRB(14, 9.6, 12, 9.6),
+            height: 44,
+            padding: const EdgeInsets.fromLTRB(16, 0, 14, 0),
             decoration: BoxDecoration(
-              color: colors.isDark ? const Color(0xFF2C2C2E) : colors.bgWhite,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: colors.isDark ? const Color(0xFF3A3A3C) : colors.border,
-              ),
+              color: widget.value != 'All' ? CampusPalette.accentStrong : CampusPalette.card(colors),
+              borderRadius: BorderRadius.circular(999),
             ),
             child: Row(
               children: [
@@ -560,11 +580,9 @@ class _DirectoryFilterSelectState extends State<_DirectoryFilterSelect> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: MeetifyyFonts.interStyle(
-                      size: 14.8,
-                      weight: FontWeight.w500,
-                      color: colors.isDark
-                          ? const Color(0xFFFFFFFF)
-                          : colors.textMain,
+                      size: 14,
+                      weight: FontWeight.w700,
+                      color: widget.value != 'All' ? CampusPalette.onAccentStrong : colors.textMain,
                     ),
                   ),
                 ),
@@ -572,9 +590,7 @@ class _DirectoryFilterSelectState extends State<_DirectoryFilterSelect> {
                 MeetifyyIcon(
                   MeetifyyIcons.chevronDown,
                   size: 14,
-                  color: colors.isDark
-                      ? const Color(0xFFFFFFFF)
-                      : colors.textMain,
+                  color: widget.value != 'All' ? CampusPalette.onAccentStrong : colors.textMain,
                 ),
               ],
             ),
