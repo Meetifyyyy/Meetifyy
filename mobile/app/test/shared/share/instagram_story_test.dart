@@ -59,7 +59,6 @@ void main() {
         ('posts/b.mp4', StoryImageKind.video),
       ]);
       expect(story.collage.images.last.poster, 'posts/b_poster.webp');
-      expect(story.images.first, storyLogo, reason: 'the Meetifyy mark is drawn in the corner');
       expect(story.stats, '3 likes · 1 comment');
     });
 

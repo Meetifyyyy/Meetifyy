@@ -80,7 +80,7 @@ class _InstagramStoryPanelState extends ConsumerState<InstagramStoryPanel> {
           if (cached != null) return cached;
           final images = wanted.isEmpty
               ? <StoryImage, ui.Image>{}
-              : await loadStoryImages(wanted, () => ref.read(mediaLoaderProvider));
+              : await loadStoryImages(wanted, ref.read(mediaLoaderProvider));
           try {
             return await renderStoryCard(widget.model, images);
           } finally {

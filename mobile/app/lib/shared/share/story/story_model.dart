@@ -22,7 +22,7 @@ const _maxPollOptions = 4;
 
 /// Where a picture comes from, which decides how it is fetched (the same
 /// source chains the screens use).
-enum StoryImageKind { avatar, community, post, video, cover, communityCover, preset, asset }
+enum StoryImageKind { avatar, community, post, video, cover, communityCover, preset }
 
 /// One picture a card may draw.
 ///
@@ -48,9 +48,6 @@ class StoryImage {
   @override
   int get hashCode => Object.hash(ref, kind, poster);
 }
-
-/// The Meetifyy mark in the post card's corner.
-const storyLogo = StoryImage('assets/images/brand/logo_mark.png', StoryImageKind.asset);
 
 /// Lower-case words with spacing and trailing punctuation ignored.
 String _normalise(String value) =>
@@ -227,7 +224,7 @@ class PostStory extends StoryModel {
   final String stats;
 
   @override
-  List<StoryImage> get images => [storyLogo, ?authorAvatar, ...collage.images];
+  List<StoryImage> get images => [?authorAvatar, ...collage.images];
 }
 
 /// A profile or a community: cover, avatar, name and one or two lines.

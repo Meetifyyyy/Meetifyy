@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/media/media_image.dart';
@@ -12,13 +11,9 @@ import 'story_model.dart';
 /// cache) the screens use, and decoded no larger than the card draws them. A
 /// picture that fails is left out; the renderer then draws without it (an
 /// avatar falls back to the default glyph, a video to a plain tile).
-///
-/// [loader] is only asked for when a picture needs the network: the bundled
-/// Meetifyy mark alone never opens the media cache.
-Future<Map<StoryImage, ui.Image>> loadStoryImages(List<StoryImage> wanted, MediaLoader Function() loader) async {
+Future<Map<StoryImage, ui.Image>> loadStoryImages(List<StoryImage> wanted, MediaLoader loader) async {
   final unique = wanted.toSet().toList();
-  final media = unique.any((i) => i.kind != StoryImageKind.asset) ? loader() : null;
-  final loaded = await Future.wait([for (final image in unique) _load(image, media)]);
+  final loaded = await Future.wait([for (final image in unique) _load(image, loader)]);
   return {
     for (var i = 0; i < unique.length; i++) unique[i]: ?loaded[i],
   };
@@ -28,31 +23,24 @@ Future<Map<StoryImage, ui.Image>> loadStoryImages(List<StoryImage> wanted, Media
 /// photo never needs more; an avatar is drawn at most ~200 px, so decoding it
 /// at card width only cost memory and time.
 int _maxEdge(StoryImageKind kind) => switch (kind) {
-      StoryImageKind.avatar || StoryImageKind.community || StoryImageKind.asset => 256,
+      StoryImageKind.avatar || StoryImageKind.community => 256,
       _ => 1200,
     };
 
-Future<ui.Image?> _load(StoryImage image, MediaLoader? loader) async {
+Future<ui.Image?> _load(StoryImage image, MediaLoader loader) async {
   try {
-    final Uint8List bytes;
-    if (image.kind == StoryImageKind.asset) {
-      bytes = (await rootBundle.load(image.ref)).buffer.asUint8List();
-    } else {
-      if (loader == null) return null;
-      final sources = switch (image.kind) {
-        StoryImageKind.avatar => loader.avatarSources(image.ref, thumbnail: false),
-        StoryImageKind.community => loader.communitySources(image.ref),
-        StoryImageKind.communityCover => loader.communityCoverSources(image.ref),
-        StoryImageKind.video => deriveVideoPosterSources(
-            loader,
-            PostMediaItem(rawSrc: image.ref, type: 'video', poster: image.poster),
-          ),
-        StoryImageKind.post || StoryImageKind.cover || StoryImageKind.preset => loader.signedSources(image.ref),
-        StoryImageKind.asset => const <MediaSource>[],
-      };
-      if (sources.isEmpty) return null;
-      bytes = await loader.load(sources);
-    }
+    final sources = switch (image.kind) {
+      StoryImageKind.avatar => loader.avatarSources(image.ref, thumbnail: false),
+      StoryImageKind.community => loader.communitySources(image.ref),
+      StoryImageKind.communityCover => loader.communityCoverSources(image.ref),
+      StoryImageKind.video => deriveVideoPosterSources(
+          loader,
+          PostMediaItem(rawSrc: image.ref, type: 'video', poster: image.poster),
+        ),
+      StoryImageKind.post || StoryImageKind.cover || StoryImageKind.preset => loader.signedSources(image.ref),
+    };
+    if (sources.isEmpty) return null;
+    final bytes = await loader.load(sources);
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     final descriptor = await ui.ImageDescriptor.encoded(buffer);
     final maxEdge = _maxEdge(image.kind);

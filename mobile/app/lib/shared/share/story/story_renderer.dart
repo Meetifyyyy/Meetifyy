@@ -277,10 +277,6 @@ void _initial(Canvas canvas, String name, Offset c, double d) {
       align: _Align.center, base: _Base.middle);
 }
 
-/// Where the artwork sits in `logo_mark.png` (512 px square, transparent
-/// padding around it), measured from its alpha channel.
-const _logoArt = Rect.fromLTRB(159, 168, 354, 344);
-
 // ── Post ──────────────────────────────────────────────────────────────────
 
 _Layout _postLayout(PostStory model, Map<StoryImage, ui.Image> images) {
@@ -291,21 +287,9 @@ _Layout _postLayout(PostStory model, Map<StoryImage, ui.Image> images) {
   const w = _w - _edge * 2;
   final headerY = y;
   const textX = _edge + avatarD + 24;
-  // The Meetifyy mark sits in the top-right corner, right-aligned with the
-  // content and centred on the avatar.
-  const logoH = 64.0;
-  const logoW = logoH * (354 - 159) / (344 - 168);
-  const textW = _w - _edge - logoW - 28 - textX;
+  const textW = _w - _edge - textX;
   steps.add((canvas) {
     _avatar(canvas, images[model.authorAvatar], Offset(_edge + avatarD / 2, headerY + avatarD / 2), avatarD);
-    final logo = images[storyLogo];
-    if (logo != null) {
-      // Only the artwork is drawn: the asset pads it with empty space.
-      final k = logo.width / 512;
-      final src = Rect.fromLTRB(_logoArt.left * k, _logoArt.top * k, _logoArt.right * k, _logoArt.bottom * k);
-      final dst = Rect.fromLTWH(_w - _edge - logoW, headerY + (avatarD - logoH) / 2, logoW, logoH);
-      canvas.drawImageRect(logo, src, dst, _imagePaint);
-    }
     final hasHandle = model.authorUsername.isNotEmpty;
     final nameStyle = _font(FontWeight.w700, _nameSize);
     _text(canvas, ellipsizeStory(model.authorName, textW, nameStyle), nameStyle, textX, headerY + (hasHandle ? 52 : 76));
