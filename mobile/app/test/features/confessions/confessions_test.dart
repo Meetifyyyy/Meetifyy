@@ -23,9 +23,10 @@ import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/confessions/confessions.dart';
 import 'package:meetifyy/shared/widgets/floating_glass_card.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
-import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fake_realtime.dart';
 
 Finder _pressable(String label) =>
     find.byWidgetPredicate((w) => w is Pressable && w.semanticLabel == label);
@@ -35,57 +36,22 @@ class _OnlineNotifier extends OnlineStatus {
   bool build() => true;
 }
 
-class _FakeRealtime implements RealtimeService {
-  final StreamController<SocketEvent> _events =
-      StreamController<SocketEvent>.broadcast();
-  final StreamController<SocketLifecycle> _lifecycle =
-      StreamController<SocketLifecycle>.broadcast();
-  final List<(String, List<Object?>)> emitted = <(String, List<Object?>)>[];
-
-  @override
-  bool get connected => true;
-  @override
-  String? get transport => 'websocket';
-  @override
-  Stream<SocketEvent> get events => _events.stream;
-  @override
-  Stream<SocketLifecycle> get lifecycle => _lifecycle.stream;
-
-  @override
-  void emit(String event, [List<Object?> args = const []]) {
-    emitted.add((event, args));
-  }
-
-  @override
-  Future<List<Object?>> emitWithAck(
-    String event, [
-    List<Object?> args = const [],
-    Duration? timeout,
-  ]) async =>
-      const [];
-
+class _FakeRealtime extends FakeRealtime {
   void pushDomainReaction({
     required String confessionId,
     required Map<String, int> reactions,
     required int at,
   }) {
-    _events.add(
-      SocketEvent('domainEvent', [
-        {
-          'type': 'confession.reactions',
-          'data': {
-            'confessionId': confessionId,
-            'reactions': reactions,
-            'at': at,
-          },
+    pushEvent('domainEvent', [
+      {
+        'type': 'confession.reactions',
+        'data': {
+          'confessionId': confessionId,
+          'reactions': reactions,
+          'at': at,
         },
-      ]),
-    );
-  }
-
-  void dispose() {
-    unawaited(_events.close());
-    unawaited(_lifecycle.close());
+      },
+    ]);
   }
 }
 

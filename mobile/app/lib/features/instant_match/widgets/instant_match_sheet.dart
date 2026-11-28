@@ -312,7 +312,7 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
       case InstantMatchStep.searching:
         return c(
           'searching',
-          im.socketConnected ? '' : 'Reconnecting. Your spot is held.',
+          im.connectionLost ? 'Reconnecting. Your spot is held.' : '',
           MascotExpression.playful,
           ImMascotReaction.none,
           true,
@@ -446,7 +446,7 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
                         ? const SizedBox(width: double.infinity)
                         : Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child: cue.searching && im.socketConnected
+                            child: cue.searching && !im.connectionLost
                                 ? _RotatingLine(lines: _searchingLinesFor(im, roster), builder: hero)
                                 : hero(cue.line),
                           ),

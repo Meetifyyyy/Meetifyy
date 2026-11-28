@@ -33,6 +33,23 @@ final realtimeProvider = Provider<RealtimeService?>((ref) {
   return service;
 });
 
+/// Whether the socket is connected right now, for anything that shows it.
+/// It changes only on a real connect or drop (never on the transport
+/// upgrade), so screens never have to work it out from [RealtimeService.lifecycle]
+/// events. False while signed out.
+final socketConnectedProvider = NotifierProvider<SocketConnectedNotifier, bool>(SocketConnectedNotifier.new);
+
+class SocketConnectedNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    final rt = ref.watch(realtimeProvider);
+    if (rt == null) return false;
+    final subscription = rt.connectionChanges.listen((connected) => state = connected);
+    ref.onDispose(subscription.cancel);
+    return rt.connected;
+  }
+}
+
 /// One signed-in user's socket and the rules around it:
 ///
 /// - the handshake presents the current access token (renewed first when it
@@ -99,6 +116,9 @@ class RealtimeService {
   Stream<SocketLifecycle> get lifecycle => _client.lifecycle;
 
   bool get connected => _client.connected;
+
+  /// [connected] each time it changes (see [SocketClient.connectionChanges]).
+  Stream<bool> get connectionChanges => _client.connectionChanges;
 
   /// 'polling' or 'websocket' while connected.
   String? get transport => _client.transport;

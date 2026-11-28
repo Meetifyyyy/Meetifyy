@@ -175,6 +175,31 @@ void main() {
       expect((ack.first! as Map)['echo'], 'back');
     });
 
+    test('connectionChanges reports connect and drop, never the upgrade', () async {
+      final server = await _start();
+      final client = _client(server.base);
+      final changes = <bool>[];
+      final sub = client.connectionChanges.listen(changes.add);
+      addTearDown(sub.cancel);
+      final lifecycle = <SocketLifecycle>[];
+      final lifeSub = client.lifecycle.listen(lifecycle.add);
+      addTearDown(lifeSub.cancel);
+
+      final upgraded = _next<SocketUpgraded>(client);
+      client.connect();
+      await upgraded;
+      // The real order: connected on polling, then the upgrade.
+      expect(lifecycle.whereType<SocketConnected>().single.transport, 'polling');
+      expect(changes, [true]);
+      expect(client.connected, isTrue);
+
+      final reconnected = client.lifecycle.where((e) => e is SocketConnected).first.timeout(const Duration(seconds: 10));
+      client.emit('drop');
+      await reconnected;
+      await Future<void>.delayed(Duration.zero);
+      expect(changes, [true, false, true]);
+    });
+
     test('events from the server arrive in order', () async {
       final server = await _start();
       final client = _client(server.base);

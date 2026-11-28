@@ -25,9 +25,10 @@ import 'package:meetifyy/features/crew/crew.dart';
 import 'package:meetifyy/features/crew/sheets/activity_date_time_sheet.dart';
 import 'package:meetifyy/shared/widgets/page_gradient.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
-import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fake_realtime.dart';
 
 class _OnlineNotifier extends OnlineStatus {
   @override
@@ -100,44 +101,14 @@ class _MemoryFlagsStore implements LocalFlagsStore {
   Future<void> remove(String key) async => values.remove(key);
 }
 
-class _FakeRealtime implements RealtimeService {
-  final StreamController<SocketEvent> _events =
-      StreamController<SocketEvent>.broadcast();
-  final StreamController<SocketLifecycle> _lifecycle =
-      StreamController<SocketLifecycle>.broadcast();
-  final List<(String, List<Object?>)> emitted = <(String, List<Object?>)>[];
-
+class _FakeRealtime extends FakeRealtime {
   @override
-  bool get connected => true;
-  @override
-  String? get transport => 'websocket';
-  @override
-  Stream<SocketEvent> get events => _events.stream;
-  @override
-  Stream<SocketLifecycle> get lifecycle => _lifecycle.stream;
-
-  @override
-  void emit(String event, [List<Object?> args = const []]) {
-    emitted.add((event, args));
-  }
-
-  @override
-  Future<List<Object?>> emitWithAck(
-    String event, [
-    List<Object?> args = const [],
-    Duration? timeout,
-  ]) async =>
-      const [
+  List<Object?> ack(String event, List<Object?> args) => const [
         {'status': 'ok', 'people': <Object?>[]},
       ];
 
   void push(String name, Map<String, Object?> payload) {
-    _events.add(SocketEvent(name, [payload]));
-  }
-
-  void dispose() {
-    unawaited(_events.close());
-    unawaited(_lifecycle.close());
+    pushEvent(name, [payload]);
   }
 }
 

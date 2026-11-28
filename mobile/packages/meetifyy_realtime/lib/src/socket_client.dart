@@ -142,9 +142,26 @@ class SocketClient {
   /// Connects, disconnects, attempts and failures.
   Stream<SocketLifecycle> get lifecycle => _lifecycle.stream;
 
+  final _connection = StreamController<bool>.broadcast();
+
+  /// [connected] each time it changes, and only then. A transport upgrade, a
+  /// reconnection attempt, or an attempt that fails while already down is
+  /// not a change. Anything that shows "connected" or "reconnecting" reads
+  /// this (or [connected]) rather than working it out from [lifecycle]
+  /// events: Instant Match once did, and showed "Reconnecting" after every
+  /// polling → WebSocket upgrade.
+  Stream<bool> get connectionChanges => _connection.stream;
+
   SocketStatus _status = SocketStatus.disconnected;
   SocketStatus get status => _status;
   bool get connected => _status == SocketStatus.connected;
+
+  /// The one place [_status] changes.
+  void _setStatus(SocketStatus next) {
+    final was = connected;
+    _status = next;
+    if (connected != was && !_connection.isClosed) _connection.add(connected);
+  }
 
   /// Will connect, or reconnect after a drop, without being asked again.
   bool get active => !_skipReconnect;
@@ -198,7 +215,7 @@ class SocketClient {
         ..onMessage = null
         ..close();
     }
-    _status = SocketStatus.disconnected;
+    _setStatus(SocketStatus.disconnected);
     _id = null;
     if (wasConnected) _onDisconnected('io client disconnect');
   }
@@ -210,6 +227,7 @@ class SocketClient {
     _failAcks(includeBuffered: true);
     await _events.close();
     await _lifecycle.close();
+    await _connection.close();
   }
 
   /// Sends an event now when connected, else after the next connect.
@@ -252,7 +270,7 @@ class SocketClient {
   /// One attempt: the Engine.IO handshake within [timeout], then the
   /// namespace connect with fresh credentials.
   void _open({required void Function(Object? error)? onResult}) {
-    _status = SocketStatus.connecting;
+    _setStatus(SocketStatus.connecting);
     final engine = _engine = _engineFactory();
     var settled = false;
     void fail(Object error) {
@@ -265,7 +283,7 @@ class SocketClient {
         ..close();
       if (!identical(_engine, engine)) return;
       _engine = null;
-      _status = SocketStatus.disconnected;
+      _setStatus(SocketStatus.disconnected);
       _lifecycle.add(SocketConnectError(error));
       if (onResult != null) {
         onResult(error);
@@ -328,7 +346,7 @@ class SocketClient {
     final delay = _backoff.next();
     _attempt = _backoff.attempts;
     _reconnecting = true;
-    _status = SocketStatus.connecting;
+    _setStatus(SocketStatus.connecting);
     _reconnectTimer = Timer(delay, () {
       if (_skipReconnect) return;
       _lifecycle.add(SocketReconnectAttempt(_attempt));
@@ -362,7 +380,7 @@ class SocketClient {
       case SocketPacketType.connect:
         final payload = packet.data;
         _id = payload is Map && payload['sid'] is String ? payload['sid'] as String : null;
-        _status = SocketStatus.connected;
+        _setStatus(SocketStatus.connected);
         _gaveUp = false;
         _lifecycle.add(SocketConnected(engine.transport));
         _flushBuffer(engine);
@@ -385,7 +403,7 @@ class SocketClient {
         _skipReconnect = true;
         _lifecycle.add(SocketConnectError(SocketException('Connection refused: ${packet.data}')));
         _closeEngine(engine);
-        _status = SocketStatus.disconnected;
+        _setStatus(SocketStatus.disconnected);
       case SocketPacketType.binaryEvent:
       case SocketPacketType.binaryAck:
         break;
@@ -403,7 +421,7 @@ class SocketClient {
   void _onServerDisconnect(EngineSocket engine) {
     _skipReconnect = true;
     _closeEngine(engine);
-    _status = SocketStatus.disconnected;
+    _setStatus(SocketStatus.disconnected);
     _id = null;
     _onDisconnected('io server disconnect');
   }
@@ -412,7 +430,7 @@ class SocketClient {
     if (!identical(_engine, engine)) return;
     final wasConnected = connected;
     _engine = null;
-    _status = SocketStatus.disconnected;
+    _setStatus(SocketStatus.disconnected);
     _id = null;
     if (wasConnected) _onDisconnected(reason);
     _backoff.reset();

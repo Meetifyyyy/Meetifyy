@@ -175,51 +175,65 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
                                   ],
                                 ),
                                 const SizedBox(height: 10),
-                                SizedBox(
-                                  height: 150,
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    alignment: Alignment.center,
-                                    children: [
-                                      CountdownHalo(
-                                        progress: _progress,
-                                        urgent: urgent,
-                                        waiting: isWaiting,
-                                        size: 140,
-                                        child: Stack(
-                                          clipBehavior: Clip.none,
-                                          children: [
-                                            UserAvatar(avatar: m.candidate.avatar, name: m.candidate.displayName, size: 110),
-                                            Positioned(
-                                              right: -2,
-                                              bottom: -2,
-                                              child: Container(
-                                                width: 44,
-                                                height: 44,
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFFFFFFF),
-                                                  shape: BoxShape.circle,
-                                                  border: Border.all(color: ImPalette.violetDeep, width: 3),
+                                // The ring centred, the mascot standing beside it on
+                                // the left: never over the person (it once sat on
+                                // the avatar, pinned to the left of a ring-wide box).
+                                LayoutBuilder(
+                                  builder: (context, box) {
+                                    const halo = _haloSize;
+                                    const gap = 12.0;
+                                    // The platform reaches 10 % past the mascot on each side.
+                                    final room = (box.maxWidth - halo) / 2 - gap;
+                                    final mascot = (room / 1.2).clamp(56.0, 92.0);
+                                    return SizedBox(
+                                      width: box.maxWidth,
+                                      height: 140,
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        alignment: Alignment.center,
+                                        children: [
+                                          CountdownHalo(
+                                            progress: _progress,
+                                            urgent: urgent,
+                                            waiting: isWaiting,
+                                            size: halo,
+                                            child: Stack(
+                                              clipBehavior: Clip.none,
+                                              children: [
+                                                UserAvatar(avatar: m.candidate.avatar, name: m.candidate.displayName, size: 110),
+                                                Positioned(
+                                                  right: -2,
+                                                  bottom: -2,
+                                                  child: Container(
+                                                    width: 44,
+                                                    height: 44,
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFFFFFFF),
+                                                      shape: BoxShape.circle,
+                                                      border: Border.all(color: ImPalette.violetDeep, width: 3),
+                                                    ),
+                                                    alignment: Alignment.center,
+                                                    child: ImActivityArt(activityId: act.id, size: 30),
+                                                  ),
                                                 ),
-                                                alignment: Alignment.center,
-                                                child: ImActivityArt(activityId: act.id, size: 30),
-                                              ),
+                                              ],
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          Positioned(
+                                            left: box.maxWidth / 2 - halo / 2 - gap - mascot * 1.1,
+                                            bottom: 2,
+                                            child: _PopupMascot(
+                                              cue: isTimedOut ? 'timeout' : (isWaiting ? 'waiting' : 'found'),
+                                              expression: isTimedOut
+                                                  ? MascotExpression.shy
+                                                  : (isWaiting ? MascotExpression.playful : MascotExpression.inviting),
+                                              size: mascot,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      Positioned(
-                                        left: 0,
-                                        bottom: -6,
-                                        child: _PopupMascot(
-                                          cue: isTimedOut ? 'timeout' : (isWaiting ? 'waiting' : 'found'),
-                                          expression: isTimedOut
-                                              ? MascotExpression.shy
-                                              : (isWaiting ? MascotExpression.playful : MascotExpression.inviting),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -354,9 +368,11 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 face(me?.avatar, me?.shownName ?? 'You'),
-                const SizedBox(width: 6),
-                const _PopupMascot(cue: 'matched', expression: MascotExpression.warm, celebrate: true, size: 120),
-                const SizedBox(width: 6),
+                // The platform reaches 12 px past the mascot each side: the
+                // gap keeps it clear of both faces.
+                const SizedBox(width: 18),
+                const _PopupMascot(cue: 'matched', expression: MascotExpression.warm, celebrate: true, size: 116),
+                const SizedBox(width: 18),
                 face(m.candidate.avatar, m.candidate.displayName),
               ],
             ),
@@ -406,6 +422,10 @@ class _StatusPill extends StatelessWidget {
 
 /// The mascot on the popup's hero: waves when a match is found, celebrates
 /// on a match.
+/// The countdown ring around the 110 px avatar: its 4.5 px stroke sits about
+/// 4 px clear of the photo.
+const double _haloSize = 126;
+
 class _PopupMascot extends StatefulWidget {
   const _PopupMascot({required this.cue, required this.expression, this.celebrate = false, this.size = 84});
 

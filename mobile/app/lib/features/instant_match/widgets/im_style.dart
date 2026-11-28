@@ -202,7 +202,15 @@ class ImSpeechBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomPaint(
       painter: const _BubblePainter(),
-      child: Padding(
+      // The bubble grows or shrinks to the new line in step with the
+      // cross-fade. It used to take the taller of the two lines while they
+      // faded, then snap to the new one in a single frame (and the sheet
+      // with it).
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.centerLeft,
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 16, 14),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 260),
@@ -210,11 +218,33 @@ class ImSpeechBubble extends StatelessWidget {
           switchOutCurve: Curves.easeIn,
           transitionBuilder: (child, a) => FadeTransition(
             opacity: a,
-            child: ScaleTransition(scale: Tween<double>(begin: 0.92, end: 1).animate(a), child: child),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1).animate(a),
+              alignment: Alignment.centerLeft,
+              child: child,
+            ),
           ),
+          // Only the new line sizes the bubble; the old one fades out where
+          // it was, at its own height, without holding the bubble open.
           layoutBuilder: (current, previous) => Stack(
+            clipBehavior: Clip.none,
             alignment: Alignment.centerLeft,
-            children: [...previous, ?current],
+            children: [
+              for (final old in previous)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: old,
+                  ),
+                ),
+              ?current,
+            ],
           ),
           child: Text(
             text,
@@ -222,6 +252,7 @@ class ImSpeechBubble extends StatelessWidget {
             style: campusHeading(16.5, CampusPalette.ink, height: 1.2),
           ),
         ),
+      ),
       ),
     );
   }

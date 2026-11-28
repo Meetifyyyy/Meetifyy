@@ -20,6 +20,13 @@ const Duration _timedOutResyncDelay = Duration(seconds: 12);
 const Duration _matchedCelebrationDuration = Duration(milliseconds: 1600);
 const Duration _readReceiptDebounce = Duration(seconds: 1);
 
+/// How long the socket may be down before Instant Match says
+/// "Reconnecting". Coming back to the app after 30 s away reconnects within
+/// about a second (the socket is released in the background), and a blip
+/// recovers on its own; neither should flash the notice. Unlike the web,
+/// which shows it at once.
+const Duration reconnectingGrace = Duration(seconds: 2);
+
 enum InstantMatchStatus {
   idle,
   searching,
@@ -75,7 +82,7 @@ class InstantMatchState {
     this.chat,
     this.stats,
     this.unreadCount = 0,
-    this.socketConnected = false,
+    this.connectionLost = false,
   });
 
   final bool restoring;
@@ -103,7 +110,10 @@ class InstantMatchState {
   final InstantMatchChatState? chat;
   final MatchQueueStats? stats;
   final int unreadCount;
-  final bool socketConnected;
+  /// The socket has been down for longer than [reconnectingGrace]: the
+  /// sheet and the button say "Reconnecting". Comes only from
+  /// [socketConnectedProvider], never from lifecycle events.
+  final bool connectionLost;
 
   bool get isSearching => status == InstantMatchStatus.searching;
 
@@ -114,7 +124,7 @@ class InstantMatchState {
 
   InstantMatchButtonState get buttonState {
     if (restoring) return InstantMatchButtonState.initializing;
-    if (!socketConnected && status == InstantMatchStatus.searching) {
+    if (connectionLost && status == InstantMatchStatus.searching) {
       return InstantMatchButtonState.reconnecting;
     }
     if (status == InstantMatchStatus.searching) {
@@ -171,7 +181,7 @@ class InstantMatchState {
     Object? chat = _sentinel,
     Object? stats = _sentinel,
     int? unreadCount,
-    bool? socketConnected,
+    bool? connectionLost,
   }) =>
       InstantMatchState(
         restoring: restoring ?? this.restoring,
@@ -215,7 +225,7 @@ class InstantMatchState {
             ? this.stats
             : stats as MatchQueueStats?,
         unreadCount: unreadCount ?? this.unreadCount,
-        socketConnected: socketConnected ?? this.socketConnected,
+        connectionLost: connectionLost ?? this.connectionLost,
       );
 }
 
@@ -234,6 +244,8 @@ class InstantMatchController extends Notifier<InstantMatchState> {
   Timer? _timedOutResyncTimer;
   Timer? _recentExpiryTimer;
   Timer? _readReceiptTimer;
+  Timer? _reconnectingTimer;
+  bool _appHidden = false;
 
   bool _resyncInFlight = false;
   bool _appVisible = true;
@@ -248,6 +260,10 @@ class InstantMatchController extends Notifier<InstantMatchState> {
     final verified = user != null && user.isVerified;
     _gen++;
     _cleanupTimersAndSubs();
+    _appHidden = switch (WidgetsBinding.instance.lifecycleState) {
+      AppLifecycleState.hidden || AppLifecycleState.paused || AppLifecycleState.detached => true,
+      _ => false,
+    };
     _dismissedMatchId = null;
     _unreadSessionMatchId = null;
     _countedMessageIds.clear();
@@ -268,6 +284,8 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       },
       onPause: () => _appVisible = false,
       onInactive: () => _appVisible = false,
+      onHide: _onAppHidden,
+      onShow: _onAppShown,
     );
 
     final rt = ref.watch(realtimeProvider);
@@ -275,12 +293,50 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       _eventSub = rt.events.listen(_onSocketEvent);
       _lifecycleSub = rt.lifecycle.listen(_onSocketLifecycle);
     }
+    ref.listen<bool>(socketConnectedProvider, (_, connected) => _onConnectedChanged(connected));
+    // Down at start (a cold launch is still connecting): the same grace.
+    if (!ref.read(socketConnectedProvider)) _startReconnectingGrace();
 
     unawaited(Future<void>.microtask(_bootstrap));
-    return InstantMatchState(
-      restoring: true,
-      socketConnected: rt?.connected ?? false,
-    );
+    return const InstantMatchState(restoring: true);
+  }
+
+  void _onConnectedChanged(bool connected) {
+    if (!ref.mounted) return;
+    if (connected) {
+      _reconnectingTimer?.cancel();
+      _reconnectingTimer = null;
+      if (state.connectionLost) state = state.copyWith(connectionLost: false);
+    } else if (!state.connectionLost) {
+      _startReconnectingGrace();
+    }
+  }
+
+  void _startReconnectingGrace() {
+    if (_reconnectingTimer != null || _appHidden) return;
+    _reconnectingTimer = Timer(reconnectingGrace, () {
+      _reconnectingTimer = null;
+      if (!ref.mounted || _appHidden || ref.read(socketConnectedProvider)) return;
+      state = state.copyWith(connectionLost: true);
+    });
+  }
+
+  /// 30 s after the app is hidden the socket is closed on purpose
+  /// (RealtimeService.backgroundGrace). That is not a lost connection: the
+  /// grace does not run while hidden, or the notice would be the last frame
+  /// drawn, and Android shows that frame while the app comes back.
+  void _onAppHidden() {
+    _appHidden = true;
+    _reconnectingTimer?.cancel();
+    _reconnectingTimer = null;
+  }
+
+  /// Shown again: the socket redials now, and gets the full grace to do it.
+  void _onAppShown() {
+    _appHidden = false;
+    if (!ref.mounted) return;
+    if (state.connectionLost) state = state.copyWith(connectionLost: false);
+    if (!ref.read(socketConnectedProvider)) _startReconnectingGrace();
   }
 
   void _cleanupTimersAndSubs() {
@@ -298,6 +354,8 @@ class InstantMatchController extends Notifier<InstantMatchState> {
     _recentExpiryTimer = null;
     _readReceiptTimer?.cancel();
     _readReceiptTimer = null;
+    _reconnectingTimer?.cancel();
+    _reconnectingTimer = null;
   }
 
   Future<void> _bootstrap() async {
@@ -310,18 +368,16 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       if (!ref.mounted || gen != _gen) return;
       state = state.copyWith(restoring: false);
     }
-    if (ref.mounted && gen == _gen && state.socketConnected) {
+    if (ref.mounted && gen == _gen && ref.read(socketConnectedProvider)) {
       unawaited(resync());
     }
   }
 
+  /// Catch-up after every (re)connect. Whether the socket is up is not
+  /// decided here: [socketConnectedProvider] owns that.
   void _onSocketLifecycle(SocketLifecycle lc) {
     if (!ref.mounted) return;
-    final connected = lc is SocketConnected;
-    state = state.copyWith(socketConnected: connected);
-    if (connected) {
-      unawaited(resync());
-    }
+    if (lc is SocketConnected) unawaited(resync());
   }
 
   void _applyHydration(
@@ -951,9 +1007,15 @@ class InstantMatchController extends Notifier<InstantMatchState> {
     if (!ref.mounted) return false;
     state = state.copyWith(busy: false);
     if (!ack.ok) {
-      ref.read(toastsProvider).error(
-            ack.error ?? "Couldn't send match request.",
-          );
+      final message = ack.error ?? "Couldn't send match request.";
+      // 409: a pass or an unanswered match between the two moments ago
+      // ("They passed just now. You can ask again in 4 min."). Not a fault,
+      // so a plain notice rather than an error.
+      if (ack.data['code'] == 409) {
+        ref.read(toastsProvider).notice(message);
+      } else {
+        ref.read(toastsProvider).error(message);
+      }
       return false;
     }
     return true;

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -20,9 +21,12 @@ import 'package:meetifyy/core/storage/app_directories.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/instant_match/instant_match.dart';
+import 'package:meetifyy/shared/widgets/user_avatar.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
-import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
+import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fake_realtime.dart';
 
 class _OnlineNotifier extends OnlineStatus {
   @override
@@ -93,13 +97,8 @@ class _MemoryFlagsStore implements LocalFlagsStore {
   Future<void> remove(String key) async => values.remove(key);
 }
 
-class _FakeMatchRealtime implements RealtimeService {
-  final StreamController<SocketEvent> _events =
-      StreamController<SocketEvent>.broadcast();
-  final StreamController<SocketLifecycle> _lifecycle =
-      StreamController<SocketLifecycle>.broadcast();
-  final List<(String, List<Object?>)> emitted = <(String, List<Object?>)>[];
-  final List<(String, List<Object?>)> ackedCalls = <(String, List<Object?>)>[];
+class _FakeMatchRealtime extends FakeRealtime {
+  _FakeMatchRealtime({super.connected});
 
   List<Map<String, Object?>> rosterPeople = [
     {
@@ -119,33 +118,18 @@ class _FakeMatchRealtime implements RealtimeService {
 
   Map<String, Object?>? currentChatState;
 
-  @override
-  bool get connected => true;
-  @override
-  String? get transport => 'websocket';
-  @override
-  Stream<SocketEvent> get events => _events.stream;
-  @override
-  Stream<SocketLifecycle> get lifecycle => _lifecycle.stream;
+  /// What `queue:sync` reports as the user's queue state.
+  Map<String, Object?> serverState = const <String, Object?>{};
+
 
   @override
-  void emit(String event, [List<Object?> args = const []]) {
-    emitted.add((event, args));
-  }
-
-  @override
-  Future<List<Object?>> emitWithAck(
-    String event, [
-    List<Object?> args = const [],
-    Duration? timeout,
-  ]) async {
-    ackedCalls.add((event, args));
+  List<Object?> ack(String event, List<Object?> args) {
     switch (event) {
       case 'queue:sync':
         return [
           {
             'status': 'ok',
-            'state': const <String, Object?>{},
+            'state': serverState,
             'chat': currentChatState,
           },
         ];
@@ -186,17 +170,16 @@ class _FakeMatchRealtime implements RealtimeService {
   }
 
   void push(String name, Map<String, Object?> payload) {
-    _events.add(SocketEvent(name, [payload]));
+    pushEvent(name, [payload]);
   }
 
-  void dispose() {
-    unawaited(_events.close());
-    unawaited(_lifecycle.close());
-  }
 }
 
 class _MockMatchAdapter implements HttpClientAdapter {
   final List<String> sentMessages = <String>[];
+
+  /// What `/api/instant-match/state` reports as the user's queue state.
+  Map<String, Object?> serverState = const <String, Object?>{};
 
   ResponseBody _json(Object body, [int status = 200]) => ResponseBody.fromString(
         jsonEncode(body),
@@ -216,7 +199,7 @@ class _MockMatchAdapter implements HttpClientAdapter {
     final method = options.method.toUpperCase();
 
     if (path == '/api/instant-match/state') {
-      return _json({'state': const <String, Object?>{}, 'chat': null});
+      return _json({'state': serverState, 'chat': null});
     }
     if (path == '/api/posts') {
       return _json({'posts': <Object?>[], 'nextCursor': null});
@@ -525,7 +508,7 @@ void main() {
 
       await tester.tap(find.text('Find my match'));
       await tester.pumpAndSettle();
-      expect(rt.ackedCalls.any((c) => c.$1 == 'queue:join'), isTrue);
+      expect(rt.acked.any((c) => c.$1 == 'queue:join'), isTrue);
 
       // Server emits match:found -> non-dismissible MatchPopup appears.
       // (MatchPopup runs a 500ms countdown timer, so use explicit pumps here.)
@@ -553,7 +536,7 @@ void main() {
       // User accepts -> sends match:respond.
       await tester.tap(find.text('Accept'));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(rt.ackedCalls.any((c) => c.$1 == 'match:respond'), isTrue);
+      expect(rt.acked.any((c) => c.$1 == 'match:respond'), isTrue);
 
       // Server emits match:accepted -> 1.6s celebration -> opens InstantMatchChatOverlay.
       final expiresAt =
@@ -677,6 +660,140 @@ void main() {
       expect(find.text('Meera passed this time.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('the WebSocket upgrade is not a disconnect; "Reconnecting" waits out the grace', (tester) async {
+      // Already in the queue, as on the phone when the bug was found.
+      final queued = <String, Object?>{
+        'queued': {
+          'activity': 'movie',
+          'timePreference': 'now',
+          'joinedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+      };
+      final adapter = _MockMatchAdapter()..serverState = queued;
+      final rt = _FakeMatchRealtime(connected: false)..serverState = queued;
+      addTearDown(rt.dispose);
+      final (c, _) = await _pumpMatchApp(tester, adapter: adapter, realtime: rt);
+      InstantMatchState read() => c.read(instantMatchProvider);
+      const notice = 'Reconnecting. Your spot is held.';
+
+      // A cold start is still connecting: inside the grace, no notice.
+      expect(read().status, InstantMatchStatus.searching);
+      expect(read().buttonState, InstantMatchButtonState.searching);
+
+      // The real client's order: connected on polling, then upgraded.
+      rt.connect();
+      await tester.pump();
+      await tester.pump(reconnectingGrace * 2);
+      expect(rt.transport, 'websocket');
+      expect(read().connectionLost, isFalse);
+      expect(read().buttonState, InstantMatchButtonState.searching);
+
+      await tester.tap(find.byType(InstantMatchFab));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(notice), findsNothing);
+
+      // A real drop and a redial: quiet for the grace, then the notice.
+      rt
+        ..drop()
+        ..reconnectAttempt(1);
+      await tester.pump(reconnectingGrace - const Duration(milliseconds: 300));
+      expect(read().buttonState, InstantMatchButtonState.searching);
+      expect(find.text(notice), findsNothing);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(read().connectionLost, isTrue);
+      expect(read().buttonState, InstantMatchButtonState.reconnecting);
+      expect(find.text(notice), findsOneWidget);
+
+      // Back up (and upgraded again): the notice goes at once and stays gone.
+      rt.connect();
+      await tester.pump();
+      await tester.pump(reconnectingGrace * 2);
+      expect(read().buttonState, InstantMatchButtonState.searching);
+      expect(find.text(notice), findsNothing);
+
+      // A blip shorter than the grace never shows it.
+      rt.drop();
+      await tester.pump(const Duration(milliseconds: 800));
+      rt.connect();
+      await tester.pump();
+      await tester.pump(reconnectingGrace * 2);
+      expect(read().connectionLost, isFalse);
+      expect(find.text(notice), findsNothing);
+
+      // In the background the app closes the socket on purpose: no notice
+      // there (Android would show that frame on the way back), and on return
+      // the redial gets the whole grace.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      rt.drop('io client disconnect');
+      await tester.pump(reconnectingGrace * 3);
+      expect(read().connectionLost, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(read().connectionLost, isFalse);
+      rt.connect();
+      await tester.pump();
+      await tester.pump(reconnectingGrace * 2);
+      expect(read().connectionLost, isFalse);
+      expect(find.text(notice), findsNothing);
+    });
+
+    testWidgets('the mascot stands beside the person, never on them', (tester) async {
+      final adapter = _MockMatchAdapter();
+      final rt = _FakeMatchRealtime();
+      addTearDown(rt.dispose);
+      await _pumpMatchApp(tester, adapter: adapter, realtime: rt);
+      final cand = {'id': 'peer-1', 'username': 'meera', 'displayName': 'Meera Nair'};
+
+      // The mascot's box plus the platform it stands on (10 % each side).
+      Rect mascotWithGround() {
+        final r = tester.getRect(find.byType(MeetifyyMascot));
+        return Rect.fromLTRB(r.left - r.width * 0.1, r.top, r.right + r.width * 0.1, r.bottom + r.width * 0.12);
+      }
+
+      Iterable<Rect> avatars(double size) => find
+          .byWidgetPredicate((w) => w is UserAvatar && w.size == size)
+          .evaluate()
+          .map((e) => tester.getRect(find.byWidget(e.widget)));
+
+      rt.push('match:found', {
+        'matchId': 'm-9',
+        'activity': 'movie',
+        'timePreference': 'now',
+        'timeoutSeconds': 30,
+        'candidate': cand,
+      });
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final person = avatars(110).single;
+      // The countdown ring hugs the photo: about 4 px clear, not 15.
+      final ring = person.inflate(8);
+      expect(mascotWithGround().overlaps(ring), isFalse);
+      expect(mascotWithGround().right, lessThan(ring.left));
+
+      rt.push('match:accepted', {
+        'matchId': 'm-9',
+        'activity': 'movie',
+        'chatId': 'pub-im-1',
+        'internalId': 'conv-im-1',
+        'expiresAt': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        'candidate': cand,
+      });
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final faces = avatars(70).toList();
+      expect(faces, hasLength(2));
+      for (final face in faces) {
+        expect(mascotWithGround().overlaps(face), isFalse);
+      }
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
     });
 
     testWidgets('InstantMatchSheet unwinds steps via Back and closes via vertical drag-to-dismiss',

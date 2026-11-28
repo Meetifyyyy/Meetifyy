@@ -352,6 +352,14 @@ with the phone's fonts, screen and density.
 | No placeholder in release | Done (3142fad6) | `check_code` refuses any `PlaceholderScreen` outside the Lab; probe-tested. |
 | Full regression | Done 2026-11-26 | 574 app tests, 86 API tests, 137 UI-package tests, analyzer and workspace rules clean. On the I2208 with the release build of 192d69d7: every tab, a post, a chat, Notifications, Search, the drawer, the share sheet and the Story step (earlier pass), and taps 4 dp outside the header's Search and bell buttons opening them. Cold start 551–690 ms (10 runs, median 596). Opening and auth screens not covered: being redesigned. |
 
+## Fixes after P12
+
+| Item | State | Evidence |
+|---|---|---|
+| Instant Match stuck on "Reconnecting" (D-111) | Fixed 2026-11-28 | Root cause seen on the I2208: the dev API logged the socket connected while the sheet said "Reconnecting". New interop test against the real Socket.IO server (`connectionChanges` reports connect and drop, never the upgrade); Instant Match widget test replays connect → upgrade → drop → reconnect and a sub-grace blip, and fails with the old flag logic. |
+| Match popup layout and speech bubble | Fixed 2026-11-28 | "Match found": the mascot stands left of the ring (it sat on the avatar, pinned to the left of a ring-wide box), sized to the free space; ring 140 → 126 px, about 4 px clear of the photo. "You're matched": 18 px gaps so the platform clears both faces. Widget test checks neither overlaps and fails on the old layout. The speech bubble resizes with `AnimatedSize` in step with the cross-fade instead of snapping when the old line is removed. |
+| Passed people stay on "searching now" | Fixed 2026-11-28 (backend + both apps) | See the root DECISIONS_AND_GUIDELINES.md product row. The app shows the 409 cooldown as a notice, not an error. |
+
 ## Placeholders in use
 
 None — all routes in `app_router.dart` now render real screens (`0` `PlaceholderScreen` routes remain; verified for P12).

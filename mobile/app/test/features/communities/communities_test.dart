@@ -27,9 +27,10 @@ import 'package:meetifyy/features/communities/communities.dart';
 import 'package:meetifyy/features/feed/widgets/home_communities_strip.dart';
 import 'package:meetifyy/shared/share/share_picker.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
-import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/fake_realtime.dart';
 
 Finder _pressable(String label) =>
     find.byWidgetPredicate((w) => w is Pressable && w.semanticLabel == label);
@@ -41,47 +42,9 @@ class _ToggleableOnline extends OnlineStatus {
   void setOnline(bool value) => state = value;
 }
 
-class _FakeRealtimeService implements RealtimeService {
-  final StreamController<SocketEvent> _events =
-      StreamController<SocketEvent>.broadcast();
-  final StreamController<SocketLifecycle> _lifecycle =
-      StreamController<SocketLifecycle>.broadcast();
-  final List<(String, List<Object?>)> emitted = <(String, List<Object?>)>[];
-
-  @override
-  bool get connected => true;
-
-  @override
-  String? get transport => 'websocket';
-
-  @override
-  Stream<SocketEvent> get events => _events.stream;
-
-  @override
-  Stream<SocketLifecycle> get lifecycle => _lifecycle.stream;
-
-  @override
-  void emit(String event, [List<Object?> args = const []]) {
-    emitted.add((event, args));
-  }
-
-  @override
-  Future<List<Object?>> emitWithAck(
-    String event, [
-    List<Object?> args = const [],
-    Duration? timeout,
-  ]) async {
-    emitted.add((event, args));
-    return const [];
-  }
-
-  void pushEvent(String name, Object? data) {
-    _events.add(SocketEvent(name, data == null ? const [] : [data]));
-  }
-
-  Future<void> disposeFake() async {
-    await _events.close();
-    await _lifecycle.close();
+class _FakeRealtimeService extends FakeRealtime {
+  void pushData(String name, Object? data) {
+    pushEvent(name, data == null ? const [] : [data]);
   }
 }
 
@@ -1365,7 +1328,7 @@ void main() {
       'CommunityDetailController unwraps domainEvent and deduplicates moderator_promoted',
       (tester) async {
         final fakeRealtime = _FakeRealtimeService();
-        addTearDown(fakeRealtime.disposeFake);
+        addTearDown(fakeRealtime.dispose);
         final adapter = _MockCommunitiesApiAdapter(
           myCommunities: [_communityMap(id: 'c-rt', name: 'Realtime Club')],
           exploreCommunities: const [],
@@ -1441,7 +1404,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // domainEvent community.updated with nested data['community']
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'community.updated',
           'timestamp': '2026-11-24T02:00:00.000Z',
           'data': {
@@ -1456,7 +1419,7 @@ void main() {
         );
 
         // domainEvent post.deleted removes post
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'post.deleted',
           'timestamp': '2026-11-24T02:01:00.000Z',
           'data': {'communityId': 'c-rt', 'postId': 'p-rt-1'},
@@ -1469,7 +1432,7 @@ void main() {
         int postsCount() => container.read(communityDetailProvider('c-rt')).community!.postsCount;
         final countBefore = postsCount();
         for (var i = 0; i < 2; i++) {
-          fakeRealtime.pushEvent('domainEvent', {
+          fakeRealtime.pushData('domainEvent', {
             'type': 'post.created',
             'timestamp': '2026-11-24T02:01:30.000Z',
             'data': {'communityId': 'c-rt', 'postId': 'p-rt-2', 'authorId': 'u-other'},
@@ -1479,7 +1442,7 @@ void main() {
         expect(postsCount(), countBefore + 1);
         expect(container.read(communityDetailProvider('c-rt')).posts, isEmpty);
         // This device's own post was counted when it was published.
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'post.created',
           'timestamp': '2026-11-24T02:01:40.000Z',
           'data': {'communityId': 'c-rt', 'postId': 'p-rt-3', 'authorId': 'u-me'},
@@ -1488,7 +1451,7 @@ void main() {
         expect(postsCount(), countBefore + 1);
 
         // domainEvent community:moderator_promoted is ignored; direct socket event applies notice
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'community:moderator_promoted',
           'timestamp': '2026-11-24T02:02:00.000Z',
           'data': {
@@ -1510,7 +1473,7 @@ void main() {
             {'id': 'P1', 'label': 'Direct permission', 'description': 'Desc'},
           ],
         };
-        fakeRealtime.pushEvent('community:moderator_promoted', {
+        fakeRealtime.pushData('community:moderator_promoted', {
           'communityId': 'c-rt',
         });
         await tester.pumpAndSettle();
@@ -1536,21 +1499,21 @@ void main() {
         int mineFetches() => adapter.calls.where((c) => c == 'GET /api/communities/mine').length;
         expect(mineIds(), contains('c-rt'));
         final fetchesBefore = mineFetches();
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'community.created',
           'data': {'communityId': 'c-new', 'creatorId': 'u-other'},
         });
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
         expect(mineFetches(), fetchesBefore);
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'community.created',
           'data': {'communityId': 'c-new', 'creatorId': 'u-me'},
         });
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
         expect(mineFetches(), fetchesBefore + 1);
-        fakeRealtime.pushEvent('domainEvent', {
+        fakeRealtime.pushData('domainEvent', {
           'type': 'community.deleted',
           'data': {'communityId': 'c-rt'},
         });

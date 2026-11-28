@@ -10,7 +10,8 @@ export 'application/instant_match_controller.dart'
         InstantMatchState,
         InstantMatchStatus,
         InstantMatchStep,
-        instantMatchProvider;
+        instantMatchProvider,
+        reconnectingGrace;
 export 'application/searching_now_controller.dart'
     show SearchingNowState, searchingNowProvider;
 export 'data/gps_location.dart'
