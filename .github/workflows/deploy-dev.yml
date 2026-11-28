@@ -1,29 +1,27 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Meetifyy — Deploy to DEVELOPMENT
+# Meetifyy — Deploy to DEVELOPMENT (Northflank)
 #
-# Triggered by every push to the `development` branch.
+# Triggered by every push to the `development` branch that touches the API.
 #
-# Deploys to the DEV Azure Container App using the `development` GitHub
-# Environment. Only development secrets are accessible here — production
-# credentials are in a separate `production` environment and are never exposed.
+# Development runs on Northflank (free Developer Sandbox project "default",
+# US-Central) since 2026-11-28, when the Azure dev credit ran out. Production
+# is untouched and still deploys from deploy-prod.yml to Azure.
 #
 # Flow:
 #   push to development
 #   → wait for CI's `validate` check on the same commit; stop unless it passed
-#   → build Docker image (dev-<sha> tag)
-#   → push to ACR
-#   → run `prisma migrate deploy` against DEV Supabase (via Container App Job)
-#   → deploy to meetifyy-api-dev Container App
+#   → Northflank build service `api-build` builds backend/Dockerfile at this sha
+#   → Northflank job `dev-migrate` runs `prisma migrate deploy` with that image
+#   → Northflank service `api` is switched to that build
 #   → health check
-#   → prune old dev images from ACR (keeps the newest 10)
 #
-# Required GitHub Environment secrets (Settings → Environments → development):
-#   AZURE_CLIENT_ID_DEV       — DEV service principal app ID
-#   AZURE_TENANT_ID           — Azure tenant (shared — not a secret)
-#   AZURE_SUBSCRIPTION_ID     — Azure subscription (shared — not a secret)
-#   ACR_LOGIN_SERVER          — e.g. meetifyycr.azurecr.io (shared registry)
-#   AZURE_RESOURCE_GROUP_DEV  — e.g. meetifyy-dev-rg
-#   AZURE_CONTAINERAPP_DEV    — e.g. meetifyy-api-dev
+# Northflank's own triggers are all off (CI on `api-build`, CD on `api`), so
+# this workflow is the only thing that builds, migrates and deploys — in that
+# order, which keeps the schema ahead of or equal to the running code.
+#
+# Required GitHub Environment secret (Settings → Environments → development):
+#   NORTHFLANK_API_TOKEN — a Northflank team API token limited to the
+#                          `default` project (builds, jobs, deployments)
 #
 # Optional — Sentry releases and source maps (skipped when unset):
 #   secret   SENTRY_AUTH_TOKEN   — org auth token with project:releases scope
@@ -31,9 +29,9 @@
 #   variable SENTRY_PROJECT_API  — the API project's slug (e.g. meetifyy-api)
 # Set them on the `development` environment only. See docs/OBSERVABILITY.md.
 #
-# Database credentials are stored as Container App secrets on the DEV Container
-# App — they are NEVER stored as GitHub secrets. The migration job reads them
-# from the Container App secret store at runtime.
+# Database credentials live only in Northflank's `dev-api-env` secret group,
+# which the `api` service and the `dev-migrate` job inherit. They are NEVER
+# GitHub secrets, and this workflow never sees them.
 # ─────────────────────────────────────────────────────────────────────────────
 
 name: Deploy — Development
@@ -49,8 +47,17 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
+
+env:
+  NF_API: https://api.northflank.com/v1
+  NF_PROJECT: default
+  NF_BUILD_SERVICE: api-build
+  NF_SERVICE: api
+  NF_MIGRATE_JOB: dev-migrate
+  # Northflank's public URL for the `api` service. Checked directly, so a
+  # Cloudflare or DNS problem cannot make a broken deploy look healthy.
+  NF_HEALTH_URL: https://p01--api--yxhhtqfkx7v9.code.run/health
 
 jobs:
   # Deploy only a commit CI has passed. CI and this workflow start from the
@@ -76,200 +83,96 @@ jobs:
         run: bash scripts/await-ci.sh "${{ github.sha }}"
 
   deploy-dev:
-    name: Build & Deploy → DEV
+    name: Build & Deploy → DEV (Northflank)
     needs: await-ci
     runs-on: ubuntu-latest
     # The `development` GitHub Environment gates access to DEV-only secrets.
-    # Production secrets in the `production` environment are not visible here.
     environment: development
+    timeout-minutes: 40
 
     steps:
-      # ── 1. Checkout ────────────────────────────────────────────────────────
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # ── 2. Azure login (DEV service principal via OIDC) ────────────────────
-      - name: Azure login — DEV
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      # ── 3. ACR login ───────────────────────────────────────────────────────
-      - name: ACR login
-        run: az acr login --name ${{ secrets.ACR_LOGIN_SERVER }}
-
-      # ── 4. Build & push — tagged dev-<sha> ────────────────────────────────
-      # Development images are tagged `dev-<sha>` and `dev-latest` to keep them
-      # clearly separated from production images in the same registry.
-      - name: Build and push Docker image (dev)
+      # ── 1. Build this exact commit on Northflank ───────────────────────────
+      - name: Build on Northflank
         env:
-          ACR: ${{ secrets.ACR_LOGIN_SERVER }}
-          SHA: ${{ github.sha }}
+          NF_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
         run: |
-          SHORT_SHA="${SHA::8}"
-          IMAGE="${ACR}/meetifyy-api"
-          DEV_TAG="dev-${SHORT_SHA}"
-          DEV_LATEST="dev-latest"
+          set -euo pipefail
+          nf() { curl -sS --fail-with-body -H "Authorization: Bearer ${NF_TOKEN}" \
+                   -H 'Content-Type: application/json' "$@"; }
+          BASE="${NF_API}/projects/${NF_PROJECT}/services/${NF_BUILD_SERVICE}"
 
-          docker build \
-            --tag "${IMAGE}:${DEV_TAG}" \
-            --tag "${IMAGE}:${DEV_LATEST}" \
-            --file backend/Dockerfile \
-            backend/
+          BUILD_ID=$(nf -X POST "${BASE}/build" \
+            -d "{\"branch\":\"development\",\"sha\":\"${GITHUB_SHA}\"}" | jq -r '.data.id')
+          echo "Build ${BUILD_ID} started for ${GITHUB_SHA}"
 
-          docker push "${IMAGE}:${DEV_TAG}"
-          docker push "${IMAGE}:${DEV_LATEST}"
+          for i in $(seq 1 120); do
+            STATUS=$(nf "${BASE}/build/${BUILD_ID}" | jq -r '.data.status')
+            echo "  build status: ${STATUS}"
+            case "${STATUS}" in
+              SUCCESS) echo "BUILD_ID=${BUILD_ID}" >> "$GITHUB_ENV"; exit 0 ;;
+              FAILURE|ABORTED|CRASHED|SUBMISSION_FAILURE|UNSCHEDULABLE)
+                echo "::error::Northflank build ${BUILD_ID} ended ${STATUS}"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Northflank build ${BUILD_ID} did not finish in 30 minutes"
+          exit 1
 
-          echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
-          echo "SHORT_SHA=${SHORT_SHA}" >> "$GITHUB_ENV"
-          echo "DEV_TAG=${DEV_TAG}" >> "$GITHUB_ENV"
-
-      # ── Sentry release + source maps (DEV) ───────────────────────────
-      # Skipped unless this GitHub Environment has SENTRY_AUTH_TOKEN. The org
-      # and project are environment-scoped variables, so this job can only
-      # ever write to the development configuration. The release name is the one
-      # the API reports at runtime: meetifyy-api@<GIT_COMMIT_SHA>. Maps come
-      # out of the image just built (the Dockerfile stamped them with debug
-      # IDs), so they match the code that is about to run, byte for byte.
-      - name: Sentry release — upload source maps (DEV)
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT_API }}
-          IMAGE_REF: ${{ env.IMAGE }}:${{ env.DEV_TAG }}
-        run: |
-          if [ -z "${SENTRY_AUTH_TOKEN}" ] || [ -z "${SENTRY_ORG}" ] || [ -z "${SENTRY_PROJECT}" ]; then
-            echo "Sentry not configured for this environment; skipping release upload."
-            exit 0
-          fi
-          RELEASE="meetifyy-api@${GITHUB_SHA}"
-          CID=$(docker create "${IMAGE_REF}")
-          docker cp "${CID}:/app/dist" ./sentry-dist
-          docker rm "${CID}" >/dev/null
-          npx --yes @sentry/cli@3.8.0 releases new "${RELEASE}"
-          npx --yes @sentry/cli@3.8.0 releases set-commits "${RELEASE}" --commit "${GITHUB_REPOSITORY}@${GITHUB_SHA}" || \
-            echo "Commit association skipped (connect the GitHub integration in Sentry to enable it)."
-          npx --yes @sentry/cli@3.8.0 sourcemaps upload --release "${RELEASE}" ./sentry-dist
-          echo "SENTRY_RELEASE_CREATED=1" >> "$GITHUB_ENV"
-
-      # ── 5. Prisma migrate deploy → DEV database ────────────────────────────
-      # `prisma migrate deploy` applies only the migration files already
-      # committed to Git. It NEVER generates new migrations.
-      #
-      # The DEV database credentials (DATABASE_URL, DIRECT_URL) are stored as
-      # secrets on the DEV Container App — never in GitHub. The migration job
-      # reads them from the Container App secret store at runtime.
-      #
-      # Migration order: BEFORE new image is deployed. The database schema is
-      # always ahead of or equal to the running application code.
+      # ── 2. Prisma migrate deploy → DEV database ────────────────────────────
+      # `prisma migrate deploy` applies only migration files already committed
+      # to Git; it never generates or resets anything. It runs with the image
+      # just built, BEFORE that image serves traffic, so the schema is always
+      # ahead of or equal to the running code. The job inherits DATABASE_URL
+      # and DIRECT_URL from the `dev-api-env` secret group — the only database
+      # it can reach.
       - name: Prisma migrate deploy → DEV
         env:
-          RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP_DEV }}
-          CONTAINERAPP: ${{ secrets.AZURE_CONTAINERAPP_DEV }}
-          ACR: ${{ secrets.ACR_LOGIN_SERVER }}
-          SHA: ${{ env.SHORT_SHA }}
+          NF_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
         run: |
-          JOB_NAME="meetifyy-dev-migrate-${SHA}"
+          set -euo pipefail
+          nf() { curl -sS --fail-with-body -H "Authorization: Bearer ${NF_TOKEN}" \
+                   -H 'Content-Type: application/json' "$@"; }
+          BASE="${NF_API}/projects/${NF_PROJECT}/jobs/${NF_MIGRATE_JOB}"
 
-          # Create a one-shot Container App Job using the freshly built image.
-          # The DEV Container App's secret store provides DATABASE_URL and
-          # DIRECT_URL — this is the ONLY database this job can reach.
-          az containerapp job create \
-            --name "${JOB_NAME}" \
-            --resource-group "${RESOURCE_GROUP}" \
-            --environment "$(az containerapp show \
-                --name "${CONTAINERAPP}" \
-                --resource-group "${RESOURCE_GROUP}" \
-                --query 'properties.environmentId' \
-                --output tsv)" \
-            --trigger-type Manual \
-            --replica-timeout 300 \
-            --replica-retry-limit 1 \
-            --replica-completion-count 1 \
-            --parallelism 1 \
-            --image "${ACR}/meetifyy-api:${DEV_TAG}" \
-            --registry-server "${ACR}" \
-            --command "npx" \
-            --args "prisma" "migrate" "deploy" \
-            --env-vars \
-              "DATABASE_URL=secretref:database-url" \
-              "DIRECT_URL=secretref:direct-url" \
-            --secrets \
-              "database-url=$(az containerapp secret list \
-                  --name "${CONTAINERAPP}" \
-                  --resource-group "${RESOURCE_GROUP}" \
-                  --show-values \
-                  --query "[?name=='database-url'].value" --output tsv)" \
-              "direct-url=$(az containerapp secret list \
-                  --name "${CONTAINERAPP}" \
-                  --resource-group "${RESOURCE_GROUP}" \
-                  --show-values \
-                  --query "[?name=='direct-url'].value" --output tsv)"
+          RUN_ID=$(nf -X POST "${BASE}/runs" -d "{\"deployment\":{\"internal\":{
+            \"id\":\"${NF_BUILD_SERVICE}\",\"branch\":\"development\",
+            \"buildSHA\":\"${GITHUB_SHA}\"}}}" | jq -r '.data.id')
+          echo "Migration run ${RUN_ID} started"
 
-          az containerapp job start \
-            --name "${JOB_NAME}" \
-            --resource-group "${RESOURCE_GROUP}"
-
-          echo "Waiting for DEV migration to complete..."
-          for i in $(seq 1 30); do
-            STATUS=$(az containerapp job execution list \
-              --name "${JOB_NAME}" \
-              --resource-group "${RESOURCE_GROUP}" \
-              --query '[0].properties.status' \
-              --output tsv 2>/dev/null || echo "Unknown")
-            echo "  Migration status: ${STATUS}"
-            if [ "${STATUS}" = "Succeeded" ]; then
-              echo "DEV migrations applied successfully."
-              break
-            elif [ "${STATUS}" = "Failed" ]; then
-              echo "ERROR: DEV migration failed. Aborting deployment."
-              az containerapp job delete --name "${JOB_NAME}" \
-                --resource-group "${RESOURCE_GROUP}" --yes || true
-              exit 1
-            fi
-            sleep 10
+          for i in $(seq 1 40); do
+            STATUS=$(nf "${BASE}/runs/${RUN_ID}" | jq -r '.data.status')
+            echo "  migration status: ${STATUS}"
+            case "${STATUS}" in
+              SUCCESS) echo "DEV migrations applied."; exit 0 ;;
+              FAILED) echo "::error::DEV migration failed. Not deploying."; exit 1 ;;
+            esac
+            sleep 15
           done
+          echo "::error::DEV migration did not finish in 10 minutes. Not deploying."
+          exit 1
 
-          # Cleanup
-          az containerapp job delete --name "${JOB_NAME}" \
-            --resource-group "${RESOURCE_GROUP}" --yes || true
-
-      # ── 6. Deploy new image to DEV Container App ───────────────────────────
-      - name: Deploy to DEV Container App
+      # ── 3. Switch the `api` service to the new build ───────────────────────
+      - name: Deploy to DEV
         env:
-          RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP_DEV }}
-          CONTAINERAPP: ${{ secrets.AZURE_CONTAINERAPP_DEV }}
-          ACR: ${{ secrets.ACR_LOGIN_SERVER }}
-          TAG: ${{ env.DEV_TAG }}
+          NF_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
         run: |
-          # Mirrors production: /health reports the commit so a deploy can be
-          # waited on from outside.
-          az containerapp update \
-            --name "${CONTAINERAPP}" \
-            --resource-group "${RESOURCE_GROUP}" \
-            --image "${ACR}/meetifyy-api:${TAG}" \
-            --set-env-vars "GIT_COMMIT_SHA=${GITHUB_SHA}"
+          set -euo pipefail
+          curl -sS --fail-with-body -X POST \
+            -H "Authorization: Bearer ${NF_TOKEN}" -H 'Content-Type: application/json' \
+            "${NF_API}/projects/${NF_PROJECT}/services/${NF_SERVICE}/deployment" \
+            -d "{\"internal\":{\"id\":\"${NF_BUILD_SERVICE}\",\"branch\":\"development\",
+                 \"buildSHA\":\"${GITHUB_SHA}\"}}" > /dev/null
+          echo "DEV deployment requested — build ${BUILD_ID} (${GITHUB_SHA})"
 
-          echo "DEV deployment complete — image: ${ACR}/meetifyy-api:${TAG}"
-
-      # ── 7. Health check — DEV ──────────────────────────────────────────────
+      # ── 4. Health check — DEV ──────────────────────────────────────────────
+      # Waits for /health to answer 200 again after the rollout. Northflank
+      # keeps the old instance serving until the new one is up, so a 200 that
+      # arrives too early is the old build; 3 minutes covers the rollout.
       - name: Post-deploy health check — DEV
-        env:
-          RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP_DEV }}
-          CONTAINERAPP: ${{ secrets.AZURE_CONTAINERAPP_DEV }}
         run: |
-          FQDN=$(az containerapp show \
-            --name "${CONTAINERAPP}" \
-            --resource-group "${RESOURCE_GROUP}" \
-            --query 'properties.configuration.ingress.fqdn' \
-            --output tsv)
-
-          echo "Checking https://${FQDN}/health ..."
-          for i in $(seq 1 12); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-              --max-time 10 "https://${FQDN}/health" || echo "000")
+          sleep 30
+          for i in $(seq 1 18); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${NF_HEALTH_URL}" || echo "000")
             echo "Attempt ${i}: HTTP ${STATUS}"
             if [ "${STATUS}" = "200" ]; then
               echo "DEV health check passed."
@@ -277,34 +180,5 @@ jobs:
             fi
             sleep 10
           done
-          echo "DEV health check did not return 200 within 2 minutes."
-          echo "Check Azure portal → meetifyy-api-dev logs."
-          # Fail the job: the previous version ended on an `echo`, so the step
-          # exited 0 and an unhealthy deploy still reported green.
+          echo "::error::DEV health check did not return 200 within 3.5 minutes. See Northflank → api → Logs."
           exit 1
-
-      # ── 8. Prune old DEV images ────────────────────────────────────────────
-      # ACR Basic includes 10 GiB; every dev push adds ~330 MiB, and the
-      # registry had reached 36 GiB (billed overage) before this step existed.
-      # Runs only after a healthy deploy, keeps the 10 newest images plus the
-      # one just deployed, and never fails the deploy.
-      - name: Prune old DEV images from ACR
-        continue-on-error: true
-        env:
-          ACR: ${{ secrets.ACR_LOGIN_SERVER }}
-          TAG: ${{ env.DEV_TAG }}
-        run: |
-          KEEP=10 PROTECT_TAGS="dev-latest ${TAG}" \
-            bash scripts/acr-prune.sh "${ACR%%.*}" meetifyy-api --apply
-
-      # ── Sentry: mark the release deployed (DEV) ──────────────────────
-      - name: Sentry release — finalize and record deploy (DEV)
-        if: env.SENTRY_RELEASE_CREATED == '1'
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT_API }}
-        run: |
-          RELEASE="meetifyy-api@${GITHUB_SHA}"
-          npx --yes @sentry/cli@3.8.0 releases finalize "${RELEASE}"
-          npx --yes @sentry/cli@3.8.0 deploys new --release "${RELEASE}" -e development
