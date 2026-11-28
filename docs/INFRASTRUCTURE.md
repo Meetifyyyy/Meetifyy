@@ -28,16 +28,16 @@ level, and which variables are mandatory.
 | | local | development | production |
 |---|---|---|---|
 | `APP_ENV` | `development` | `development` | `production` |
-| Backend | your machine, port 4000 | Azure Container Apps (`meetifyy-api-dev`) | Azure Container Apps (`meetifyy-api`) |
-| Azure subscription | — | `4f4979b4…` (sarthak.08saini) | `06a4a60e…` (sarthaksaini208) — a different Microsoft account |
-| Azure region | — | UAE North | Central India |
+| Backend | your machine, port 4000 | Northflank service `api` (free Developer Sandbox, since 2026-11-28) | Azure Container Apps (`meetifyy-api`) |
+| Cloud account | — | Northflank team `sarthaksainis-team`, project `default` | Azure `06a4a60e…` (sarthaksaini208) |
+| Region | — | Northflank US-Central | Central India |
 | Supabase | DEV project | Meetfiyy DEV (Singapore) | Meetifyy (Mumbai, `ap-south-1`) |
-| Redis | container / local | `meetifyy-redis-dev` | `meetifyy-prod-redis` |
+| Redis | container / local | Northflank addon `redis-dev` | `meetifyy-prod-redis` |
 | Email | Mailpit on :1025 (UI :8025) | Resend | Resend |
 | Storage | dev R2 bucket | dev R2 bucket | prod R2 (**separate Cloudflare account**) |
 | Frontend | Vite dev server | `dev.meetifyy.app` | `meetifyy.app` |
 | Admin | Vite dev server | `dev-admin.meetifyy.app` | `admin.meetifyy.app` |
-| API | `localhost:4000` | dev container FQDN / `dev-api.meetifyy.app` | `api.meetifyy.app` |
+| API | `localhost:4000` | `dev-api.meetifyy.app` (DNS-only CNAME to Northflank; raw `p01--api--yxhhtqfkx7v9.code.run`) | `api.meetifyy.app` |
 | Deploy trigger | — | push to `development` | push to `main` |
 | GitHub environment | — | `development` | `Production` |
 | Sentry org | — | `meetifyy-dev` | `meetifyy` |
@@ -45,16 +45,17 @@ level, and which variables are mandatory.
 Local and development deliberately share the dev Supabase project and dev R2
 bucket. **Production shares nothing with either.**
 
-Dev and prod live in separate Azure subscriptions on separate Microsoft
-accounts — not for tidiness, but because a subscription may hold only one
-Container Apps environment.
+Dev and prod live on different clouds: development moved to Northflank on
+2026-11-28, when the dev Azure subscription's student credit ran out (the old
+Azure dev resources are disabled, not deleted). Production stays on Azure.
+See "Development on Northflank" below.
 
 ### Branches
 
 | Branch | Deploys to | Database | GitHub environment |
 |---|---|---|---|
 | `feature/*` | — (CI only) | — | — |
-| `development` | Azure DEV (`meetifyy-api-dev`) | Supabase DEV | `development` |
+| `development` | Northflank DEV (`api`) | Supabase DEV | `development` |
 | `main` | Azure PROD (`meetifyy-api`) | Supabase PROD | `Production` |
 
 Never commit directly to `main`; it deploys to production. The contribution
@@ -123,6 +124,25 @@ Other code-level rails:
 | **Brevo** | SMTP relay: Supabase Auth's sender, and the backend's failover when Resend reports it did not send. |
 | **Sentry** | Error and performance monitoring (optional; off without a DSN). See [OBSERVABILITY.md](OBSERVABILITY.md). |
 | **Firebase (FCM)** | Android push delivery (per-environment projects). |
+
+### Development on Northflank
+
+Free Developer Sandbox, team `sarthaksainis-team`, project `default`
+(US-Central). The free plan caps it at 2 services, 2 jobs and 1 addon, and
+allows only the nf-compute-10/20 plans, so it cannot grow into a bill without
+first upgrading the plan. A $1 billing alert emails the owner if usage ever
+appears. A card is on file only because Northflank requires one.
+
+| Resource | What |
+|---|---|
+| `api-build` (build service) | Builds `backend/Dockerfile` from the `development` branch. Its own CI trigger is **off**. |
+| `api` (deployment service) | Runs the build, nf-compute-20 (0.2 vCPU / 512 MB), port 4000 `p01`. CD is **off**. Linked to `dev-api.meetifyy.app`. |
+| `dev-migrate` (manual job) | Runs `npx prisma migrate deploy` with the same image. |
+| `redis-dev` (addon) | Dev Redis. Never share it with production. |
+| `dev-api-env` (secret group) | Every runtime variable, including the dev DB URLs; inherited by `api` and `dev-migrate`. The only place they live. |
+| Role `github-deploy` | Read projects, read/update services, read/run jobs. Nothing else (no billing, team, secrets). The GitHub token uses it. |
+
+The Azure dev rows below describe the stack as it was until 2026-11-28.
 
 ### Azure resources
 
@@ -287,7 +307,7 @@ Workflows (`.github/workflows/`):
 | Workflow | Does |
 |---|---|
 | `ci.yml` | Jobs `backend`, `frontend`, `mobile`, `admin-frontend`, and the aggregate `validate` check. |
-| `deploy-dev.yml` | On push to `development`: waits for CI, builds, migrates, deploys DEV. |
+| `deploy-dev.yml` | On push to `development`: waits for CI, then through the Northflank API builds `api-build` at the commit, runs `dev-migrate`, switches `api` to that build, and checks `/health`. Needs only `NORTHFLANK_API_TOKEN` (role `github-deploy`) in the `development` environment. |
 | `deploy-prod.yml` | On push to `main`: the same against PROD. |
 | `origin-allowlist-check.yml` | Weekly (and on demand): compares the production origin's allow-list with Cloudflare's published ranges and fails when they differ. Changes nothing. |
 
