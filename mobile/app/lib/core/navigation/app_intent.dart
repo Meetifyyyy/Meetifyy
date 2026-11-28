@@ -149,6 +149,19 @@ final class GroupInviteIntent extends AppIntent {
   int get hashCode => Object.hash(runtimeType, code);
 }
 
+/// Opens the Instant Match sheet (a search alert or "match found" push).
+/// The sheet is an overlay, not a route: [intentToRoute] lands on Home and the
+/// host opens the sheet there.
+final class InstantMatchIntent extends AppIntent {
+  const InstantMatchIntent();
+
+  @override
+  bool operator ==(Object other) => other is InstantMatchIntent;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
 final class SettingsIntent extends AppIntent {
   const SettingsIntent({this.panel});
 
@@ -182,6 +195,8 @@ AppIntent? parseIntent(Object? raw) {
       return const FeedIntent();
     case 'notifications':
       return const NotificationsIntent();
+    case 'instantMatch':
+      return const InstantMatchIntent();
     case 'saved':
       return const SavedIntent();
     case 'post':
@@ -312,6 +327,7 @@ AppIntent? parseDeepLinkUri(Uri uri, {required Set<String> allowedHosts}) {
 String intentToRoute(AppIntent intent) => switch (intent) {
       FeedIntent() => '/home',
       NotificationsIntent() => '/notifications',
+      InstantMatchIntent() => '/home',
       SavedIntent() => '/saved',
       PostIntent(:final id) => '/post/${Uri.encodeComponent(id)}',
       ProfileIntent(:final username) => '/profile/${Uri.encodeComponent(username)}',

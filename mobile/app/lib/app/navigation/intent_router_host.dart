@@ -127,6 +127,15 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
     final intent = parseIntent(payload);
     if (intent == null || !mounted) return;
     widget.router.go(intentToRoute(intent));
+    if (intent is InstantMatchIntent) _openInstantMatchSoon();
+  }
+
+  /// After the route change lands, so the sheet opens over Home.
+  void _openInstantMatchSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(instantMatchProvider.notifier).openSheet();
+    });
   }
 
   void _handleDeepLinkUrl(String rawUrl) {
@@ -225,7 +234,38 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
         }
       case 'message:new':
         _maybeShowMessageIsland(event.data);
+      case 'instant_match:alert':
+        _maybeShowInstantMatchAlert(event.data);
     }
+  }
+
+  /// "Aarav is looking for an Instant Match!" while the app is open. The
+  /// server already checked preferences, blocks and that this person is not
+  /// searching; this only skips it when Instant Match is already on screen
+  /// or they are searching or answering a match themselves.
+  void _maybeShowInstantMatchAlert(Object? payload) {
+    final map = JsonReader.mapOrNull(payload);
+    if (map == null) return;
+    final text = JsonReader.stringOrNull(map, 'text')?.trim();
+    if (text == null || text.isEmpty) return;
+    final im = ref.read(instantMatchProvider);
+    if (im.sheetOpen || im.isSearching || im.isResponding) return;
+    final searcher = JsonReader.mapOrNull(map['searcher']);
+    final who = searcher == null ? 'college' : (JsonReader.stringOrNull(searcher, 'username') ?? 'someone');
+    final id = 'im-alert:$who:${map['searchStartedAt']}';
+    ref.read(islandControllerProvider.notifier).notify(
+          IslandItem(
+            id: id,
+            key: id,
+            groupKey: 'im-alert',
+            variant: IslandVariant.person,
+            avatar: searcher == null ? null : JsonReader.stringOrNull(searcher, 'avatar'),
+            title: 'Instant Match',
+            body: text,
+            priority: IslandPriority.important,
+            onOpen: () => ref.read(instantMatchProvider.notifier).openSheet(),
+          ),
+        );
   }
 
   void _maybeShowNotificationIsland(Object? payload) {

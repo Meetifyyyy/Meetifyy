@@ -3,7 +3,7 @@ import 'package:meetifyy/core/navigation/app_intent.dart';
 
 void main() {
   group('parseIntent', () {
-    test('parses all 11 supported wire intent payloads and maps routes', () {
+    test('parses all 12 supported wire intent payloads and maps routes', () {
       final cases = <(Map<String, Object?>, AppIntent, String)>[
         ({'v': '1', 't': 'feed'}, const FeedIntent(), '/home'),
         (
@@ -12,6 +12,8 @@ void main() {
           '/notifications',
         ),
         ({'v': '1', 't': 'saved'}, const SavedIntent(), '/saved'),
+        // The sheet opens over Home (IntentRouterHost).
+        ({'v': '1', 't': 'instantMatch'}, const InstantMatchIntent(), '/home'),
         ({'v': '1', 't': 'post', 'id': 'p-1/a'}, const PostIntent('p-1/a'), '/post/p-1%2Fa'),
         (
           {'v': '1', 't': 'profile', 'username': 'priya'},

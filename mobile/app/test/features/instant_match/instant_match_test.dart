@@ -1,3 +1,4 @@
+import 'package:meetifyy/core/platform/background_search.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -229,18 +230,40 @@ class _MockMatchAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _FakeBackgroundSearch implements BackgroundSearchPlatform {
+  final List<String> calls = <String>[];
+  final StreamController<void> stops = StreamController<void>.broadcast();
+
+  @override
+  Future<bool> start(String text) async {
+    calls.add('start:$text');
+    return true;
+  }
+
+  @override
+  Future<void> stop() async => calls.add('stop');
+
+  @override
+  Stream<void> get stopRequests => stops.stream;
+
+  Future<void> close() => stops.close();
+}
+
 Future<(ProviderContainer, GoRouter)> _pumpMatchApp(
   WidgetTester tester, {
   required _MockMatchAdapter adapter,
   required _FakeMatchRealtime realtime,
   bool verified = true,
   GpsLocationFetcher? gpsFetcher,
+  _FakeBackgroundSearch? backgroundSearch,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
+  final background = backgroundSearch ?? _FakeBackgroundSearch();
+  addTearDown(background.close);
   final store = _MemorySessionStore();
   final cacheDir = Directory.systemTemp.createTempSync('meetifyy_im_test_');
   addTearDown(() {
@@ -287,6 +310,7 @@ Future<(ProviderContainer, GoRouter)> _pumpMatchApp(
       draftsStoreProvider.overrideWithValue(_MemoryDraftsStore()),
       localFlagsProvider.overrideWithValue(_MemoryFlagsStore()),
       realtimeProvider.overrideWithValue(realtime),
+      backgroundSearchPlatformProvider.overrideWithValue(background),
       gpsLocationFetcherProvider.overrideWithValue(
         gpsFetcher ??
             ({Duration timeout = const Duration(seconds: 8)}) async =>
@@ -598,6 +622,44 @@ void main() {
       expect(imAfter.chatOverlayOpen, isFalse);
       expect(imAfter.chat, isNull);
       expect(imAfter.status, InstantMatchStatus.idle);
+    });
+
+    testWidgets('a search or a pending match is kept alive in the background, and let go when it ends', (tester) async {
+      final adapter = _MockMatchAdapter();
+      final rt = _FakeMatchRealtime();
+      addTearDown(rt.dispose);
+      final bg = _FakeBackgroundSearch();
+      final (c, _) = await _pumpMatchApp(tester, adapter: adapter, realtime: rt, backgroundSearch: bg);
+      expect(bg.calls, isEmpty, reason: 'nothing to keep while idle');
+
+      rt.push('search:resumed', const {});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(c.read(instantMatchProvider).status, InstantMatchStatus.searching);
+      expect(rt.holds.last, isTrue);
+      expect(bg.calls.last, startsWith('start:Searching'));
+
+      rt.push('match:found', {
+        'matchId': 'm-bg',
+        'activity': 'study',
+        'timeoutSeconds': 30,
+        'candidate': {'username': 'meera', 'displayName': 'Meera Nair'},
+      });
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(bg.calls.last, 'start:You have a match waiting for your answer.');
+
+      rt.push('match:declined', {'matchId': 'm-bg', 'requeued': false, 'reason': 'No match this time'});
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(c.read(instantMatchProvider).status, InstantMatchStatus.idle);
+      expect(rt.holds.last, isFalse);
+      expect(bg.calls.last, 'stop');
+
+      // The notification's "Stop searching" cancels the search.
+      rt.push('search:resumed', const {});
+      await tester.pump(const Duration(milliseconds: 50));
+      bg.stops.add(null);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(rt.acked.map((e) => e.$1), contains('queue:cancel'));
+      await tester.pump(const Duration(seconds: 4));
     });
 
     testWidgets('the server decides what follows a match: decline, requeue, resume, waiting, stats', (tester) async {

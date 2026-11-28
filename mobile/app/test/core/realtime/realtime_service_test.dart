@@ -242,6 +242,31 @@ void main() {
     expect(socket.connects, 2);
   });
 
+  testWidgets('held for a background search: kept while hidden, released after the hold ends', (tester) async {
+    await start(tester);
+    socket.accept();
+    final rt = container.read(realtimeProvider)!;
+    rt.holdInBackground(true);
+    lifecycle(tester, hide);
+    await tester.pump(const Duration(minutes: 10));
+    expect(socket.disconnects, 0, reason: 'a search keeps its connection in the background');
+    rt.holdInBackground(false);
+    await tester.pump(const Duration(seconds: 29));
+    expect(socket.disconnects, 0, reason: 'the grace starts when the hold ends');
+    await tester.pump(const Duration(seconds: 2));
+    expect(socket.disconnects, 1);
+  });
+
+  testWidgets('a hold taken after the release reconnects at once', (tester) async {
+    await start(tester);
+    socket.accept();
+    lifecycle(tester, hide);
+    await tester.pump(const Duration(seconds: 31));
+    expect(socket.disconnects, 1);
+    container.read(realtimeProvider)!.holdInBackground(true);
+    expect(socket.connects, 2);
+  });
+
   testWidgets('back within 30 s: the connection is kept', (tester) async {
     await start(tester);
     socket.accept();

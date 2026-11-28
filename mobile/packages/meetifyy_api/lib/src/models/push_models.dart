@@ -39,6 +39,8 @@ class PushCategories {
     this.follows = true,
     this.activities = true,
     this.communities = true,
+    this.instantMatchFollowing = true,
+    this.instantMatchCollege = true,
   });
 
   factory PushCategories.fromJson(Object? value) {
@@ -51,6 +53,8 @@ class PushCategories {
       follows: JsonReader.boolOr(map, 'follows', true),
       activities: JsonReader.boolOr(map, 'activities', true),
       communities: JsonReader.boolOr(map, 'communities', true),
+      instantMatchFollowing: JsonReader.boolOr(map, 'instantMatchFollowing', true),
+      instantMatchCollege: JsonReader.boolOr(map, 'instantMatchCollege', true),
     );
   }
 
@@ -62,6 +66,13 @@ class PushCategories {
   final bool activities;
   final bool communities;
 
+  /// "Someone you follow is looking for an Instant Match". Unlike the others
+  /// this also gates the in-app alert: the server never stores these.
+  final bool instantMatchFollowing;
+
+  /// "Someone from your college is looking for an Instant Match" (same).
+  final bool instantMatchCollege;
+
   bool byKey(String key) => switch (key) {
         'messages' => messages,
         'likes' => likes,
@@ -70,6 +81,8 @@ class PushCategories {
         'follows' => follows,
         'activities' => activities,
         'communities' => communities,
+        'instantMatchFollowing' => instantMatchFollowing,
+        'instantMatchCollege' => instantMatchCollege,
         _ => true,
       };
 
@@ -81,6 +94,8 @@ class PushCategories {
         'follows' => copyWith(follows: value),
         'activities' => copyWith(activities: value),
         'communities' => copyWith(communities: value),
+        'instantMatchFollowing' => copyWith(instantMatchFollowing: value),
+        'instantMatchCollege' => copyWith(instantMatchCollege: value),
         _ => this,
       };
 
@@ -92,6 +107,8 @@ class PushCategories {
     bool? follows,
     bool? activities,
     bool? communities,
+    bool? instantMatchFollowing,
+    bool? instantMatchCollege,
   }) =>
       PushCategories(
         messages: messages ?? this.messages,
@@ -101,6 +118,8 @@ class PushCategories {
         follows: follows ?? this.follows,
         activities: activities ?? this.activities,
         communities: communities ?? this.communities,
+        instantMatchFollowing: instantMatchFollowing ?? this.instantMatchFollowing,
+        instantMatchCollege: instantMatchCollege ?? this.instantMatchCollege,
       );
 
   @override
@@ -112,7 +131,9 @@ class PushCategories {
       other.mentions == mentions &&
       other.follows == follows &&
       other.activities == activities &&
-      other.communities == communities;
+      other.communities == communities &&
+      other.instantMatchFollowing == instantMatchFollowing &&
+      other.instantMatchCollege == instantMatchCollege;
 
   @override
   int get hashCode => Object.hash(
@@ -123,6 +144,8 @@ class PushCategories {
         follows,
         activities,
         communities,
+        instantMatchFollowing,
+        instantMatchCollege,
       );
 }
 

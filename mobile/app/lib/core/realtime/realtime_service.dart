@@ -90,6 +90,29 @@ class RealtimeService {
   bool _disposed = false;
   bool _hidden = false;
 
+  /// Something running in the background needs the connection (an Instant
+  /// Match search, with its foreground service keeping the process alive).
+  bool _heldInBackground = false;
+
+  /// Keeps the socket up while the app is in the background, instead of
+  /// releasing it after [backgroundGrace]. Releasing the hold while hidden
+  /// starts the grace from then.
+  void holdInBackground(bool hold) {
+    if (_disposed || hold == _heldInBackground) return;
+    _heldInBackground = hold;
+    if (hold) {
+      _backgroundTimer?.cancel();
+      _backgroundTimer = null;
+      if (_released) {
+        _released = false;
+        _client.connect();
+      }
+    } else if (_hidden) {
+      _hidden = false;
+      _onHidden();
+    }
+  }
+
   /// Redials a socket that is down for good (see the class notes).
   Timer? _reviveTimer;
   int _reviveAttempt = 0;
@@ -177,6 +200,7 @@ class RealtimeService {
 
   void _onHidden() {
     _hidden = true;
+    if (_heldInBackground) return;
     if (_backgroundTimer != null || _released) return;
     _backgroundTimer = Timer(backgroundGrace, () {
       _backgroundTimer = null;
@@ -193,7 +217,7 @@ class RealtimeService {
     _reviveAttempt++;
     _reviveTimer = Timer(delay, () {
       _reviveTimer = null;
-      if (_disposed || _refused || _hidden || _released) return;
+      if (_disposed || _refused || (_hidden && !_heldInBackground) || _released) return;
       if (!_ref.read(onlineProvider)) return; // Regaining the network redials.
       if (_client.status != SocketStatus.disconnected || _client.active) return;
       _client.connect();
@@ -215,7 +239,7 @@ class RealtimeService {
   /// One more try for a socket that gave up, or that the server closed under
   /// a session id that has since been replaced.
   Future<void> _revive() async {
-    if (_disposed || _hidden || _released || _client.status != SocketStatus.disconnected) return;
+    if (_disposed || (_hidden && !_heldInBackground) || _released || _client.status != SocketStatus.disconnected) return;
     if (_client.gaveUp || (!_refused && !_client.active)) {
       // Given up, or shut by a refusal that was not about the session.
       _client.connect();

@@ -28,6 +28,9 @@ import 'package:meetifyy/shared/widgets/activity_cover.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+import 'package:meetifyy/features/instant_match/instant_match.dart';
+
+import '../../support/fake_realtime.dart';
 
 class _AlwaysOnline extends OnlineStatus {
   @override
@@ -936,6 +939,132 @@ void main() {
 
       // Advance past IntentRouterHost startup timers (1500/3000/4000ms) cleanly.
       await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'Instant Match alerts: the socket alert shows an island, and its push opens the sheet',
+        (tester) async {
+      usePhone(tester, top: 30, bottom: 48);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+      final push = _FakePushPlatform();
+      final rt = FakeRealtime();
+      addTearDown(rt.dispose);
+      final store = _FakeSessionStore();
+      final container = ProviderContainer(
+        overrides: [
+          initialSessionProvider.overrideWithValue(
+            SessionState.signedIn(
+              CurrentUser.fromJson({
+                'id': 'u-me',
+                'username': 'aarav',
+                'displayName': 'Aarav Sharma',
+                'verificationStatus': 'VERIFIED',
+              }),
+            ),
+          ),
+          onlineProvider.overrideWith(_AlwaysOnline.new),
+          realtimeProvider.overrideWithValue(rt),
+          localFlagsProvider.overrideWithValue(
+            _MemoryLocalFlags()..data[pushFirstPromptDoneFlag] = '1',
+          ),
+          pushPlatformProvider.overrideWithValue(push),
+          deepLinkPlatformProvider.overrideWithValue(_FakeDeepLinkPlatform()),
+          sessionStoreProvider.overrideWithValue(store),
+          appConfigProvider.overrideWithValue(
+            AppConfig.parse(const {
+              'MEETIFYY_ENV': 'development',
+              'MEETIFYY_API_URL': 'https://api.example.test',
+              'MEETIFYY_SITE_URL': 'https://meetifyy.example.test',
+              'MEETIFYY_SUPABASE_URL': 'https://supabase.example.test',
+              'MEETIFYY_SUPABASE_ANON_KEY': 'anon',
+            }),
+          ),
+          apiProvider.overrideWith(
+            (ref) => MeetifyyApi(
+              ApiClient(
+                config: ApiConfig(
+                  baseUrl: Uri.parse('https://api.example.test'),
+                  userAgent: 'Meetifyy/2.0.0 (Android)',
+                ),
+                credentials: store,
+                adapter: _P7MockAdapter(),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final router = GoRouter(
+        initialLocation: '/notifications',
+        routes: [
+          GoRoute(path: '/home', builder: (_, _) => const Text('Home')),
+          GoRoute(
+            path: '/notifications',
+            builder: (_, _) => const Text('Notifications'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: WidgetsApp.router(
+            color: MeetifyyThemeData.light.colors.bgWhite,
+            routerConfig: router,
+            localizationsDelegates: const [DefaultWidgetsLocalizations.delegate],
+            builder: (context, child) => MeetifyyTheme(
+              data: MeetifyyThemeData.light,
+              child: IntentRouterHost(
+                router: router,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      rt.pushEvent('instant_match:alert', [
+        {
+          'kind': 'following',
+          'text': 'Meera is looking for an Instant Match!',
+          'activity': 'coffee',
+          'searcher': {'username': 'meera', 'displayName': 'Meera', 'avatar': null},
+          'searchStartedAt': 1,
+        },
+      ]);
+      await tester.pump();
+      final shown = [
+        ...container.read(islandControllerProvider).visible,
+        ...container.read(islandControllerProvider).queued,
+      ];
+      expect(shown.map((i) => i.body), ['Meera is looking for an Instant Match!']);
+
+      // Already in Instant Match: no alert on top of it.
+      container.read(instantMatchProvider.notifier).openSheet();
+      rt.pushEvent('instant_match:alert', [
+        {'kind': 'college', 'text': 'Someone from your college is looking for an Instant Match!', 'searchStartedAt': 2},
+      ]);
+      await tester.pump();
+      final after = [
+        ...container.read(islandControllerProvider).visible,
+        ...container.read(islandControllerProvider).queued,
+      ];
+      expect(after, hasLength(1));
+      container.read(instantMatchProvider.notifier).closeSheet();
+
+      push._taps.add({'v': '1', 't': 'instantMatch'});
+      await tester.pumpAndSettle();
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/home');
+      expect(container.read(instantMatchProvider).sheetOpen, isTrue);
+
+      await tester.pump(const Duration(seconds: 8));
       await tester.pumpAndSettle();
     });
 

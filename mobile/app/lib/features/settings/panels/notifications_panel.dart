@@ -194,6 +194,28 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel>
             pushSection,
           ],
         ),
+        // Their own group, shown whether or not push is on: these switches
+        // also decide the in-app alert, which needs no push at all.
+        const SettingsSectionLabel('Instant Match Alerts'),
+        SettingsCardGroup(
+          children: [
+            SettingsToggleRow(
+              label: 'People you follow',
+              description: 'When someone you follow starts looking for a match',
+              value: push.preferences.categories.instantMatchFollowing,
+              onChanged: (next) =>
+                  unawaited(pushCtrl.setCategory('instantMatchFollowing', next)),
+            ),
+            const SettingsRowDivider(inset: false),
+            SettingsToggleRow(
+              label: 'Your college',
+              description: 'When someone from your college starts looking, without naming them',
+              value: push.preferences.categories.instantMatchCollege,
+              onChanged: (next) =>
+                  unawaited(pushCtrl.setCategory('instantMatchCollege', next)),
+            ),
+          ],
+        ),
       ],
     );
   }

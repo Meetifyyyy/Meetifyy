@@ -48,6 +48,12 @@ class FakeRealtime implements RealtimeService {
   @override
   Stream<bool> get connectionChanges => _connection.stream;
 
+  /// Every [holdInBackground] call, in order.
+  final List<bool> holds = <bool>[];
+
+  @override
+  void holdInBackground(bool hold) => holds.add(hold);
+
   @override
   void emit(String event, [List<Object?> args = const []]) {
     emitted.add((event, args));

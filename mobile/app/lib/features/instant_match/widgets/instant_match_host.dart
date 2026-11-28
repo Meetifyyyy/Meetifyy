@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/session/session_controller.dart';
+import '../application/background_search_keeper.dart';
 import 'instant_match_chat.dart';
 import 'instant_match_sheet.dart';
 import 'match_popup.dart';
@@ -26,6 +27,7 @@ class InstantMatchHost extends ConsumerWidget {
       sessionControllerProvider.select((s) => s.user?.isVerified == true),
     );
     if (!verified) return child;
+    ref.watch(backgroundSearchKeeperProvider);
     return Stack(
       children: [
         Positioned.fill(child: child),

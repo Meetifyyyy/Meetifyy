@@ -112,6 +112,20 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!--
+            Keeps an Instant Match search connected while the app is in the
+            background (owner decision 2026-11-28). stopWithTask: swiping the
+            app away ends it, and with it the search.
+        -->
+        <service
+            android:name=".BackgroundSearchService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a user-started, time-limited (30 min) Instant Match search connected to the server while the app is in the background, so the user can be matched and answer in time." />
+        </service>
         <!-- The R8 mapping this build's crashes are read with (build_release.sh). -->
         <meta-data android:name="io.sentry.ProguardUuids" android:value="${sentryProguardUuid}" />
     </application>
@@ -142,6 +156,10 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- An Instant Match search running in the background (BackgroundSearchService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Android 13+: asked from Settings or the opt-in card, never at launch. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
