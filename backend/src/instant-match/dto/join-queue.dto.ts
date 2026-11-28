@@ -23,8 +23,16 @@ export interface JoinQueueDto {
 }
 
 /** The subset of a JoinQueueDto that can be replayed to re-queue a user
- *  after a match falls through. Persisted on the MatchSession. */
-export type QueueSnapshot = Omit<JoinQueueDto, 'userId'>;
+ *  after a match falls through. Persisted on the MatchSession.
+ *
+ *  `searchExpiresAtMs` is the deadline of the search the match came from. A
+ *  re-queue keeps it instead of starting a fresh QUEUE_TTL_MS, so a search
+ *  left running (a website tab nobody is at, whose socket stays connected)
+ *  still ends 30 minutes after it started, however many matches time out on
+ *  the way. Absent on rows written before it existed. */
+export type QueueSnapshot = Omit<JoinQueueDto, 'userId'> & {
+  searchExpiresAtMs?: number;
+};
 
 /**
  * The fields of an object payload, or null for anything else. Arrays count as
@@ -190,5 +198,8 @@ export function readQueueSnapshot(value: unknown): QueueSnapshot | null {
       isFiniteNumber(latitude) && isFiniteNumber(longitude)
         ? { latitude, longitude }
         : null,
+    ...(isFiniteNumber(v.searchExpiresAtMs)
+      ? { searchExpiresAtMs: v.searchExpiresAtMs }
+      : {}),
   };
 }

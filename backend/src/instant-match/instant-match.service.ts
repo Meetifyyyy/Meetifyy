@@ -91,6 +91,10 @@ const REMATCH_SETTLED_EVERY_MS = 2 * 60_000;
  */
 export const ABANDON_SEARCH_AFTER_MS = 60_000;
 
+/** A re-queue with less than this left of its search does not happen: the
+ *  search has as good as ended, and is not worth one more pairing. */
+export const REQUEUE_MIN_REMAINING_MS = 5_000;
+
 export interface MatchCandidateDto {
   id: string;
   username: string;
@@ -606,7 +610,7 @@ export class InstantMatchService implements OnModuleInit {
       const liveChat = await this.getActiveChatSession(dto.userId);
       if (liveChat) {
         throw new BadRequestException(
-          'You already have an Instant Match — leave it before finding someone new',
+          'You already have an Instant Match - leave it before finding someone new',
         );
       }
 
@@ -1781,7 +1785,7 @@ export class InstantMatchService implements OnModuleInit {
         `match:accept failed to open conversation ${session.id}`,
         err,
       );
-      throw new BadRequestException('Could not open your chat — try again');
+      throw new BadRequestException('Could not open your chat - try again');
     }
 
     try {
@@ -1818,7 +1822,7 @@ export class InstantMatchService implements OnModuleInit {
         })
         .catch(() => undefined);
       this.logger.error(`match:accept failed to link ${session.id}`, err);
-      throw new BadRequestException('Could not open your chat — try again');
+      throw new BadRequestException('Could not open your chat - try again');
     }
 
     // Both users' cards are looked up so each side's `match:accepted` carries
@@ -2047,7 +2051,7 @@ export class InstantMatchService implements OnModuleInit {
             ? REQUEST_NOT_ANSWERED
             : REQUEST_ENDED;
         realtimeGatewayRef?.emitMatchDeclined(uid, {
-          reason: requeued ? `${subject} — back to searching` : subject,
+          reason: requeued ? `${subject} - back to searching` : subject,
           requeued,
         });
         if (requeued) await this.tryMatch(uid);
@@ -2096,7 +2100,12 @@ export class InstantMatchService implements OnModuleInit {
         if (current && current.expiresAt.getTime() > Date.now()) {
           return 'already';
         }
-        const expiresAt = new Date(Date.now() + QUEUE_TTL_MS);
+        // The original search's deadline, never a fresh 30 minutes: a re-queue
+        // continues that search, it does not start a new one.
+        const fresh = Date.now() + QUEUE_TTL_MS;
+        const deadline = Math.min(snapshot.searchExpiresAtMs ?? fresh, fresh);
+        if (deadline <= Date.now() + REQUEUE_MIN_REMAINING_MS) return false;
+        const expiresAt = new Date(deadline);
         const shared = {
           campus: snapshot.campus,
           activity: snapshot.activity,
@@ -3160,8 +3169,9 @@ export class InstantMatchService implements OnModuleInit {
     area: string | null;
     latitude: number | null;
     longitude: number | null;
+    expiresAt?: Date;
   }): QueueSnapshot {
-    return toQueueSnapshot({
+    const snapshot = toQueueSnapshot({
       userId: '',
       campus: entry.campus,
       activity: entry.activity,
@@ -3173,6 +3183,9 @@ export class InstantMatchService implements OnModuleInit {
           ? { latitude: entry.latitude, longitude: entry.longitude }
           : null,
     });
+    return entry.expiresAt
+      ? { ...snapshot, searchExpiresAtMs: entry.expiresAt.getTime() }
+      : snapshot;
   }
 }
 
@@ -3237,5 +3250,5 @@ const REQUEST_NOT_ANSWERED = 'They are not available right now';
 const REQUEST_ENDED = 'This request has ended';
 
 function withSearching(reason: string, requeued: boolean): string {
-  return requeued ? `${reason} — back to searching` : reason;
+  return requeued ? `${reason} - back to searching` : reason;
 }

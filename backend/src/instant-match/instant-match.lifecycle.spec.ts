@@ -109,6 +109,71 @@ describe('Instant Match lifecycle (E-7a)', () => {
       .filter(([uid]) => uid === userId)
       .map(([, payload]) => payload);
 
+  describe('a re-queue continues the original search, never a fresh 30 minutes', () => {
+    // A website tab left open keeps its socket connected, so every timed-out
+    // match used to re-queue it with a new QUEUE_TTL_MS: it could search for
+    // ever. The deadline now travels on the match snapshot.
+    it('keeps the deadline the search started with', async () => {
+      online = new Set(['alice']);
+      const deadline = Date.now() + 10 * MIN;
+      pending({
+        expiresAt: new Date(Date.now() - 1000),
+        snapshotA: {
+          ...snap(),
+          searchExpiresAtMs: deadline,
+        } as Prisma.JsonObject,
+      });
+
+      await service.expireStale();
+
+      expect(queued('alice')?.expiresAt.getTime()).toBe(deadline);
+      expect(declinedTo('alice')[0]).toMatchObject({ requeued: true });
+    });
+
+    it('ends the search instead when its 30 minutes are already up', async () => {
+      online = new Set(['alice']);
+      pending({
+        expiresAt: new Date(Date.now() - 1000),
+        snapshotA: {
+          ...snap(),
+          searchExpiresAtMs: Date.now() - 1000,
+        } as Prisma.JsonObject,
+      });
+
+      await service.expireStale();
+
+      expect(queued('alice')).toBeUndefined();
+      expect(declinedTo('alice')[0]).toMatchObject({ requeued: false });
+    });
+
+    it('records the deadline on the snapshot when it pairs two searches', async () => {
+      online = new Set(['alice', 'bob']);
+      await service.joinQueue({ userId: 'alice', ...snap() });
+      const aliceDeadline = queued('alice')!.expiresAt.getTime();
+      await service.joinQueue({ userId: 'bob', ...snap() });
+
+      const session = prisma.sessions.find(
+        (s) => s.userAId === 'alice' || s.userBId === 'alice',
+      )!;
+      const aliceSnap = (
+        session.userAId === 'alice' ? session.snapshotA : session.snapshotB
+      ) as Prisma.JsonObject;
+      expect(aliceSnap.searchExpiresAtMs).toBe(aliceDeadline);
+    });
+
+    it('still gives a pre-existing snapshot (no deadline) a fresh search', async () => {
+      online = new Set(['alice']);
+      pending({ expiresAt: new Date(Date.now() - 1000) });
+      const before = Date.now();
+
+      await service.expireStale();
+
+      expect(queued('alice')!.expiresAt.getTime()).toBeGreaterThanOrEqual(
+        before + 29 * MIN,
+      );
+    });
+  });
+
   describe('IM-1: a timed-out match re-queues only people who are here', () => {
     it('puts back the one still online, and tells the absent one it timed out', async () => {
       online = new Set(['alice']);
@@ -256,7 +321,7 @@ describe('Instant Match lifecycle (E-7a)', () => {
     const s = pending({ aAccepted: true });
 
     await expect(service.respondToMatch('bob', s.id, 'accept')).rejects.toThrow(
-      'Could not open your chat — try again',
+      'Could not open your chat - try again',
     );
 
     expect(prisma.sessions[0].status).toBe('PENDING');

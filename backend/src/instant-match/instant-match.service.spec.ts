@@ -602,7 +602,7 @@ describe('InstantMatchService', () => {
       await service.respondToMatch('alice', sessionId, 'accept');
       await expect(
         service.respondToMatch('bob', sessionId, 'accept'),
-      ).rejects.toThrow('Could not open your chat — try again');
+      ).rejects.toThrow('Could not open your chat - try again');
 
       expect(prisma.sessions[0].status).toBe('PENDING');
       expect(emitter.emitMatchAccepted).not.toHaveBeenCalled();

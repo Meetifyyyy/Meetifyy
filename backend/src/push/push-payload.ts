@@ -38,7 +38,7 @@ export function safeName(
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return fallback;
-  return cleaned.length > 40 ? `${cleaned.slice(0, 39)}…` : cleaned;
+  return cleaned.length > 40 ? `${cleaned.slice(0, 37)}...` : cleaned;
 }
 
 /** Which Settings category a notification type falls under, or null if it is never pushed. */
