@@ -1,5 +1,6 @@
 package app.meetifyy
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -62,6 +63,24 @@ class MainActivity : FlutterActivity() {
         DeepLinkChannel.handleIntent(intent)
     }
 
+    /**
+     * A search left running when the app was closed kept its engine alive in
+     * BackgroundSearchService; reopening takes it back, so the app returns to
+     * that search instead of starting a second engine.
+     */
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        BackgroundSearchService.takeRetainedEngine()
+
+    /**
+     * Closing the app during a search keeps the engine (and the socket that
+     * holds the search) running headless. See BackgroundSearchService.
+     */
+    override fun shouldDestroyEngineWithHost(): Boolean {
+        val engine = flutterEngine ?: return true
+        if (isChangingConfigurations) return super.shouldDestroyEngineWithHost()
+        return !BackgroundSearchService.retainEngine(engine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val renderer = flutterEngine.renderer
@@ -92,7 +111,10 @@ class MainActivity : FlutterActivity() {
         VerificationCameraChannel.unregister()
         ImageEncodeChannel.unregister()
         InstagramStoriesChannel.unregister()
-        BackgroundSearchChannel.unregister()
+        // Kept while a search runs: the notification's Stop must still reach
+        // a headless engine after the app is closed. The next activity
+        // re-registers it on the same or a new engine.
+        if (!BackgroundSearchService.running) BackgroundSearchChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

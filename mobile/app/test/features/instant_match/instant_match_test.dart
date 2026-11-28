@@ -1,4 +1,6 @@
 import 'package:meetifyy/core/platform/background_search.dart';
+import 'package:meetifyy/core/push/push_controller.dart';
+import 'package:meetifyy/core/push/push_platform.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/meetifyy_app.dart';
 import 'package:meetifyy/app/router/app_router.dart';
 import 'package:meetifyy/core/config/app_config.dart';
+import 'package:meetifyy/core/feedback/toasts.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/network/connectivity.dart';
 import 'package:meetifyy/core/query/query_snapshots.dart';
@@ -190,6 +193,8 @@ class _MockMatchAdapter implements HttpClientAdapter {
         },
       );
 
+  int pushDevicesRegistered = 0;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -204,6 +209,27 @@ class _MockMatchAdapter implements HttpClientAdapter {
     }
     if (path == '/api/posts') {
       return _json({'posts': <Object?>[], 'nextCursor': null});
+    }
+    if (path == '/api/push/config') {
+      return _json({'enabled': true, 'webPushPublicKey': null, 'web': false, 'android': true});
+    }
+    if (path == '/api/push/preferences') {
+      return _json({
+        'enabled': method == 'PATCH',
+        'categories': {
+          'messages': true,
+          'likes': true,
+          'comments': true,
+          'mentions': true,
+          'follows': true,
+          'activities': true,
+          'communities': true,
+        },
+      });
+    }
+    if (path == '/api/push/devices') {
+      pushDevicesRegistered++;
+      return _json({'registered': true});
     }
     if (path == '/api/messages/conv-im-1' && method == 'GET') {
       return _json({'messages': <Object?>[], 'hasMore': false});
@@ -249,6 +275,49 @@ class _FakeBackgroundSearch implements BackgroundSearchPlatform {
   Future<void> close() => stops.close();
 }
 
+/// Native push, configured, with the OS permission in [permission].
+class _FakePush implements PushPlatform {
+  _FakePush(this.permission);
+
+  PushPermissionStatus permission;
+  int requests = 0;
+  final _taps = StreamController<Map<String, Object?>>.broadcast();
+  final _tokens = StreamController<String>.broadcast();
+
+  @override
+  Future<bool> isConfigured() async => true;
+  @override
+  Future<PushPermissionStatus> getPermissionStatus() async => permission;
+  @override
+  Future<PushPermissionStatus> requestPermission() async {
+    requests++;
+    permission = PushPermissionStatus.granted;
+    return permission;
+  }
+
+  @override
+  Future<void> ensureChannels() async {}
+  @override
+  Future<String?> getToken() async => 'fcm-test-token-123456';
+  @override
+  Future<void> deleteToken() async {}
+  @override
+  Future<void> clearDelivered() async {}
+  @override
+  Future<void> openSettings() async {}
+  @override
+  Future<Map<String, Object?>?> takeInitialTap() async => null;
+  @override
+  Stream<Map<String, Object?>> get notificationTaps => _taps.stream;
+  @override
+  Stream<String> get tokenRefreshes => _tokens.stream;
+  @override
+  void dispose() {
+    unawaited(_taps.close());
+    unawaited(_tokens.close());
+  }
+}
+
 Future<(ProviderContainer, GoRouter)> _pumpMatchApp(
   WidgetTester tester, {
   required _MockMatchAdapter adapter,
@@ -256,6 +325,7 @@ Future<(ProviderContainer, GoRouter)> _pumpMatchApp(
   bool verified = true,
   GpsLocationFetcher? gpsFetcher,
   _FakeBackgroundSearch? backgroundSearch,
+  PushPlatform? push,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -308,7 +378,11 @@ Future<(ProviderContainer, GoRouter)> _pumpMatchApp(
       sessionStoreProvider.overrideWithValue(store),
       feedSnapshotStoreProvider.overrideWithValue(_MemoryFeedSnapshotStore()),
       draftsStoreProvider.overrideWithValue(_MemoryDraftsStore()),
-      localFlagsProvider.overrideWithValue(_MemoryFlagsStore()),
+      localFlagsProvider.overrideWithValue(
+        // The first-sign-in push prompt is its own feature; keep it out.
+        _MemoryFlagsStore()..values[pushFirstPromptDoneFlag] = '1',
+      ),
+      if (push != null) pushPlatformProvider.overrideWithValue(push),
       realtimeProvider.overrideWithValue(realtime),
       backgroundSearchPlatformProvider.overrideWithValue(background),
       gpsLocationFetcherProvider.overrideWithValue(
@@ -461,6 +535,38 @@ void main() {
           recentMatch: null,
         ),
         InstantMatchSheetPanel.ended,
+      );
+      // An accepted match whose chat is over comes with no chat link: it is
+      // not a live match, so no "Open chat" that leads nowhere.
+      const deadRecent = RecentMatchPayload(
+        matchId: 'm-1',
+        candidate: MatchCandidate(id: 'p-1', username: 'peer', displayName: 'Peer'),
+        activity: 'coding',
+        matchedAtMs: 1700000000000,
+      );
+      expect(
+        resolveInstantMatchSheetPanel(
+          isIdleOrMatched: true,
+          searching: false,
+          chat: null,
+          recentMatch: deadRecent,
+        ),
+        InstantMatchSheetPanel.form,
+      );
+      expect(
+        resolveInstantMatchSheetPanel(
+          isIdleOrMatched: true,
+          searching: false,
+          chat: null,
+          recentMatch: const RecentMatchPayload(
+            matchId: 'm-2',
+            candidate: MatchCandidate(id: 'p-1', username: 'peer', displayName: 'Peer'),
+            activity: 'coding',
+            chatId: 'conv-2',
+            matchedAtMs: 1700000000000,
+          ),
+        ),
+        InstantMatchSheetPanel.matched,
       );
       expect(
         matchTagLabel(
@@ -624,6 +730,55 @@ void main() {
       expect(imAfter.status, InstantMatchStatus.idle);
     });
 
+    testWidgets('a "Match ended" the user has seen never comes back after a restart', (tester) async {
+      final adapter = _MockMatchAdapter();
+      final rt = _FakeMatchRealtime();
+      addTearDown(rt.dispose);
+      // The server keeps reporting the last match, ended, on every sync.
+      rt.currentChatState = <String, Object?>{
+        'matchId': 'match-old',
+        'otherUserId': 'peer-1',
+        'activity': 'study',
+        'status': 'ENDED_BY_USER',
+        'isActive': false,
+        'endReason': 'they_left',
+      };
+      // ...and, as the dev server does, the accepted match behind it, with no
+      // chat link because that chat is over.
+      rt.serverState = <String, Object?>{
+        'recentMatch': {
+          'matchId': 'match-old',
+          'candidate': {'id': 'peer-1', 'username': 'sarthak', 'displayName': 'Sarthak'},
+          'activity': 'coding',
+          'chatId': null,
+          'expiresAt': null,
+          'matchedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+      };
+      final (container, _) = await _pumpMatchApp(tester, adapter: adapter, realtime: rt);
+
+      // First open: the user is shown the ended match once.
+      // What the Instant Match button's tap calls.
+      container.read(instantMatchProvider.notifier).openSheet();
+      await tester.pumpAndSettle();
+      expect(find.text('Match ended'), findsOneWidget);
+
+      // The app is killed with the sheet still open (nothing was tapped), and
+      // comes back: the controller rebuilds from scratch.
+      container.invalidate(instantMatchProvider);
+      await tester.pumpAndSettle();
+      expect(container.read(instantMatchProvider).sheetOpen, isFalse);
+
+      // What the Instant Match button's tap calls.
+      container.read(instantMatchProvider.notifier).openSheet();
+      await tester.pumpAndSettle();
+      expect(find.text('Match ended'), findsNothing);
+      // Not the dead "You and Sarthak … Open chat" either: the normal start.
+      expect(find.text('Open chat'), findsNothing);
+      expect(find.text('Find my match'), findsOneWidget);
+      expect(container.read(instantMatchProvider).chat, isNull);
+    });
+
     testWidgets('a search or a pending match is kept alive in the background, and let go when it ends', (tester) async {
       final adapter = _MockMatchAdapter();
       final rt = _FakeMatchRealtime();
@@ -660,6 +815,41 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(rt.acked.map((e) => e.$1), contains('queue:cancel'));
       await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('starting a search asks for notifications when they are off', (tester) async {
+      final adapter = _MockMatchAdapter();
+      final rt = _FakeMatchRealtime();
+      addTearDown(rt.dispose);
+      final push = _FakePush(PushPermissionStatus.prompt);
+      final (c, _) = await _pumpMatchApp(tester, adapter: adapter, realtime: rt, push: push);
+      final im = c.read(instantMatchProvider.notifier);
+
+      // Android can still ask: the system dialog, then the device registers.
+      await im.startSearch();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(rt.acked.map((e) => e.$1), contains('queue:join'));
+      expect(push.requests, 1);
+      expect(adapter.pushDevicesRegistered, 1);
+
+      // Granted now: the next search asks nothing.
+      await im.startSearch();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(push.requests, 1);
+      expect(c.read(toastsProvider).current, isNull);
+
+      // Blocked for good: no dialog Android would refuse, a hint instead,
+      // and only once per app run.
+      push.permission = PushPermissionStatus.denied;
+      await im.startSearch();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(push.requests, 1);
+      expect(c.read(toastsProvider).current?.message, startsWith('Notifications are off - '));
+      c.read(toastsProvider).dismiss();
+      await im.startSearch();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(c.read(toastsProvider).current, isNull);
+      await tester.pump(const Duration(seconds: 6));
     });
 
     testWidgets('the server decides what follows a match: decline, requeue, resume, waiting, stats', (tester) async {

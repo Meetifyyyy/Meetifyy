@@ -114,13 +114,14 @@
         </service>
         <!--
             Keeps an Instant Match search connected while the app is in the
-            background (owner decision 2026-11-28). stopWithTask: swiping the
-            app away ends it, and with it the search.
+            background and after the app is closed (owner decisions 2026-11-28).
+            stopWithTask="false": closing the app keeps the search running; the
+            service holds the app's Flutter engine until the search ends.
         -->
         <service
             android:name=".BackgroundSearchService"
             android:exported="false"
-            android:stopWithTask="true"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

@@ -658,17 +658,27 @@ queue:join (a NEW search, not a criteria change or a re-queue)
 
 ### Background search (owner decision 2026-11-28)
 
-A search keeps working while the app is in the background, and ends only
-when the app process is gone.
+A search keeps working while the app is in the background and after the app
+is closed, until it is stopped, matched or reaches its 30 minutes.
 
 - **App:**
   - While the status is searching, match found or waiting, the socket is held
     through backgrounding (`RealtimeService.holdInBackground`, with no 30 s
     release).
   - The `BackgroundSearchService` foreground service (type `specialUse`) keeps
-    the process alive. It shows the ongoing "Instant Match · Searching for a
-    match…" notification, with **Stop searching**.
-  - The service has `stopWithTask`, so swiping the app away stops it.
+    the process alive. From the moment the search starts it shows the
+    "Instant Match · Searching for a match... We'll let you know."
+    notification, with **Stop searching**. The notification cannot be
+    cleared: it is ongoing, and a swipe (which Android 14+ allows on a
+    foreground service) re-posts it at once.
+  - Closing the app (swiping it from Recents) does not stop the search. The
+    service has `stopWithTask="false"`, and MainActivity hands its Flutter
+    engine to the service instead of destroying it, so the socket stays up
+    with no UI. Reopening the app takes the same engine back; a search that
+    ends while the app is closed destroys it.
+  - Starting a search asks for notification permission if Android can still
+    ask, or shows a one-per-run hint to turn it on in Settings if it cannot.
+    Account-level push switched off in the app's settings is left as is.
 - **Server:**
   - When a queued person's presence goes offline and stays offline for 60 s
     (`ABANDON_SEARCH_AFTER_MS`), the search is cancelled

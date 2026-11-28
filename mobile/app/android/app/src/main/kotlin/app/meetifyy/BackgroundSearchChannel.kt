@@ -41,7 +41,7 @@ object BackgroundSearchChannel : MethodChannel.MethodCallHandler {
         }
         when (call.method) {
             "start" -> {
-                val text = call.argument<String>("text") ?: "Searching for a match…"
+                val text = call.argument<String>("text") ?: "Searching for a match..."
                 try {
                     BackgroundSearchService.start(ctx, text)
                     result.success(true)

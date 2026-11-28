@@ -93,6 +93,9 @@ class FileLocalFlagsStore implements LocalFlagsStore {
 /// Key recording the last verification status seen for [userId].
 String verifiedCelebrationFlagKey(String userId) => 'verified_status:$userId';
 
+/// Key recording the id of the last ended Instant Match [userId] has seen.
+String instantMatchEndedSeenKey(String userId) => 'im_ended_seen:$userId';
+
 final localFlagsProvider = Provider<LocalFlagsStore>(
   (ref) => FileLocalFlagsStore(directory: ref.watch(appSupportDirectoryProvider)),
 );

@@ -6,14 +6,15 @@ import '../../../core/platform/background_search.dart';
 import '../../../core/realtime/realtime_service.dart';
 import 'instant_match_controller.dart';
 
-/// Keeps an Instant Match search alive while the app is in the background,
-/// and only until the app process is gone (owner decision 2026-11-28).
+/// Keeps an Instant Match search alive while the app is in the background and
+/// after it is closed (owner decisions 2026-11-28).
 ///
 /// While someone is searching, or a match is waiting for their answer, the
 /// socket is held through backgrounding ([RealtimeService.holdInBackground])
 /// and Android's foreground service keeps the process running. Both are let
-/// go the moment the search ends. Swiping the app away stops the service and
-/// the process; the server then ends the search after a minute offline.
+/// go the moment the search ends. Closing the app keeps the service, and the
+/// engine running this code, alive (BackgroundSearchService.kt), so the
+/// search, its notification and "Stop searching" carry on with no UI.
 ///
 /// Mounted once by `InstantMatchHost`.
 final backgroundSearchKeeperProvider = Provider<void>((ref) {
@@ -33,7 +34,7 @@ final backgroundSearchKeeperProvider = Provider<void>((ref) {
     rt?.holdInBackground(keep);
     if (keep) {
       final text = status == InstantMatchStatus.searching
-          ? 'Searching for a match… We’ll let you know.'
+          ? "Searching for a match... We'll let you know."
           : 'You have a match waiting for your answer.';
       // Started (or retitled) every change while on, so the text follows.
       running = true;

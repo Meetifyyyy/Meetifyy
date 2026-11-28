@@ -12,7 +12,13 @@ InstantMatchSheetPanel resolveInstantMatchSheetPanel({
   if (isIdleOrMatched && !searching) {
     if (chat?.isActive == true) return InstantMatchSheetPanel.matched;
     if (chat != null) return InstantMatchSheetPanel.ended;
-    if (recentMatch != null) return InstantMatchSheetPanel.matched;
+    // Only a recent match the user can still open counts as matched. The
+    // server keeps reporting an accepted match after its chat is over, with no
+    // chat link; showing that as "matched" offered an Open chat that did nothing.
+    final recentChatId = recentMatch?.chatId;
+    if (recentChatId != null && recentChatId.isNotEmpty) {
+      return InstantMatchSheetPanel.matched;
+    }
   }
   return InstantMatchSheetPanel.form;
 }

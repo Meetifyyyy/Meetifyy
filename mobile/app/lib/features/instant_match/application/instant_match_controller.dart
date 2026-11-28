@@ -9,8 +9,11 @@ import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
+import '../../../core/push/push_controller.dart';
+import '../../../core/push/push_platform.dart';
 import '../../../core/realtime/realtime_service.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/storage/local_flags.dart';
 import '../data/gps_location.dart';
 import '../domain/match_constants.dart';
 import '../domain/unread_rules.dart';
@@ -360,6 +363,10 @@ class InstantMatchController extends Notifier<InstantMatchState> {
 
   Future<void> _bootstrap() async {
     final gen = _gen;
+    // The last ended match this user has already seen, so a restart (or a
+    // rebuild of this provider) does not bring "Match ended" back.
+    await _loadSeenEnded();
+    if (!ref.mounted || gen != _gen) return;
     try {
       final res = await ref.read(apiProvider).instantMatch.getState();
       if (!ref.mounted || gen != _gen) return;
@@ -391,6 +398,10 @@ class InstantMatchController extends Notifier<InstantMatchState> {
     var nextStep = state.step;
     MatchFoundPayload? nextActive;
     RecentMatchPayload? nextRecent = snapshot.recentMatch;
+    // The match behind an ended chat the user has already seen: gone too.
+    if (nextRecent != null && nextRecent.matchId == _dismissedMatchId) {
+      nextRecent = null;
+    }
 
     if (snapshot.pendingMatch != null) {
       nextActive = snapshot.pendingMatch;
@@ -430,6 +441,36 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       error: null,
     );
     _armRecentMatchExpiry(nextRecent);
+  }
+
+  Future<void> _loadSeenEnded() async {
+    final uid = ref.read(sessionControllerProvider).user?.id;
+    if (uid == null || uid.isEmpty) return;
+    try {
+      final seen = await ref.read(localFlagsProvider).readString(instantMatchEndedSeenKey(uid));
+      if (seen != null && seen.isNotEmpty) _dismissedMatchId ??= seen;
+    } on Object {
+      // Unreadable flags: the ended panel shows once more, nothing worse.
+    }
+  }
+
+  /// Records [matchId] as an ended match the user has seen. Only the newest is
+  /// kept: match ids are unique, so an older one can never come back.
+  void _persistSeenEnded(String matchId) {
+    if (matchId.isEmpty) return;
+    final uid = ref.read(sessionControllerProvider).user?.id;
+    if (uid == null || uid.isEmpty) return;
+    // Fire-and-forget: a lost write only means the panel shows once more.
+    unawaited(
+      ref.read(localFlagsProvider).writeString(instantMatchEndedSeenKey(uid), matchId).catchError((Object _) {}),
+    );
+  }
+
+  /// Persists the ended match currently on screen as seen, without hiding it
+  /// now: it stays until the user closes it, and never comes back after.
+  void _markEndedShown() {
+    final c = state.chat;
+    if (c != null && !c.isActive) _persistSeenEnded(c.matchId);
   }
 
   InstantMatchChatState? _filterDismissedChat(InstantMatchChatState? chat) {
@@ -709,6 +750,8 @@ class InstantMatchController extends Notifier<InstantMatchState> {
           unreadCount: 0,
           status: InstantMatchStatus.idle,
         );
+        // Ended while on screen: the user has seen it now.
+        if (state.sheetOpen || state.chatOverlayOpen) _markEndedShown();
         break;
 
       case 'message:new':
@@ -773,6 +816,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
           ? InstantMatchStep.searching
           : InstantMatchStep.people,
     );
+    if (state.sheetPanel == InstantMatchSheetPanel.ended) _markEndedShown();
   }
 
   void closeSheet() {
@@ -956,6 +1000,37 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       return;
     }
     state = state.copyWith(busy: false, error: null);
+    // After the join, never before: the OS dialog must not hold up the search.
+    unawaited(_askForNotifications());
+  }
+
+  /// Shown once per app run when notifications are blocked for good.
+  bool _notificationsHintShown = false;
+
+  /// A search is only useful if the match can reach the user while the app is
+  /// in the background, and the search itself shows as a notification, so a
+  /// search start asks for notification permission when it is still askable,
+  /// and says how to turn it on when Android will no longer ask. A user who
+  /// granted the permission but switched notifications off in the app's own
+  /// settings is left alone: that was their choice.
+  Future<void> _askForNotifications() async {
+    final push = ref.read(pushControllerProvider.notifier);
+    final status = await push.refreshStatus(loadPreferences: false);
+    if (!ref.mounted || !status.available) return;
+    switch (status.permission) {
+      case PushPermissionStatus.prompt:
+        await push.enablePush(silent: true);
+      case PushPermissionStatus.denied:
+        if (_notificationsHintShown) return;
+        _notificationsHintShown = true;
+        ref.read(toastsProvider).warning(
+              "Notifications are off - turn them on in Settings so we can tell you when you're matched",
+              duration: const Duration(seconds: 5),
+            );
+      case PushPermissionStatus.granted:
+      case PushPermissionStatus.unsupported:
+        return;
+    }
   }
 
   Future<void> cancelSearch() async {
@@ -1088,6 +1163,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
       chatOverlayOpen: true,
       unreadCount: 0,
     );
+    _markEndedShown();
     if (state.chat?.isActive == true) {
       _scheduleReadReceipt();
     }
@@ -1103,6 +1179,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
     final c = state.chat;
     if (c != null && !c.isActive) {
       _dismissedMatchId = c.matchId;
+      _persistSeenEnded(c.matchId);
       state = state.copyWith(chat: null, recentMatch: null);
     }
   }
@@ -1126,6 +1203,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
     }
     if (currentChat != null && currentChat.matchId.isNotEmpty) {
       _dismissedMatchId = currentChat.matchId;
+      _persistSeenEnded(currentChat.matchId);
     }
     _countedMessageIds.clear();
     _unreadSessionMatchId = null;
