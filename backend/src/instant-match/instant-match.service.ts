@@ -5,6 +5,7 @@ import {
   OnModuleInit,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -53,6 +54,12 @@ import {
  *  re-matched. Without this, declining someone re-queues both sides and the
  *  scorer immediately hands you the same person back. */
 const REMATCH_COOLDOWN_MS = 30 * 60 * 1000;
+
+/** After a pass or an unanswered match, how long before either of the two
+ *  can ask the other directly. Counted from the session's `expiresAt`, which
+ *  a pass is never later than, so it is always at least this long after the
+ *  pass itself. The roster still shows them meanwhile: a pass is not a block. */
+export const REQUEST_COOLDOWN_MS = 5 * 60 * 1000;
 
 /** How long an accepted match stays on the Instant Match screen. Mirrors the
  *  24h lifetime of the conversation it opened — once the chat is gone there is
@@ -1239,12 +1246,13 @@ export class InstantMatchService implements OnModuleInit {
       throw new BadRequestException('They are not searching any more');
     }
 
-    const excluded = await this.getExcludedUserIds(requesterId);
-    if (excluded.includes(targetUserId)) {
+    const blocked = await this.blocksService.getExcludedUserIds(requesterId);
+    if (blocked.includes(targetUserId)) {
       // Worded like "not searching" on purpose: a block must not be
       // discoverable by probing who can be asked.
       throw new BadRequestException('They are not searching any more');
     }
+    await this.assertRequestCooldownOver(requesterId, targetUserId);
     const eligibility = await this.verificationAccess.getEligibilityMap([
       targetUserId,
     ]);
@@ -2003,11 +2011,11 @@ export class InstantMatchService implements OnModuleInit {
    * therefore no separate "who is searching" state to keep in step — this
    * cannot show someone who has stopped.
    *
-   * Scoped per viewer, and by the same rule matching uses: the people you are
-   * shown are the people you could actually be paired with. Blocks (both
-   * directions) and the recent decline/timeout cooldown come from
-   * `getExcludedUserIds`, so there is one definition of who is off-limits
-   * rather than two that can disagree.
+   * Scoped per viewer: blocks (both directions) hide people, from the same
+   * BlocksService matching uses. Someone you recently passed on, or who
+   * passed on you, stays listed; asking them again waits out
+   * REQUEST_COOLDOWN_MS. The ranker's own 30-minute re-match gap
+   * (`getExcludedUserIds`) does not apply here.
    *
    * Ranked for this viewer (D2, D3: see matching/roster.ts) and bounded.
    */
@@ -2023,9 +2031,11 @@ export class InstantMatchService implements OnModuleInit {
 
     const now = Date.now();
     const [excludedIds, waiting, viewerEntry, viewer] = await Promise.all([
-      // Blocks both ways and the recent decline/timeout cooldown: the same
-      // definition matching uses.
-      this.getExcludedUserIds(userId),
+      // Blocks both ways only. A recent pass or timeout does not hide anyone
+      // (it once hid them for 30 minutes, so someone who passed could not see
+      // the person still searching); it delays a direct request instead
+      // (REQUEST_COOLDOWN_MS, in claimRequested).
+      this.blocksService.getExcludedUserIds(userId),
       this.waitingSnapshot(),
       this.prisma.matchQueueEntry.findUnique({ where: { userId } }),
       this.prisma.user.findUnique({
@@ -2869,8 +2879,48 @@ export class InstantMatchService implements OnModuleInit {
   }
 
   /**
+   * A pass or an unanswered match between these two, still inside
+   * REQUEST_COOLDOWN_MS, refuses a direct request with a plain line that
+   * says which (409, which the apps show as a notice, not an error).
+   */
+  private async assertRequestCooldownOver(
+    requesterId: string,
+    targetUserId: string,
+  ): Promise<void> {
+    const now = Date.now();
+    const recent = await this.prisma.matchSession.findFirst({
+      where: {
+        status: { in: ['DECLINED', 'EXPIRED'] },
+        expiresAt: { gte: new Date(now - REQUEST_COOLDOWN_MS) },
+        OR: [
+          { userAId: requesterId, userBId: targetUserId },
+          { userAId: targetUserId, userBId: requesterId },
+        ],
+      },
+      select: { status: true, declinedById: true, expiresAt: true },
+      orderBy: { expiresAt: 'desc' },
+    });
+    if (!recent) return;
+    const minutes = Math.max(
+      1,
+      Math.ceil(
+        (recent.expiresAt.getTime() + REQUEST_COOLDOWN_MS - now) / 60_000,
+      ),
+    );
+    const wait = `You can ask again in ${minutes} min.`;
+    if (recent.status === 'DECLINED' && recent.declinedById === requesterId) {
+      throw new ConflictException(`You passed on them just now. ${wait}`);
+    }
+    if (recent.status === 'DECLINED' && recent.declinedById === targetUserId) {
+      throw new ConflictException(`They passed just now. ${wait}`);
+    }
+    throw new ConflictException(`That match didn't happen just now. ${wait}`);
+  }
+
+  /**
    * Users this person must not be paired with: anyone blocked in either
    * direction, plus anyone they very recently declined or timed out with.
+   * For the ranker only; the roster applies blocks alone.
    */
   private async getExcludedUserIds(userId: string): Promise<string[]> {
     const since = new Date(Date.now() - REMATCH_COOLDOWN_MS);

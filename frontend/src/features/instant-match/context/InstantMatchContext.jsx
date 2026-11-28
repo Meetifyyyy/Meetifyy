@@ -836,7 +836,10 @@ export function InstantMatchProvider({ children }) {
     if (!res.ok) {
       // Nothing was started: put back whatever the form held before.
       if (previousForm) setFormData(previousForm);
-      showToast(res.error || 'Could not send your request', 'error');
+      // 409: a pass or an unanswered match between the two moments ago
+      // ("They passed just now. You can ask again in 4 min.") — not a fault,
+      // so a plain notice rather than an error.
+      showToast(res.error || 'Could not send your request', res.code === 409 ? 'default' : 'error');
       return false;
     }
     if (search) {

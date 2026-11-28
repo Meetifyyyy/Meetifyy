@@ -1,9 +1,14 @@
 import { expect } from '@jest/globals';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   InstantMatchService,
   setRealtimeGatewayRef,
   setRequestExpiryScheduler,
+  REQUEST_COOLDOWN_MS,
 } from './instant-match.service';
 import {
   PrismaFake,
@@ -755,6 +760,51 @@ describe('InstantMatchService', () => {
       );
     });
 
+    it('after a pass, either side waits 5 minutes to ask again, and is told so', async () => {
+      await service.requestMatch('alice', 'bob');
+      await service.respondToMatch('bob', prisma.sessions[0].id, 'decline');
+
+      // Both still searching, and both still see each other.
+      expect(
+        (await service.getSearchingNow('alice')).map((p) => p.user.id),
+      ).toEqual(['bob']);
+      expect(
+        (await service.getSearchingNow('bob')).map((p) => p.user.id),
+      ).toEqual(['alice']);
+
+      const attempt = (from: string, to: string) =>
+        service.requestMatch(from, to).then(
+          () => null,
+          (err: unknown) => err,
+        );
+      const asAlice = await attempt('alice', 'bob');
+      expect(asAlice).toBeInstanceOf(ConflictException);
+      expect((asAlice as Error).message).toMatch(
+        /^They passed just now\. You can ask again in [1-6] min\.$/,
+      );
+      const asBob = await attempt('bob', 'alice');
+      expect(asBob).toBeInstanceOf(ConflictException);
+      expect((asBob as Error).message).toMatch(
+        /^You passed on them just now\./,
+      );
+      expect(prisma.sessions).toHaveLength(1);
+
+      // Five minutes on, asking works again.
+      prisma.sessions[0].expiresAt = new Date(
+        Date.now() - REQUEST_COOLDOWN_MS - 1_000,
+      );
+      await service.requestMatch('alice', 'bob');
+      expect(prisma.sessions).toHaveLength(2);
+    });
+
+    it('an unanswered request also waits out the 5 minutes', async () => {
+      await service.requestMatch('alice', 'bob');
+      await service.expireRequest(prisma.sessions[0].id);
+      await expect(service.requestMatch('alice', 'bob')).rejects.toThrow(
+        /didn't happen just now\. You can ask again/,
+      );
+    });
+
     it('refuses across a block, without saying it is a block', async () => {
       prisma.addBlock('bob', 'alice');
       await expect(service.requestMatch('alice', 'bob')).rejects.toThrow(
@@ -1212,6 +1262,28 @@ describe('InstantMatchService', () => {
       prisma.seedQueueEntry('bob');
       const people = await service.getSearchingNow('alice');
       expect(people.map((p) => p.user.id)).toEqual(['bob']);
+    });
+
+    it('keeps listing people the viewer passed on or timed out with; only blocks hide', async () => {
+      prisma.seedQueueEntry('bob');
+      prisma.seedQueueEntry('carol');
+      prisma.seedQueueEntry('dave');
+      prisma.seedSession({
+        userAId: 'alice',
+        userBId: 'bob',
+        status: 'DECLINED',
+        declinedById: 'alice',
+        expiresAt: new Date(),
+      });
+      prisma.seedSession({
+        userAId: 'carol',
+        userBId: 'alice',
+        status: 'EXPIRED',
+        expiresAt: new Date(),
+      });
+      prisma.addBlock('dave', 'alice');
+      const people = await service.getSearchingNow('alice');
+      expect(people.map((p) => p.user.id).sort()).toEqual(['bob', 'carol']);
     });
 
     it('applies the same block rule matching applies', async () => {

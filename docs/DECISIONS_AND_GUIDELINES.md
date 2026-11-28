@@ -142,6 +142,7 @@ confirmed; the evidence is in the linked document or
 | New `COMMUNITY_JOIN*` notification types, not `JOIN_REQUEST` | Old clients render `JOIN_REQUEST` as "joined the activity" | same |
 | Web service worker only on production hosts | Cloudflare Access on dev; deliberate | same |
 | Legal text in the frontend, published to the DB by migrations | One source of truth; acknowledgement triggered from the admin portal | [FEATURES_AND_FLOWS.md](FEATURES_AND_FLOWS.md#help-and-legal-copy) |
+| Instant Match: only blocks hide someone from "searching now"; after a pass or an unanswered match the two wait 5 minutes (from the session's `expiresAt`) before asking each other directly, told so in a plain 409 notice; the ranker keeps its 30-minute re-pair gap (2026-11-28) | A pass used to hide the pair from each other for 30 minutes, so people still searching looked gone; a short wait stops instant re-asking without a block | `instant-match.service.ts` (`REQUEST_COOLDOWN_MS`, `assertRequestCooldownOver`) |
 
 ### Installed app
 

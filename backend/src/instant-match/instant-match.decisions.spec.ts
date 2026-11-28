@@ -122,6 +122,9 @@ describe('Instant Match decisions', () => {
           declinedById: by,
           // Outside the 30-minute cooldown, inside the feedback window.
           createdAt: new Date(Date.now() - (2 + i) * 60 * MIN),
+          // Answered within its window, as a real one is: hours ago, so
+          // outside the 5-minute wait before asking again.
+          expiresAt: new Date(Date.now() - (2 + i) * 60 * MIN + 30_000),
           snapshotA: Prisma.DbNull as unknown as null,
           snapshotB: Prisma.DbNull as unknown as null,
         });
