@@ -9,6 +9,8 @@ import {
   GroupJoinRequestPushJob,
   GroupRemovedPushJob,
   GroupJoinApprovedPushJob,
+  InstantMatchAlertPushJob,
+  InstantMatchFoundPushJob,
   MessagePushJob,
   NotificationPushJob,
   PUSH_JOB,
@@ -232,6 +234,58 @@ export class PushDispatcherService {
           backoff: { type: 'exponential', delay: 2_000 },
           removeOnComplete: { age: 3_600, count: 1_000 },
           removeOnFail: { age: 24 * 3_600, count: 1_000 },
+        })
+        .catch((err) =>
+          this.logger.warn(`push enqueue failed: ${String(err)}`),
+        );
+    } catch (err) {
+      this.logger.warn(`push enqueue threw: ${String(err)}`);
+    }
+  }
+
+  /**
+   * One "is looking for an Instant Match" push per recipient, in one addBulk.
+   * The job id is the search itself, so a retried fan-out cannot push the
+   * same search to the same person twice. Never throws.
+   */
+  enqueueForInstantMatchAlerts(jobs: InstantMatchAlertPushJob[]): void {
+    try {
+      if (!this.active || jobs.length === 0) return;
+      void this.queue
+        .addBulk(
+          jobs.map((job) => ({
+            name: PUSH_JOB.instantMatchAlert,
+            data: job,
+            opts: {
+              jobId: `ima_${job.recipientId}_${job.searcherId}_${job.searchStartedAt}`,
+              // Few retries: by the time a long backoff ends, the search is over.
+              attempts: 3,
+              backoff: { type: 'exponential', delay: 2_000 },
+              removeOnComplete: { age: 3_600, count: 5_000 },
+              removeOnFail: { age: 3_600, count: 1_000 },
+            },
+          })),
+        )
+        .catch((err) =>
+          this.logger.warn(`push enqueue failed: ${String(err)}`),
+        );
+    } catch (err) {
+      this.logger.warn(`push enqueue threw: ${String(err)}`);
+    }
+  }
+
+  /** The "match found" push for one side of a new proposal. Never throws. */
+  enqueueForInstantMatchFound(job: InstantMatchFoundPushJob): void {
+    try {
+      if (!this.active || !job.recipientId || !job.matchId) return;
+      void this.queue
+        .add(PUSH_JOB.instantMatchFound, job, {
+          jobId: `imf_${job.matchId}_${job.recipientId}`,
+          // The window is 30-90 seconds: one quick retry is all it can use.
+          attempts: 2,
+          backoff: { type: 'fixed', delay: 1_500 },
+          removeOnComplete: { age: 3_600, count: 5_000 },
+          removeOnFail: { age: 3_600, count: 1_000 },
         })
         .catch((err) =>
           this.logger.warn(`push enqueue failed: ${String(err)}`),

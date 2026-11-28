@@ -11,12 +11,19 @@ import {
   GroupJoinRequestPushInput,
   GroupRemovedPushInput,
   GroupJoinApprovedPushInput,
+  InstantMatchAlertPushInput,
+  InstantMatchFoundPushInput,
   MessagePushInput,
   NotificationPushInput,
   categoryForType,
   safeName,
 } from './push-payload';
-import { CATEGORY_COLUMN, PushCategory } from './push.types';
+import {
+  CATEGORY_COLUMN,
+  InstantMatchAlertPushJob,
+  InstantMatchFoundPushJob,
+  PushCategory,
+} from './push.types';
 
 /**
  * Authorization at SEND time.
@@ -545,5 +552,113 @@ export class PushAudienceService {
       groupName: conversation.name,
       requesterName: requester.displayName || requester.username,
     };
+  }
+
+  /**
+   * "Someone is looking for an Instant Match", or null once it is not true.
+   *
+   * Re-checked at send time because the whole point of the alert is a search
+   * that is still on: the searcher must still be queued under the SAME search
+   * (a cancel and a new search is a different alert, deduplicated on its own),
+   * the recipient must not have started searching or be in a match themselves
+   * (they no longer need telling), the preference must be on, and neither may
+   * have blocked the other since.
+   */
+  async forInstantMatchAlert(
+    job: InstantMatchAlertPushJob,
+  ): Promise<InstantMatchAlertPushInput | null> {
+    const now = new Date();
+    const [entry, recipientEntry, recipientBusy, searcher] = await Promise.all([
+      this.prisma.matchQueueEntry.findUnique({
+        where: { userId: job.searcherId },
+        select: { joinedAt: true, expiresAt: true },
+      }),
+      this.prisma.matchQueueEntry.findUnique({
+        where: { userId: job.recipientId },
+        select: { expiresAt: true },
+      }),
+      this.prisma.matchSession.findFirst({
+        where: {
+          OR: [{ userAId: job.recipientId }, { userBId: job.recipientId }],
+          AND: [
+            {
+              OR: [
+                { status: 'PENDING', expiresAt: { gt: now } },
+                {
+                  status: 'ACCEPTED',
+                  chatStatus: 'ACTIVE',
+                  OR: [{ chatExpiresAt: null }, { chatExpiresAt: { gt: now } }],
+                },
+              ],
+            },
+          ],
+        },
+        select: { id: true },
+      }),
+      this.liveActor(job.searcherId),
+    ]);
+    if (!entry || entry.expiresAt <= now) return null;
+    if (entry.joinedAt.getTime() !== job.searchStartedAt) return null;
+    if (recipientEntry && recipientEntry.expiresAt > now) return null;
+    if (recipientBusy) return null;
+    if (!searcher) return null;
+    const category: PushCategory =
+      job.kind === 'following'
+        ? 'instantMatchFollowing'
+        : 'instantMatchCollege';
+    if (!(await this.recipientWants(job.recipientId, category))) return null;
+    if (await this.blockedEitherWay(job.recipientId, job.searcherId))
+      return null;
+    return {
+      kind: job.kind,
+      searcherName: safeName(searcher.displayName || searcher.username),
+    };
+  }
+
+  /**
+   * The "match found" push, or null once it can no longer be answered: the
+   * match left PENDING or its window closed, or the recipient has already
+   * said yes (on another device, or before the push went out). Their own
+   * search, so no category switch applies: only the account-wide push switch.
+   */
+  async forInstantMatchFound(
+    job: InstantMatchFoundPushJob,
+  ): Promise<InstantMatchFoundPushInput | null> {
+    const session = await this.prisma.matchSession.findUnique({
+      where: { id: job.matchId },
+      select: {
+        status: true,
+        expiresAt: true,
+        userAId: true,
+        userBId: true,
+        aAccepted: true,
+        bAccepted: true,
+        snapshotA: true,
+      },
+    });
+    if (!session || session.status !== 'PENDING') return null;
+    const isA = session.userAId === job.recipientId;
+    if (!isA && session.userBId !== job.recipientId) return null;
+    if (isA ? session.aAccepted : session.bAccepted) return null;
+    const secondsLeft = Math.floor(
+      (session.expiresAt.getTime() - Date.now()) / 1000,
+    );
+    if (secondsLeft < 5) return null;
+    const user = await this.prisma.user.findUnique({
+      where: { id: job.recipientId },
+      select: {
+        deletedAt: true,
+        accountStatus: true,
+        settings: { select: { pushNotifs: true } },
+      },
+    });
+    if (!user || user.deletedAt || user.accountStatus !== AccountStatus.ACTIVE)
+      return null;
+    if (!user.settings?.pushNotifs) return null;
+    const requested =
+      !isA &&
+      isJsonObject(session.snapshotA) &&
+      session.snapshotA.requested === true;
+    return { matchId: job.matchId, requested, secondsLeft };
   }
 }

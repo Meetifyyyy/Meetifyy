@@ -3,10 +3,20 @@ import { DrainingWorkerHost } from '../common/queues/draining-worker-host';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { InstantMatchService } from './instant-match.service';
+import { InstantMatchAlertsService } from './alerts/instant-match-alerts.service';
+import {
+  INSTANT_MATCH_QUEUE,
+  JOB_EXPIRE_REQUEST,
+  JOB_EXPIRE_STALE,
+  JOB_SEARCH_ALERT,
+} from './instant-match.queue';
 
-export const INSTANT_MATCH_QUEUE = 'instant-match';
-export const JOB_EXPIRE_STALE = 'expire-stale';
-export const JOB_EXPIRE_REQUEST = 'expire-request';
+export {
+  INSTANT_MATCH_QUEUE,
+  JOB_EXPIRE_REQUEST,
+  JOB_EXPIRE_STALE,
+  JOB_SEARCH_ALERT,
+};
 
 /**
  * Runs the expiry sweep on the shared BullMQ queue rather than on a per-process
@@ -17,13 +27,31 @@ export const JOB_EXPIRE_REQUEST = 'expire-request';
 export class InstantMatchProcessor extends DrainingWorkerHost {
   private readonly logger = new Logger(InstantMatchProcessor.name);
 
-  constructor(private readonly instantMatchService: InstantMatchService) {
+  constructor(
+    private readonly instantMatchService: InstantMatchService,
+    private readonly alerts: InstantMatchAlertsService,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<void> {
     if (job.name === JOB_EXPIRE_STALE) {
       await this.instantMatchService.expireStale();
+    } else if (job.name === JOB_SEARCH_ALERT) {
+      const data: unknown = job.data;
+      if (
+        typeof data === 'object' &&
+        data !== null &&
+        'searcherId' in data &&
+        'searchStartedAt' in data &&
+        typeof data.searcherId === 'string' &&
+        typeof data.searchStartedAt === 'number'
+      ) {
+        await this.alerts.fanOut({
+          searcherId: data.searcherId,
+          searchStartedAt: data.searchStartedAt,
+        });
+      }
     } else if (job.name === JOB_EXPIRE_REQUEST) {
       const data: unknown = job.data;
       const sessionId =

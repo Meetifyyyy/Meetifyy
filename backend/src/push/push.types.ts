@@ -10,6 +10,8 @@ export const PUSH_JOB = {
   groupRemoved: 'push-group-removed',
   groupJoinRequest: 'push-group-join-request',
   groupJoinApproved: 'push-group-join-approved',
+  instantMatchAlert: 'push-im-alert',
+  instantMatchFound: 'push-im-found',
 } as const;
 
 /**
@@ -23,7 +25,9 @@ export type PushCategory =
   | 'mentions'
   | 'follows'
   | 'activities'
-  | 'communities';
+  | 'communities'
+  | 'instantMatchFollowing'
+  | 'instantMatchCollege';
 
 export const PUSH_CATEGORIES: readonly PushCategory[] = [
   'messages',
@@ -33,6 +37,8 @@ export const PUSH_CATEGORIES: readonly PushCategory[] = [
   'follows',
   'activities',
   'communities',
+  'instantMatchFollowing',
+  'instantMatchCollege',
 ];
 
 /** The NotificationPreferences column behind each category. */
@@ -44,6 +50,9 @@ export const CATEGORY_COLUMN = {
   follows: 'pushFollows',
   activities: 'pushActivities',
   communities: 'pushCommunities',
+  // Not push-only: these also gate the in-app alert (see the schema).
+  instantMatchFollowing: 'instantMatchFollowing',
+  instantMatchCollege: 'instantMatchCollege',
 } as const satisfies Record<PushCategory, keyof NotificationPreferences>;
 
 /**
@@ -62,6 +71,8 @@ export const CATEGORY_CHANNEL: Record<PushCategory, AndroidChannel> = {
   follows: 'social',
   activities: 'activity',
   communities: 'community',
+  instantMatchFollowing: 'activity',
+  instantMatchCollege: 'activity',
 };
 
 /**
@@ -76,7 +87,9 @@ export type PushIntentData =
   | { v: '1'; t: 'profile'; username: string }
   | { v: '1'; t: 'community'; id: string }
   | { v: '1'; t: 'activity'; id: string }
-  | { v: '1'; t: 'chat'; conversationId: string; panel?: 'requests' };
+  | { v: '1'; t: 'chat'; conversationId: string; panel?: 'requests' }
+  /** Opens the Instant Match sheet. Builds that do not know it open the app. */
+  | { v: '1'; t: 'instantMatch' };
 
 /** One user-visible push, provider-neutral. Built only by push-payload.ts. */
 export interface PushMessage {
@@ -143,4 +156,19 @@ export interface MessagePushJob {
   /** Conversation.id (internal), never the public id. */
   conversationId: string;
   senderId: string;
+}
+
+/** "Someone is looking for an Instant Match", for one recipient. */
+export interface InstantMatchAlertPushJob {
+  recipientId: string;
+  searcherId: string;
+  kind: 'following' | 'college';
+  /** The search's own start (queue joinedAt, ms): a later search is a new alert. */
+  searchStartedAt: number;
+}
+
+/** A match was proposed to someone who may have the app in the background. */
+export interface InstantMatchFoundPushJob {
+  recipientId: string;
+  matchId: string;
 }

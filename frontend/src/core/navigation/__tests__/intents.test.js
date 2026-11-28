@@ -39,6 +39,10 @@ describe('parseIntent — accepts well-formed intents', () => {
     }
   });
 
+  it('lands an Instant Match alert on Home (the app opens its sheet)', () => {
+    expect(parseIntent({ v: '1', t: 'instantMatch' })).toEqual({ t: 'feed' });
+  });
+
   it('ignores unknown extra keys rather than carrying them through', () => {
     const parsed = parseIntent({ t: 'post', id: 'p1', evil: 'payload' });
     expect(parsed).toEqual({ t: 'post', id: 'p1' });

@@ -12,6 +12,8 @@ import {
   buildGroupJoinApprovedPush,
   buildMessagePush,
   buildNotificationPush,
+  buildInstantMatchAlertPush,
+  buildInstantMatchFoundPush,
 } from './push-payload';
 import { WebPushProvider } from './providers/web-push.provider';
 import { FcmProvider } from './providers/fcm.provider';
@@ -19,6 +21,8 @@ import {
   GroupJoinRequestPushJob,
   GroupRemovedPushJob,
   GroupJoinApprovedPushJob,
+  InstantMatchAlertPushJob,
+  InstantMatchFoundPushJob,
   MessagePushJob,
   NotificationPushJob,
   PUSH_JOB,
@@ -86,6 +90,35 @@ function asGroupJoinApprovedJob(
         conversationId: o.conversationId,
         approvedAt: o.approvedAt,
       }
+    : null;
+}
+
+function asInstantMatchAlertJob(
+  data: unknown,
+): InstantMatchAlertPushJob | null {
+  if (!data || typeof data !== 'object') return null;
+  const o = data as Record<string, unknown>;
+  return isString(o.recipientId) &&
+    isString(o.searcherId) &&
+    (o.kind === 'following' || o.kind === 'college') &&
+    typeof o.searchStartedAt === 'number' &&
+    Number.isFinite(o.searchStartedAt)
+    ? {
+        recipientId: o.recipientId,
+        searcherId: o.searcherId,
+        kind: o.kind,
+        searchStartedAt: o.searchStartedAt,
+      }
+    : null;
+}
+
+function asInstantMatchFoundJob(
+  data: unknown,
+): InstantMatchFoundPushJob | null {
+  if (!data || typeof data !== 'object') return null;
+  const o = data as Record<string, unknown>;
+  return isString(o.recipientId) && isString(o.matchId)
+    ? { recipientId: o.recipientId, matchId: o.matchId }
     : null;
 }
 
@@ -189,6 +222,30 @@ export class PushProcessor extends DrainingWorkerHost {
         data.recipientId,
         buildGroupJoinApprovedPush(input),
         `ja:${data.conversationId}:${data.approvedAt}`,
+      );
+      return;
+    }
+    if (job.name === PUSH_JOB.instantMatchAlert) {
+      const data = asInstantMatchAlertJob(job.data);
+      if (!data) return;
+      const input = await this.audience.forInstantMatchAlert(data);
+      if (!input) return;
+      await this.deliver(
+        data.recipientId,
+        buildInstantMatchAlertPush(input),
+        `ima:${data.searcherId}:${data.searchStartedAt}`,
+      );
+      return;
+    }
+    if (job.name === PUSH_JOB.instantMatchFound) {
+      const data = asInstantMatchFoundJob(job.data);
+      if (!data) return;
+      const input = await this.audience.forInstantMatchFound(data);
+      if (!input) return;
+      await this.deliver(
+        data.recipientId,
+        buildInstantMatchFoundPush(input),
+        `imf:${data.matchId}`,
       );
       return;
     }

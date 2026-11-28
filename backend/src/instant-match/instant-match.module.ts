@@ -26,12 +26,15 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { MessagesModule } from '../messages/messages.module';
 import { RedisModule } from '../redis/redis.module';
 import { BlocksService } from '../users/blocks.service';
+import { PushModule } from '../push/push.module';
+import { InstantMatchAlertsService } from './alerts/instant-match-alerts.service';
 
 @Module({
   imports: [
     PrismaModule,
     MessagesModule,
     RedisModule,
+    PushModule,
     registerProducerQueue({ name: INSTANT_MATCH_QUEUE }),
   ],
   // BlocksService is provided here rather than by importing UsersModule (which
@@ -45,6 +48,7 @@ import { BlocksService } from '../users/blocks.service';
     InstantMatchRateLimiter,
     MatchHistoryRetentionService,
     BlocksService,
+    InstantMatchAlertsService,
   ],
   exports: [InstantMatchService, InstantMatchRateLimiter],
 })

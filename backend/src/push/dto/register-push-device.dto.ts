@@ -68,4 +68,6 @@ export class UpdatePushPreferencesDto {
   @IsOptional() @IsBoolean() follows?: boolean;
   @IsOptional() @IsBoolean() activities?: boolean;
   @IsOptional() @IsBoolean() communities?: boolean;
+  @IsOptional() @IsBoolean() instantMatchFollowing?: boolean;
+  @IsOptional() @IsBoolean() instantMatchCollege?: boolean;
 }

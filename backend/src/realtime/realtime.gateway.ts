@@ -40,6 +40,10 @@ import {
 } from '../instant-match/instant-match.service';
 import { InstantMatchRateLimiter } from '../instant-match/instant-match.rate-limiter';
 import {
+  InstantMatchAlertPayload,
+  setInstantMatchAlertEmitter,
+} from '../instant-match/alerts/instant-match-alerts.service';
+import {
   parseJoinQueuePayload,
   parseMatchRespondPayload,
   parseMatchRequestPayload,
@@ -329,6 +333,7 @@ export class RealtimeGateway
   afterInit() {
     // Register this gateway as the emit target for InstantMatchService
     setRealtimeGatewayRef(this);
+    setInstantMatchAlertEmitter(this);
 
     // Which sockets this replica holds. Presence uses it only to decide
     // whether a disconnect needs a later re-check, never to judge a socket
@@ -2609,6 +2614,18 @@ export class RealtimeGateway
    */
   emitInstantMatchChatEnded(userId: string, state: InstantMatchChatState) {
     this.emitToUser(userId, 'instant_match:chat_ended', state);
+  }
+
+  /**
+   * "Someone is looking for an Instant Match", to each recipient's own room,
+   * in one relay publish. Never with an empty list: an emit with no rooms
+   * reaches every socket.
+   */
+  emitInstantMatchAlert(userIds: string[], payload: InstantMatchAlertPayload) {
+    if (userIds.length === 0) return;
+    this.relay.send([
+      { kind: 'emit', rooms: userIds, event: 'instant_match:alert', payload },
+    ]);
   }
 }
 

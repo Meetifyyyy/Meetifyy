@@ -320,3 +320,77 @@ export function webPushPayload(message: PushMessage): string {
     data: message.intent,
   });
 }
+
+export interface InstantMatchAlertPushInput {
+  kind: 'following' | 'college';
+  /** The searcher's shown name; only ever used for `following`. */
+  searcherName: string;
+}
+
+/**
+ * "Aarav is looking for an Instant Match!" for someone the recipient follows;
+ * "Someone from your college is looking for an Instant Match!" otherwise.
+ *
+ * The college form never names anyone: being on the same campus is not a
+ * relationship, and the roster that does show names is only for people who
+ * open Instant Match themselves.
+ *
+ * One collapse key for every alert, so a device holds at most one "looking"
+ * alert at a time, and a short TTL: a search lasts minutes, and a push that
+ * arrives after it ended points at nobody.
+ */
+export function buildInstantMatchAlertPush(
+  a: InstantMatchAlertPushInput,
+): PushMessage {
+  return {
+    category:
+      a.kind === 'following' ? 'instantMatchFollowing' : 'instantMatchCollege',
+    title: 'Instant Match',
+    body: instantMatchAlertText(a),
+    intent: { v: '1', t: 'instantMatch' },
+    collapseKey: collapseKeyFor('n', 'instant-match-alert'),
+    urgency: 'high',
+    ttlSeconds: 5 * 60,
+  };
+}
+
+/** The one sentence, shared by the push and the in-app alert. */
+export function instantMatchAlertText(a: InstantMatchAlertPushInput): string {
+  return a.kind === 'following'
+    ? `${safeName(a.searcherName)} is looking for an Instant Match!`
+    : 'Someone from your college is looking for an Instant Match!';
+}
+
+export interface InstantMatchFoundPushInput {
+  matchId: string;
+  /** A direct request from the other person, rather than a ranker pairing. */
+  requested: boolean;
+  /** Seconds left to answer at send time. */
+  secondsLeft: number;
+}
+
+/**
+ * "Match found! Tap to answer" for a searcher whose app is in the background.
+ *
+ * Its life is the accept window: a push that arrives after the card closed
+ * asks for an answer nobody can give, so the TTL is the time left, and the
+ * device shows it only while the app is not in front (the app ignores pushes
+ * while it is open, where the card itself is the alert). Never the other
+ * person's name: it is on the card, after the tap, and a lock screen is not
+ * the card.
+ */
+export function buildInstantMatchFoundPush(
+  m: InstantMatchFoundPushInput,
+): PushMessage {
+  return {
+    category: 'activities',
+    title: m.requested ? 'Instant Match request' : 'Match found!',
+    body: m.requested
+      ? 'Someone wants to match with you. Tap to answer.'
+      : `You've been matched. Tap to answer within ${m.secondsLeft}s.`,
+    intent: { v: '1', t: 'instantMatch' },
+    collapseKey: collapseKeyFor('n', 'instant-match-alert'),
+    urgency: 'high',
+    ttlSeconds: Math.max(1, m.secondsLeft),
+  };
+}

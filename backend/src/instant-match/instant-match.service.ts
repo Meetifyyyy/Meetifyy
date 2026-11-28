@@ -21,6 +21,8 @@ import {
   activeAffiliationCollegeId,
 } from '../common/campus/campus-access.service';
 import { MediaCleanupService } from '../uploads/media-cleanup.service';
+import { InstantMatchAlertsService } from './alerts/instant-match-alerts.service';
+import { PushDispatcherService } from '../push/push-dispatcher.service';
 import { MatchScore, explainPair, scoreMutual } from './matching/engine';
 import { proposalFeatures } from './matching/features';
 import { orderCandidates } from './matching/selection';
@@ -78,6 +80,16 @@ const REMATCH_BATCH = 20;
 const REMATCH_SCAN = 200;
 /** A waiter whose bar has stopped falling is re-tried only this often. */
 const REMATCH_SETTLED_EVERY_MS = 2 * 60_000;
+
+/**
+ * How long a queued person may be offline before their search is ended.
+ *
+ * The app keeps its connection while it is in the background with a search
+ * on (an Android foreground service), so offline means the app process is
+ * gone, or the network is. The grace is for the second: a lift, a tunnel, a
+ * Wi-Fi handover must not throw away a search.
+ */
+export const ABANDON_SEARCH_AFTER_MS = 60_000;
 
 export interface MatchCandidateDto {
   id: string;
@@ -366,6 +378,12 @@ export class InstantMatchService implements OnModuleInit {
     @Optional() private readonly presenceService?: PresenceService,
     // Optional: durable deletion of a closed chat's photos and videos (IM-8).
     @Optional() private readonly mediaCleanup?: MediaCleanupService,
+    // Optional: "someone is looking for an Instant Match" alerts. Without it
+    // (tests) a search simply tells nobody.
+    @Optional() private readonly alerts?: InstantMatchAlertsService,
+    // Optional: the "match found" push for a searcher whose app is in the
+    // background (the search keeps running there; see abandonIfGone).
+    @Optional() private readonly pushDispatcher?: PushDispatcherService,
   ) {}
 
   /**
@@ -418,6 +436,107 @@ export class InstantMatchService implements OnModuleInit {
    * RedisService.withLock also serialises in-process and falls through to
    * plain execution when Redis is not connected.
    */
+  /**
+   * Which of these people are known to be away right now: presence says
+   * offline (their app closed, or backgrounded past its grace, and the
+   * socket went). Unknown counts as here, and a presence failure as
+   * everyone here, as `isPresent` does.
+   *
+   * A queue row lives 30 minutes, but a person stops being reachable the
+   * moment their app goes: `match:found` is a socket event, so a pairing
+   * with someone away sits unanswered for its whole accept window while the
+   * person who is here waits on a card that cannot be accepted. Being
+   * reachable is the one thing a candidate must be (the "active user" filter
+   * every feed applies before ranking); it is not something to weigh.
+   */
+  private async awayAmong(userIds: string[]): Promise<Set<string>> {
+    const away = new Set<string>();
+    if (!this.presenceService || userIds.length === 0) return away;
+    try {
+      const presence = await this.presenceService.getPresenceMany(userIds);
+      for (const [id, p] of presence) {
+        if (p.status === 'offline') away.add(id);
+      }
+    } catch {
+      // Fail open.
+    }
+    return away;
+  }
+
+  /**
+   * Someone queued came back (their socket reconnected): try to pair them now
+   * rather than at the sweep's next pass, since nobody was offered them while
+   * they were away.
+   */
+  private async retryOnReturn(userId: string): Promise<void> {
+    const entry = await this.prisma.matchQueueEntry.findUnique({
+      where: { userId },
+      select: { expiresAt: true },
+    });
+    if (!entry || entry.expiresAt.getTime() <= Date.now()) return;
+    // The roster hid them while they were away.
+    this.requestQueueBroadcast();
+    await this.tryMatch(userId);
+  }
+
+  private readonly abandonChecks = new Map<string, NodeJS.Timeout>();
+
+  private cancelAbandonCheck(userId: string): void {
+    const timer = this.abandonChecks.get(userId);
+    if (timer) clearTimeout(timer);
+    this.abandonChecks.delete(userId);
+  }
+
+  /**
+   * Arms the check that ends a search once its owner has been gone for
+   * ABANDON_SEARCH_AFTER_MS. In-process, on the replica that saw them go
+   * offline (presence announces a change once): a restart in between only
+   * means the row lives out its TTL, during which matching skips them anyway
+   * (awayAmong).
+   */
+  private scheduleAbandonCheck(userId: string): void {
+    this.cancelAbandonCheck(userId);
+    const timer = setTimeout(() => {
+      this.abandonChecks.delete(userId);
+      detach('instant-match abandon check', () => this.abandonIfGone(userId));
+    }, ABANDON_SEARCH_AFTER_MS);
+    timer.unref?.();
+    this.abandonChecks.set(userId, timer);
+  }
+
+  /**
+   * Ends the search of someone whose app is gone. Only on an explicit
+   * "offline" read: unknown presence, or a failed read, keeps the search.
+   */
+  async abandonIfGone(userId: string): Promise<boolean> {
+    if (!this.presenceService) return false;
+    let presence: Awaited<ReturnType<PresenceService['getPresence']>>;
+    try {
+      presence = await this.presenceService.getPresence(userId);
+    } catch {
+      return false;
+    }
+    if (presence?.status !== 'offline') return false;
+    const entry = await this.prisma.matchQueueEntry.findUnique({
+      where: { userId },
+      select: { expiresAt: true },
+    });
+    if (!entry || entry.expiresAt.getTime() <= Date.now()) return false;
+    await this.cancelQueue(userId);
+    this.logger.log(`queue:abandoned user=${userId} (offline)`);
+    return true;
+  }
+
+  /** Both sides' "match found" pushes, for anyone whose app is not in front. */
+  private pushMatchFound(matchId: string, recipientIds: string[]): void {
+    for (const recipientId of recipientIds) {
+      this.pushDispatcher?.enqueueForInstantMatchFound({
+        recipientId,
+        matchId,
+      });
+    }
+  }
+
   private withUserLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
     if (!this.redisService) return fn();
     return this.redisService.withLock(`instant-match:user:${userId}`, 5000, fn);
@@ -429,6 +548,18 @@ export class InstantMatchService implements OnModuleInit {
     // Registered rather than injected because the module dependency already
     // runs InstantMatch -> Messages.
     this.messagesService.registerInstantMatchGuard(this);
+
+    // A queued person returning is a moment their best match may be waiting.
+    this.presenceService?.onStatusChange((userId, status) => {
+      if (status === 'online') {
+        this.cancelAbandonCheck(userId);
+        detach('instant-match retry on return', () =>
+          this.retryOnReturn(userId),
+        );
+        return;
+      }
+      this.scheduleAbandonCheck(userId);
+    });
   }
 
   // ─── Join queue ─────────────────────────────────────────────────────────────
@@ -453,6 +584,10 @@ export class InstantMatchService implements OnModuleInit {
         'Account verification is required for Instant Match',
       );
     }
+
+    // Set when this join starts a search rather than changing one already on:
+    // only a new search alerts followers and the college.
+    let startedSearchAt: number | null = null;
 
     await this.withUserLock(dto.userId, async () => {
       // A user holding a live match must resolve it before re-queueing,
@@ -487,11 +622,23 @@ export class InstantMatchService implements OnModuleInit {
         expiresAt,
       };
 
+      // Read as a number now: the write below changes the row.
+      const previousExpiry =
+        (
+          await this.prisma.matchQueueEntry.findUnique({
+            where: { userId: dto.userId },
+            select: { expiresAt: true },
+          })
+        )?.expiresAt.getTime() ?? null;
+      const joinedAt = new Date();
       await this.prisma.matchQueueEntry.upsert({
         where: { userId: dto.userId },
-        create: { userId: dto.userId, joinedAt: new Date(), ...shared },
-        update: { joinedAt: new Date(), ...shared },
+        create: { userId: dto.userId, joinedAt, ...shared },
+        update: { joinedAt, ...shared },
       });
+      if (previousExpiry === null || previousExpiry <= joinedAt.getTime()) {
+        startedSearchAt = joinedAt.getTime();
+      }
 
       // The checks above and the write are not one step, and a pairing takes
       // no lock: one can claim this person between them, and the write would
@@ -511,6 +658,12 @@ export class InstantMatchService implements OnModuleInit {
 
     // Everyone waiting in this bucket now sees a different queue depth.
     this.requestQueueBroadcast();
+
+    // Scheduled, never awaited: the alert runs a few seconds later and only if
+    // the search is still on (InstantMatchAlertsService).
+    if (startedSearchAt !== null) {
+      this.alerts?.searchStarted(dto.userId, startedSearchAt);
+    }
 
     if (!matchNow) return;
 
@@ -567,7 +720,7 @@ export class InstantMatchService implements OnModuleInit {
     // instead of "now" was not merely ranked lower, they were invisible.
     // Those signals are now weighted by the scorer and traded away in order
     // of importance as the wait grows.
-    const candidates = await this.prisma.matchQueueEntry.findMany({
+    const waiting = await this.prisma.matchQueueEntry.findMany({
       where: {
         activity: myEntry.activity,
         user: {
@@ -588,6 +741,17 @@ export class InstantMatchService implements OnModuleInit {
       take: CANDIDATE_SCAN_LIMIT,
     });
 
+    if (waiting.length === 0) return false;
+
+    // Only people who can answer (awayAmong). The searcher too: the sweep
+    // re-tries waiters, and one who has left must not be proposed to anyone.
+    // Their row stays, so they are matchable again the moment they return.
+    const away = await this.awayAmong([
+      userId,
+      ...waiting.map((c) => c.userId),
+    ]);
+    if (away.has(userId)) return false;
+    const candidates = waiting.filter((c) => !away.has(c.userId));
     if (candidates.length === 0) return false;
 
     const me = await this.prisma.user.findUnique({
@@ -677,6 +841,7 @@ export class InstantMatchService implements OnModuleInit {
         expiresAt: expiresAtMs,
         compatibility: score,
       });
+      this.pushMatchFound(session.id, [userId, candidate.userId]);
 
       // Every pairing prints why it happened: the per-signal values, their
       // resolved weights, the coverage behind the number, and whether this
@@ -783,9 +948,13 @@ export class InstantMatchService implements OnModuleInit {
     });
     if (!me) return { ...empty, queued: true };
 
+    // The same reachability filter tryMatch applies.
+    const away = await this.awayAmong(candidates.map((c) => c.userId));
+    const reachable = candidates.filter((c) => !away.has(c.userId));
+
     const relations = await this.collectRelations(
       userId,
-      candidates.map((c) => c.userId),
+      reachable.map((c) => c.userId),
     );
     const myContext = this.toScoringContext(
       myEntry,
@@ -794,21 +963,18 @@ export class InstantMatchService implements OnModuleInit {
       relations.campusByUser.get(userId) ?? null,
     );
 
-    const rows = this.scoreCandidates(
-      myContext,
-      candidates,
-      relations,
-      now,
-    ).map((row) => ({
-      userId: row.candidate.userId,
-      username: row.candidate.user.username,
-      score: row.score,
-      skipped: row.skipped,
-      feedback: row.feedback,
-      detail: row.detail,
-      explanation: explainPair(row.detail),
-      joinedAt: row.joinedAt,
-    }));
+    const rows = this.scoreCandidates(myContext, reachable, relations, now).map(
+      (row) => ({
+        userId: row.candidate.userId,
+        username: row.candidate.user.username,
+        score: row.score,
+        skipped: row.skipped,
+        feedback: row.feedback,
+        detail: row.detail,
+        explanation: explainPair(row.detail),
+        joinedAt: row.joinedAt,
+      }),
+    );
 
     const pool = rows.filter((r) => !r.skipped);
     const ordered = orderCandidates(pool, {
@@ -1346,6 +1512,8 @@ export class InstantMatchService implements OnModuleInit {
       expiresAt: expiresAtMs,
       requested: true,
     });
+    // Only the person asked: the requester has already said yes.
+    this.pushMatchFound(session.id, [targetUserId]);
 
     // Withdrawn on the dot rather than at the next sweep.
     requestExpiryScheduler?.(session.id, timer * 1000 + 250);
@@ -2045,12 +2213,16 @@ export class InstantMatchService implements OnModuleInit {
     ]);
     if (!viewer) return [];
     const excluded = new Set(excludedIds);
-    const pool = waiting.filter(
+    const listed = waiting.filter(
       (e) =>
         e.userId !== userId &&
         !excluded.has(e.userId) &&
         e.expiresAt.getTime() > now,
     );
+    // Not people who are away: a request to them waits out its 30 seconds
+    // unanswered, and matching would not offer them either (awayAmong).
+    const away = await this.awayAmong(listed.map((e) => e.userId));
+    const pool = listed.filter((e) => !away.has(e.userId));
     if (pool.length === 0) return [];
 
     // One batched read for everything the viewer has with these people.

@@ -108,6 +108,10 @@ export function parseIntent(raw: unknown): Intent | null {
       return isNonEmptyString(o.id) ? Intents.event(o.id) : null;
     case 'settings':
       return isNonEmptyString(o.panel) ? Intents.settings(o.panel) : Intents.settings();
+    // An Instant Match search alert. The installed app opens its sheet; the
+    // website lands on Home, where Instant Match is.
+    case 'instantMatch':
+      return Intents.feed();
     default:
       return null;
   }

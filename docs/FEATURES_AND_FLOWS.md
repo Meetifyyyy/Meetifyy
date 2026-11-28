@@ -603,6 +603,87 @@ Manual, once configured:
 
 ---
 
+## 2b. Instant Match: search alerts and background search
+
+Added 2026-11-28. Code: `backend/src/instant-match/alerts/`,
+`instant-match.service.ts` (presence, abandon, match-found push),
+`backend/src/push/` (two job types), and in the app
+`features/instant_match/application/background_search_keeper.dart`,
+`core/platform/background_search.dart`, `BackgroundSearchService.kt`.
+
+### Search alerts
+
+| Who is told | Text | When |
+|---|---|---|
+| Followers of the searcher | "[Name] is looking for an Instant Match!" | a new search, still on 8 s later |
+| Recently active members of the searcher's verified college (not followers) | "Someone from your college is looking for an Instant Match!" (never a name) | same |
+
+```
+queue:join (a NEW search, not a criteria change or a re-queue)
+  -> InstantMatchAlertsService.searchStarted     delayed BullMQ job, 8 s, jobId = the search
+       -> fanOut                                  still searching? not matched? searcher cooldown (Redis NX)
+            followers (≤500) + college (≤200, seen in 14 days, most recent first)
+            minus: blocked either way, ineligible, already searching or in a match, switch off
+            per recipient (one Lua step): pair/college slot + "any alert" slot
+            -> socket instant_match:alert   (foreground: the app shows an island)
+            -> push job push-im-alert       (background: re-checked at send time)
+```
+
+- **No notification row.** The alert is true only while the search lasts.
+- **Duplicates:**
+  - one alert per searcher per 30 minutes;
+  - the same person reaches the same follower at most every 6 hours;
+  - one college alert per recipient every 4 hours;
+  - one alert of either kind per recipient every 20 minutes;
+  - the push job id and its per-device "sent" marker are keyed on the search;
+  - one collapse key on the device (a newer alert replaces an older one);
+  - TTL 5 minutes.
+  All of these fail closed: without Redis, no alerts are sent.
+- **Send-time check** (`PushAudienceService.forInstantMatchAlert`): the searcher
+  must still be queued under this search, and the recipient must not be
+  searching or in a match. The switch, push being on, and blocks are re-read.
+- **Preferences:** Settings → Notifications → **Instant Match Alerts** has two
+  switches, "People you follow" and "Your college"
+  (`NotificationPreferences.instantMatchFollowing` / `instantMatchCollege`,
+  migration 49). Each switch decides both the in-app alert and its push. They
+  ride the push preferences API as the categories `instantMatchFollowing` and
+  `instantMatchCollege`. The Android channel is `activity`.
+- **Foreground vs background:** the app ignores FCM while it is open
+  (`MeetifyyFirebaseMessagingService`), so a recipient sees either the island
+  or the tray notification, never both. The island is skipped while Instant
+  Match is open, or while the recipient is searching or answering a match.
+- Tapping either one opens the Instant Match sheet (push intent
+  `{ t: 'instantMatch' }`). Builds that do not know the intent simply open the
+  app.
+
+### Background search (owner decision 2026-11-28)
+
+A search keeps working while the app is in the background, and ends only
+when the app process is gone.
+
+- **App:**
+  - While the status is searching, match found or waiting, the socket is held
+    through backgrounding (`RealtimeService.holdInBackground`, with no 30 s
+    release).
+  - The `BackgroundSearchService` foreground service (type `specialUse`) keeps
+    the process alive. It shows the ongoing "Instant Match · Searching for a
+    match…" notification, with **Stop searching**.
+  - The service has `stopWithTask`, so swiping the app away stops it.
+- **Server:**
+  - When a queued person's presence goes offline and stays offline for 60 s
+    (`ABANDON_SEARCH_AFTER_MS`), the search is cancelled
+    (`InstantMatchService.abandonIfGone`). The grace covers a lift or a Wi-Fi
+    handover.
+  - Coming back online re-tries matching for them at once.
+- **Match found while in the background:** a `push-im-found` push ("Match
+  found! … Tap to answer within Ns"). Its TTL is the time left, it is dropped
+  if the match is no longer answerable or they already accepted, and it is
+  gated only by the account-wide push switch. A direct request pushes only the
+  person asked.
+- **Reachability:** matching, the sweep and the roster skip anyone whose
+  presence reads offline, so nobody is proposed a person who cannot answer.
+  An unknown presence counts as here (fail open).
+
 ## 3. Smaller documented behaviours
 
 - **Community descriptions** are limited to 250 characters everywhere (create
