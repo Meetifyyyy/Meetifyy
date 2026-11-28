@@ -255,11 +255,18 @@ describe('Instant Match presence, background search and alerts', () => {
   describe('search alerts are triggered by a new search only', () => {
     it('a first join schedules an alert; changing the criteria does not', async () => {
       await service.joinQueue(joinDto('alice'));
+      const firstJoin = queued('alice')?.joinedAt.getTime();
+      // A criteria change moves joinedAt on (it always has); the alert keeps
+      // the first join's time, which the send-time check still accepts.
+      await new Promise((r) => setTimeout(r, 5));
       await service.joinQueue(joinDto('alice', 'coffee'));
 
       expect(alertsStarted).toHaveLength(1);
       expect(alertsStarted[0][0]).toBe('alice');
-      expect(alertsStarted[0][1]).toBe(queued('alice')?.joinedAt.getTime());
+      expect(alertsStarted[0][1]).toBe(firstJoin);
+      expect(queued('alice')?.joinedAt.getTime()).toBeGreaterThan(
+        firstJoin ?? Infinity,
+      );
     });
 
     it('a join after the previous search expired is a new search', async () => {
