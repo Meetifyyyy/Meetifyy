@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/config/app_config.dart';
+import 'package:meetifyy/shared/covers/profile_covers.dart';
 import 'package:meetifyy/shared/share/story/instagram_stories.dart';
 import 'package:meetifyy/shared/share/story/instagram_story_panel.dart';
 import 'package:meetifyy/shared/share/story/story_model.dart';
@@ -36,7 +37,7 @@ void main() {
       expect((six.layout, six.images.length, six.more), (CollageLayout.grid, 4, 2));
     });
 
-    test('a post: videos left out, text tidied, reactions as words', () {
+    test('a post: videos kept as posters, text tidied, reactions as words', () {
       final story = PostStory.of(
         const Post(
           id: 'p1',
@@ -47,13 +48,18 @@ void main() {
           commentCount: 1,
           media: [
             PostMediaItem(rawSrc: 'posts/a.webp', type: 'image'),
-            PostMediaItem(rawSrc: 'posts/b.mp4', type: 'video'),
+            PostMediaItem(rawSrc: 'posts/b.mp4', type: 'video', poster: 'posts/b_poster.webp'),
           ],
         ),
         url: 'https://meetifyy.app/post/p1',
       );
       expect(story.text, 'Football\n\nat 7');
-      expect(story.collage.images.map((i) => i.ref), ['posts/a.webp']);
+      expect(story.collage.images.map((i) => (i.ref, i.kind)), [
+        ('posts/a.webp', StoryImageKind.post),
+        ('posts/b.mp4', StoryImageKind.video),
+      ]);
+      expect(story.collage.images.last.poster, 'posts/b_poster.webp');
+      expect(story.images.first, storyLogo, reason: 'the Meetifyy mark is drawn in the corner');
       expect(story.stats, '3 likes · 1 comment');
     });
 
@@ -78,11 +84,50 @@ void main() {
       expect(voted.votesLabel, '4 votes');
     });
 
-    test('covers: an upload, a gradient, or empty (old platform defaults count as empty)', () {
+    test('covers: an upload, a preset or CSS cover, or empty (old platform defaults count as empty)', () {
       expect(StoryCover.describe('covers/x.webp', StoryImageKind.cover).image?.ref, 'covers/x.webp');
-      expect(StoryCover.describe('linear-gradient(135deg, #f00, #00f)', StoryImageKind.cover).gradient, isNotNull);
+      expect(StoryCover.describe('linear-gradient(135deg, #f00, #00f)', StoryImageKind.cover).css, isNotNull);
+      // A layered preset (Orbit starts with radial-gradient circles) is the
+      // profile screen's design, not a flat gradient.
+      final orbit = coverPatterns.first.css;
+      expect(StoryCover.describe(orbit, StoryImageKind.cover).css, orbit);
       final legacy = StoryCover.describe('/api/media/defaults/cover.webp', StoryImageKind.cover);
-      expect((legacy.image, legacy.gradient), (null, null));
+      expect((legacy.image, legacy.css), (null, null));
+    });
+
+    test('a line that only repeats what the card shows is left out', () {
+      // A composer poll: its question is the post text.
+      final poll = PostStory.of(
+        const Post(
+          id: 'p',
+          authorId: 'u1',
+          author: author,
+          text: 'have you watched this one?',
+          poll: PostPoll(question: 'Have you watched this one', options: [PollOption(id: 'a', text: 'yup')]),
+        ),
+        url: 'u',
+      );
+      expect(poll.text, 'have you watched this one?');
+      expect(poll.poll!.question, '');
+      // A question the text does not say stays; so does one with no text.
+      expect(StoryPoll.of(const PostPoll(question: 'When?', options: []), text: 'Football').question, 'When?');
+      expect(StoryPoll.of(const PostPoll(question: 'When?', options: []), text: 'Plans\nWhen?').question, '');
+      expect(StoryPoll.of(const PostPoll(question: 'When?', options: [])).question, 'When?');
+
+      // A name that is the username: no "@sp1" under "sp1".
+      final bare = IdentityStory.profile(const UserProfile(id: 'u', username: 'sp1'), url: 'u');
+      expect((bare.name, bare.subtitle), ('sp1', ''));
+      final named = IdentityStory.profile(const UserProfile(id: 'u', username: 'sp1', displayName: 'Somya'), url: 'u');
+      expect(named.subtitle, '@sp1');
+
+      final community = IdentityStory.community(
+        CommunitySummary.fromJson(const {'id': 'c', 'name': 'Chess Club', 'description': 'chess club.'}),
+        url: 'u',
+      );
+      expect(community.description, '');
+
+      final activity = ActivityStory.of(url: 'u', id: 'a', title: 'Main ground', location: 'main ground');
+      expect(activity.location, '');
     });
 
     test('an activity: "Mon D • time", the calendar tile, the default cover when it has none', () {
@@ -126,12 +171,34 @@ void main() {
               ActivityStory.of(url: 'https://meetifyy.app/crew/a1', id: 'a1', title: 'Football', location: 'Ground'),
               images,
             ),
+            // A video whose poster did not load still gets its tile.
+            await renderStoryCard(
+              PostStory.of(
+                const Post(
+                  id: 'v',
+                  authorId: 'u1',
+                  author: author,
+                  text: 'Hi',
+                  media: [PostMediaItem(rawSrc: 'posts/v.mp4', type: 'video')],
+                ),
+                url: 'https://meetifyy.app/post/v',
+              ),
+              images,
+            ),
+            await renderStoryCard(
+              IdentityStory.profile(
+                UserProfile(id: 'u1', username: 'ananya', cover: coverPatterns.first.css),
+                url: 'https://meetifyy.app/profile/ananya',
+              ),
+              images,
+            ),
           ]);
       for (final card in cards!) {
         expect(isPng(card.png), isTrue);
         expect(card.width, 1200);
       }
       expect(cards[1].height, greaterThan(cards[0].height), reason: 'more text, a taller card');
+      expect(cards[4].height, greaterThan(cards[0].height), reason: 'the video tile is drawn');
     });
 
     test('text wraps by width, keeps paragraphs and ends cut text with an ellipsis', () {
@@ -183,9 +250,11 @@ void main() {
         ),
       );
       expect(find.text('Generating story…'), findsOneWidget);
-      // Drawing and encoding are real work: let them finish.
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await tester.pump();
+      // Loading the mark, drawing and encoding are real work: let them finish.
+      for (var i = 0; i < 40 && find.text('Generating story…').evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
       instagram.done = () => done;
       return instagram;
     }

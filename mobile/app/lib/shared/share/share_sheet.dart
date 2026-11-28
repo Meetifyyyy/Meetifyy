@@ -439,20 +439,25 @@ class _ShareSheetBodyState extends State<ShareSheetBody> {
     final destinations = link == null
         ? null
         : ShareDestinationsRow(
-            destinations: [
-              // App: Instagram Story leads the share row and opens in place.
-              if (showStory)
-                ShareDestination(
-                  id: 'instagram-story',
-                  label: 'Story',
-                  icon: MeetifyyIcons.instagram,
-                  onTap: () async {
-                    setState(() => _storyView = true);
-                    return null;
-                  },
-                ),
-              ...buildShareDestinations(context, link: link, title: title, text: text),
-            ],
+            destinations: () {
+              final others = buildShareDestinations(context, link: link, title: title, text: text);
+              // App: Instagram Story is second, after Copy link, and opens in
+              // place.
+              return [
+                ...others.take(1),
+                if (showStory)
+                  ShareDestination(
+                    id: 'instagram-story',
+                    label: 'Story',
+                    icon: MeetifyyIcons.instagram,
+                    onTap: () async {
+                      setState(() => _storyView = true);
+                      return null;
+                    },
+                  ),
+                ...others.skip(1),
+              ];
+            }(),
           );
     final buildChats = ShareChatsSectionScope.maybeOf(context);
     final shareMsgText = link == null

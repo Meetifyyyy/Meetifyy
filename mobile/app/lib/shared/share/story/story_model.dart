@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../../covers/profile_covers.dart';
 import '../../widgets/activity_cover.dart';
 
 /// What an Instagram Story card SHOWS, decided without drawing anything
@@ -21,21 +22,52 @@ const _maxPollOptions = 4;
 
 /// Where a picture comes from, which decides how it is fetched (the same
 /// source chains the screens use).
-enum StoryImageKind { avatar, community, post, cover, communityCover, preset }
+enum StoryImageKind { avatar, community, post, video, cover, communityCover, preset, asset }
 
 /// One picture a card may draw.
+///
+/// A [StoryImageKind.video] is the video's poster: [ref] is the video, and
+/// [poster] its explicit poster when the post has one (the derived
+/// `_thumb.webp` is tried too, as in the feed). [aspect] (width / height) sizes
+/// a tile whose poster did not load.
 @immutable
 class StoryImage {
-  const StoryImage(this.ref, this.kind);
+  const StoryImage(this.ref, this.kind, {this.poster, this.aspect});
 
   final String ref;
   final StoryImageKind kind;
+  final String? poster;
+  final double? aspect;
+
+  bool get isVideo => kind == StoryImageKind.video;
 
   @override
-  bool operator ==(Object other) => other is StoryImage && other.ref == ref && other.kind == kind;
+  bool operator ==(Object other) =>
+      other is StoryImage && other.ref == ref && other.kind == kind && other.poster == poster;
 
   @override
-  int get hashCode => Object.hash(ref, kind);
+  int get hashCode => Object.hash(ref, kind, poster);
+}
+
+/// The Meetifyy mark in the post card's corner.
+const storyLogo = StoryImage('assets/images/brand/logo_mark.png', StoryImageKind.asset);
+
+/// Lower-case words with spacing and trailing punctuation ignored.
+String _normalise(String value) =>
+    value.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'[\s.?!:;,…]+$'), '').trim();
+
+/// True when [line] would only repeat what the card already shows: it is
+/// empty, or reads the same as one of [shown] or as one of their lines. A poll
+/// made in the composer uses the post text as its question, so without this
+/// the card printed the same sentence twice.
+bool repeatsShown(String line, List<String> shown) {
+  final l = _normalise(line);
+  if (l.isEmpty) return true;
+  for (final text in shown) {
+    if (_normalise(text) == l) return true;
+    if (text.split('\n').any((part) => _normalise(part) == l)) return true;
+  }
+  return false;
 }
 
 /// "12", "1.2K", "12.4K", "3.1M".
@@ -90,13 +122,14 @@ class StoryPollOption {
 class StoryPoll {
   const StoryPoll({required this.question, required this.options, required this.hiddenOptions, required this.votesLabel});
 
-  factory StoryPoll.of(PostPoll poll) {
+  /// [text] is the post text the card already shows above the poll.
+  factory StoryPoll.of(PostPoll poll, {String text = ''}) {
     final total = poll.totalVotes;
     final shown = poll.options.take(_maxPollOptions).toList();
     final leader = total > 0 ? poll.options.map((o) => o.votes).fold<int>(0, (a, b) => b > a ? b : a) : -1;
     return StoryPoll(
       // Only when it says something the post text does not already say.
-      question: poll.question.isNotEmpty && poll.question != 'Poll' ? poll.question : '',
+      question: poll.question != 'Poll' && !repeatsShown(poll.question, [text]) ? poll.question.trim() : '',
       options: [
         for (final o in shown)
           StoryPollOption(o.text, total > 0 ? (o.votes / total * 100).round() : null, total > 0 && o.votes == leader),
@@ -112,27 +145,27 @@ class StoryPoll {
   final String votesLabel;
 }
 
-/// A cover: an uploaded picture, a CSS gradient (drawn from its colour
-/// stops), or nothing.
+/// A cover: an uploaded picture, a preset or CSS cover (painted by the same
+/// code as the profile screen, `paintCssCover`), or nothing.
 @immutable
 class StoryCover {
   const StoryCover.empty()
       : image = null,
-        gradient = null;
-  const StoryCover.image(StoryImage this.image) : gradient = null;
-  const StoryCover.gradient(String this.gradient) : image = null;
+        css = null;
+  const StoryCover.image(StoryImage this.image) : css = null;
+  const StoryCover.css(String this.css) : image = null;
 
   /// `describeCover`: the old platform-default keys point at deleted objects
   /// and count as empty.
   factory StoryCover.describe(String? raw, StoryImageKind kind) {
     final value = raw?.trim() ?? '';
-    if (value.isEmpty || value.contains('/api/media/defaults/')) return const StoryCover.empty();
-    if (RegExp(r'^(linear|radial|conic)-gradient').hasMatch(value)) return StoryCover.gradient(value);
+    if (value.isEmpty || isLegacyDefaultCover(value)) return const StoryCover.empty();
+    if (isCssCover(value) || matchCoverDesign(value) != null) return StoryCover.css(value);
     return StoryCover.image(StoryImage(value, kind));
   }
 
   final StoryImage? image;
-  final String? gradient;
+  final String? css;
 }
 
 /// The card model the renderer draws.
@@ -161,19 +194,24 @@ class PostStory extends StoryModel {
   });
 
   factory PostStory.of(Post post, {required String url}) {
+    // In the post's order; a video shows as its poster with a play badge.
     final pictures = [
       for (final m in post.media)
-        if (!_isVideo(m) && m.url.trim().isNotEmpty) StoryImage(m.url.trim(), StoryImageKind.post),
+        if (m.url.trim().isNotEmpty)
+          _isVideo(m)
+              ? StoryImage(m.url.trim(), StoryImageKind.video, poster: m.thumbnailUrl?.trim(), aspect: m.declaredAspect)
+              : StoryImage(m.url.trim(), StoryImageKind.post, aspect: m.declaredAspect),
     ];
     final avatar = post.author.avatar?.trim();
+    final text = post.text.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
     return PostStory(
       url: url,
       authorName: post.author.shownName.isNotEmpty ? post.author.shownName : 'Someone',
       authorUsername: post.author.username,
       authorAvatar: avatar == null || avatar.isEmpty ? null : StoryImage(avatar, StoryImageKind.avatar),
-      text: post.text.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim(),
+      text: text,
       collage: StoryCollage.of(pictures),
-      poll: post.poll == null ? null : StoryPoll.of(post.poll!),
+      poll: post.poll == null ? null : StoryPoll.of(post.poll!, text: text),
       // The footer carries the post's reactions, not its age: a story is
       // seen for a day, and "3h ago" would be wrong within the hour.
       stats: '${countLabel(post.likeCount, 'like', 'likes')} · ${countLabel(post.commentCount, 'comment', 'comments')}',
@@ -189,7 +227,7 @@ class PostStory extends StoryModel {
   final String stats;
 
   @override
-  List<StoryImage> get images => [?authorAvatar, ...collage.images];
+  List<StoryImage> get images => [storyLogo, ?authorAvatar, ...collage.images];
 }
 
 /// A profile or a community: cover, avatar, name and one or two lines.
@@ -208,10 +246,13 @@ class IdentityStory extends StoryModel {
 
   factory IdentityStory.profile(UserProfile profile, {required String url}) {
     final avatar = profile.avatar?.trim();
+    final name = profile.shownName.isNotEmpty ? profile.shownName : profile.username;
     return IdentityStory(
       url: url,
-      name: profile.shownName,
-      subtitle: profile.username.isEmpty ? '' : '@${profile.username}',
+      name: name,
+      // "sp1" over "@sp1" says it twice: a name that is the username stands
+      // alone.
+      subtitle: profile.username.isEmpty || repeatsShown(profile.username, [name]) ? '' : '@${profile.username}',
       avatar: avatar == null || avatar.isEmpty ? null : StoryImage(avatar, StoryImageKind.avatar),
       cover: StoryCover.describe(profile.cover, StoryImageKind.cover),
     );
@@ -219,15 +260,17 @@ class IdentityStory extends StoryModel {
 
   factory IdentityStory.community(CommunitySummary community, {required String url}) {
     final avatar = community.avatar?.trim();
+    final name = community.name.isNotEmpty ? community.name : 'Community';
+    final description = (community.description ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
     return IdentityStory(
       url: url,
-      name: community.name.isNotEmpty ? community.name : 'Community',
+      name: name,
       subtitle: '${compactCount(community.memberCount)} ${community.memberCount == 1 ? 'member' : 'members'}',
       avatar: avatar == null || avatar.isEmpty ? null : StoryImage(avatar, StoryImageKind.community),
       avatarColor: community.color,
       // Communities use a rounded square, like their avatar in the app.
       squareAvatar: true,
-      description: (community.description ?? '').replaceAll(RegExp(r'\s+'), ' ').trim(),
+      description: repeatsShown(description, [name]) ? '' : description,
       cover: StoryCover.describe(community.coverImage, StoryImageKind.communityCover),
     );
   }
@@ -278,7 +321,7 @@ class ActivityStory extends StoryModel {
       url: url,
       title: title,
       meta: [dayLabel, if (time.isNotEmpty) time else 'TBD'].where((s) => s.isNotEmpty).join(' • '),
-      location: (location ?? '').trim(),
+      location: repeatsShown(location ?? '', [title]) ? '' : location!.trim(),
       month: months[day.month - 1].toUpperCase(),
       day: '${day.day}',
       // The same deterministic fallback the chat card shows.

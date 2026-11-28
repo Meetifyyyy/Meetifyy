@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../covers/profile_covers.dart';
 import 'story_model.dart';
 
 /// Draws a [StoryModel] into the Instagram sticker: a transparent PNG whose
@@ -30,10 +31,10 @@ const _surface = Color(0xFFFFFFFF);
 const _soft = Color(0xFFF1F5F9);
 const _bandFill = Color(0xFFEEF3FF);
 
-const double _nameSize = 40;
-const double _handleSize = 32;
-const double _bodySize = 40;
-const double _metaSize = 30;
+const double _nameSize = 48;
+const double _handleSize = 38;
+const double _bodySize = 50;
+const double _metaSize = 34;
 const double _gap = 32;
 const double _statRow = 44;
 const double _edge = 36;
@@ -246,61 +247,6 @@ Color _colorOr(String? css, Color fallback) {
   return Color(int.parse('FF$full', radix: 16));
 }
 
-/// A CSS gradient as a linear shader over [rect]: the angle and stops of a
-/// linear one, the colours of a radial or conic one (canvas could not draw
-/// those faithfully either). Null when no colour can be read.
-Paint? _cssGradient(String css, Rect rect) {
-  final stopRe = RegExp(r'(#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\))\s*(-?\d+(?:\.\d+)?%)?');
-  final colors = <Color>[];
-  final at = <double?>[];
-  for (final m in stopRe.allMatches(css)) {
-    final c = _parseColor(m[1]!);
-    if (c == null) continue;
-    colors.add(c);
-    at.add(m[2] == null ? null : double.parse(m[2]!.replaceAll('%', '')) / 100);
-  }
-  if (colors.isEmpty) return null;
-  if (colors.length == 1) return Paint()..color = colors.first;
-  final angle = RegExp(r'^linear-gradient\(\s*(-?\d+(?:\.\d+)?)deg', caseSensitive: false).firstMatch(css);
-  final to = RegExp(r'^linear-gradient\(\s*to\s+(top|bottom|left|right)', caseSensitive: false).firstMatch(css);
-  const byKeyword = {'top': 0.0, 'right': 90.0, 'bottom': 180.0, 'left': 270.0};
-  final deg = angle != null
-      ? double.parse(angle[1]!)
-      : to != null
-          ? byKeyword[to[1]!.toLowerCase()]!
-          : css.startsWith('linear')
-              ? 180.0
-              : 135.0;
-  final rad = deg * math.pi / 180;
-  final dx = math.sin(rad);
-  final dy = -math.cos(rad);
-  final half = ((rect.width * dx).abs() + (rect.height * dy).abs()) / 2;
-  final c = rect.center;
-  final stops = [for (var i = 0; i < colors.length; i++) (at[i] ?? i / (colors.length - 1)).clamp(0.0, 1.0)];
-  return Paint()
-    ..shader = ui.Gradient.linear(
-      Offset(c.dx - dx * half, c.dy - dy * half),
-      Offset(c.dx + dx * half, c.dy + dy * half),
-      colors,
-      stops,
-    );
-}
-
-Color? _parseColor(String raw) {
-  if (raw.startsWith('#')) {
-    var hex = raw.substring(1);
-    if (hex.length == 3 || hex.length == 4) hex = hex.split('').map((c) => '$c$c').join();
-    if (hex.length == 6) hex = 'FF$hex';
-    if (hex.length == 8 && raw.length == 9) hex = '${hex.substring(6)}${hex.substring(0, 6)}';
-    final v = int.tryParse(hex, radix: 16);
-    return v == null ? null : Color(v);
-  }
-  final nums = RegExp(r'-?\d+(?:\.\d+)?').allMatches(raw).map((m) => double.parse(m[0]!)).toList();
-  if (nums.length < 3) return null;
-  final a = nums.length > 3 ? nums[3].clamp(0.0, 1.0) : 1.0;
-  return Color.fromRGBO(nums[0].round().clamp(0, 255), nums[1].round().clamp(0, 255), nums[2].round().clamp(0, 255), a);
-}
-
 /// `meetifyy.app`: the host of the link, printed not linked.
 String _siteLabel(String url) {
   final host = Uri.tryParse(url)?.host ?? '';
@@ -317,11 +263,11 @@ void _footer(Canvas canvas, String url, double cy, {String? stats, double left =
   _text(canvas, _siteLabel(url), style, right, baseline, align: _Align.right);
 }
 
-/// Initial-on-colour, the app's fallback for a missing avatar.
-void _avatar(Canvas canvas, ui.Image? image, Offset c, double d, String name, [Color color = _brand]) {
+/// A person's avatar, or the app's default glyph (blue disc, white head and
+/// shoulders) when they have none or it did not load, as `UserAvatar` shows.
+void _avatar(Canvas canvas, ui.Image? image, Offset c, double d) {
   if (image != null) return _circleImage(canvas, image, c, d);
-  canvas.drawCircle(c, d / 2, Paint()..color = color);
-  _initial(canvas, name, c, d);
+  paintDefaultAvatarGlyph(canvas, Rect.fromCircle(center: c, radius: d / 2));
 }
 
 void _initial(Canvas canvas, String name, Offset c, double d) {
@@ -331,32 +277,49 @@ void _initial(Canvas canvas, String name, Offset c, double d) {
       align: _Align.center, base: _Base.middle);
 }
 
+/// Where the artwork sits in `logo_mark.png` (512 px square, transparent
+/// padding around it), measured from its alpha channel.
+const _logoArt = Rect.fromLTRB(159, 168, 354, 344);
+
 // ── Post ──────────────────────────────────────────────────────────────────
 
 _Layout _postLayout(PostStory model, Map<StoryImage, ui.Image> images) {
   final steps = <void Function(Canvas)>[];
   var y = _edge;
-  const avatarD = 96.0;
+  const avatarD = 116.0;
   const x0 = _edge;
   const w = _w - _edge * 2;
   final headerY = y;
   const textX = _edge + avatarD + 24;
-  const textW = _w - _edge - textX;
+  // The Meetifyy mark sits in the top-right corner, right-aligned with the
+  // content and centred on the avatar.
+  const logoH = 64.0;
+  const logoW = logoH * (354 - 159) / (344 - 168);
+  const textW = _w - _edge - logoW - 28 - textX;
   steps.add((canvas) {
-    _avatar(canvas, images[model.authorAvatar], Offset(_edge + avatarD / 2, headerY + avatarD / 2), avatarD, model.authorName);
+    _avatar(canvas, images[model.authorAvatar], Offset(_edge + avatarD / 2, headerY + avatarD / 2), avatarD);
+    final logo = images[storyLogo];
+    if (logo != null) {
+      // Only the artwork is drawn: the asset pads it with empty space.
+      final k = logo.width / 512;
+      final src = Rect.fromLTRB(_logoArt.left * k, _logoArt.top * k, _logoArt.right * k, _logoArt.bottom * k);
+      final dst = Rect.fromLTWH(_w - _edge - logoW, headerY + (avatarD - logoH) / 2, logoW, logoH);
+      canvas.drawImageRect(logo, src, dst, _imagePaint);
+    }
     final hasHandle = model.authorUsername.isNotEmpty;
     final nameStyle = _font(FontWeight.w700, _nameSize);
-    _text(canvas, ellipsizeStory(model.authorName, textW, nameStyle), nameStyle, textX, headerY + (hasHandle ? 44 : 62));
+    _text(canvas, ellipsizeStory(model.authorName, textW, nameStyle), nameStyle, textX, headerY + (hasHandle ? 52 : 76));
     if (hasHandle) {
       final handle = _font(FontWeight.w400, _handleSize, _muted);
-      _text(canvas, ellipsizeStory('@${model.authorUsername}', textW, handle), handle, textX, headerY + 84);
+      _text(canvas, ellipsizeStory('@${model.authorUsername}', textW, handle), handle, textX, headerY + 100);
     }
   });
   y += avatarD + _headerGap;
   if (model.text.isEmpty) y += 10;
 
-  // Pictures that loaded decide the collage; a broken one is dropped.
-  final loaded = model.collage.images.where(images.containsKey).toList();
+  // Pictures that loaded decide the collage; a broken photo is dropped, a
+  // video stays as a plain tile with its play badge.
+  final loaded = model.collage.images.where((i) => i.isVideo || images.containsKey(i)).toList();
   final collage = StoryCollage.of(loaded, moreBefore: model.collage.more);
   final hasMedia = collage.layout != null;
 
@@ -434,52 +397,87 @@ double _pollBlock(StoryPoll poll, double startY, List<void Function(Canvas)> ste
 
 double _collageBlock(StoryCollage collage, Map<StoryImage, ui.Image> images, double startY,
     List<void Function(Canvas)> steps, double x0, double w) {
-  const gap = 12.0;
-  const r = 44.0;
-  final tiles = <(StoryImage, Rect)>[];
+  // One rounded frame split by thin gaps, as the post's media grid: only the
+  // frame's outer corners are rounded.
+  const gap = 8.0;
+  const r = Radius.circular(40);
+  final tiles = <(StoryImage, Rect, BorderRadius)>[];
   double height;
   switch (collage.layout!) {
     case CollageLayout.single:
-      final img = images[collage.images[0]]!;
+      final only = collage.images[0];
+      final img = images[only];
+      final aspect = img != null ? img.width / img.height : (only.aspect ?? 16 / 9);
       // Between 16:9 landscape and 4:5 portrait; beyond, the centre is kept.
-      final ratio = (img.height / img.width).clamp(0.5625, 1.25);
+      final ratio = (1 / aspect).clamp(0.5625, 1.25);
       height = (w * ratio).roundToDouble();
-      tiles.add((collage.images[0], Rect.fromLTWH(x0, startY, w, height)));
+      tiles.add((only, Rect.fromLTWH(x0, startY, w, height), const BorderRadius.all(r)));
     case CollageLayout.pair:
       final tw = (w - gap) / 2;
       height = 540;
       tiles
-        ..add((collage.images[0], Rect.fromLTWH(x0, startY, tw, height)))
-        ..add((collage.images[1], Rect.fromLTWH(x0 + tw + gap, startY, tw, height)));
+        ..add((collage.images[0], Rect.fromLTWH(x0, startY, tw, height), const BorderRadius.horizontal(left: r)))
+        ..add((collage.images[1], Rect.fromLTWH(x0 + tw + gap, startY, tw, height), const BorderRadius.horizontal(right: r)));
     case CollageLayout.feature:
       final lw = ((w - gap) * 0.6).roundToDouble();
       final rw = w - gap - lw;
       height = 640;
       final rh = (height - gap) / 2;
       tiles
-        ..add((collage.images[0], Rect.fromLTWH(x0, startY, lw, height)))
-        ..add((collage.images[1], Rect.fromLTWH(x0 + lw + gap, startY, rw, rh)))
-        ..add((collage.images[2], Rect.fromLTWH(x0 + lw + gap, startY + rh + gap, rw, rh)));
+        ..add((collage.images[0], Rect.fromLTWH(x0, startY, lw, height), const BorderRadius.horizontal(left: r)))
+        ..add((collage.images[1], Rect.fromLTWH(x0 + lw + gap, startY, rw, rh), const BorderRadius.only(topRight: r)))
+        ..add((collage.images[2], Rect.fromLTWH(x0 + lw + gap, startY + rh + gap, rw, rh), const BorderRadius.only(bottomRight: r)));
     case CollageLayout.grid:
       final tw = (w - gap) / 2;
       const th = 400.0;
       height = th * 2 + gap;
+      const corners = [
+        BorderRadius.only(topLeft: r),
+        BorderRadius.only(topRight: r),
+        BorderRadius.only(bottomLeft: r),
+        BorderRadius.only(bottomRight: r),
+      ];
       for (var i = 0; i < collage.images.length; i++) {
-        tiles.add((collage.images[i], Rect.fromLTWH(x0 + (i % 2) * (tw + gap), startY + (i ~/ 2) * (th + gap), tw, th)));
+        tiles.add((
+          collage.images[i],
+          Rect.fromLTWH(x0 + (i % 2) * (tw + gap), startY + (i ~/ 2) * (th + gap), tw, th),
+          corners[i],
+        ));
       }
   }
   steps.add((canvas) {
     for (var i = 0; i < tiles.length; i++) {
-      final (ref, rect) = tiles[i];
-      _imageCover(canvas, images[ref]!, rect, r);
-      if (i == tiles.length - 1 && collage.more > 0) {
-        _fillRRect(canvas, rect, r, const Color.fromRGBO(15, 23, 42, 0.55));
+      final (ref, rect, radius) = tiles[i];
+      final img = images[ref];
+      if (img != null) {
+        _imageCover(canvas, img, rect, 0, radius);
+      } else {
+        // A video whose poster did not load.
+        canvas.drawRRect(radius.toRRect(rect), Paint()..color = const Color(0xFF1E293B));
+      }
+      final more = i == tiles.length - 1 && collage.more > 0;
+      if (more) {
+        canvas.drawRRect(radius.toRRect(rect), Paint()..color = const Color.fromRGBO(15, 23, 42, 0.55));
         _text(canvas, '+${collage.more}', _font(FontWeight.w700, 76, _surface), rect.center.dx, rect.center.dy,
             align: _Align.center, base: _Base.middle);
+      } else if (ref.isVideo) {
+        _playBadge(canvas, rect.center, math.min(132, rect.shortestSide * 0.36));
       }
     }
   });
   return startY + height;
+}
+
+/// The video's play badge: a dark translucent disc with a white triangle.
+void _playBadge(Canvas canvas, Offset c, double d) {
+  canvas.drawCircle(c, d / 2, Paint()..color = const Color.fromRGBO(15, 23, 42, 0.55));
+  final t = d * 0.34;
+  final path = Path()
+    ..moveTo(c.dx - t * 0.38, c.dy - t / 2)
+    ..lineTo(c.dx + t * 0.56, c.dy)
+    ..lineTo(c.dx - t * 0.38, c.dy + t / 2)
+    ..close();
+  canvas.drawPath(path, Paint()..color = _surface);
 }
 
 // ── Profile and community ─────────────────────────────────────────────────
@@ -500,8 +498,20 @@ _Layout _identityLayout(IdentityStory model, Map<StoryImage, ui.Image> images) {
     if (coverImage != null) {
       _imageCover(canvas, coverImage, coverRect, 0, coverRadius);
     } else {
-      final gradient = model.cover.gradient == null ? null : _cssGradient(model.cover.gradient!, coverRect);
-      canvas.drawRRect(coverRadius.toRRect(coverRect), gradient ?? (Paint()..color = const Color(0xFFE8EDF5)));
+      // A preset or CSS cover, painted by the profile screen's own code.
+      canvas
+        ..save()
+        ..clipRRect(coverRadius.toRRect(coverRect));
+      if (!paintCssCover(canvas, coverRect, model.cover.css)) {
+        // No cover: the app's light empty-cover gradient.
+        canvas.drawRect(
+          coverRect,
+          Paint()
+            ..shader = ui.Gradient.linear(
+                coverRect.topLeft, coverRect.bottomRight, const [Color(0xFFECF1F6), Color(0xFFC8D3DB)]),
+        );
+      }
+      canvas.restore();
     }
 
     final avatarImage = model.avatar == null ? null : images[model.avatar];
@@ -518,7 +528,7 @@ _Layout _identityLayout(IdentityStory model, Map<StoryImage, ui.Image> images) {
       return;
     }
     canvas.drawCircle(Offset(avatarCx, avatarCy), avatarD / 2 + ring, Paint()..color = _surface);
-    _avatar(canvas, avatarImage, Offset(avatarCx, avatarCy), avatarD, model.name, fill);
+    _avatar(canvas, avatarImage, Offset(avatarCx, avatarCy), avatarD);
   });
 
   const textX = _edge + avatarD + ring + 24;

@@ -312,12 +312,12 @@ void main() {
           ]) {
             expect(find.text(label), findsOneWidget);
           }
-          // The app's Instagram Story step leads the row (P12).
+          // The app's Instagram Story step is second: after Copy link,
+          // before WhatsApp.
           expect(find.text('Story'), findsOneWidget);
-          expect(
-            tester.getCenter(find.text('Story')).dx,
-            lessThan(tester.getCenter(find.text('Copy link')).dx),
-          );
+          final storyX = tester.getCenter(find.text('Story')).dx;
+          expect(storyX, greaterThan(tester.getCenter(find.text('Copy link')).dx));
+          expect(storyX, lessThan(tester.getCenter(find.text('WhatsApp')).dx));
           // The group is a rounded square, the people circles.
           expect(
             find.byWidgetPredicate(

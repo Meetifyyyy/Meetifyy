@@ -170,6 +170,27 @@ describe('SharedPostPreview Component', () => {
     expect(screen.queryByText('33%')).toBeNull();
   });
 
+  it('does not repeat the post text as the poll question', () => {
+    const post = {
+      id: 'post-poll-text',
+      authorName: 'Ishita Rao',
+      text: 'have you watched this one?',
+      poll: {
+        question: 'Have you watched this one',
+        options: [
+          { id: '1', text: 'yup', votes: 1 },
+          { id: '2', text: 'not', votes: 0 },
+        ],
+        totalVotes: 1,
+      },
+    };
+
+    renderWithRouter(<SharedPostPreview post={post} />);
+
+    expect(screen.getAllByText(/have you watched this one/i)).toHaveLength(1);
+    expect(screen.getByText('Poll')).toBeDefined();
+  });
+
   it("shows a poll's results once the viewer has voted in it", () => {
     const post = {
       id: 'post-poll-voted',

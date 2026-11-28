@@ -341,6 +341,26 @@ class CoverImage extends ConsumerWidget {
   }
 }
 
+/// Paints a preset or CSS [cover] into [rect] exactly as [CoverImage] shows
+/// it, for surfaces drawn on a canvas (the Instagram story card). False when
+/// [cover] is a photo or empty, which the caller draws itself.
+bool paintCssCover(Canvas canvas, Rect rect, String? cover) {
+  final design = matchCoverDesign(cover);
+  if (design != null) {
+    canvas
+      ..save()
+      ..translate(rect.left, rect.top);
+    _CoverDesignPainter(design)._paintRaw(canvas, rect.size);
+    canvas.restore();
+    return true;
+  }
+  if (isCssCover(cover)) {
+    canvas.drawRect(rect, Paint()..shader = _parseFallbackGradient(cover!).createShader(rect));
+    return true;
+  }
+  return false;
+}
+
 LinearGradient _parseFallbackGradient(String css) {
   final hexRegex = RegExp(r'#([0-9a-fA-F]{6})');
   final found = [

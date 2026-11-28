@@ -338,7 +338,14 @@ export function SharedPostPreview({ post, isLoading = false, isMe = false }) {
     );
   };
 
-  const pollQuestionText = pollData ? (typeof pollData.question === 'string' ? pollData.question : getOptionText(pollData.question) || 'Poll') : '';
+  const rawPollQuestion = pollData ? (typeof pollData.question === 'string' ? pollData.question : getOptionText(pollData.question) || 'Poll') : '';
+  // A poll made in the composer uses the post text as its question; the text
+  // is already shown above, so the header then just says "Poll".
+  const sameWords = (a, b) => {
+    const norm = (v) => String(v || '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.?!:;,…]+$/u, '').trim();
+    return norm(a) !== '' && norm(a) === norm(b);
+  };
+  const pollQuestionText = sameWords(rawPollQuestion, contentText) ? 'Poll' : rawPollQuestion;
 
   return (
     <div

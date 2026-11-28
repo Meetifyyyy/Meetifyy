@@ -246,19 +246,24 @@ class _GlyphPainter extends CustomPainter {
   }();
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.shortestSide / 24;
-    canvas
-      ..save()
-      ..scale(scale)
-      ..drawCircle(const Offset(12, 12), 12, Paint()..color = const Color(0xFF1D68F7))
-      ..drawCircle(const Offset(12, 8.5), 2.5, Paint()..color = const Color(0xFFFFFFFF))
-      ..drawPath(_body, Paint()..color = const Color(0xFFFFFFFF))
-      ..restore();
-  }
+  void paint(Canvas canvas, Size size) => paintDefaultAvatarGlyph(canvas, Offset.zero & size);
 
   @override
   bool shouldRepaint(_GlyphPainter old) => false;
+}
+
+/// Paints [DefaultAvatarGlyph] into the square of [rect]'s shortest side,
+/// for surfaces drawn on a canvas (the Instagram story card).
+void paintDefaultAvatarGlyph(Canvas canvas, Rect rect) {
+  final scale = rect.shortestSide / 24;
+  canvas
+    ..save()
+    ..translate(rect.left, rect.top)
+    ..scale(scale)
+    ..drawCircle(const Offset(12, 12), 12, Paint()..color = const Color(0xFF1D68F7))
+    ..drawCircle(const Offset(12, 8.5), 2.5, Paint()..color = const Color(0xFFFFFFFF))
+    ..drawPath(_GlyphPainter._body, Paint()..color = const Color(0xFFFFFFFF))
+    ..restore();
 }
 
 class _Proxy extends PathProxy {
