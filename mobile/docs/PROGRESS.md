@@ -359,7 +359,7 @@ with the phone's fonts, screen and density.
 | Instant Match stuck on "Reconnecting" (D-111) | Fixed 2026-11-28 | Root cause seen on the I2208: the dev API logged the socket connected while the sheet said "Reconnecting". New interop test against the real Socket.IO server (`connectionChanges` reports connect and drop, never the upgrade); Instant Match widget test replays connect → upgrade → drop → reconnect and a sub-grace blip, and fails with the old flag logic. |
 | Match popup layout and speech bubble | Fixed 2026-11-28 | "Match found": the mascot stands left of the ring (it sat on the avatar, pinned to the left of a ring-wide box), sized to the free space; ring 140 → 126 px, about 4 px clear of the photo. "You're matched": 18 px gaps so the platform clears both faces. Widget test checks neither overlaps and fails on the old layout. The speech bubble resizes with `AnimatedSize` in step with the cross-fade instead of snapping when the old line is removed. |
 | Passed people stay on "searching now" | Fixed 2026-11-28 (backend + both apps) | See the root DECISIONS_AND_GUIDELINES.md product row. The app shows the 409 cooldown as a notice, not an error. |
-| Instant Match alerts + background search (D-112) | Implemented 2026-11-28; tests green; device E2E pending | Backend E-13 (`docs/private/backend-optimization/E13_INSTANT_MATCH_ALERTS_RESEARCH.md`); Flutter keeper/realtime/intent/island tests |
+| Instant Match alerts + background search (D-112) | Implemented 2026-11-28; CI green; not deployed and no device E2E yet (dev Azure credit expired) | Backend E-13 (`docs/private/backend-optimization/E13_INSTANT_MATCH_ALERTS_RESEARCH.md`); Flutter keeper/realtime/intent/island tests |
 
 ## Placeholders in use
 
