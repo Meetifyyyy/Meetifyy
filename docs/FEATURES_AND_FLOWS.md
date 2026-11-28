@@ -631,10 +631,10 @@ queue:join (a NEW search, not a criteria change or a re-queue)
 
 - **No notification row.** The alert is true only while the search lasts.
 - **Duplicates:**
-  - one alert per searcher per 30 minutes;
-  - the same person reaches the same follower at most every 6 hours;
-  - one college alert per recipient every 4 hours;
-  - one alert of either kind per recipient every 20 minutes;
+  - one alert per searcher per 5 minutes;
+  - the same person reaches the same follower at most every 30 minutes;
+  - one college alert per recipient every hour;
+  - one alert of either kind per recipient every 5 minutes;
   - the push job id and its per-device "sent" marker are keyed on the search;
   - one collapse key on the device (a newer alert replaces an older one);
   - TTL 5 minutes.

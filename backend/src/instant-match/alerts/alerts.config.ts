@@ -15,13 +15,13 @@ export const ALERTS = {
 
   /** A searcher alerts others at most once in this long, however often they
    *  cancel and search again. */
-  searcherCooldownSecs: 30 * 60,
+  searcherCooldownSecs: 5 * 60,
   /** The same person's searches reach the same follower at most this often. */
-  pairCooldownSecs: 6 * 60 * 60,
+  pairCooldownSecs: 30 * 60,
   /** At most one anonymous college alert per recipient in this long. */
-  collegeCooldownSecs: 4 * 60 * 60,
+  collegeCooldownSecs: 60 * 60,
   /** At most one alert of either kind per recipient in this long. */
-  anyCooldownSecs: 20 * 60,
+  anyCooldownSecs: 5 * 60,
 
   /** Followers read per alert, most recently active first. */
   followerLimit: 500,
