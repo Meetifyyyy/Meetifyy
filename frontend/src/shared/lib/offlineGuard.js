@@ -25,6 +25,7 @@
 import { isOnline } from './networkStatus';
 import { isNetworkLevelFailure } from '../utils/networkErrors';
 import { showToast } from '../utils/toast';
+import { CONTENT_BLOCKED_MESSAGE, isContentBlocked } from './contentBlocked';
 
 const MESSAGES = {
   post: "You're offline. Your post is saved as a draft; post it when you're back online.",
@@ -84,6 +85,7 @@ export function isOfflineError(err) {
  */
 export function submitErrorMessage(err, fallback = 'Something went wrong. Try again.') {
   if (isOfflineError(err)) return err.message;
+  if (isContentBlocked(err)) return CONTENT_BLOCKED_MESSAGE;
   if (isNetworkLevelFailure(err)) {
     return isOnline()
       ? "Couldn't reach Meetifyy. What you wrote is kept; try again."

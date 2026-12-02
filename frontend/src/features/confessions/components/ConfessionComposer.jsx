@@ -6,6 +6,7 @@ import { useSheetDrag, useScrimGutter } from '@shared/components/DragSheet/DragS
 import { useQueryClient } from '@tanstack/react-query';
 import { CONFESSION_KEYS, useCreateConfession } from '@shared/hooks/useConfessions';
 import { showToast } from '@shared/utils/toast';
+import { CONTENT_BLOCKED_CODE, CONTENT_BLOCKED_MESSAGE } from '@shared/lib/contentBlocked';
 import { Send, X } from '@shared/components/icons';
 import HandleMark from './HandleMark';
 import styles from './Confessions.module.css';
@@ -164,6 +165,7 @@ export default function ConfessionComposer({ open, onClose }) {
         showToast('Already posted', 'success');
         close();
       }
+      else if (code === CONTENT_BLOCKED_CODE) setError(CONTENT_BLOCKED_MESSAGE);
       else if (code === 'content_invalid') setError(`Confessions need ${CONFESSION_MIN}–${CONFESSION_MAX} characters.`);
       else if (code === 'confession_profile_required') {
         // The cached profile is stale (the account's was removed elsewhere):

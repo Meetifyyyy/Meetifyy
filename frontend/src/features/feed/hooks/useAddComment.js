@@ -6,6 +6,7 @@ import { isPostListQuery } from '../utils/postCache';
 import { createSubmissionKey } from '@shared/lib/idempotencyKey';
 import { useGuardedMutation } from '@shared/hooks/useGuardedMutation';
 import { submitErrorMessage } from '@shared/lib/offlineGuard';
+import { CONTENT_BLOCKED_MESSAGE, CONTENT_BLOCKED_TOAST, isContentBlocked } from '@shared/lib/contentBlocked';
 import { isNetworkLevelFailure } from '@shared/utils/networkErrors';
 
 // Monotonic, so two comments posted inside the same millisecond cannot collide
@@ -120,6 +121,12 @@ export function useAddComment() {
       queryClient.setQueriesData({ predicate: isPostListQuery }, bumpCommentCount(context?.postId, -1));
       // A request that never got a response says the draft is kept; the resend
       // is safe, it carries the same idempotency key.
+      // A moderation refusal says why (the draft comes back for an edit, see
+      // PostView); anything else keeps its own wording.
+      if (isContentBlocked(err)) {
+        showToast(CONTENT_BLOCKED_MESSAGE, 'error', CONTENT_BLOCKED_TOAST);
+        return;
+      }
       showToast(
         validationMessage(err) || (isNetworkLevelFailure(err) ? submitErrorMessage(err) : "Couldn't post comment"),
         'error',

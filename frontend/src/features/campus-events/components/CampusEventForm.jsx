@@ -16,6 +16,7 @@ import {
 import { showToast } from '@shared/utils/toast';
 import { createSubmissionKey } from '@shared/lib/idempotencyKey';
 import { blockIfOffline, offlineMessage, submitErrorMessage } from '@shared/lib/offlineGuard';
+import { showErrorToast } from '@shared/lib/contentBlocked';
 import { useCreateCampusEvent, useUpdateCampusEvent, usePublishCampusEvent } from '@shared/hooks/useCampusEvents';
 import { toLocalDate, toLocalTime, combineDateTime, isSafeRegistrationUrl } from '../utils/formatEvent';
 import {
@@ -453,7 +454,7 @@ export default function CampusEventForm({ event = null, onClose, onSaved }) {
     } catch (err) {
       const errMsg = submitErrorMessage(err, "Couldn't save event");
       setError(errMsg);
-      showToast(errMsg, 'error');
+      showErrorToast(errMsg, err);
     }
   };
 

@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({ addComment: vi.fn() }));
 vi.mock('@shared/api/apiClient', () => ({ postsApi: api }));
 vi.mock('@shared/utils/toast', () => ({ showToast: vi.fn() }));
 
+import { showToast } from '@shared/utils/toast';
+import { CONTENT_BLOCKED_MESSAGE } from '@shared/lib/contentBlocked';
 import { useAddComment } from '../useAddComment';
 
 const setup = () => {
@@ -21,6 +23,7 @@ const vars = { postId: 'p1', text: 'hello', parentId: null, mentions: [] };
 afterEach(() => {
   cleanup();
   api.addComment.mockReset();
+  vi.mocked(showToast).mockClear();
 });
 
 it('resends a failed comment under the same key, and the next comment under a new one', async () => {
@@ -52,4 +55,15 @@ it('gives a changed comment a new key even after a failure', async () => {
   await act(() => result.current.mutateAsync(vars).catch(() => {}));
   await act(() => result.current.mutateAsync({ ...vars, text: 'hello!' }));
   expect(keyOfCall(1)).not.toBe(keyOfCall(0));
+});
+
+it('says why a comment moderation refused, and keeps the toast up longer', async () => {
+  api.addComment.mockRejectedValueOnce(
+    Object.assign(new Error('refused'), { status: 422, code: 'content_blocked' }),
+  );
+  const { result } = setup();
+
+  await act(() => result.current.mutateAsync(vars).catch(() => {}));
+  expect(showToast).toHaveBeenCalledTimes(1);
+  expect(showToast).toHaveBeenCalledWith(CONTENT_BLOCKED_MESSAGE, 'error', { duration: 6000 });
 });

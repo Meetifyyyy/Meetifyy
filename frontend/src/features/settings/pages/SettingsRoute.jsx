@@ -12,6 +12,7 @@ import { useAuth } from '@shared/context/AuthContext';
 import ActionDot from '@shared/components/ActionDot';
 import { useProfileActionNeeded } from '@shared/hooks/useProfileActionNeeded';
 import { showToast } from '@shared/utils/toast';
+import { CONTENT_BLOCKED_MESSAGE, isContentBlocked, showErrorToast } from '@shared/lib/contentBlocked';
 import { apiClient } from '@shared/api/apiClient';
 import { useOverlayBack } from '@shared/hooks/useOverlayBack';
 import { useScrollLock } from '@shared/hooks/useScrollLock';
@@ -900,7 +901,11 @@ export default function SettingsRoute() {
         showToast('Profile updated', 'success');
       } catch (err) {
         console.error('Failed to update profile:', err);
-        showToast(err?.message || "Couldn't save profile", 'error');
+        // A refused name or bio says why, and the form keeps what was typed.
+        showErrorToast(
+          isContentBlocked(err) ? CONTENT_BLOCKED_MESSAGE : (err?.message || "Couldn't save profile"),
+          err,
+        );
       } finally {
         setSavingPanel(null);
       }

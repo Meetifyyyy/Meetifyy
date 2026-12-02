@@ -6,7 +6,8 @@ import { addCreatedPostToCaches } from '../../features/feed/utils/postCache';
 import { patchCommunityMemberRole } from '../utils/communityCache';
 import { openVerificationModal } from '../stores/verificationModalStore';
 import { createSubmissionKey } from '../lib/idempotencyKey';
-import { assertOnline, blockIfOffline } from '../lib/offlineGuard';
+import { assertOnline, blockIfOffline, submitErrorMessage } from '../lib/offlineGuard';
+import { showErrorToast } from '../lib/contentBlocked';
 import { useGuardedMutation } from './useGuardedMutation';
 
 /**
@@ -101,7 +102,7 @@ export function useCommunityActions() {
       }
       return newPost;
     } catch (err) {
-      showToast(err?.message || "Couldn't create post", 'error');
+      showErrorToast(submitErrorMessage(err, "Couldn't create post"), err);
       throw err;
     }
   };
@@ -124,7 +125,7 @@ export function useCommunityActions() {
       queryClient.invalidateQueries({ queryKey: ['community', id] });
       return updated;
     } catch (err) {
-      showToast(err?.message || "Couldn't update community", 'error');
+      showErrorToast(submitErrorMessage(err, "Couldn't update community"), err);
       throw err;
     }
   };

@@ -3,6 +3,7 @@ import { normalizeMultilineText } from '@shared/utils/communityText';
 import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import { showToast } from '@shared/utils/toast';
 import { blockIfOffline, submitErrorMessage } from '@shared/lib/offlineGuard';
+import { isContentBlocked, showErrorToast } from '@shared/lib/contentBlocked';
 import { isNetworkLevelFailure } from '@shared/utils/networkErrors';
 import { useAuth } from '@shared/context/AuthContext';
 import { openVerificationModal } from '@shared/stores/verificationModalStore';
@@ -487,10 +488,13 @@ export default function CreateCommunityModal({ onClose, onCreated, isCampusCommu
     } catch (err) {
       // A 400 carries a reason written for the person (e.g. Campus without a
       // college email); anything else stays generic.
+      // A moderation refusal of the name or description says why too.
       const reason = err?.status === 400 && typeof err.message === 'string' ? err.message : null;
-      showToast(
-        isNetworkLevelFailure(err) ? submitErrorMessage(err) : (reason || "Couldn't create community"),
-        'error',
+      showErrorToast(
+        isNetworkLevelFailure(err) || isContentBlocked(err)
+          ? submitErrorMessage(err)
+          : (reason || "Couldn't create community"),
+        err,
       );
       console.error(err);
     } finally {

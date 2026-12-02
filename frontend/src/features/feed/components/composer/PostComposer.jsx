@@ -9,6 +9,7 @@ import { processAndUploadImage, processAndUploadVideo } from '@shared/utils/medi
 import { uploadsApi } from '@shared/api/apiClient';
 import { showToast } from '@shared/utils/toast';
 import { blockIfOffline, submitErrorMessage } from '@shared/lib/offlineGuard';
+import { showErrorToast } from '@shared/lib/contentBlocked';
 import { useSmoothHeight } from '@shared/hooks/useSmoothHeight';
 import { normalizeBodyText } from '@shared/utils/bodyText';
 import { getPostLimitState, POST_WARN_AT_CHARS, POST_MAX_CHARS } from '@shared/utils/textLimit';
@@ -319,7 +320,8 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
       console.error('[PostComposer] post creation failed', err);
       // A lost connection mid-send says so and promises the draft is kept; the
       // retry is safe, the post carries an idempotency key (see Feed).
-      showToast(submitErrorMessage(err, 'Post failed'), 'error');
+      // A moderation refusal stays up longer: the draft is kept for an edit.
+      showErrorToast(submitErrorMessage(err, 'Post failed'), err);
     } finally {
       // The server keeps attached media whatever the client asks, so a discard
       // racing a finished post is refused there.
