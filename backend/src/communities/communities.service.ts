@@ -13,7 +13,7 @@ import { activeAffiliationCollegeIdSql } from '../common/campus/campus-affiliati
 import { CampusAccessService } from '../common/campus/campus-access.service';
 import type { CampusCommunityExit } from '../common/campus/campus-community-exit';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma, type Community } from '@prisma/client';
+import { ModerationTargetType, Prisma, type Community } from '@prisma/client';
 import { DomainEventService } from '../events/domain-event.service';
 import { RedisService } from '../redis/redis.service';
 import { PresenceService } from '../presence/presence.service';
@@ -38,6 +38,11 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationFactory } from '../notifications/notification.factory';
 import { MediaCleanupService } from '../uploads/media-cleanup.service';
+import {
+  changedFields,
+  ContentModerationService,
+  joinFields,
+} from '../content-moderation/content-moderation.service';
 import { assertMediaRefsOwnedBy } from '../uploads/media-ownership.util';
 import { LruCache } from '../common/utils/lru-cache.util';
 import {
@@ -230,8 +235,54 @@ export class CommunitiesService implements OnModuleInit {
     private readonly notificationFactory: NotificationFactory,
     private readonly campusAccess: CampusAccessService,
     @Optional() private readonly mediaCleanupService?: MediaCleanupService,
+    // Global module; optional so specs can build the service without it.
+    @Optional() private readonly contentModeration?: ContentModerationService,
   ) {
     this.redis = this.redisService.getClient();
+  }
+
+  /**
+   * Screens a community's name and description before they are written.
+   * May refuse them (enforce mode only). Null when there is nothing to check.
+   */
+  private screenCommunityText(
+    fields: { name?: string | null; description?: string | null },
+    authorId: string,
+  ) {
+    const joined = joinFields(fields);
+    if (!this.contentModeration || !joined) return Promise.resolve(null);
+    return this.contentModeration.screen(
+      {
+        targetType: ModerationTargetType.COMMUNITY,
+        field: joined.field,
+        authorId,
+      },
+      joined.text,
+    );
+  }
+
+  /** Records the text check and queues the changed images. Never throws. */
+  private async settleCommunityScreening(
+    communityId: string,
+    authorId: string,
+    screening: Awaited<ReturnType<CommunitiesService['screenCommunityText']>>,
+    images: { avatar?: string | null; cover?: string | null },
+  ): Promise<void> {
+    if (!this.contentModeration) return;
+    if (screening) await this.contentModeration.settle(screening, communityId);
+    for (const field of ['avatar', 'cover'] as const) {
+      const objectKey = images[field];
+      if (!objectKey) continue;
+      await this.contentModeration.screenImage(
+        {
+          targetType: ModerationTargetType.COMMUNITY,
+          targetId: communityId,
+          field,
+          authorId,
+        },
+        { objectKey },
+      );
+    }
   }
 
   async onModuleInit() {
@@ -1878,6 +1929,11 @@ export class CommunitiesService implements OnModuleInit {
     // attached; another user's media key is refused.
     await assertMediaRefsOwnedBy(this.prisma, creatorId, [avatarVal, coverVal]);
 
+    const screening = await this.screenCommunityText(
+      { name: data.name, description: descVal },
+      creatorId,
+    );
+
     const createData: Prisma.CommunityCreateInput = {
       name: data.name,
       description: descVal,
@@ -2002,6 +2058,10 @@ export class CommunitiesService implements OnModuleInit {
         `createCommunity: cache invalidation failed for ${created.id}: ${errorMessage(err)}`,
       );
     }
+    await this.settleCommunityScreening(created.id, creatorId, screening, {
+      avatar: avatarVal,
+      cover: coverVal,
+    });
     return created;
   }
 
@@ -2013,7 +2073,15 @@ export class CommunitiesService implements OnModuleInit {
     const [community, member] = await Promise.all([
       this.prisma.community.findUnique({
         where: { id: communityId },
-        select: { ownerId: true, avatarKey: true, coverKey: true },
+        select: {
+          ownerId: true,
+          avatarKey: true,
+          coverKey: true,
+          // For content moderation: only a changed name or description is
+          // checked again.
+          name: true,
+          description: true,
+        },
       }),
       this.prisma.communityMember.findUnique({
         where: {
@@ -2093,6 +2161,23 @@ export class CommunitiesService implements OnModuleInit {
       else if (!coverInput) updateData.coverMedia = { disconnect: true };
     }
 
+    const screening = await this.screenCommunityText(
+      changedFields(
+        {
+          name:
+            typeof updateData.name === 'string' ? updateData.name : undefined,
+          description:
+            updateData.description === undefined
+              ? undefined
+              : typeof updateData.description === 'string'
+                ? updateData.description
+                : null,
+        },
+        community,
+      ),
+      requestingUserId,
+    );
+
     let updated: Community;
     try {
       updated = await this.prisma.community.update({
@@ -2136,6 +2221,18 @@ export class CommunitiesService implements OnModuleInit {
       community: updated,
     });
     await this.invalidateCommunityCache(communityId);
+    // Only images that actually changed are checked again.
+    await this.settleCommunityScreening(
+      communityId,
+      requestingUserId,
+      screening,
+      {
+        avatar:
+          updated.avatarKey !== community.avatarKey ? updated.avatarKey : null,
+        cover:
+          updated.coverKey !== community.coverKey ? updated.coverKey : null,
+      },
+    );
     return updated;
   }
 

@@ -15,6 +15,7 @@ import {
 import {
   Prisma,
   MentionSource,
+  ModerationTargetType,
   NotificationEntityType,
   PollOption,
   Comment,
@@ -68,6 +69,10 @@ import {
 import type Redis from 'ioredis';
 import { config } from '../config';
 import { VerificationAccessService } from '../common/verification/verification-access.service';
+import {
+  ContentModerationService,
+  joinFields,
+} from '../content-moderation/content-moderation.service';
 import {
   arrangeRankedFeed,
   parseRankedCursor,
@@ -250,6 +255,9 @@ export class PostsService {
     // keep working. Backs the service-level eligibility assert in createPost.
     @Optional()
     private readonly verificationAccess?: VerificationAccessService,
+    // Global module; optional for the same reason. Screens what is posted.
+    @Optional()
+    private readonly contentModeration?: ContentModerationService,
   ) {}
 
   /**
@@ -643,6 +651,24 @@ export class PostsService {
       .map((opt) => pollOptionText(opt).slice(0, POLL_OPTION_MAX_LENGTH))
       .filter(Boolean);
 
+    // Last, after every validation, so a request refused for another reason
+    // never waits on a classifier. May refuse the post (enforce mode only).
+    const postText = joinFields({
+      text,
+      poll: sanitizedPollOptions.join('\n'),
+    });
+    const screening =
+      this.contentModeration && postText
+        ? await this.contentModeration.screen(
+            {
+              targetType: ModerationTargetType.POST,
+              field: postText.field,
+              authorId,
+            },
+            postText.text,
+          )
+        : null;
+
     // The post, its media order and its poll options commit together. They
     // used to be separate awaits after the insert, so a failure in one of them
     // threw from a request whose post already existed; the idempotency
@@ -748,6 +774,24 @@ export class PostsService {
         `createPost: hashtag indexing failed for ${post.id}: ${errorMessage(err)}`,
       ),
     );
+
+    // Committed: record or queue the check, and queue each image. Neither
+    // throws.
+    if (this.contentModeration) {
+      if (screening) await this.contentModeration.settle(screening, post.id);
+      for (const mediaId of mediaIdsToConnect) {
+        await this.contentModeration.screenImage(
+          {
+            targetType: ModerationTargetType.POST,
+            targetId: post.id,
+            field: 'media',
+            authorId,
+            mediaId,
+          },
+          { mediaId },
+        );
+      }
+    }
 
     const formattedMedia = (post.media || []).map(withMediaUrl);
 
@@ -2332,6 +2376,18 @@ export class PostsService {
       }
     }
 
+    // After every check above; may refuse the comment (enforce mode only).
+    const screening = this.contentModeration
+      ? await this.contentModeration.screen(
+          {
+            targetType: ModerationTargetType.COMMENT,
+            field: 'text',
+            authorId,
+          },
+          text,
+        )
+      : null;
+
     // A batch transaction rather than an interactive one: the two writes do not
     // depend on each other, and an interactive transaction holds a connection
     // across separate BEGIN / insert / update / COMMIT round-trips.
@@ -2368,6 +2424,8 @@ export class PostsService {
         );
       }
     };
+
+    if (screening) await this.contentModeration?.settle(screening, comment.id);
 
     // The created row already carries the author, so reuse it for
     // notifications (one fewer query) and for the realtime payload below.

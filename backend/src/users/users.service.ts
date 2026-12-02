@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { isSafeCoverCss, looksLikeCoverCss } from './cover-css.util';
 import {
   Gender,
+  ModerationTargetType,
   NotificationType,
   Prisma,
   UserRole,
@@ -21,6 +22,11 @@ import { RedisService } from '../redis/redis.service';
 import { BlocksService } from './blocks.service';
 import { assertMediaRefsOwnedBy } from '../uploads/media-ownership.util';
 import { VerificationAccessService } from '../common/verification/verification-access.service';
+import {
+  changedFields,
+  ContentModerationService,
+  joinFields,
+} from '../content-moderation/content-moderation.service';
 import { PresenceService } from '../presence/presence.service';
 import {
   checkPresenceVisibility,
@@ -343,6 +349,8 @@ export class UsersService {
     private readonly verificationAccess: VerificationAccessService,
     @InjectQueue(NOTIFICATIONS_QUEUE) private readonly notifQueue: Queue,
     @Optional() private readonly mediaCleanupService?: MediaCleanupService,
+    // Global module; optional so specs can build the service without it.
+    @Optional() private readonly contentModeration?: ContentModerationService,
   ) {}
 
   /**
@@ -2105,11 +2113,30 @@ export class UsersService {
 
     clearAuthSyncCache(userId);
 
+    // The public text of a profile, as submitted. May refuse it (enforce
+    // mode only); the field names are what a moderator's removal resets.
+    const submittedText = {
+      username: updateData.username,
+      displayName: updateData.displayName,
+      bio: updateData.bio,
+    };
+    const screensText =
+      this.contentModeration?.enabled === true &&
+      Object.values(submittedText).some((v) => v !== undefined);
+
+    // One read for both: the pictures being replaced, and the text as it is
+    // now so only changed fields are screened.
     const userBefore =
-      avatar !== undefined || cover !== undefined
+      avatar !== undefined || cover !== undefined || screensText
         ? await this.prisma.user.findUnique({
             where: { id: userId },
-            select: { avatar: true, cover: true },
+            select: {
+              avatar: true,
+              cover: true,
+              username: true,
+              displayName: true,
+              bio: true,
+            },
           })
         : null;
 
@@ -2121,6 +2148,21 @@ export class UsersService {
       [avatarRef, coverRef],
       [userBefore?.avatar, userBefore?.cover],
     );
+
+    const profileText = screensText
+      ? joinFields(changedFields(submittedText, userBefore))
+      : null;
+    const screening =
+      this.contentModeration && profileText
+        ? await this.contentModeration.screen(
+            {
+              targetType: ModerationTargetType.PROFILE,
+              field: profileText.field,
+              authorId: userId,
+            },
+            profileText.text,
+          )
+        : null;
 
     let updated: Prisma.UserGetPayload<{
       select: typeof PROFILE_UPDATE_SELECT;
@@ -2182,6 +2224,34 @@ export class UsersService {
       ownerId: userId,
       submitted: cover !== undefined,
     });
+
+    if (this.contentModeration) {
+      if (screening) await this.contentModeration.settle(screening, userId);
+      // Only a picture that was submitted and actually changed.
+      const images = {
+        avatar:
+          avatar !== undefined && updated.avatar !== userBefore?.avatar
+            ? updated.avatar
+            : null,
+        cover:
+          cover !== undefined && updated.cover !== userBefore?.cover
+            ? updated.cover
+            : null,
+      };
+      for (const field of ['avatar', 'cover'] as const) {
+        const objectKey = images[field];
+        if (!objectKey) continue;
+        await this.contentModeration.screenImage(
+          {
+            targetType: ModerationTargetType.PROFILE,
+            targetId: userId,
+            field,
+            authorId: userId,
+          },
+          { objectKey },
+        );
+      }
+    }
 
     // A changed avatar or cover has to reach everyone else, not just the person
     // who changed it. Both are denormalised into most payloads the app renders

@@ -7,9 +7,15 @@ import {
   Optional,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfessionStatus, Prisma, ReportStatus } from '@prisma/client';
+import {
+  ConfessionStatus,
+  ModerationTargetType,
+  Prisma,
+  ReportStatus,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DomainEventService } from '../events/domain-event.service';
+import { ContentModerationService } from '../content-moderation/content-moderation.service';
 import { CONFESSION_REACTIONS_EVENT } from './confession-events';
 import { errorMessage } from '../common/utils/error.util';
 import { parseKeysetCursor } from '../common/pagination.util';
@@ -173,6 +179,8 @@ export class ConfessionsService {
     // Live reaction totals to the campus's confessions room. Optional so a
     // test can build the service without it; nothing is broadcast then.
     @Optional() private readonly events?: DomainEventService,
+    // Global module; optional so specs can build the service without it.
+    @Optional() private readonly contentModeration?: ContentModerationService,
   ) {}
 
   async getMyProfile(
@@ -440,6 +448,21 @@ export class ConfessionsService {
     const profileId = await this.requireProfileId(userId);
     const contentHash = confessionHash(content);
 
+    // May refuse it, or have it written hidden pending review (enforce mode
+    // only). The author id goes to the moderation record and nowhere else:
+    // the admin portal shows a confession's author only through the audited
+    // reveal flow.
+    const screening = this.contentModeration
+      ? await this.contentModeration.screen(
+          {
+            targetType: ModerationTargetType.CONFESSION,
+            field: 'text',
+            authorId: userId,
+          },
+          content,
+        )
+      : null;
+
     // The duplicate check and the insert are one step per profile. Checked
     // and inserted separately, a double tap (or a retry racing its original)
     // passed the check twice and posted the same confession twice. The lock
@@ -466,10 +489,17 @@ export class ConfessionsService {
         });
       }
       return tx.confession.create({
-        data: { collegeId, profileId, content, contentHash },
+        data: {
+          collegeId,
+          profileId,
+          content,
+          contentHash,
+          ...(screening?.hide ? { status: ConfessionStatus.HIDDEN } : {}),
+        },
         select: CONFESSION_SELECT,
       });
     });
+    if (screening) await this.contentModeration?.settle(screening, row.id);
     return {
       confession: this.toDto(
         row,
@@ -794,49 +824,15 @@ export class ConfessionsService {
   }
 
   /**
-   * A moderator's decision on a confession, from the admin panel.
-   *
-   *   REMOVED  taken down for good; the author cannot bring it back.
-   *   HIDDEN   kept off the feed pending a decision (what auto-hide does).
-   *   VISIBLE  restored — e.g. after auto-hide caught a brigade. The reports
-   *            still open against it are closed as rejected at the same time,
-   *            so `syncConfessionReports` (which counts open reports only)
-   *            does not hide it again on the next single report.
+   * A moderator's decision on a confession, from the admin panel. See
+   * `moderateConfession` (below) for what each status means.
    */
   async moderate(
     confessionId: string,
     status: ConfessionStatus,
     adminId: string | undefined,
   ): Promise<{ id: string; status: ConfessionStatus; reportCount: number }> {
-    return this.prisma.$transaction(async (tx) => {
-      const found = await tx.confession.findUnique({
-        where: { id: confessionId },
-        select: { id: true },
-      });
-      if (!found) throw notFound();
-      let reportCount: number | undefined;
-      if (status === ConfessionStatus.VISIBLE) {
-        await tx.report.updateMany({
-          where: {
-            targetType: 'CONFESSION',
-            targetId: confessionId,
-            status: { in: OPEN_REPORT_STATUSES },
-          },
-          data: {
-            status: ReportStatus.REJECTED,
-            resolution: 'Confession restored by a moderator.',
-            resolvedAt: new Date(),
-            ...(adminId ? { resolvedBy: adminId } : {}),
-          },
-        });
-        reportCount = 0;
-      }
-      return tx.confession.update({
-        where: { id: confessionId },
-        data: { status, ...(reportCount === undefined ? {} : { reportCount }) },
-        select: { id: true, status: true, reportCount: true },
-      });
-    });
+    return moderateConfession(this.prisma, confessionId, status, adminId);
   }
 
   /**
@@ -894,4 +890,54 @@ export async function syncConfessionReports(
     data: { status: ConfessionStatus.HIDDEN },
   });
   return { reporters: count, hidden: hidden.count > 0 };
+}
+
+/**
+ * A moderator's decision on a confession: the body of
+ * `ConfessionsService.moderate`, as a function so the content-moderation
+ * module can apply the same decision without depending on the service (which
+ * itself depends on content moderation).
+ *
+ *   REMOVED  taken down for good; the author cannot bring it back.
+ *   HIDDEN   kept off the feed pending a decision (what auto-hide does).
+ *   VISIBLE  restored. The reports still open against it are closed as
+ *            rejected at the same time, so `syncConfessionReports` (which
+ *            counts open reports only) does not hide it again on the next
+ *            single report.
+ */
+export async function moderateConfession(
+  prisma: Pick<PrismaService, '$transaction'>,
+  confessionId: string,
+  status: ConfessionStatus,
+  adminId: string | undefined,
+): Promise<{ id: string; status: ConfessionStatus; reportCount: number }> {
+  return prisma.$transaction(async (tx) => {
+    const found = await tx.confession.findUnique({
+      where: { id: confessionId },
+      select: { id: true },
+    });
+    if (!found) throw notFound();
+    let reportCount: number | undefined;
+    if (status === ConfessionStatus.VISIBLE) {
+      await tx.report.updateMany({
+        where: {
+          targetType: 'CONFESSION',
+          targetId: confessionId,
+          status: { in: OPEN_REPORT_STATUSES },
+        },
+        data: {
+          status: ReportStatus.REJECTED,
+          resolution: 'Confession restored by a moderator.',
+          resolvedAt: new Date(),
+          ...(adminId ? { resolvedBy: adminId } : {}),
+        },
+      });
+      reportCount = 0;
+    }
+    return tx.confession.update({
+      where: { id: confessionId },
+      data: { status, ...(reportCount === undefined ? {} : { reportCount }) },
+      select: { id: true, status: true, reportCount: true },
+    });
+  });
 }

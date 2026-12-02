@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import type Redis from 'ioredis';
-import { Prisma } from '@prisma/client';
+import { ModerationTargetType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CampusAccessService } from '../common/campus/campus-access.service';
 import { RedisService } from '../redis/redis.service';
@@ -21,6 +21,11 @@ import {
   sanitizeRegistrationUrl,
 } from './campus-event.util';
 import { MediaCleanupService } from '../uploads/media-cleanup.service';
+import {
+  changedFields,
+  ContentModerationService,
+  joinFields,
+} from '../content-moderation/content-moderation.service';
 import { parseKeysetCursor } from '../common/pagination.util';
 import type { UserIdentityLike } from '../common/users/deleted-user';
 import {
@@ -132,8 +137,57 @@ export class CampusEventsService {
     private readonly campusAccess: CampusAccessService,
     @Optional() private readonly redisService?: RedisService,
     @Optional() private readonly mediaCleanupService?: MediaCleanupService,
+    // Global module; optional so specs can build the service without it.
+    @Optional() private readonly contentModeration?: ContentModerationService,
   ) {
     this.redis = this.redisService?.getClient() ?? null;
+  }
+
+  /**
+   * Screens an event's public text before it is written. May refuse it
+   * (enforce mode only). Null when there is nothing to check.
+   */
+  private screenEventText(
+    fields: {
+      title?: string | null;
+      description?: string | null;
+      hostedBy?: string | null;
+      venue?: string | null;
+    },
+    authorId: string,
+  ) {
+    const joined = joinFields(fields);
+    if (!this.contentModeration || !joined) return Promise.resolve(null);
+    return this.contentModeration.screen(
+      {
+        targetType: ModerationTargetType.CAMPUS_EVENT,
+        field: joined.field,
+        authorId,
+      },
+      joined.text,
+    );
+  }
+
+  /** Records the text check and queues a new poster. Never throws. */
+  private async settleEventScreening(
+    eventId: string,
+    authorId: string,
+    screening: Awaited<ReturnType<CampusEventsService['screenEventText']>>,
+    poster: string | null | undefined,
+  ): Promise<void> {
+    if (!this.contentModeration) return;
+    if (screening) await this.contentModeration.settle(screening, eventId);
+    if (poster) {
+      await this.contentModeration.screenImage(
+        {
+          targetType: ModerationTargetType.CAMPUS_EVENT,
+          targetId: eventId,
+          field: 'poster',
+          authorId,
+        },
+        { objectKey: poster },
+      );
+    }
   }
 
   // ── Caching (per campus+scope, short TTL, invalidated on any mutation) ────────
@@ -470,6 +524,16 @@ export class CampusEventsService {
     const initialStatus =
       dto.publish && endTime >= new Date() ? 'PUBLISHED' : 'DRAFT';
 
+    const screening = await this.screenEventText(
+      {
+        title: dto.title,
+        description: dto.description,
+        hostedBy: dto.hostedBy,
+        venue: dto.venue,
+      },
+      user.id,
+    );
+
     let created;
     try {
       created = await this.prisma.campusEvent.create({
@@ -519,6 +583,7 @@ export class CampusEventsService {
     }
 
     await this.invalidateCampus(user.collegeId);
+    await this.settleEventScreening(created.id, user.id, screening, posterKey);
     return created;
   }
 
@@ -537,6 +602,11 @@ export class CampusEventsService {
         // findUnique for the same row they were just handed.
         startTime: true,
         endTime: true,
+        // For content moderation: only changed text is checked again.
+        title: true,
+        description: true,
+        hostedBy: true,
+        venue: true,
       },
     });
     if (!event) throw new NotFoundException('Campus event not found.');
@@ -589,6 +659,19 @@ export class CampusEventsService {
       data.endTime = endTime;
     }
 
+    const screening = await this.screenEventText(
+      changedFields(
+        {
+          title: dto.title,
+          description: dto.description,
+          hostedBy: dto.hostedBy,
+          venue: dto.venue,
+        },
+        event,
+      ),
+      userId,
+    );
+
     let updated;
     try {
       updated = await this.prisma.campusEvent.update({
@@ -615,6 +698,12 @@ export class CampusEventsService {
     });
 
     await this.invalidateCampus(event.campusId);
+    await this.settleEventScreening(
+      eventId,
+      userId,
+      screening,
+      posterKey && posterKey !== event.posterUrl ? posterKey : null,
+    );
     return updated;
   }
 
