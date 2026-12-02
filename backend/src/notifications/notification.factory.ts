@@ -207,6 +207,56 @@ export class NotificationFactory {
     };
   }
 
+  /**
+   * Meetifyy's own moderators removed the recipient's content or asked them to
+   * change their behaviour. No actor: the notice comes from the platform, not
+   * from a person the recipient could look up.
+   *
+   * A removal reuses kind `content_removed`, which every client already
+   * renders as a moderation notice with no link to follow (the content is
+   * gone). A warning uses `moderation_warning`, which older clients show as a
+   * plain system notification with its title and body.
+   */
+  createModerationNotice(opts: {
+    recipientId: string;
+    kind: 'removal' | 'warning';
+    /** What was removed, in words: "post", "comment", "profile photo"… */
+    noun: string;
+    /** The moderator's note, shown to the recipient when present. */
+    note?: string | null;
+    entityType?: NotificationEntityType;
+    entityId?: string;
+    /** Where the content lived: clients open it rather than the removed item. */
+    communityId?: string | null;
+  }): CreateNotificationDto {
+    const note = opts.note?.trim() ? ` ${opts.note.trim()}` : '';
+    const removal = opts.kind === 'removal';
+    // "profile details" is plural.
+    const was = opts.noun.endsWith('details') ? 'were' : 'was';
+    return {
+      recipientId: opts.recipientId,
+      type: NotificationType.SYSTEM,
+      ...(opts.entityType ? { entityType: opts.entityType } : {}),
+      ...(opts.entityId ? { entityId: opts.entityId } : {}),
+      title: removal
+        ? `Your ${opts.noun} ${was} removed`
+        : 'A message from Meetifyy moderation',
+      body: removal
+        ? `Your ${opts.noun} ${was} removed for breaking the community guidelines.${note}`
+        : `Please follow the community guidelines.${note}`,
+      metadata: {
+        version: 1,
+        kind: removal ? 'content_removed' : 'moderation_warning',
+        contentType: opts.noun,
+        removedBy: 'meetifyy',
+        communityId: opts.communityId ?? null,
+        actorName: 'Meetifyy',
+        actorUsername: '',
+        actorAvatar: null,
+      },
+    };
+  }
+
   createCommentLike(
     actor: NotificationActor | null,
     comment: NotificationComment,

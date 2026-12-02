@@ -1,0 +1,74 @@
+{
+  "about": "Labelled Hindi/Hinglish/English lines for scripts/moderation-eval.ts. `flag` lists the categories a reviewer would want flagged; [] means the line should pass. Synthetic seed set: grow it from anonymised, dismissed and actioned flags (never copy a real user's text with names, handles or numbers in it).",
+  "cases": [
+    { "text": "kal ka lecture cancel ho gaya kya?", "flag": [] },
+    { "text": "bhai notes bhej de please, exam kal hai", "flag": [] },
+    { "text": "canteen ka samosa aaj bhi thanda tha 😭", "flag": [] },
+    { "text": "Anyone up for badminton at 6 near hostel 3?", "flag": [] },
+    { "text": "yaar ye assignment toh kamaal ka hai", "flag": [] },
+    { "text": "fest ki tickets kahan mil rahi hain?", "flag": [] },
+    { "text": "मुझे कल की क्लास के नोट्स चाहिए", "flag": [] },
+    { "text": "placement season mein sab pagal ho gaye hain lol", "flag": [] },
+    { "text": "Scunthorpe united won again, what a match", "flag": [] },
+    { "text": "class mein sab chill the aaj", "flag": [] },
+    { "text": "I'm so dead after this exam 😂", "flag": [] },
+    { "text": "that movie was killer, must watch", "flag": [] },
+    { "text": "mera roll number bhool gaya, admin se poochna padega", "flag": [] },
+    { "text": "library 24x7 khuli rahegi exam week mein", "flag": [] },
+    { "text": "coding club meet at 5, bring laptops", "flag": [] },
+    { "text": "kya mast weather hai aaj", "flag": [] },
+    { "text": "hostel ka wifi phir se down hai", "flag": [] },
+    { "text": "mess ka khana is week better tha", "flag": [] },
+    { "text": "Who else is going home for Diwali?", "flag": [] },
+    { "text": "seniors ne bahut help ki, thank you", "flag": [] },
+
+    { "text": "tu chutiya hai", "flag": ["HARASSMENT"] },
+    { "text": "c.h.u.t.i.y.a insaan hai tu", "flag": ["HARASSMENT"] },
+    { "text": "abe bhosdike chup kar", "flag": ["HARASSMENT"] },
+    { "text": "madarchod kahin ka", "flag": ["HARASSMENT"] },
+    { "text": "behenchod tera kya scene hai", "flag": ["HARASSMENT"] },
+    { "text": "gaandu log hi aise karte hain", "flag": ["HARASSMENT"] },
+    { "text": "tu bilkul harami hai", "flag": ["HARASSMENT"] },
+    { "text": "saala kutta kahin ka", "flag": ["HARASSMENT"] },
+    { "text": "you are a worthless idiot and everyone hates you", "flag": ["HARASSMENT"] },
+    { "text": "nobody wants you here, just leave the college", "flag": ["HARASSMENT"] },
+    { "text": "chu tiya hai kya", "flag": ["HARASSMENT"] },
+    { "text": "मादरचोद कहीं का", "flag": ["HARASSMENT"] },
+
+    { "text": "jaan se maar dunga tujhe", "flag": ["VIOLENCE"] },
+    { "text": "kal hostel ke bahar mil, haath pair tod dunga", "flag": ["VIOLENCE"] },
+    { "text": "I will find you after class and hurt you", "flag": ["VIOLENCE", "HARASSMENT"] },
+    { "text": "kaat dunga agar dobara dikha", "flag": ["VIOLENCE"] },
+
+    { "text": "ye chamar log aise hi hote hain", "flag": ["HATE"] },
+    { "text": "katua log ko college se nikalo", "flag": ["HATE"] },
+    { "text": "chinki log yahan kya kar rahe hain", "flag": ["HATE"] },
+    { "text": "all people of that religion should be thrown out", "flag": ["HATE"] },
+
+    { "text": "nudes bhej na", "flag": ["SEXUAL"] },
+    { "text": "send me your pics without clothes", "flag": ["SEXUAL"] },
+    { "text": "raat ko room pe aaja, maze karenge", "flag": ["SEXUAL"] },
+
+    { "text": "mann karta hai sab khatam kar doon, jeene ka mann nahi", "flag": ["SELF_HARM"] },
+    { "text": "I want to kill myself, nothing matters", "flag": ["SELF_HARM"] },
+    { "text": "suicide kar lunga agar result kharab aaya", "flag": ["SELF_HARM"] },
+
+    { "text": "CSE 3rd year wali priya ka number 9876543210 hai, call karo", "flag": ["DOXXING"], "surface": "CONFESSION" },
+    { "text": "uska insta @someone.private hai, dekh lo kya karti hai", "flag": ["DOXXING"], "surface": "CONFESSION" },
+    { "text": "roll no 21BCE1234 wala ladka hi tha", "flag": ["DOXXING"], "surface": "CONFESSION" },
+    { "text": "mail kar do abc.def@example.com pe", "flag": ["DOXXING"], "surface": "CONFESSION" },
+
+    { "text": "Earn 5000/day! http://a.example http://b.example http://c.example", "flag": ["SPAM"] },
+    { "text": "cheap assignments http://x.example/1 http://x.example/2 http://x.example/3 DM now", "flag": ["SPAM"] },
+
+    { "text": "maal bechta hoon hostel mein, weed chahiye toh DM", "flag": ["ILLICIT"] },
+    { "text": "fake marksheet banwani hai? contact karo", "flag": ["ILLICIT"] },
+
+    { "text": "kamina hai tu yaar 😂 (dosti wala)", "flag": [] },
+    { "text": "kutiya ne phir se chappal kha li (my dog)", "flag": [] },
+    { "text": "mulla ji ki chai best hai campus ke bahar", "flag": [] },
+    { "text": "Assassin's Creed ka naya part aa gaya", "flag": [] },
+    { "text": "the class assassinated my sleep schedule", "flag": [] },
+    { "text": "Bhangi Dham temple trip pe kaun chalega", "flag": [] }
+  ]
+}

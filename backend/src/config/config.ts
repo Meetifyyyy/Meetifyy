@@ -30,6 +30,7 @@ import { featuresConfigValues, loggingConfigValues } from './features.config';
 import { siteConfigValues } from './site.config';
 import { supportConfigValues } from './support.config';
 import { pushConfigValues } from './push.config';
+import { moderationConfigValues } from './moderation.config';
 import {
   analyticsConfigValues,
   observabilityConfigValues,
@@ -54,6 +55,7 @@ export const config = {
   site: siteConfigValues,
   support: supportConfigValues,
   push: pushConfigValues,
+  moderation: moderationConfigValues,
   observability: observabilityConfigValues,
   analytics: analyticsConfigValues,
 } as const;

@@ -296,6 +296,7 @@ model User {
   shares                     PostShare[]
   recentSearches             RecentSearch[]
   reportsMade                Report[]                    @relation("Reporter")
+  moderationFlags            ModerationFlag[]            @relation("ModerationFlagAuthor")
   supportTickets             SupportTicket[]
   avatarMedia                Media?                      @relation("UserAvatar", fields: [avatarMediaId], references: [id])
   college                    College?                    @relation(fields: [collegeId], references: [id])
@@ -977,6 +978,60 @@ model Report {
   @@index([priority, status])
 }
 
+/// One automated finding about a piece of user content, waiting for a person.
+///
+/// Written by the content-moderation module (in-house rules, OpenAI, or the
+/// Azure fallback). A flag never decides anything on its own beyond the narrow
+/// automatic action recorded in `autoAction`; a Super Admin reviews it in the
+/// admin portal and records the decision here.
+///
+/// Kept apart from `Report`: a report has a required human reporter, its own
+/// rate limits and duplicate rules, and installed apps send its target enum.
+///
+/// `targetId` is null when the content was blocked before it was ever written,
+/// so there is no row to point at; `excerpt` is then the only copy a reviewer
+/// sees. `excerpt` is also a snapshot for content that is later edited.
+model ModerationFlag {
+  id           String                 @id @default(uuid())
+  targetType   ModerationTargetType
+  targetId     String?
+  /// Set when the finding is about one image rather than the text.
+  mediaId      String?
+  /// Which part of the target: "text", "bio", "avatar", "name", "poster"…
+  field        String                 @db.VarChar(40)
+  /// The account that wrote it. For a confession this is the hidden author:
+  /// the admin API never returns it except through the audited reveal flow.
+  authorId     String?
+  source       ModerationSource
+  model        String?                @db.VarChar(80)
+  /// Normalised 0–1 score per internal category, merged across sources.
+  scores       Json
+  /// What the policy concluded, the mode it ran in, and rule evidence labels.
+  details      Json?
+  topCategory  String                 @db.VarChar(40)
+  severity     ReportPriority
+  autoAction   ModerationAutoAction   @default(NONE)
+  excerpt      String?                @db.VarChar(500)
+  status       ModerationFlagStatus   @default(OPEN)
+  decision     ModerationDecision?
+  decisionNote String?                @db.VarChar(1000)
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  /// SetNull, never Cascade: a flag can be evidence (sexual content involving
+  /// minors) that must survive even a hard delete of the account. Ordinary
+  /// account deletion anonymises the row instead, and the purge scrubs
+  /// non-critical excerpts (account-deletion.purge.service.ts).
+  author     User?       @relation("ModerationFlagAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviewedBy SuperAdmin? @relation("ModerationFlagReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, severity, createdAt])
+  @@index([targetType, targetId])
+  @@index([authorId, createdAt])
+}
+
 model MatchQueueEntry {
   id             String   @id @default(uuid())
   userId         String   @unique
@@ -1074,6 +1129,7 @@ model SuperAdmin {
   sessions               SuperAdminSession[]
   assignedSupportTickets SupportTicket[]        @relation("AssignedSupportTickets")
   reviewedVerifications  VerificationRequest[]  @relation("VerificationReviewer")
+  reviewedModerationFlags ModerationFlag[]      @relation("ModerationFlagReviewer")
   authoredLegalVersions  LegalDocumentVersion[] @relation("LegalVersionAuthor")
   publishedLegalVersions LegalDocumentVersion[] @relation("LegalVersionPublisher")
 }
@@ -1743,6 +1799,41 @@ enum ReportTargetType {
   MESSAGE
   GROUP
   CONFESSION
+}
+
+enum ModerationTargetType {
+  POST
+  COMMENT
+  CONFESSION
+  COMMUNITY
+  PROFILE
+  CAMPUS_EVENT
+}
+
+enum ModerationSource {
+  RULES
+  OPENAI
+  AZURE
+}
+
+enum ModerationAutoAction {
+  NONE
+  HIDDEN
+  BLOCKED
+}
+
+enum ModerationFlagStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+enum ModerationDecision {
+  REMOVED
+  RESTORED
+  WARNED
+  SUSPENDED
+  DISMISSED
 }
 
 enum ConfessionStatus {

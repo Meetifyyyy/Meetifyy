@@ -56,6 +56,7 @@ import { EmailModule } from './email/email.module';
 import { InstantMatchModule } from './instant-match/instant-match.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { ModerationModule } from './moderation/moderation.module';
+import { ContentModerationModule } from './content-moderation/content-moderation.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { SuspensionModule } from './suspension/suspension.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
@@ -244,6 +245,7 @@ import { requestDbStats } from './common/request-context/request-context';
     InstantMatchModule,
     UploadsModule,
     ModerationModule,
+    ContentModerationModule,
     VerificationModule,
     AdminModule,
     // Public help centre + support-request intake. The admin-facing half lives
