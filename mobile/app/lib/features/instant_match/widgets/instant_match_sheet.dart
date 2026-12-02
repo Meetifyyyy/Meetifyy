@@ -72,6 +72,8 @@ class _InstantMatchSheetOverlayState extends ConsumerState<InstantMatchSheetOver
           padding: EdgeInsets.zero,
           bottomPadding: 0,
           topRadius: 28,
+          dialogWidth: 500,
+          dialogPadding: EdgeInsets.zero,
           color: CampusPalette.page(nav.colors),
         ),
         onBack: _onBack,
@@ -348,6 +350,7 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
     }
 
     final panel = im.sheetPanel;
+    final isDialog = MediaQuery.sizeOf(context).width >= LayoutTokens.compactMaxWidth;
     final showStepProgress =
         panel == InstantMatchSheetPanel.form &&
         !_showRosterList &&
@@ -366,7 +369,8 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
       reaction: cue.reaction,
       searching: cue.searching,
       lookAway: cue.lookAway,
-      mascotSize: 92,
+      mascotSize: isDialog ? 100 : 92,
+      gap: isDialog ? 14 : 10,
     );
 
     return ImAccent(
@@ -378,21 +382,25 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
           // moves the sheet, even with the content scrolled.
           DragSheetHandle(
             child: ImHeroBlock(
+              padding: isDialog
+                  ? const EdgeInsets.fromLTRB(22, 18, 22, 22)
+                  : const EdgeInsets.fromLTRB(16, 0, 16, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 10, bottom: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0x66FFFFFF),
-                        borderRadius: BorderRadius.circular(999),
+                  if (!isDialog)
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(top: 10, bottom: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0x66FFFFFF),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
-                  ),
                   Row(
                     children: [
                       if (canGoBack)
@@ -457,7 +465,7 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
           ),
           if (im.error != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: EdgeInsets.fromLTRB(isDialog ? 22 : 16, 12, isDialog ? 22 : 16, 0),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
@@ -472,7 +480,9 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
             ),
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+              padding: isDialog
+                  ? const EdgeInsets.fromLTRB(22, 20, 22, 24)
+                  : const EdgeInsets.fromLTRB(16, 18, 16, 20),
               // The sheet grows and shrinks with its content in
               // one eased motion; the old step fades out under it.
               child: AnimatedSize(
@@ -892,57 +902,64 @@ class _ActivityStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cols = MediaQuery.sizeOf(context).width >= 420 ? 4 : 3;
     final scaler = MediaQuery.textScalerOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _StepHeading('What do you feel like doing?'),
-        GridView.builder(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            mainAxisExtent: 112 + (MeetifyyFonts.scaledLine(scaler, size: 13.5, height: 1.2) - 13.5 * 1.2),
-          ),
-          itemCount: matchActivities.length,
-          itemBuilder: (context, index) {
-            final spec = matchActivities[index];
-            final active = selected == spec.id;
-            return Pressable(
-              onTap: () => onSelect(spec.id),
-              pressedScale: 0.94,
-              semanticLabel: spec.label,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
-                decoration: BoxDecoration(
-                  color: CampusPalette.cycle(index),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: active ? CampusPalette.ink : const Color(0x00000000), width: 2.5),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ImActivityArt(activityId: spec.id, size: 50),
-                    const Spacer(),
-                    Text(
-                      spec.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 13.5,
-                        weight: FontWeight.w800,
-                        height: 1.2,
-                        color: CampusPalette.ink,
-                      ),
-                    ),
-                  ],
-                ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 400;
+            final cols = wide ? 4 : 3;
+            final gap = wide ? 12.0 : 10.0;
+            return GridView.builder(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: gap,
+                crossAxisSpacing: gap,
+                mainAxisExtent: (wide ? 116 : 112) +
+                    (MeetifyyFonts.scaledLine(scaler, size: 13.5, height: 1.2) - 13.5 * 1.2),
               ),
+              itemCount: matchActivities.length,
+              itemBuilder: (context, index) {
+                final spec = matchActivities[index];
+                final active = selected == spec.id;
+                return Pressable(
+                  onTap: () => onSelect(spec.id),
+                  pressedScale: 0.94,
+                  semanticLabel: spec.label,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: EdgeInsets.fromLTRB(wide ? 12 : 10, 10, wide ? 12 : 10, 12),
+                    decoration: BoxDecoration(
+                      color: CampusPalette.cycle(index),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: active ? CampusPalette.ink : const Color(0x00000000), width: 2.5),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ImActivityArt(activityId: spec.id, size: wide ? 54 : 50),
+                        const Spacer(),
+                        Text(
+                          spec.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MeetifyyFonts.interStyle(
+                            size: 13.5,
+                            weight: FontWeight.w800,
+                            height: 1.2,
+                            color: CampusPalette.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             );
           },
         ),

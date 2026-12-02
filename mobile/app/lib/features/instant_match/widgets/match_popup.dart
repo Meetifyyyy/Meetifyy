@@ -130,22 +130,32 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
     final accept = widget.busy ? null : () => unawaited(ref.read(instantMatchProvider.notifier).acceptMatch());
     final pass = widget.busy ? null : () => unawaited(ref.read(instantMatchProvider.notifier).declineOrWithdrawMatch());
 
+    final isDialog = MediaQuery.sizeOf(context).width >= LayoutTokens.compactMaxWidth;
+    final popupWidth = isDialog ? 480.0 : 460.0;
+    final popupRadius = isDialog
+        ? BorderRadius.circular(Radii.dialogForWidth(popupWidth))
+        : const BorderRadius.vertical(top: Radius.circular(28));
+
     return ImAccent(
       child: Stack(
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.62)),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Container(
-                width: double.infinity,
-                padding: EdgeInsets.only(bottom: bottomInset + 18),
-                decoration: BoxDecoration(
-                  color: CampusPalette.page(colors),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                ),
+          Padding(
+            padding: isDialog ? const EdgeInsets.all(24) : EdgeInsets.zero,
+            child: Align(
+              alignment: isDialog ? Alignment.center : Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: popupWidth),
+                child: ClipRRect(
+                  borderRadius: popupRadius,
+                  child: Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.only(bottom: isDialog ? 22 : bottomInset + 18),
+                    decoration: BoxDecoration(
+                      color: CampusPalette.page(colors),
+                      borderRadius: popupRadius,
+                    ),
                 child: isMatched
                     ? _buildCelebration(context, me, m)
                     : Column(
@@ -339,14 +349,16 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
                               ],
                             ),
                           ),
-                        ],
+                                ],
+                              ),
                       ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
   }
 
   Widget _buildCelebration(BuildContext context, CurrentUser? me, MatchFoundPayload m) {

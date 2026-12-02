@@ -22,6 +22,17 @@ abstract final class Radii {
   /// A post card's corner on the Home feed, and the cards that match it (the
   /// search pages' results).
   static const double postCard = 24;
+
+  /// Reference card width on a compact phone (393 dp viewport minus 16 dp
+  /// horizontal feed padding) used to keep centered/tablet modal corners at the
+  /// same radius-to-width ratio as [postCard] (`24 / 377 ≈ 0.0637`).
+  static const double _postCardReferenceWidth = 377;
+
+  /// Proportional corner radius for a centered modal/dialog of [width] dp,
+  /// matching the [postCard] corner-to-width ratio (e.g. `~22.3` at 350 dp,
+  /// `28` at 440 dp, `~30.6` at 480 dp, capped at `32` for wide dialogs).
+  static double dialogForWidth(double width) =>
+      (width * (postCard / _postCardReferenceWidth)).clamp(22.0, 32.0);
 }
 
 /// `--shadow-sm/-md/-lg/-premium`, light and dark, converted with [cssShadow].

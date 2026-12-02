@@ -49,6 +49,7 @@ class ImMascotHero extends StatefulWidget {
     this.searching = false,
     this.lookAway = false,
     this.mascotSize = 96,
+    this.gap = 10,
   });
 
   /// Identifies the moment; the reaction plays when it changes.
@@ -59,6 +60,7 @@ class ImMascotHero extends StatefulWidget {
   final bool searching;
   final bool lookAway;
   final double mascotSize;
+  final double gap;
 
   @override
   State<ImMascotHero> createState() => _ImMascotHeroState();
@@ -129,7 +131,7 @@ class _ImMascotHeroState extends State<ImMascotHero> {
             ],
           ),
         ),
-        const SizedBox(width: 10),
+        SizedBox(width: widget.gap),
         Expanded(child: ImSpeechBubble(text: widget.line)),
       ],
     );
@@ -365,6 +367,7 @@ class _RadarPainter extends CustomPainter {
 }
 
 /// The violet hero block at the top of a sheet: rounded at the bottom.
+/// Top corners are clipped by the surrounding sheet/dialog surface.
 class ImHeroBlock extends StatelessWidget {
   const ImHeroBlock({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(16, 0, 16, 20)});
 
@@ -381,7 +384,7 @@ class ImHeroBlock extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [ImPalette.violet, ImPalette.violetDeep],
           ),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28), bottom: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
         ),
         child: child,
       );

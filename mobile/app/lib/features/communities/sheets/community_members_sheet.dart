@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,10 +25,19 @@ Future<void> showCommunityMembersSheet(
 }) {
   return showDragSheet<void>(
     context: context,
+    scrollable: false,
+    handle: false,
     semanticLabel: 'Community members',
+    style: const DragSheetStyle(
+      padding: EdgeInsets.zero,
+      bottomPadding: 0,
+      topRadius: Radii.postCard,
+      dialogWidth: 440,
+      dialogPadding: EdgeInsets.zero,
+    ),
     builder: (sheetCtx) => _CommunityMembersSheetBody(
       communityId: communityId,
-      onClose: () => Navigator.of(sheetCtx).pop(),
+      onClose: () => DragSheet.of(sheetCtx).close(),
     ),
   );
 }
@@ -191,384 +201,462 @@ class _CommunityMembersSheetBodyState
         (viewerIsOwner ||
             comm.userRole == 'MODERATOR' ||
             comm.userRole == 'ADMIN');
-    final sheetH = MediaQuery.sizeOf(context).height * 0.85;
+    final screenSize = MediaQuery.sizeOf(context);
+    final isDialog = screenSize.width >= LayoutTokens.compactMaxWidth;
 
-    return SizedBox(
-      height: sheetH,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors.border)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Members',
-                    style: MeetifyyFonts.interStyle(
-                      size: 18,
-                      weight: FontWeight.w700,
-                      color: colors.textMain,
-                    ),
-                  ),
-                ),
-                Pressable(
-                  onTap: widget.onClose,
-                  semanticLabel: 'Close',
-                  child: SizedBox.square(
-                    dimension: 34,
-                    child: Center(
-                      child: MeetifyyIcon(
-                        MeetifyyIcons.x,
-                        size: 20,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          GestureDetector(
-            onTap: _searchFocus.requestFocus,
-            child: Container(
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: colors.bgSoft,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: colors.borderLight),
-              ),
-              child: Row(
-                children: [
-                  MeetifyyIcon(
-                    MeetifyyIcons.search,
-                    size: 16,
-                    color: colors.textMuted,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [
-                        if (_query.isEmpty)
-                          IgnorePointer(
-                            child: Text(
-                              'Search members',
-                              style: MeetifyyFonts.interStyle(
-                                size: 14,
-                                color: colors.textLight,
-                              ),
-                            ),
-                          ),
-                        EditableText(
-                          controller: _searchCtrl,
-                          focusNode: _searchFocus,
-                          style: MeetifyyFonts.interStyle(
-                            size: 14,
-                            color: colors.textMain,
-                          ),
-                          cursorColor: colors.primary,
-                          selectionColor:
-                              colors.primary.withValues(alpha: 0.25),
-                          backgroundCursorColor: colors.bgSoft,
-                          onChanged: (v) => setState(() => _query = v),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_query.isNotEmpty)
-                    Pressable(
-                      onTap: () {
-                        _searchCtrl.clear();
-                        setState(() => _query = '');
-                      },
-                      semanticLabel: 'Clear member search',
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: colors.bgWhite,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: colors.borderLight),
-                        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desiredH = isDialog
+            ? math.min(screenSize.height * 0.76, 580.0)
+            : screenSize.height * 0.85;
+        final minH = math.min(260.0, constraints.maxHeight);
+        final sheetH = desiredH.clamp(minH, constraints.maxHeight);
+
+        return SizedBox(
+          height: sheetH,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header (acts as a drag handle on phones even when the list is scrolled)
+              DragSheetHandle(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!isDialog)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 2),
                         child: Center(
-                          child: MeetifyyIcon(
-                            MeetifyyIcons.x,
-                            size: 14,
-                            color: colors.textMuted,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.sheetHandle,
+                              borderRadius: const BorderRadius.all(Radius.circular(2)),
+                            ),
+                            child: const SizedBox(width: 40, height: 4),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 32),
-                      child: q.isEmpty
-                          ? Text(
-                              'No members found.',
-                              textAlign: TextAlign.center,
-                              style: MeetifyyFonts.interStyle(
-                                size: 14,
-                                color: colors.textMuted,
-                              ),
-                            )
-                          : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'No matches',
-                                  textAlign: TextAlign.center,
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 15,
-                                    weight: FontWeight.w700,
-                                    color: colors.textMain,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'No member matches “$rawQ”.',
-                                  textAlign: TextAlign.center,
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 13.5,
-                                    color: colors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 4),
-                    itemBuilder: (context, index) {
-                      final m = filtered[index];
-                      final isSelf = me != null && m.userId == me.id;
-                      final isTargetOwner = m.role == 'OWNER' ||
-                          (comm?.ownerId != null && m.userId == comm!.ownerId);
-                      final isTargetMod = !isTargetOwner &&
-                          (m.role == 'MODERATOR' || m.role == 'ADMIN');
-                      final busy = state.removingMemberIds.contains(m.userId) ||
-                          state.promotingMemberIds.contains(m.userId);
-                      final reported = _reportedIds.contains(m.userId);
-
-                      final canRemove = !isSelf &&
-                          !isTargetOwner &&
-                          (viewerIsOwner || (viewerIsMod && !isTargetMod));
-
-                      final academicParts = <String>[
-                        if ((m.user.branch ?? '').isNotEmpty) m.user.branch!,
-                        if ((m.user.year ?? '').isNotEmpty) m.user.year!,
-                      ];
-                      final academicLine = academicParts.join(' • ');
-
-                      return Row(
+                    Container(
+                      padding: isDialog
+                          ? const EdgeInsets.fromLTRB(20, 18, 14, 14)
+                          : const EdgeInsets.fromLTRB(20, 8, 14, 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: colors.borderLight),
+                        ),
+                      ),
+                      child: Row(
                         children: [
                           Expanded(
-                            child: Pressable(
-                              onTap: m.username.isEmpty
-                                  ? null
-                                  : () {
-                                      final username = m.username;
-                                      widget.onClose();
-                                      unawaited(
-                                        context.openPage<void>(
-                                          Routes.userProfile(username),
-                                        ),
-                                      );
-                                    },
-                              semanticLabel: m.shownName,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                  horizontal: 4,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        UserAvatar(
-                                          avatar: m.avatar,
-                                          size: 46,
-                                          name: m.shownName,
-                                        ),
-                                        if (m.user.isCampusRep)
-                                          Positioned(
-                                            right: -2,
-                                            bottom: -2,
-                                            child: CollegeRepresentativeBadge(
-                                              collegeName: m.user.collegeName,
-                                              // The modal's slot CSS: 20 px (0.97 zoom), no margin.
-                                              size: 20 * 0.97,
-                                              inline: false,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Flexible(
-                                                child: Text(
-                                                  m.shownName,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style:
-                                                      MeetifyyFonts.interStyle(
-                                                    size: 14.5,
-                                                    weight: FontWeight.w600,
-                                                    color: colors.textMain,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (isTargetOwner ||
-                                                  isTargetMod) ...[
-                                                const SizedBox(width: 6),
-                                                _RoleBadge(
-                                                  label: isTargetOwner
-                                                      ? 'Owner'
-                                                      : 'Moderator',
-                                                  isOwner: isTargetOwner,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          if (m.username.isNotEmpty)
-                                            Text(
-                                              '@${m.username}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: MeetifyyFonts.interStyle(
-                                                size: 12.6,
-                                                color: colors.textMuted,
-                                              ),
-                                            ),
-                                          if (academicLine.isNotEmpty)
-                                            Text(
-                                              academicLine,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: MeetifyyFonts.interStyle(
-                                                size: 12,
-                                                color: colors.textMuted,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                            child: Text(
+                              'Members',
+                              style: MeetifyyFonts.interStyle(
+                                size: 18,
+                                weight: FontWeight.w700,
+                                color: colors.textMain,
+                              ),
+                            ),
+                          ),
+                          Pressable(
+                            onTap: widget.onClose,
+                            semanticLabel: 'Close',
+                            child: SizedBox.square(
+                              dimension: 34,
+                              child: Center(
+                                child: MeetifyyIcon(
+                                  MeetifyyIcons.x,
+                                  size: 20,
+                                  color: colors.textMuted,
                                 ),
                               ),
                             ),
                           ),
-                          if (!isSelf)
-                            PopoverMenuAnchor(
-                              semanticLabel: 'Actions for ${m.shownName}',
-                              menuChildren: [
-                                if (viewerIsOwner && !isTargetOwner) ...[
-                                  PopoverMenuItem(
-                                    label: isTargetMod
-                                        ? 'Remove as moderator'
-                                        : 'Make moderator',
-                                    icon: isTargetMod
-                                        ? MeetifyyIcons.shieldMinus
-                                        : MeetifyyIcons.shieldPlus,
-                                    enabled: !busy,
-                                    onSelected: () {
-                                      if (isTargetMod) {
-                                        unawaited(
-                                          ctrl.setMemberRole(m, 'MEMBER'),
-                                        );
-                                      } else {
-                                        unawaited(
-                                          showPromoteModeratorSheet(
-                                            context,
-                                            memberName: m.shownName,
-                                            onConfirm: () =>
-                                                ctrl.setMemberRole(
-                                              m,
-                                              'MODERATOR',
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  ),
-                                  PopoverMenuItem(
-                                    label: 'Make owner',
-                                    icon: MeetifyyIcons.userCheck,
-                                    enabled: !busy,
-                                    onSelected: () => unawaited(
-                                      _confirmTransferOwner(ctrl, m),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: GestureDetector(
+                  onTap: _searchFocus.requestFocus,
+                  child: ListenableBuilder(
+                    listenable: _searchFocus,
+                    builder: (context, _) => Container(
+                      height: 42,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: colors.bgSoft,
+                        borderRadius: BorderRadius.circular(Radii.full),
+                        border: Border.all(
+                          color: _searchFocus.hasFocus
+                              ? colors.primary.withValues(alpha: 0.5)
+                              : colors.borderLight,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          MeetifyyIcon(
+                            MeetifyyIcons.search,
+                            size: 16,
+                            color: colors.textLight,
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                if (_query.isEmpty)
+                                  IgnorePointer(
+                                    child: Text(
+                                      'Search members',
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 14.5,
+                                        color: colors.textLight,
+                                      ),
                                     ),
                                   ),
-                                ],
-                                if (canRemove)
-                                  PopoverMenuItem(
-                                    label: 'Remove',
-                                    icon: MeetifyyIcons.userX,
-                                    danger: true,
-                                    enabled: !busy,
-                                    onSelected: () =>
-                                        unawaited(_confirmRemove(ctrl, m)),
+                                EditableText(
+                                  controller: _searchCtrl,
+                                  focusNode: _searchFocus,
+                                  style: MeetifyyFonts.interStyle(
+                                    size: 14.5,
+                                    color: colors.textMain,
                                   ),
-                                PopoverMenuItem(
-                                  label: 'Block',
-                                  icon: MeetifyyIcons.ban,
-                                  onSelected: () =>
-                                      unawaited(_confirmBlock(ctrl, m)),
-                                ),
-                                PopoverMenuItem(
-                                  label: reported ? 'Reported' : 'Report',
-                                  icon: MeetifyyIcons.flag,
-                                  enabled: !reported,
-                                  onSelected: () =>
-                                      unawaited(_openMemberReport(m)),
+                                  cursorColor: colors.primary,
+                                  selectionColor:
+                                      colors.primary.withValues(alpha: 0.25),
+                                  backgroundCursorColor: colors.bgSoft,
+                                  onChanged: (v) => setState(() => _query = v),
                                 ),
                               ],
-                              builder: (ctx, menu) => Pressable(
-                                onTap: menu.toggle,
-                                semanticLabel: 'Member actions',
-                                child: SizedBox.square(
-                                  dimension: 34,
-                                  child: Center(
-                                    child: busy
-                                        ? const MeetifyySpinner(size: 14)
-                                        : MeetifyyIcon(
-                                            menuLinesIcon,
-                                            size: 18,
-                                            color: colors.textMuted,
-                                          ),
+                            ),
+                          ),
+                          if (_query.isNotEmpty)
+                            Pressable(
+                              onTap: () {
+                                _searchCtrl.clear();
+                                setState(() => _query = '');
+                              },
+                              semanticLabel: 'Clear member search',
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: colors.bgWhite,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: colors.borderLight),
+                                ),
+                                child: Center(
+                                  child: MeetifyyIcon(
+                                    MeetifyyIcons.x,
+                                    size: 14,
+                                    color: colors.textMuted,
                                   ),
                                 ),
                               ),
                             ),
                         ],
-                      );
-                    },
+                      ),
+                    ),
                   ),
+                ),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 32,
+                          ),
+                          child: q.isEmpty
+                              ? Text(
+                                  'No members found.',
+                                  textAlign: TextAlign.center,
+                                  style: MeetifyyFonts.interStyle(
+                                    size: 14,
+                                    color: colors.textMuted,
+                                  ),
+                                )
+                              : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'No matches',
+                                      textAlign: TextAlign.center,
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 15,
+                                        weight: FontWeight.w700,
+                                        color: colors.textMain,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'No member matches “$rawQ”.',
+                                      textAlign: TextAlign.center,
+                                      style: MeetifyyFonts.interStyle(
+                                        size: 13.5,
+                                        color: colors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+                        itemCount: filtered.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 2),
+                        itemBuilder: (context, index) {
+                          final m = filtered[index];
+                          final isSelf = me != null && m.userId == me.id;
+                          final isTargetOwner = m.role == 'OWNER' ||
+                              (comm?.ownerId != null &&
+                                  m.userId == comm!.ownerId);
+                          final isTargetMod = !isTargetOwner &&
+                              (m.role == 'MODERATOR' || m.role == 'ADMIN');
+                          final busy =
+                              state.removingMemberIds.contains(m.userId) ||
+                                  state.promotingMemberIds.contains(m.userId);
+                          final reported = _reportedIds.contains(m.userId);
+
+                          final canRemove = !isSelf &&
+                              !isTargetOwner &&
+                              (viewerIsOwner || (viewerIsMod && !isTargetMod));
+
+                          final academicParts = <String>[
+                            if ((m.user.branch ?? '').isNotEmpty)
+                              m.user.branch!,
+                            if ((m.user.year ?? '').isNotEmpty) m.user.year!,
+                          ];
+                          final academicLine = academicParts.join(' • ');
+
+                          return Padding(
+                            padding: const EdgeInsets.only(left: 8, right: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Pressable(
+                                    onTap: m.username.isEmpty
+                                        ? null
+                                        : () {
+                                            final username = m.username;
+                                            FocusManager
+                                                .instance.primaryFocus
+                                                ?.unfocus();
+                                            DragSheet.of(context)
+                                                .closeInstantly();
+                                            unawaited(
+                                              context.openPage<void>(
+                                                Routes.userProfile(username),
+                                                effect: PageEffect.centre,
+                                              ),
+                                            );
+                                          },
+                                    pressedScale: 0.99,
+                                    semanticLabel: m.shownName,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              UserAvatar(
+                                                avatar: m.avatar,
+                                                size: 46,
+                                                name: m.shownName,
+                                              ),
+                                              if (m.user.isCampusRep)
+                                                Positioned(
+                                                  right: -2,
+                                                  bottom: -2,
+                                                  child:
+                                                      CollegeRepresentativeBadge(
+                                                    collegeName:
+                                                        m.user.collegeName,
+                                                    // The modal's slot CSS: 20 px (0.97 zoom), no margin.
+                                                    size: 20 * 0.97,
+                                                    inline: false,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        m.shownName,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: MeetifyyFonts
+                                                            .interStyle(
+                                                          size: 14.5,
+                                                          weight:
+                                                              FontWeight.w600,
+                                                          height: 1.25,
+                                                          color:
+                                                              colors.textMain,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (isTargetOwner ||
+                                                        isTargetMod) ...[
+                                                      const SizedBox(width: 6),
+                                                      _RoleBadge(
+                                                        label: isTargetOwner
+                                                            ? 'Owner'
+                                                            : 'Moderator',
+                                                        isOwner: isTargetOwner,
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                                if (m.username.isNotEmpty) ...[
+                                                  const SizedBox(height: 1.5),
+                                                  Text(
+                                                    '@${m.username}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: MeetifyyFonts
+                                                        .interStyle(
+                                                      size: 12.6,
+                                                      height: 1.25,
+                                                      color: colors.textMuted,
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (academicLine
+                                                    .isNotEmpty) ...[
+                                                  const SizedBox(height: 1.5),
+                                                  Text(
+                                                    academicLine,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: MeetifyyFonts
+                                                        .interStyle(
+                                                      size: 12,
+                                                      height: 1.25,
+                                                      color: colors.textMuted,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (!isSelf) ...[
+                                  const SizedBox(width: 6),
+                                  PopoverMenuAnchor(
+                                    semanticLabel: 'Actions for ${m.shownName}',
+                                    menuChildren: [
+                                      if (viewerIsOwner && !isTargetOwner) ...[
+                                        PopoverMenuItem(
+                                          label: isTargetMod
+                                              ? 'Remove as moderator'
+                                              : 'Make moderator',
+                                          icon: isTargetMod
+                                              ? MeetifyyIcons.shieldMinus
+                                              : MeetifyyIcons.shieldPlus,
+                                          enabled: !busy,
+                                          onSelected: () {
+                                            if (isTargetMod) {
+                                              unawaited(
+                                                ctrl.setMemberRole(m, 'MEMBER'),
+                                              );
+                                            } else {
+                                              unawaited(
+                                                showPromoteModeratorSheet(
+                                                  context,
+                                                  memberName: m.shownName,
+                                                  onConfirm: () =>
+                                                      ctrl.setMemberRole(
+                                                    m,
+                                                    'MODERATOR',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          },
+                                        ),
+                                        PopoverMenuItem(
+                                          label: 'Make owner',
+                                          icon: MeetifyyIcons.userCheck,
+                                          enabled: !busy,
+                                          onSelected: () => unawaited(
+                                            _confirmTransferOwner(ctrl, m),
+                                          ),
+                                        ),
+                                      ],
+                                      if (canRemove)
+                                        PopoverMenuItem(
+                                          label: 'Remove',
+                                          icon: MeetifyyIcons.userX,
+                                          danger: true,
+                                          enabled: !busy,
+                                          onSelected: () =>
+                                              unawaited(_confirmRemove(ctrl, m)),
+                                        ),
+                                      PopoverMenuItem(
+                                        label: 'Block',
+                                        icon: MeetifyyIcons.ban,
+                                        onSelected: () =>
+                                            unawaited(_confirmBlock(ctrl, m)),
+                                      ),
+                                      PopoverMenuItem(
+                                        label: reported ? 'Reported' : 'Report',
+                                        icon: MeetifyyIcons.flag,
+                                        enabled: !reported,
+                                        onSelected: () =>
+                                            unawaited(_openMemberReport(m)),
+                                      ),
+                                    ],
+                                    builder: (ctx, menu) => Pressable(
+                                      onTap: menu.toggle,
+                                      semanticLabel: 'Member actions',
+                                      child: SizedBox.square(
+                                        dimension: 34,
+                                        child: Center(
+                                          child: busy
+                                              ? const MeetifyySpinner(size: 14)
+                                              : MeetifyyIcon(
+                                                  menuLinesIcon,
+                                                  size: 18,
+                                                  color: colors.textMuted,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -719,10 +807,10 @@ class _RoleBadge extends StatelessWidget {
         ? const Color(0xFFEC4899)
         : const Color(0xFF3B82F6);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: tint.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.full),
       ),
       child: Text(
         label,

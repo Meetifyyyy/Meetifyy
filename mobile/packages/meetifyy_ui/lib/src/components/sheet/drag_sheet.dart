@@ -266,7 +266,7 @@ class DragSheetStyle {
     this.dialogPadding = const EdgeInsets.all(24),
     this.dialogMargin,
     this.topRadius = Radii.xl,
-    this.dialogRadius = Radii.lg,
+    this.dialogRadius,
     this.dialogScaleFrom = 0.95,
     this.dialogExitScale = 0.97,
     this.dialogEnterCurve,
@@ -286,8 +286,10 @@ class DragSheetStyle {
   /// The phone sheet's top corners (`20px`; the share sheet's own are `28px`).
   final double topRadius;
 
-  /// The dialog's corners (`--radius-lg`, 16 px).
-  final double dialogRadius;
+  /// The dialog's corners. When null (default), scales proportionally with the
+  /// dialog's rendered width via [Radii.dialogForWidth] so centered tablet
+  /// modals match the [Radii.postCard] corner-to-width ratio.
+  final double? dialogRadius;
 
   /// The phone sheet's top, left and right padding (`1.5rem`); its bottom is
   /// [bottomPadding].
@@ -910,11 +912,26 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
         final standsOnKeyboard = route.keyboardDock ? 0.0 : keyboard;
         _canLift = !dialog && standsOnKeyboard == 0 && color.a >= 0.999;
         final shadows = Shadows.lg(colors);
+        final EdgeInsets? dialogMargin = dialog
+            ? (style.dialogMargin?.call(safe, standsOnKeyboard) ??
+                EdgeInsets.fromLTRB(24, 24, 24, 24 + standsOnKeyboard))
+            : null;
+        final double? dialogWidth;
+        if (dialog) {
+          final inside = math.max(0.0, size.width - dialogMargin!.horizontal);
+          final factor = style.dialogMaxWidthFactor;
+          dialogWidth = math.min(style.dialogWidth, factor == null ? inside : factor * size.width);
+        } else {
+          dialogWidth = null;
+        }
+        final resolvedDialogRadius = dialog
+            ? (style.dialogRadius ?? Radii.dialogForWidth(dialogWidth!))
+            : style.topRadius;
         _snapshotPainter.configure(
           dialog: dialog,
           color: color,
           shadows: shadows,
-          radius: dialog ? style.dialogRadius : style.topRadius,
+          radius: dialog ? resolvedDialogRadius : style.topRadius,
         );
 
         // Every vertical scrollable in the sheet, its own included, reports here.
@@ -931,7 +948,7 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
                 child: _SheetSurface(
                   dialog: dialog,
                   topRadius: style.topRadius,
-                  dialogRadius: style.dialogRadius,
+                  dialogRadius: resolvedDialogRadius,
                   color: color,
                   shadows: shadows,
                   semanticLabel: route.semanticLabel,
@@ -957,11 +974,8 @@ class _DragSheetFrameState<T> extends State<_DragSheetFrame<T>> with SingleTicke
         );
 
         if (dialog) {
-          final margin = style.dialogMargin?.call(safe, standsOnKeyboard) ??
-              EdgeInsets.fromLTRB(24, 24, 24, 24 + standsOnKeyboard);
-          final inside = math.max(0.0, size.width - margin.horizontal);
-          final factor = style.dialogMaxWidthFactor;
-          final width = math.min(style.dialogWidth, factor == null ? inside : factor * size.width);
+          final margin = dialogMargin!;
+          final width = dialogWidth!;
           return Padding(
             padding: margin,
             child: Center(
@@ -1741,10 +1755,10 @@ class _SheetBodyState extends State<_SheetBody> {
 
   @override
   Widget build(BuildContext context) {
-    var content = _content;
+    var data = MediaQuery.of(context).removePadding(removeTop: true, removeBottom: true);
     if (!widget.route.keyboardDock) {
-      content = MediaQuery.removeViewInsets(context: context, removeBottom: true, child: content);
+      data = data.removeViewInsets(removeBottom: true);
     }
-    return MediaQuery.removePadding(context: context, removeTop: true, removeBottom: true, child: content);
+    return MediaQuery(data: data, child: _content);
   }
 }

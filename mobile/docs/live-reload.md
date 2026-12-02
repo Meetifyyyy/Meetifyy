@@ -21,8 +21,13 @@ needed: reload and restart are commands of their own).
 
 Optional, no cable: Android 11+ **Wireless debugging** (Developer options →
 Wireless debugging → Pair device with pairing code), then
-`adb pair <ip>:<port>` and `adb connect <ip>:<port>`; set `DEVICE=<ip>:<port>`
-when more than one device is listed.
+`adb pair <ip>:<port>` and `adb connect <ip>:<port>`.
+
+By default `tool/live.sh` targets **all** connected devices (builds the debug
+APK once, installs and attaches to each device on consecutive forwarded VM
+service ports starting at `VM_PORT=8181`, and reloads/restarts all of them
+together). Set `DEVICE=<serial>` (or comma/space-separated serials) to target a
+subset.
 
 ## Daily use
 
