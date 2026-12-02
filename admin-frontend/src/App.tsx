@@ -21,6 +21,7 @@ import { CollegesPage } from './pages/CollegesPage';
 import { UsersPage } from './pages/UsersPage';
 import { CampusRepsPage } from './pages/CampusRepsPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { ContentFlagsPage } from './pages/ContentFlagsPage';
 import { SupportPage } from './pages/SupportPage';
 import { VerificationPage } from './pages/VerificationPage';
 import { AuditPage } from './pages/AuditPage';
@@ -129,6 +130,7 @@ const router = createBrowserRouter(
         <Route path="/users" element={<UsersPage />} />
         <Route path="/campus-reps" element={<CampusRepsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/content-flags" element={<ContentFlagsPage />} />
         <Route path="/support" element={<SupportPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/verification" element={<VerificationPage />} />

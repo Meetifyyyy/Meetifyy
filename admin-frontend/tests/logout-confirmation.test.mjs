@@ -50,7 +50,7 @@ test('desktop toggles preserve navigation nodes, section space and scroll state'
   const icons = Array.from(navigation.querySelectorAll('.admin-nav-icon'));
   const labels = Array.from(navigation.querySelectorAll('.admin-nav-label'));
   const headings = Array.from(navigation.querySelectorAll('.admin-nav-group-title'));
-  assert.equal(icons.length, 12);
+  assert.equal(icons.length, 13); // incl. Flagged content
   assert.equal(headings.length, 3);
   navigation.scrollTop = 120;
   toggle.focus();

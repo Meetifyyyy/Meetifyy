@@ -13,10 +13,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createRoot } = await import('react-dom/client');
 const element = React.createElement;
 let server, ReportsPage, ConfirmProvider, root, host, client;
+let actionFails = false;
 let calls = [], listFails = false, statsFail = false, detailFails = false, updateFails = false, detailGate = null, listGate = null, revealFails = false;
 let report;
 function reset() {
-  calls = []; listFails = statsFail = detailFails = updateFails = revealFails = false; detailGate = listGate = null;
+  actionFails = false; calls = []; listFails = statsFail = detailFails = updateFails = revealFails = false; detailGate = listGate = null;
   report = { id: 'report-example', targetId: 'post-example', targetType: 'POST', reason: 'HATE_SPEECH', priority: 'HIGH', status: 'PENDING', createdAt: '2026-11-07T08:00:00Z',
     reporter: { username: 'reporter', displayName: 'Example Reporter' }, description: 'Please review this post.', internalNotes: 'Existing notes', resolution: 'Existing outcome', targetContent: { text: '<script>example()</script>', author: { username: 'author' } } };
 }
@@ -31,6 +32,10 @@ globalThis.__moderationApi = async (path, options = {}) => {
     if (listGate) await listGate;
     if (listFails) throw new Error('Queue unavailable');
     return { data: [report], meta: { total: 21, totalPages: 2 } };
+  }
+  if (path === '/admin/reports/report-example/content-action') {
+    if (actionFails) throw new Error('The post no longer exists.');
+    return { ok: true };
   }
   if (path === '/admin/reports/report-example/reveal-author') {
     if (revealFails) throw new Error('Audit log unavailable');
@@ -136,7 +141,7 @@ test('resolve waits for confirmation, saves notes without enforcing content, and
   await input(dialog().querySelector('#report-resolution'), 'Decision recorded');
   await click(byText(dialog(), 'Resolve report'));
   assert.equal(writes().length, 0);
-  assert.match(confirmation().textContent, /does not automatically remove content/);
+  assert.match(confirmation().textContent, /records the outcome only/);
   await click(byText(confirmation(), 'Resolve report')); await tick();
   assert.deepEqual(writes().map(({ path, body }) => [path, JSON.parse(body)]), [['/admin/reports/report-example', { status: 'RESOLVED', resolution: 'Decision recorded', internalNotes: 'Private review note' }]]);
   assert.equal(dialog(), null); assert.equal(confirmation(), null);
@@ -240,4 +245,54 @@ test('cancelling the reveal form discards the reason without closing the review'
   assert.equal(reveals().length, 0);
   await click(byText(dialog(), 'Reveal author'));
   assert.equal(dialog().querySelector('#reveal-author-reason').value, '');
+});
+
+const contentActions = () => writes().filter(({ path }) => path.endsWith('/content-action'));
+
+test('Remove content waits for confirmation, then acts and resolves in one call', async () => {
+  await render(); await openReview();
+  await input(dialog().querySelector('#report-note-to-author'), '  Hate speech is not allowed.  ');
+  await click(byText(dialog(), 'Remove content'));
+  assert.equal(contentActions().length, 0);
+  assert.match(confirmation().textContent, /Remove this post\?/);
+  assert.match(confirmation().textContent, /can be restored later/);
+  await click(byText(confirmation(), 'Remove content')); await tick();
+  assert.deepEqual(contentActions().map(({ path, body }) => [path, JSON.parse(body)]), [['/admin/reports/report-example/content-action', { action: 'REMOVE', noteToAuthor: 'Hate speech is not allowed.', note: 'Existing outcome', resolution: 'Existing outcome' }]]);
+  assert.equal(dialog(), null);
+});
+
+test('a content action also saves the typed resolution and edited notes', async () => {
+  await render(); await openReview();
+  await input(dialog().querySelector('#report-resolution'), ' Post removed for hate speech ');
+  await input(dialog().querySelector('#report-admin-notes'), 'Second report this week');
+  await click(byText(dialog(), 'Warn author'));
+  await click(byText(confirmation(), 'Send warning')); await tick();
+  assert.deepEqual(contentActions().map(({ body }) => JSON.parse(body)), [{ action: 'WARN', note: 'Post removed for hate speech', resolution: 'Post removed for hate speech', internalNotes: 'Second report this week' }]);
+});
+
+test('a failed content action keeps the dialog open with the error', async () => {
+  actionFails = true; await render(); await openReview();
+  await click(byText(dialog(), 'Restore')); await click(byText(confirmation(), 'Restore'));
+  assert.match(confirmation().textContent, /no longer exists/);
+});
+
+test('a reported account can only be warned here', async () => {
+  report = { ...report, targetType: 'USER', targetContent: { username: 'someone', bio: 'hi' } };
+  await render(); await openReview();
+  assert.equal(byText(dialog(), 'Remove content'), undefined);
+  assert.equal(byText(dialog(), 'Restore'), undefined);
+  assert.ok(byText(dialog(), 'Warn author'));
+  assert.match(dialog().textContent, /open it under Users/);
+});
+
+test('a confession removal says the author is not notified', async () => {
+  confession(); await render(); await openReview();
+  await click(byText(dialog(), 'Remove content'));
+  assert.match(confirmation().textContent, /not notified/);
+});
+
+test('report types with no content actions show none', async () => {
+  report = { ...report, targetType: 'MESSAGE' };
+  await render(); await openReview();
+  assert.equal(dialog().querySelector('.moderation-content-actions'), null);
 });

@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Building2,
   Users,
+  Shield,
   ShieldAlert,
   HelpCircle,
   FileText,
@@ -44,6 +45,14 @@ export const AdminLayout: React.FC = () => {
   });
 
   const pendingCount = requestsBadgeData?.data?.length || 0;
+
+  // Shares the page's stats query, so the badge and the page agree.
+  const { data: flagStats } = useQuery<{ open: number }>({
+    queryKey: ['adminContentFlagStats'],
+    queryFn: () => apiRequest('/admin/content-flags/stats'),
+    refetchInterval: 30000,
+  });
+  const openFlagCount = flagStats?.open || 0;
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 1024);
@@ -125,6 +134,8 @@ export const AdminLayout: React.FC = () => {
     { label: 'Users', path: '/users', group: 'Workspace', icon: Users },
     { label: 'Campus Reps', path: '/campus-reps', group: 'Workspace', icon: Megaphone },
     { label: 'Moderation', path: '/reports', group: 'Trust & support', icon: ShieldAlert },
+    // What automated checks found; decided on here by people.
+    { label: 'Flagged content', path: '/content-flags', group: 'Trust & support', icon: Shield, badge: openFlagCount },
     { label: 'Support', path: '/support', group: 'Trust & support', icon: HelpCircle },
     { label: 'Analytics', path: '/analytics', group: 'Workspace', icon: Activity },
     { label: 'Verification', path: '/verification', group: 'Trust & support', icon: CheckCircle },
@@ -170,7 +181,7 @@ export const AdminLayout: React.FC = () => {
                 const isActive = location.pathname === item.path || (item.path === '/legal' && location.pathname.startsWith('/legal/'));
                 return (
                   <NavLink key={item.path} to={item.path} onClick={() => isMobile && setIsMobileOpen(false)} aria-label={item.label} title={!showText ? item.label : undefined} className={`admin-nav-link${isActive ? ' is-active' : ''}`}>
-                    <span className="admin-nav-icon" aria-hidden="true"><Icon size={19} />{!!item.badge && item.badge > 0 && <span className="admin-nav-badge">{item.badge}</span>}</span>
+                    <span className="admin-nav-icon" aria-hidden="true"><Icon size={19} />{!!item.badge && item.badge > 0 && <span className="admin-nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>}</span>
                     <span className="admin-nav-label" aria-hidden={!showText}>{item.label}</span>
                   </NavLink>
                 );

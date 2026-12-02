@@ -69,11 +69,52 @@ const ConfessionAuthorReveal: React.FC<{ reportId: string; handle?: string }> = 
   </div>;
 };
 
+type ContentAction = 'REMOVE' | 'RESTORE' | 'WARN';
+/** Report targets whose content can be taken down from here. */
+const REMOVABLE_TARGETS = new Set(['POST', 'COMMENT', 'CONFESSION', 'COMMUNITY']);
+/** Report targets with an author the server can find. */
+const WARNABLE_TARGETS = new Set([...REMOVABLE_TARGETS, 'USER']);
+
 const ReportReviewEditor: React.FC<{ report: ReportDetail; onClose: () => void }> = ({ report, onClose }) => {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [internalNotes, setInternalNotes] = useState(report.internalNotes || '');
   const [resolution, setResolution] = useState(report.resolution || '');
+  const [noteToAuthor, setNoteToAuthor] = useState('');
+  const act = useMutation({
+    mutationFn: (action: ContentAction) => apiRequest(`/admin/reports/${report.id}/content-action`, {
+      method: 'POST',
+      // The same fields Resolve saves: an action resolves the report too, so
+      // what was typed in Resolution and Internal notes must not be lost.
+      body: JSON.stringify({
+        action,
+        ...(noteToAuthor.trim() ? { noteToAuthor: noteToAuthor.trim() } : {}),
+        ...((resolution.trim() || internalNotes.trim()) ? { note: (resolution.trim() || internalNotes.trim()).slice(0, 1000) } : {}),
+        ...(resolution.trim() ? { resolution: resolution.trim() } : {}),
+        ...(internalNotes !== (report.internalNotes || '') ? { internalNotes } : {}),
+      }),
+    }),
+    onSuccess: () => {
+      for (const queryKey of [['adminReports'], ['adminReportStats'], ['dashboardStats'], ['adminContentFlags'], ['adminContentFlagStats']]) queryClient.invalidateQueries({ queryKey });
+      onClose();
+    },
+    // Shown in the confirmation and the dialog; no second, global toast.
+    onError: () => {},
+  });
+  const noun = report.targetType === 'USER' ? 'account' : formatEnumLabel(report.targetType).toLowerCase();
+  const requestAction = (action: ContentAction) => confirm({
+    title: action === 'REMOVE' ? `Remove this ${noun}?` : action === 'RESTORE' ? `Restore this ${noun}?` : 'Warn the author?',
+    description: action === 'REMOVE' ? 'It disappears from the app and the report is resolved.' : action === 'RESTORE' ? 'It becomes visible again, if it was removed by moderation.' : 'The author gets an in-app notice from Meetifyy and the report is resolved.',
+    consequences: [
+      ...(action === 'REMOVE' ? [report.targetType === 'CONFESSION' ? 'The confession author is not notified, which keeps them anonymous.' : 'The author is notified, with your message if you wrote one.', 'It can be restored later.'] : []),
+      ...(action === 'WARN' ? ['The content stays up.'] : []),
+      'Other open reports and automated flags on the same content are closed too.',
+    ],
+    severity: action === 'REMOVE' ? 'high' : 'moderate',
+    confirmLabel: action === 'REMOVE' ? 'Remove content' : action === 'RESTORE' ? 'Restore' : 'Send warning',
+    onConfirm: () => act.mutateAsync(action),
+  });
+  const busy = act.isPending;
   const update = useMutation({
     mutationFn: (status: 'RESOLVED' | 'REJECTED') => apiRequest(`/admin/reports/${report.id}`, { method: 'PATCH', body: JSON.stringify({ status, resolution, internalNotes }) }),
     onSuccess: () => {
@@ -86,7 +127,7 @@ const ReportReviewEditor: React.FC<{ report: ReportDetail; onClose: () => void }
   const requestDecision = (status: 'RESOLVED' | 'REJECTED') => confirm({
     title: status === 'RESOLVED' ? 'Resolve this report?' : 'Dismiss this report?',
     description: status === 'RESOLVED' ? 'The report is closed and your resolution and internal notes are saved.' : 'The report is closed without action against the reported content or account.',
-    consequences: status === 'RESOLVED' ? ['This records the outcome. It does not automatically remove content or restrict an account.'] : ['The reporter is not told why it was dismissed.'],
+    consequences: status === 'RESOLVED' ? ['This records the outcome only. To take the content down or warn its author, use the content actions instead.'] : ['The reporter is not told why it was dismissed.'],
     severity: 'moderate', confirmLabel: status === 'RESOLVED' ? 'Resolve report' : 'Dismiss report',
     onConfirm: () => update.mutateAsync(status),
   });
@@ -117,11 +158,22 @@ const ReportReviewEditor: React.FC<{ report: ReportDetail; onClose: () => void }
           <dl className="moderation-case-meta"><div><dt>Submitted</dt><dd>{formatDateTime(report.createdAt)}</dd></div><div><dt>Report ID</dt><dd>{report.id}</dd></div></dl>
         </div>
         <h4 id="moderation-decision-title">Review decision</h4>
-        <div className="moderation-review-field"><label htmlFor="report-admin-notes">Internal admin notes <small>{internalNotes.length}/2,000</small></label><textarea id="report-admin-notes" value={internalNotes} onChange={(event) => setInternalNotes(event.target.value)} maxLength={2000} rows={3} className="input-control" placeholder="Context for the moderation team" disabled={update.isPending} /></div>
-        <div className="moderation-review-field"><label htmlFor="report-resolution">Resolution <small>{resolution.length}/500</small></label><textarea id="report-resolution" value={resolution} onChange={(event) => setResolution(event.target.value)} maxLength={500} rows={2} className="input-control" placeholder="Describe the decision or action already taken" disabled={update.isPending} /><p className="moderation-field-help">Records the outcome; content and account actions are managed separately.</p></div>
+        <div className="moderation-review-field"><label htmlFor="report-admin-notes">Internal admin notes <small>{internalNotes.length}/2,000</small></label><textarea id="report-admin-notes" value={internalNotes} onChange={(event) => setInternalNotes(event.target.value)} maxLength={2000} rows={3} className="input-control" placeholder="Context for the moderation team" disabled={update.isPending || busy} /></div>
+        <div className="moderation-review-field"><label htmlFor="report-resolution">Resolution <small>{resolution.length}/500</small></label><textarea id="report-resolution" value={resolution} onChange={(event) => setResolution(event.target.value)} maxLength={500} rows={2} className="input-control" placeholder="Describe the decision or action already taken" disabled={update.isPending || busy} /><p className="moderation-field-help">Records the outcome. The content actions below act on it and resolve the report in one step.</p></div>
+        {WARNABLE_TARGETS.has(report.targetType) && <div className="moderation-content-actions" role="group" aria-labelledby="report-content-actions-title">
+          <h4 id="report-content-actions-title">Act on the {noun}</h4>
+          <div className="moderation-review-field"><label htmlFor="report-note-to-author">Message to the author <small>{noteToAuthor.length}/500</small></label><textarea id="report-note-to-author" value={noteToAuthor} onChange={(event) => setNoteToAuthor(event.target.value)} maxLength={500} rows={2} className="input-control" placeholder="Optional. Shown in the removal or warning notice." disabled={busy || update.isPending} /></div>
+          <div className="moderation-content-action-buttons">
+            {REMOVABLE_TARGETS.has(report.targetType) && <button type="button" className="btn-secondary flag-danger" onClick={() => requestAction('REMOVE')} disabled={busy || update.isPending}>Remove content</button>}
+            {REMOVABLE_TARGETS.has(report.targetType) && <button type="button" className="btn-secondary" onClick={() => requestAction('RESTORE')} disabled={busy || update.isPending}>Restore</button>}
+            <button type="button" className="btn-secondary" onClick={() => requestAction('WARN')} disabled={busy || update.isPending}>Warn author</button>
+          </div>
+          {report.targetType === 'USER' && <p className="moderation-field-help">To suspend the account, open it under Users.</p>}
+          {act.isError && <div className="moderation-error" role="alert"><AlertCircle size={18} aria-hidden="true" /><span>{(act.error as Error).message || 'The action could not be completed.'}</span></div>}
+        </div>}
       </section>
     </div>
-    <div className="modal-actions moderation-review-actions"><button onClick={onClose} className="btn-secondary" disabled={update.isPending}>Cancel</button><button onClick={() => requestDecision('REJECTED')} className="btn-secondary moderation-dismiss" disabled={update.isPending}>Dismiss report</button><button onClick={() => requestDecision('RESOLVED')} className="btn-primary" disabled={update.isPending}>Resolve report</button></div>
+    <div className="modal-actions moderation-review-actions"><button onClick={onClose} className="btn-secondary" disabled={update.isPending || busy}>Cancel</button><button onClick={() => requestDecision('REJECTED')} className="btn-secondary moderation-dismiss" disabled={update.isPending || busy}>Dismiss report</button><button onClick={() => requestDecision('RESOLVED')} className="btn-primary" disabled={update.isPending || busy}>Resolve report</button></div>
   </>;
 };
 
