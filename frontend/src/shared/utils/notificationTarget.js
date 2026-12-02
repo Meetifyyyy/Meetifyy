@@ -29,7 +29,7 @@ export function notificationTargetPath(notif) {
   const username = idOrNull(notif.actor?.username) || idOrNull(meta.actorUsername) || idOrNull(meta.username);
 
   // Moderation notices open the community: the content they are about is gone.
-  if (meta.kind === 'content_removed' || meta.kind === 'moderator_promotion') {
+  if (meta.kind === 'content_removed' || meta.kind === 'moderation_warning' || meta.kind === 'moderator_promotion') {
     return communityId ? `/communities/${seg(communityId)}` : null;
   }
 

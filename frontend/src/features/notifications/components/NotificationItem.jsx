@@ -89,7 +89,9 @@ function NotificationItem({
 
   const systemKind = notif.metadata?.kind;
   const isModerationNotice =
-    systemKind === 'content_removed' || systemKind === 'moderator_promotion';
+    systemKind === 'content_removed' ||
+    systemKind === 'moderation_warning' ||
+    systemKind === 'moderator_promotion';
 
   const isRead = notif.read === true || !!notif.readAt;
   // "and 4 others", for a row standing in for several notifications.
@@ -135,7 +137,8 @@ function NotificationItem({
         ) : isModerationNotice ? (
           <Avatar
             src={getMediaUrl(notif.metadata?.communityAvatar) || null}
-            name={notif.metadata?.communityName || 'Community'}
+            // A notice from Meetifyy's own moderation has no community.
+            name={notif.metadata?.communityName || notif.metadata?.actorName || 'Community'}
             size="40px"
             style={{ borderRadius: 'var(--community-avatar-radius)' }}
           />

@@ -346,7 +346,7 @@ export default function NotificationsRoute() {
     // reads as a second failure on top of the bad news. The community is the
     // thing that still exists and the place the decision came from.
     const systemKind = notif.metadata?.kind;
-    if (systemKind === 'content_removed' || systemKind === 'moderator_promotion') {
+    if (systemKind === 'content_removed' || systemKind === 'moderation_warning' || systemKind === 'moderator_promotion') {
       const communityId = safeId(notif.metadata?.communityId);
       if (communityId) {
         navigate(`/communities/${communityId}`, { state: { from: '/notifications' } });
