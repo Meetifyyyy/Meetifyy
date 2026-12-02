@@ -54,6 +54,25 @@ void main() {
     expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/own_size.dart'});
   });
 
+  test('a missing verification is never read as "not verified" (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final lib = Directory('${probe.path}/app/lib')..createSync(recursive: true);
+    File('${lib.path}/old_home.dart').writeAsStringSync(
+      'final a = ref.watch(sessionControllerProvider.select((s) => s.user?.isVerified ?? false));\n'
+      'final b = currentUser?.isVerified == false;\n'
+      'final c = target?.isVerified ?? true;\n',
+    );
+    File('${lib.path}/fixed_home.dart').writeAsStringSync(
+      'final a = ref.watch(verificationStateProvider);\n'
+      'final b = user?.isVerified != true; // an action guard\n'
+      '// final c = user?.isVerified ?? false;\n',
+    );
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(3));
+    expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/old_home.dart'});
+  });
+
   test('no PlaceholderScreen ships; the Lab may show it (probe)', () {
     final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
     addTearDown(() => probe.deleteSync(recursive: true));

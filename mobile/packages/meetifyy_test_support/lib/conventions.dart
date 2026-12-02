@@ -76,6 +76,12 @@ CheckResult checkTestConventions(String mobileRoot) {
 ///   P0–P10 review.)
 /// - A non-secure `Random` never makes a key, token, id, nonce or secret
 ///   (CLAUDE.md §8): `Random.secure()`.
+/// - Nothing turns a missing verification into "not verified". `user?.isVerified
+///   ?? false` made a verified person see "verify your account" while the
+///   profile loaded, from a saved profile, or after a failed refresh; screens
+///   watch `verificationStateProvider` (unknown / verified / notVerified) and
+///   show a verify prompt only for notVerified. `?? false`, `?? true` and
+///   `== false` on `isVerified` are refused.
 CheckResult checkCodeRules(String mobileRoot) {
   _root = Directory(mobileRoot).absolute.path;
   final roots = [
@@ -98,6 +104,7 @@ CheckResult checkCodeRules(String mobileRoot) {
   final freshKey = RegExp(r'\bnewIdempotencyKey\(');
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
+  final verifiedGuess = RegExp(r'\bisVerified\s*(?:\?\?|==\s*false\b)');
   final connectionCopy = RegExp(r'check your (internet )?connection', caseSensitive: false);
   final connectionAware = RegExp(r'\b(retryHint|isConnectionFailure|NetworkFailure|TimeoutFailure)\b');
   for (final root in roots) {
@@ -146,6 +153,13 @@ CheckResult checkCodeRules(String mobileRoot) {
           violations.add(
             '$path:${i + 1}: "check your connection" for any failure misleads on a server error; '
             'use retryHint(error) or branch on isConnectionFailure(error)',
+          );
+        }
+        if (verifiedGuess.hasMatch(code)) {
+          violations.add(
+            '$path:${i + 1}: a missing or unloaded user is not an unverified one; watch '
+            'verificationStateProvider and show a verify prompt only for VerificationState.notVerified '
+            '(core/session/verification_state.dart)',
           );
         }
         if (!inApi && freshKey.hasMatch(code)) {

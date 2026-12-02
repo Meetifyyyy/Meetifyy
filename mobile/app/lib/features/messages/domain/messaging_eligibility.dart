@@ -28,8 +28,8 @@ String? resolveComposerDisabledReason({
     final canSend = dmEligibility?.canMessage ??
         historyCanSend ??
         conversation.canSendMessages;
-    final targetVerified =
-        dmEligibility?.targetEligible ?? (conversation.targetUser?.isVerified ?? true);
+    final target = conversation.targetUser;
+    final targetVerified = dmEligibility?.targetEligible ?? (target == null || target.isVerified);
     if (!canSend || !targetVerified) {
       return 'This user is not available for messaging.';
     }

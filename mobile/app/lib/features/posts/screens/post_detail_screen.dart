@@ -9,6 +9,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/session/verification_state.dart';
 import '../../../core/storage/drafts_store.dart';
 import '../../../core/utils/mentions.dart';
 import '../../../core/utils/text_limit.dart';
@@ -265,9 +266,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final detail = ref.watch(postDetailProvider(widget.postId));
     final notifier = ref.read(postDetailProvider(widget.postId).notifier);
     final deletedIds = ref.watch(deletedPostIdsProvider);
-    final isVerified = ref.watch(
-      sessionControllerProvider.select((s) => s.user?.isVerified ?? false),
-    );
+    final verification = ref.watch(verificationStateProvider);
     final online = ref.watch(onlineProvider);
     final colors = context.colors;
     final screenSize = MediaQuery.sizeOf(context);
@@ -452,7 +451,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: isVerified
+              // Unknown (loading, saved profile) keeps the reply dock: the
+              // server still refuses an unverified comment, and the "verify"
+              // box shows only once the app knows.
+              child: !verification.isKnownNotVerified
                   ? ReplyDock(
                       controller: _commentController,
                       focusNode: _commentFocus,

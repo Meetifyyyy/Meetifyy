@@ -608,6 +608,35 @@ void main() {
     expect(find.byType(PostComposer), findsNothing);
   });
 
+  testWidgets('the verify box shows only when the account is known not to be verified', (tester) async {
+    Future<void> home(SessionState session) async {
+      final env = await _pumpApp(tester, session: session);
+      env.router.go('/home');
+      await tester.pumpAndSettle();
+    }
+
+    // Still loading (no profile yet): neither the box nor the composer.
+    await home(SessionState.initializing);
+    expect(find.byType(VerificationBanner), findsNothing);
+    expect(find.byType(PostComposer), findsNothing);
+
+    // A saved profile from before the person verified: unconfirmed, no box.
+    await home(SessionState.signedIn(CurrentUser.fromJson(_unverifiedUserJson()), fromCache: true));
+    expect(find.byType(VerificationBanner), findsNothing);
+
+    // A saved verified profile and a payload without the field.
+    await home(SessionState.signedIn(CurrentUser.fromJson(_verifiedUserJson()), fromCache: true));
+    expect(find.byType(VerificationBanner), findsNothing);
+    expect(find.byType(PostComposer), findsOneWidget);
+
+    await home(SessionState.signedIn(CurrentUser.fromJson(const {'id': 'u-me', 'username': 'aarav'})));
+    expect(find.byType(VerificationBanner), findsNothing);
+
+    // The server said not verified: the box.
+    await home(SessionState.signedIn(CurrentUser.fromJson(_unverifiedUserJson())));
+    expect(find.byType(VerificationBanner), findsOneWidget);
+  });
+
   testWidgets('a communities box that fails to load leaves the feed\'s 8 px gap, not 16', (tester) async {
     // The owner saw more than 8 px between Home's boxes at times. The box
     // hides on a failed load; Home's padding around it stayed.

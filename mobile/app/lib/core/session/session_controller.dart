@@ -20,6 +20,7 @@ import 'session_status.dart';
 import 'session_store.dart';
 import 'sign_out_flow.dart';
 import 'sign_out_tasks.dart';
+import 'verification_state.dart';
 
 /// Who is signed in (AuthContext.jsx).
 @immutable
@@ -123,7 +124,34 @@ class SessionController extends Notifier<SessionState> {
   Future<void> patchProfile(Map<String, Object?> patch) async {
     final current = state.user;
     if (state.status != SessionStatus.signedIn || current == null) return;
-    await _adopt(current.copyWithJson(patch));
+    final patched = current.copyWithJson(patch);
+    await ref.read(sessionStoreProvider).saveProfile(patched.json);
+    // A patch fixes the fields it names, not the rest: a saved profile stays
+    // "from cache" (unconfirmed) until the server's answer replaces it.
+    state = SessionState.signedIn(patched, fromCache: state.fromCache);
+  }
+
+  /// Refetches the profile when this account is not (known to be) verified.
+  /// A verification that finished while the socket was down (the app in the
+  /// background, offline) sent its event to nobody; this catches it up on
+  /// reconnect. Does nothing for a verified account, so it costs one request
+  /// only for the people who could be behind.
+  Future<void> refreshProfileIfNotVerified() async {
+    if (state.status != SessionStatus.signedIn) return;
+    if (verificationOfSession(state).isVerified) return;
+    final userId = state.user?.id;
+    try {
+      final profile = await _api.auth.session();
+      // Only into the session that asked: a sign-out or account switch while
+      // the request was out must not get the earlier account's profile.
+      if (state.status == SessionStatus.signedIn &&
+          state.user?.id == userId &&
+          profile.user.id == userId) {
+        await _adopt(profile.user);
+      }
+    } on ApiFailure {
+      // Best effort: the saved profile stays, and shows no verify box.
+    }
   }
 
   bool _loggingOut = false;

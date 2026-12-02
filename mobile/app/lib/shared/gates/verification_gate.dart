@@ -7,6 +7,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../app/router/routes.dart';
 import '../../core/session/session_controller.dart';
+import '../../core/session/verification_state.dart';
 
 /// Wraps gated content or actions for unverified accounts (`VerificationGate.jsx`).
 class VerificationGate extends ConsumerWidget {
@@ -31,7 +32,10 @@ class VerificationGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionControllerProvider).user;
-    if (user?.isVerified == true) return child;
+    // The prompt shows only where the account is KNOWN not to be verified.
+    // Unknown (loading, a saved profile, a failed refresh) lets the content
+    // through: the server refuses an unverified action either way.
+    if (!ref.watch(verificationStateProvider).isKnownNotVerified) return child;
     if (fallback != null && !fullPage) return fallback!;
 
     final isPending = user?.isVerificationPending ?? false;

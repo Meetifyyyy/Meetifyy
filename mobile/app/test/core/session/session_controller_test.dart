@@ -166,6 +166,47 @@ void main() {
     expect(adapter.paths, ['/api/auth/session/refresh'], reason: 'the session read is answered from the refresh');
   });
 
+  test('patchProfile keeps a saved profile unconfirmed', () async {
+    final c = container(initial: SessionState.signedIn(CurrentUser.fromJson(_user), fromCache: true));
+    await c.read(sessionControllerProvider.notifier).patchProfile({'displayName': 'Sam R'});
+    expect(c.read(sessionControllerProvider).fromCache, isTrue);
+    expect(c.read(sessionControllerProvider).user!.displayName, 'Sam R');
+  });
+
+  test('refreshProfileIfNotVerified catches up a verification the socket missed', () async {
+    final stale = CurrentUser.fromJson({..._user, 'verificationStatus': 'UNVERIFIED'});
+    adapter.handler = (o) => _json(200, {'user': {..._user, 'verificationStatus': 'VERIFIED'}});
+    final c = container(initial: SessionState.signedIn(stale, fromCache: true));
+    await c.read(sessionControllerProvider.notifier).refreshProfileIfNotVerified();
+    expect(c.read(sessionControllerProvider).user!.isVerified, isTrue);
+    expect(c.read(sessionControllerProvider).fromCache, isFalse);
+  });
+
+  test('refreshProfileIfNotVerified does nothing for a verified account, and survives being offline', () async {
+    final verified = CurrentUser.fromJson({..._user, 'verificationStatus': 'VERIFIED'});
+    final c = container(initial: SessionState.signedIn(verified, fromCache: true));
+    await c.read(sessionControllerProvider.notifier).refreshProfileIfNotVerified();
+    expect(adapter.paths, isEmpty);
+
+    adapter.handler = (o) => throw const SocketException('offline');
+    final stale = CurrentUser.fromJson({..._user, 'verificationStatus': 'UNVERIFIED'});
+    final d = container(initial: SessionState.signedIn(stale, fromCache: true));
+    await d.read(sessionControllerProvider.notifier).refreshProfileIfNotVerified();
+    expect(d.read(sessionControllerProvider).user!.verificationStatus, 'UNVERIFIED');
+  });
+
+  test('refreshProfileIfNotVerified never adopts another account\'s profile', () async {
+    // The answer can land after a sign-out and a different sign-in.
+    final stale = CurrentUser.fromJson({..._user, 'verificationStatus': 'UNVERIFIED'});
+    adapter.handler = (o) => _json(200, {
+          'user': {..._user, 'id': 'someone-else', 'verificationStatus': 'VERIFIED'},
+        });
+    final c = container(initial: SessionState.signedIn(stale, fromCache: true));
+    await c.read(sessionControllerProvider.notifier).refreshProfileIfNotVerified();
+    expect(c.read(sessionControllerProvider).user!.id, stale.id);
+    expect(c.read(sessionControllerProvider).user!.verificationStatus, 'UNVERIFIED');
+  });
+
   test('offline at launch keeps the cached account', () async {
     store.tokens = storedTokens();
     adapter.handler = (o) => throw const SocketException('offline');

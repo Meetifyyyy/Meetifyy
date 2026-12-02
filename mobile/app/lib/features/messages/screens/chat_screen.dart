@@ -14,6 +14,7 @@ import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../app/router/transitions/slide_transition.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/session/verification_state.dart';
 import '../../../shared/media/viewer/media_viewer_sheet.dart';
 import '../application/chat_controller.dart';
 import '../application/group_details_controller.dart';
@@ -448,6 +449,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     final controller = ref.read(chatControllerProvider(target).notifier);
     final currentUser = ref.watch(sessionControllerProvider).user;
+    final verification = ref.watch(verificationStateProvider);
     final viewerId = currentUser?.id;
     final colors = context.colors;
     final padding = MediaQuery.paddingOf(context);
@@ -493,7 +495,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final disabledReason = conv == null
         ? (chatMeta.dmEligibility?.canMessage == false
             ? 'Messaging is unavailable for this account.'
-            : (currentUser?.isVerified == false
+            : (verification.isKnownNotVerified
                 ? 'Verify your account to send messages'
                 : null))
         : resolveComposerDisabledReason(
@@ -502,7 +504,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             historyCanSend: chatMeta.historyCanSend,
             historyIsMember: chatMeta.historyIsMember,
             historyTargetUnavailable: chatMeta.historyTargetUnavailable,
-            selfVerified: currentUser?.isVerified ?? false,
+            selfVerified: !verification.isKnownNotVerified,
           );
 
     final canSend = disabledReason == null;

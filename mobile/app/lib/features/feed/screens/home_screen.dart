@@ -10,7 +10,7 @@ import '../../../core/dev/dev_tools.dart';
 import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
 import '../../../core/network/connectivity.dart';
-import '../../../core/session/session_controller.dart';
+import '../../../core/session/verification_state.dart';
 import '../../../shared/gates/verification_gate.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../../shared/widgets/page_gradient.dart';
@@ -127,8 +127,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final feed = ref.watch(homeFeedProvider);
     final feedNotifier = ref.read(homeFeedProvider.notifier);
     final online = ref.watch(onlineProvider);
-    final isVerified =
-        ref.watch(sessionControllerProvider.select((s) => s.user?.isVerified ?? false));
+    final verification = ref.watch(verificationStateProvider);
 
     final hasPosts = feed.postIds.isNotEmpty;
     final showLoading = feed.loading && !hasPosts;
@@ -150,9 +149,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (index == 0) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: isVerified
-              ? const PostComposer()
-              : const VerificationGate(child: SizedBox.shrink()),
+          // The box only where the app knows the account is not verified;
+          // loading, a saved profile and a failed refresh show neither.
+          child: switch (verification) {
+            VerificationState.verified => const PostComposer(),
+            VerificationState.notVerified => const VerificationGate(child: SizedBox.shrink()),
+            VerificationState.unknown => const SizedBox.shrink(),
+          },
         );
       }
       if (index == 1) {

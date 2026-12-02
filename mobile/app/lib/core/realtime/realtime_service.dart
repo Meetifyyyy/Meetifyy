@@ -157,6 +157,7 @@ class RealtimeService {
       switch (event) {
         case SocketConnected():
           _connectedSessionId = _presentedSessionId;
+          unawaited(_ref.read(sessionControllerProvider.notifier).refreshProfileIfNotVerified());
           _reviveAttempt = 0;
           _reviveTimer?.cancel();
           _reviveTimer = null;
