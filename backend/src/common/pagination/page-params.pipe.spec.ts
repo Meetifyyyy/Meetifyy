@@ -76,3 +76,22 @@ describe('PageNumberPipe', () => {
     expect(pipe.transform(['2', '7'])).toBe(2);
   });
 });
+
+describe('values the global ValidationPipe already converted', () => {
+  // main.ts runs ValidationPipe({ transform: true }) before these pipes, so a
+  // parameter declared `number` arrives as a number, NaN for junk.
+  it('reads a number like the string it came from', () => {
+    expect(new PageNumberPipe({ max: 1000 }).transform(2)).toBe(2);
+    expect(new PageLimitPipe({ default: 20, max: 100 }).transform(500)).toBe(
+      100,
+    );
+    expect(new OffsetPipe({ max: 50 }).transform(7.9)).toBe(7);
+  });
+
+  it('treats NaN and Infinity as absent', () => {
+    expect(new PageNumberPipe({ max: 1000 }).transform(NaN)).toBe(1);
+    expect(
+      new PageLimitPipe({ default: 20, max: 100 }).transform(Infinity),
+    ).toBe(20);
+  });
+});

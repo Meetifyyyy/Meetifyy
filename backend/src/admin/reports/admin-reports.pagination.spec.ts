@@ -6,6 +6,8 @@ import { AdminReportsController } from './admin-reports.controller';
 import { AdminReportsService } from './admin-reports.service';
 import { ModerationService } from '../../moderation/moderation.service';
 import { AdminJwtGuard } from '../../common/guards/admin-jwt.guard';
+import { AdminContentFlagsService } from '../content-flags/admin-content-flags.service';
+import { stub } from '../../common/testing/stub';
 
 describe('AdminReportsController pagination', () => {
   let app: INestApplication<Server>;
@@ -18,7 +20,13 @@ describe('AdminReportsController pagination', () => {
       providers: [
         { provide: ModerationService, useValue: { listReports } },
         { provide: AdminReportsService, useValue: {} },
+        {
+          provide: AdminContentFlagsService,
+          useValue: stub<AdminContentFlagsService>(),
+        },
       ],
+      // As main.ts runs: the global pipe converts query numbers first.
+      validate: true,
     });
   });
 

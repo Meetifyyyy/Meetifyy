@@ -8,6 +8,7 @@ import { stub } from '../../common/testing/stub';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { AdminRequest } from '../../common/types/authenticated-request';
 import type { ModerationService } from '../../moderation/moderation.service';
+import type { AdminContentFlagsService } from '../content-flags/admin-content-flags.service';
 import { AdminReportsController } from './admin-reports.controller';
 import {
   AdminReportsService,
@@ -170,6 +171,7 @@ describe('AdminReportsController.revealAuthor', () => {
     const controller = new AdminReportsController(
       stub<ModerationService>(),
       stub<AdminReportsService>({ revealConfessionAuthor }),
+      stub<AdminContentFlagsService>(),
     );
     const req = stub<AdminRequest>({
       admin: { id: 'admin-1' },

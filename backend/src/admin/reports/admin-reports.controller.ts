@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
   Req,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import type { AdminRequest } from '../../common/types/authenticated-request';
 import { ModerationService } from '../../moderation/moderation.service';
@@ -21,6 +22,8 @@ import {
 } from './admin-reports.service';
 import { RevealConfessionAuthorDto } from './reveal-confession-author.dto';
 import { PageLimitPipe, PageNumberPipe } from '../../common/pagination';
+import { AdminContentFlagsService } from '../content-flags/admin-content-flags.service';
+import { ReportContentActionDto } from '../content-flags/content-flags.dto';
 
 @UseGuards(AdminJwtGuard)
 @Controller('admin/reports')
@@ -28,6 +31,7 @@ export class AdminReportsController {
   constructor(
     private readonly moderationService: ModerationService,
     private readonly reports: AdminReportsService,
+    private readonly contentFlags: AdminContentFlagsService,
   ) {}
 
   @Get()
@@ -75,6 +79,30 @@ export class AdminReportsController {
   @Post('bulk')
   async bulkAction(@Body() dto: BulkActionReportDto, @Req() req: AdminRequest) {
     return this.moderationService.bulkAction(dto, req.admin?.id);
+  }
+
+  /**
+   * Acts on the reported content (Remove, Restore, Warn) and closes the
+   * report, with any other open reports and automated flags on the same
+   * content. Updating a report's status alone changes nothing in the app.
+   */
+  @Post(':id/content-action')
+  async contentAction(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReportContentActionDto,
+    @Req() req: AdminRequest,
+  ): Promise<{ ok: true }> {
+    return this.contentFlags.actOnReport(
+      id,
+      dto.action,
+      {
+        noteToAuthor: dto.noteToAuthor,
+        note: dto.note,
+        resolution: dto.resolution,
+        internalNotes: dto.internalNotes,
+      },
+      { adminId: req.admin.id },
+    );
   }
 
   /**

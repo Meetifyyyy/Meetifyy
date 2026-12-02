@@ -26,6 +26,13 @@ import { singleQueryValue } from '../pagination.util';
  * anyone meant.
  */
 function parseWholeNumber(raw: unknown): number | undefined {
+  // The global ValidationPipe (`transform: true`) runs first and has already
+  // turned a parameter declared `number` into one, so "2" arrives here as 2.
+  // Reading only strings sent every request back to page 1 with the default
+  // limit.
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.floor(raw) : undefined;
+  }
   const text = singleQueryValue(raw);
   if (text === undefined) return undefined;
   const parsed = Number.parseFloat(text);
