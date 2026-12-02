@@ -507,13 +507,13 @@ class SavedActivitiesFeedController extends Notifier<CrewFeedState> {
   }
 
   List<CrewActivity> mergedWithLocalSaved() {
-    final savedIds = ref.watch(savedActivitiesProvider);
+    final savedIds = ref.read(savedActivitiesProvider);
     final byId = <String, CrewActivity>{
       for (final a in state.items)
         if (savedIds.isEmpty || savedIds.contains(a.id)) a.id: a,
     };
     if (savedIds.isNotEmpty) {
-      for (final a in lookupAllCachedCrewActivities(ref)) {
+      for (final a in lookupAllCachedCrewActivities(ref, includeSaved: false)) {
         if (savedIds.contains(a.id) && !byId.containsKey(a.id)) {
           byId[a.id] = a;
         }
@@ -533,7 +533,10 @@ CrewActivity? lookupCachedCrewActivity(Ref ref, String rawId) {
   return null;
 }
 
-Iterable<CrewActivity> lookupAllCachedCrewActivities(Ref ref) sync* {
+Iterable<CrewActivity> lookupAllCachedCrewActivities(
+  Ref ref, {
+  bool includeSaved = true,
+}) sync* {
   final disc = ref.read(crewDiscoverProvider).data;
   yield* disc.forYou.items;
   yield* disc.college.items;
@@ -542,7 +545,9 @@ Iterable<CrewActivity> lookupAllCachedCrewActivities(Ref ref) sync* {
     yield* ref.read(crewScopedFeedProvider(scope)).items;
   }
   yield* ref.read(myActivitiesProvider).items;
-  yield* ref.read(savedActivitiesFeedProvider).items;
+  if (includeSaved) {
+    yield* ref.read(savedActivitiesFeedProvider).items;
+  }
 }
 
 /// Broadcasts an optimistic or updated activity across all loaded Crew caches.

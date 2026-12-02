@@ -541,12 +541,10 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
                         vertical: 9,
                       ),
                       decoration: BoxDecoration(
-                        color: selected
-                            ? colors.primary.withValues(alpha: 0.12)
-                            : colors.bgSoft,
+                        color: selected ? colors.primarySoft : colors.bgSoft,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: selected ? colors.primary : colors.borderLight,
+                          color: selected ? colors.primaryInk : colors.borderLight,
                           width: selected ? 1.5 : 1,
                         ),
                       ),
@@ -564,7 +562,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
                                 size: 13.4,
                                 weight:
                                     selected ? FontWeight.w600 : FontWeight.w500,
-                                color: selected ? colors.primary : colors.textMain,
+                                color: selected ? colors.primaryInk : colors.textMain,
                               ),
                             ),
                           ),
@@ -627,7 +625,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
                 border: Border.all(
                   color: problem != null
                       ? colors.danger
-                      : (_nameFocus.hasFocus ? colors.primary : colors.border),
+                      : (_nameFocus.hasFocus ? colors.primaryInk : colors.border),
                   width: _nameFocus.hasFocus || problem != null ? 1.5 : 1,
                 ),
               ),
@@ -640,8 +638,8 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
             maxLines: 1,
             textInputAction: TextInputAction.next,
             style: MeetifyyFonts.interStyle(size: 15, color: colors.textMain),
-            cursorColor: colors.primary,
-            selectionColor: colors.primary.withValues(alpha: 0.25),
+            cursorColor: colors.primaryInk,
+            selectionColor: colors.primaryInk.withValues(alpha: 0.25),
             backgroundCursorColor: colors.bgSoft,
             onSubmitted: (_) => _descFocus.requestFocus(),
             onChanged: (v) {
@@ -700,7 +698,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
                 color: colors.bgSoft,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: _descFocus.hasFocus ? colors.primary : colors.border,
+                  color: _descFocus.hasFocus ? colors.primaryInk : colors.border,
                   width: _descFocus.hasFocus ? 1.5 : 1,
                 ),
               ),
@@ -716,8 +714,8 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
               height: 1.4,
               color: colors.textMain,
             ),
-            cursorColor: colors.primary,
-            selectionColor: colors.primary.withValues(alpha: 0.25),
+            cursorColor: colors.primaryInk,
+            selectionColor: colors.primaryInk.withValues(alpha: 0.25),
             backgroundCursorColor: colors.bgSoft,
             onChanged: (v) {
               var capped = limitLineBreaks(v);
@@ -955,11 +953,13 @@ class _PrivacyOptionCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: selected
-              ? colors.primary.withValues(alpha: 0.08)
+              ? (colors.isDark
+                  ? colors.primarySoft
+                  : colors.primary.withValues(alpha: 0.08))
               : colors.bgWhite,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? colors.primary : colors.borderLight,
+            color: selected ? colors.primaryInk : colors.borderLight,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -998,7 +998,7 @@ class _PrivacyOptionCard extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? colors.primary : colors.border,
+                  color: selected ? colors.primaryInk : colors.border,
                   width: 2,
                 ),
               ),
@@ -1008,7 +1008,7 @@ class _PrivacyOptionCard extends StatelessWidget {
                         width: 10,
                         height: 10,
                         decoration: BoxDecoration(
-                          color: colors.primary,
+                          color: colors.primaryInk,
                           shape: BoxShape.circle,
                         ),
                       ),

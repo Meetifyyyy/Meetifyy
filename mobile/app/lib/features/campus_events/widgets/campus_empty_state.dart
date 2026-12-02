@@ -13,5 +13,5 @@ class CampusEmptyState extends StatelessWidget {
   final String? emoji;
 
   @override
-  Widget build(BuildContext context) => CampusEmptyCard(icon: MeetifyyIcons.calendar, text: text);
+  Widget build(BuildContext context) => CampusEmptyCard(icon: MeetifyyIcons.calendar, text: text, boxed: false);
 }

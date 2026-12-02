@@ -93,13 +93,11 @@ class InstantMatchCard extends ConsumerWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: colors.primary.withValues(
-                        alpha: colors.isDark ? 0.18 : 0.09,
-                      ),
+                      color: colors.primarySoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
-                    child: MatchMark(size: 22, color: colors.primary),
+                    child: MatchMark(size: 22, color: colors.primaryInk),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

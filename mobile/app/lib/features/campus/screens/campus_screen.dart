@@ -15,7 +15,7 @@ import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/system_ui/system_bars.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
-import '../../../shared/widgets/page_gradient.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../campus_events/campus_events.dart';
 import '../../communities/communities.dart';
@@ -106,8 +106,6 @@ class _VerifiedCampusHub extends ConsumerStatefulWidget {
 }
 
 class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
-  static const double _topBoxRadius = 24;
-
   final GlobalKey _createBtnKey = GlobalKey();
   final ScrollController _scroll = ScrollController();
   final PullToRefreshController _pullController = PullToRefreshController();
@@ -213,6 +211,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
   Widget build(BuildContext context) {
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final aff = ref.watch(campusAffiliationProvider);
+    final colors = context.colors;
     final hub = ref.watch(campusHubProvider);
     final online = ref.watch(onlineProvider);
     final upcomingEvents = ref.watch(campusEventsProvider(CampusEventScope.upcoming));
@@ -251,13 +250,18 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
     final nameGrowth = MeetifyyFonts.scaledLine(scaler, size: 12, height: 1.2) - 12 * 1.2;
     final peopleHeight = _measuredPeopleHeight ?? cached?.$2 ?? (152.0 + nameGrowth);
 
-    final topBoxMotion = Listenable.merge([_scrollOffset, _pullController.pullDistance]);
+    final topBoxMotion = _scrollOffset;
 
     // The page sets the navigation bar's icons (it sits over the page); the
     // crimson header below claims the status bar with light icons.
     return SystemBarsRegion(
-      child: PageGradient(
+      child: ColoredBox(
+        color: CampusPalette.page(colors),
         child: AppPullToRefresh(
+          ringBackdrop: CampusPalette.pullBackdrop,
+          ringTrack: CampusPalette.pullTrack,
+          // Only the ring comes down; the page and its red stay put.
+          moveContent: false,
           controller: _pullController,
           topOffset: headerHeight,
           onRefresh: () async {
@@ -268,11 +272,10 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
           },
           child: Stack(
             children: [
-              // Layer 0: The single crimson rounded top box behind the list.
-              // Counter-translates during pull-to-refresh so its top stays
-              // anchored to y = 0 while its bottom stretches seamlessly with
-              // the pulled "You may know" section. Once collapsed to
-              // headerHeight, Layer 2 takes over completely.
+              // Layer 0: Seamless edge-free fuzzy crimson-red top aura that sits
+              // directly on PageGradient behind "You may know" and scrolls up
+              // cleanly with the list so it never collides with Layer 2's
+              // feathered pinned backdrop (zero horizontal interference bands).
               Positioned(
                 top: 0,
                 left: 0,
@@ -281,20 +284,55 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                   animation: topBoxMotion,
                   builder: (_, _) {
                     final scroll = _scrollOffset.value;
-                    final pull = _pullController.pullDistance.value;
-                    final boxHeight = math.max(headerHeight, headerHeight + peopleHeight - scroll) + pull;
-                    if (boxHeight <= headerHeight + 0.5 && pull <= 0) {
-                      return const SizedBox.shrink();
-                    }
-                    return Transform.translate(
-                      offset: Offset(0, -pull),
-                      child: IgnorePointer(
-                        child: Container(
-                          height: boxHeight,
-                          decoration: const BoxDecoration(
-                            color: CampusPalette.crimson,
-                            borderRadius: BorderRadius.vertical(bottom: Radius.circular(_topBoxRadius)),
-                          ),
+                    final auraHeight = headerHeight + peopleHeight + 40.0;
+                    // The red stays still (the pinned bar paints the same
+                    // glow over it, so the header's shade never shifts). A
+                    // page-coloured curtain with a soft top edge scrolls up
+                    // with the list instead, so the red still recedes.
+                    const feather = 90.0;
+                    final curtainTop = math.max(
+                      headerHeight - feather * 0.5,
+                      auraHeight - feather - scroll,
+                    );
+                    return IgnorePointer(
+                      child: SizedBox(
+                        height: auraHeight,
+                        child: Stack(
+                          clipBehavior: Clip.hardEdge,
+                          children: [
+                            Positioned.fill(
+                              child: RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: CampusTopGlowPainter(
+                                    isDark: colors.isDark,
+                                    glowHeight: auraHeight,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: curtainTop,
+                              left: 0,
+                              right: 0,
+                              height: auraHeight,
+                              child: RepaintBoundary(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: [0.0, (feather / auraHeight).clamp(0.0, 1.0), 1.0],
+                                      colors: [
+                                        CampusPalette.page(colors).withValues(alpha: 0),
+                                        CampusPalette.page(colors),
+                                        CampusPalette.page(colors),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     );
@@ -313,17 +351,14 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                   children: [
                     _MeasureHeight(
                       onHeight: _onPeopleHeight,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_topBoxRadius)),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
-                          child: _PeopleRow(
-                            people: suggestedUsers,
-                            // Not fetched yet counts as loading, so the row never
-                            // flashes its empty state before the first load.
-                            loading: hub.loadingUsers || !hub.hasLoaded,
-                            onOpenDirectory: () => open(Routes.campusDirectory),
-                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+                        child: _PeopleRow(
+                          people: suggestedUsers,
+                          // Not fetched yet counts as loading, so the row never
+                          // flashes its empty state before the first load.
+                          loading: hub.loadingUsers || !hub.hasLoaded,
+                          onOpenDirectory: () => open(Routes.campusDirectory),
                         ),
                       ),
                     ),
@@ -367,7 +402,10 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                           ),
                           const SizedBox(height: 12),
                           if (hub.communities.isEmpty && hub.loadingCommunities)
-                            const Skeleton(height: 76, radius: 24)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 10),
+                              child: CampusRowSkeletonList(count: 2),
+                            )
                           else
                             for (final comm in shownCommunities) ...[
                               CampusCommunityTile(community: comm),
@@ -384,9 +422,10 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                           ),
                           const SizedBox(height: 12),
                           if (hub.loadingActivities && hub.activities.isEmpty)
-                            const Skeleton(height: 76, radius: 24)
+                            const CampusRowSkeletonList(count: 2)
                           else if (hub.activities.isEmpty)
                             CampusEmptyCard(
+                              boxed: false,
                               icon: MeetifyyIcons.heroBoltSolid,
                               text: online ? 'No activities yet.' : "You're offline. Activities will load when you're back online.",
                             )
@@ -406,40 +445,81 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                 ),
               ),
 
-              // Layer 2: Pinned college bar. Clipped by the exact same rounded
-              // bottom arc as Layer 0 so the bottom rounded corners glide up
-              // seamlessly and become the pinned header's own corners.
+              // Layer 2: Pinned college bar. At rest (scroll == 0) its backdrop
+              // is transparent so Layer 0 paints one unbroken fuzzy red aura; as
+              // the page scrolls, a softly feathered crimson-over-page scrim
+              // fades in so cards glide beneath the header with zero sharp edge.
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
                 child: AnimatedBuilder(
                   animation: topBoxMotion,
-                  child: _MeasureHeight(
+                  // Own layer: the glow under it repaints while it fades
+                  // and shrinks; the title and + button don't.
+                  child: RepaintBoundary(
+                    child: _MeasureHeight(
                     onHeight: _onHeaderHeight,
                     child: SystemBarsRegion(
                       dark: true,
                       child: CampusBannerHeader(
-                      collegeName: collegeName,
-                      isCampusRep: isCampusRep,
-                      createButtonKey: _createBtnKey,
-                      bottomRadius: 0,
-                      onCreatePressed: () => unawaited(_openCreateMenu(isCampusRep)),
+                        collegeName: collegeName,
+                        isCampusRep: isCampusRep,
+                        createButtonKey: _createBtnKey,
+                        transparent: true,
+                        onCreatePressed: () => unawaited(_openCreateMenu(isCampusRep)),
+                      ),
                     ),
-                    ),
+                  ),
                   ),
                   builder: (_, headerChild) {
                     final scroll = _scrollOffset.value;
-                    final pull = _pullController.pullDistance.value;
-                    final boxHeight = math.max(headerHeight, headerHeight + peopleHeight - scroll) + pull;
-                    return Transform.translate(
-                      offset: Offset(0, -pull),
-                      child: ClipPath(
-                        clipper: _BottomRoundedClipper(
-                          clipHeight: boxHeight,
-                          radius: _topBoxRadius,
-                        ),
-                        child: headerChild,
+                    // Smooth cosine crossfade into the pinned feathered scrim
+                    // over the first 64 px of scroll, with a generous 56 px
+                    // feather below the header so scrolled cards dissolve
+                    // softly with zero horizontal banding.
+                    final rawT = (scroll / 64.0).clamp(0.0, 1.0);
+                    final pinnedFade = 0.5 - 0.5 * math.cos(math.pi * rawT);
+                    final scrimBase = CampusPalette.page(colors);
+                    // The red tail below the pinned bar shrinks from 110 px to
+                    // 40 px (cosine-eased) as "You may know" scrolls away, so
+                    // with only the college name left the red stays short.
+                    final shrinkT = (scroll / math.max(1.0, peopleHeight)).clamp(0.0, 1.0);
+                    final shrinkEase = 0.5 - 0.5 * math.cos(math.pi * shrinkT);
+                    final tail = 110.0 - (110.0 - 40.0) * shrinkEase;
+                    final pinnedHeight = headerHeight + tail;
+                    return SizedBox(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          if (pinnedFade > 0.005)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: pinnedHeight,
+                              child: IgnorePointer(
+                                // Faded through paint alpha, not an Opacity
+                                // layer (an offscreen pass every frame).
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: CampusTopGlowPainter(
+                                      isDark: colors.isDark,
+                                      scrimColor: scrimBase,
+                                      scrimOpacity: 1.0,
+                                      scrimSolidEnd: headerHeight / pinnedHeight,
+                                      opacity: pinnedFade,
+                                      // The still red's exact copy, revealed
+                                      // through the bar's fade profile.
+                                      glowHeight: headerHeight + peopleHeight + 40.0,
+                                      maskGlowToScrim: true,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          headerChild!,
+                        ],
                       ),
                     );
                   },
@@ -454,33 +534,6 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
 }
 
 const int _shownCommunities = 2;
-
-/// Clips the pinned top bar to the exact same bottom-rounded rectangle as the
-/// full crimson box underneath it, so the bottom corners glide up seamlessly
-/// into the pinned header as "You may know" scrolls away.
-class _BottomRoundedClipper extends CustomClipper<Path> {
-  const _BottomRoundedClipper({required this.clipHeight, required this.radius});
-
-  final double clipHeight;
-  final double radius;
-
-  @override
-  Path getClip(Size size) {
-    final h = math.max(size.height, clipHeight);
-    return Path()
-      ..addRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTWH(0, 0, size.width, h),
-          bottomLeft: Radius.circular(radius),
-          bottomRight: Radius.circular(radius),
-        ),
-      );
-  }
-
-  @override
-  bool shouldReclip(_BottomRoundedClipper old) =>
-      old.clipHeight != clipHeight || old.radius != radius;
-}
 
 /// Reports a child's laid-out height after layout when it changes.
 class _MeasureHeight extends SingleChildRenderObjectWidget {
@@ -523,9 +576,12 @@ class _PeopleRow extends StatelessWidget {
   final VoidCallback onOpenDirectory;
 
   static const double _face = 60;
+  static const double _ringStroke = 2.2;
+  static const double _ringGap = 2.4;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final nameGrowth = MeetifyyFonts.scaledLine(MediaQuery.textScalerOf(context), size: 12, height: 1.2) - 12 * 1.2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -533,19 +589,36 @@ class _PeopleRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text('You may know', style: campusHeading(16, CampusPalette.onCrimson)),
+            Text('You may know', style: campusHeading(15.5, const Color(0xFFFFFFFF))),
             const Spacer(),
             Pressable(
               onTap: onOpenDirectory,
               semanticLabel: 'View directory',
-              child: Container(
+              pressedScale: 0.95,
+              child: SizedBox(
                 height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: CampusPalette.crimsonControl, borderRadius: BorderRadius.circular(999)),
-                alignment: Alignment.center,
-                child: Text(
-                  'Directory',
-                  style: MeetifyyFonts.interStyle(size: 13, weight: FontWeight.w700, color: CampusPalette.onCrimson),
+                child: Container(
+                  decoration: CampusPalette.darkButtonDecoration(colors),
+                  padding: const EdgeInsets.only(left: 13, right: 9),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Directory',
+                        style: MeetifyyFonts.interStyle(
+                          size: 12.6,
+                          weight: FontWeight.w700,
+                          color: CampusPalette.onDarkButton,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const MeetifyyIcon(
+                        MeetifyyIcons.chevronRight,
+                        size: 14,
+                        color: CampusPalette.onDarkButtonMuted,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -561,7 +634,7 @@ class _PeopleRow extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Text(
                 'No suggestions available.',
-                style: MeetifyyFonts.interStyle(size: 14, color: CampusPalette.onCrimsonMuted),
+                style: MeetifyyFonts.interStyle(size: 14, color: colors.textMuted),
               ),
             ),
           )
@@ -593,11 +666,18 @@ class _PeopleRow extends StatelessWidget {
                     width: _face + 4,
                     child: Column(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(2.5),
-                          // Each face gets its own ring from the Campus palette.
-                          decoration: BoxDecoration(gradient: CampusPalette.ringOnCrimson(index), shape: BoxShape.circle),
-                          child: UserAvatar(avatar: person.avatar, size: _face - 5, name: person.shownName),
+                        // Gradient ring, then a clear gap so the glow shows
+                        // between ring and face (story-ring style).
+                        CustomPaint(
+                          painter: _RingPainter(CampusPalette.ringOnCrimson(index), stroke: _ringStroke),
+                          child: Padding(
+                            padding: const EdgeInsets.all(_ringStroke + _ringGap),
+                            child: UserAvatar(
+                              avatar: person.avatar,
+                              size: _face - 2 * (_ringStroke + _ringGap),
+                              name: person.shownName,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -609,7 +689,10 @@ class _PeopleRow extends StatelessWidget {
                             size: 12,
                             weight: FontWeight.w600,
                             height: 1.2,
-                            color: CampusPalette.onCrimson,
+                            // Black in light mode (the red fades to white
+                            // under the names); white in dark, where it fades
+                            // to black.
+                            color: colors.isDark ? const Color(0xFFFFFFFF) : CampusPalette.ink,
                           ),
                         ),
                       ],
@@ -622,6 +705,31 @@ class _PeopleRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A gradient circle outline drawn inside its box (stroke centred inset).
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.gradient, {required this.stroke});
+
+  final Gradient gradient;
+  final double stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawCircle(
+      rect.center,
+      size.shortestSide / 2 - stroke / 2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..isAntiAlias = true
+        ..shader = gradient.createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.gradient != gradient || old.stroke != stroke;
 }
 
 /// Four colour blocks, one per place on campus.
@@ -719,33 +827,49 @@ class _HubTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Pressable(
       onTap: onTap,
-      pressedScale: 0.96,
+      pressedScale: 0.97,
       semanticLabel: title,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 128),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(24)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Campus3DIcon(icon, size: 56),
-            const SizedBox(height: 12),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(title, maxLines: 1, style: campusHeading(19, CampusPalette.ink)),
+      // No child clip: the tint draws its own rounded shape and nothing in
+      // the tile overflows.
+      child: FloatingGlassCard(
+        clipChild: false,
+        child: CustomPaint(
+          painter: CampusTileTintPainter(color: color, isDark: colors.isDark),
+          child: Container(
+          constraints: const BoxConstraints(minHeight: 126),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.postCard),
+            border: Border.all(
+              // Neutral hairline, as on the app's other cards.
+              color: colors.isDark ? const Color(0x1AFFFFFF) : const Color(0x1F000000),
+              width: 1,
             ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: CampusPalette.inkMuted),
-            ),
-          ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Campus3DIcon(icon, size: 52),
+              const SizedBox(height: 12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(title, maxLines: 1, style: campusHeading(17, colors.textMain)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: colors.textMuted),
+              ),
+            ],
+          ),
+          ),
         ),
       ),
     );
@@ -760,29 +884,65 @@ class _StartCommunityButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final accent = CampusPalette.accent(colors);
+    // No background: a dotted pill outline, icon and label in the blue accent.
     return Pressable(
       onTap: onTap,
+      pressedScale: 0.985,
       semanticLabel: 'Create a campus community',
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: CampusPalette.accentSoft(colors), width: 1.5),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            MeetifyyIcon(MeetifyyIcons.plus, size: 18, color: CampusPalette.accent(colors)),
-            const SizedBox(width: 8),
-            Text(
-              'Start a campus community',
-              style: MeetifyyFonts.interStyle(size: 14.5, weight: FontWeight.w700, color: CampusPalette.accent(colors)),
-            ),
-          ],
+      child: CustomPaint(
+        painter: _DottedPillPainter(color: accent),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              MeetifyyIcon(MeetifyyIcons.plus, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                'Start a campus community',
+                style: MeetifyyFonts.interStyle(size: 14, weight: FontWeight.w700, color: accent),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A dotted (round-capped short dash) pill outline, evenly spaced all the way
+/// round so the dots never bunch up where the path closes.
+class _DottedPillPainter extends CustomPainter {
+  const _DottedPillPainter({required this.color});
+
+  final Color color;
+
+  static const double _stroke = 1.6;
+  static const double _dash = 0.01; // round caps turn this into a dot
+  static const double _gap = 5.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(_stroke / 2);
+    final path = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _stroke
+      ..strokeCap = StrokeCap.round;
+    for (final metric in path.computeMetrics()) {
+      final count = (metric.length / (_dash + _gap)).floor();
+      final step = metric.length / count;
+      for (var i = 0; i < count; i++) {
+        final d = i * step;
+        canvas.drawPath(metric.extractPath(d, d + _dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DottedPillPainter old) => old.color != color;
 }
 
 class _ActivityTile extends StatelessWidget {
@@ -811,64 +971,73 @@ class _ActivityTile extends StatelessWidget {
     final initial = (type != null && type.isNotEmpty ? type : activity.title).trim().characters.first.toUpperCase();
     return Pressable(
       onTap: onTap,
+      pressedScale: 0.985,
       semanticLabel: activity.title,
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: CampusPalette.card(colors), borderRadius: BorderRadius.circular(24)),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(18)),
-              alignment: Alignment.center,
-              child: Text(initial, style: campusHeading(22, CampusPalette.ink)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (type != null && type.isNotEmpty)
-                    Text(
-                      type.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 10.5,
-                        weight: FontWeight.w700,
-                        letterSpacingEm: 0.08,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  Text(
-                    activity.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MeetifyyFonts.interStyle(size: 16, weight: FontWeight.w700, color: colors.textMain),
-                  ),
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(size: 13, color: colors.textMuted),
-                    ),
-                  ],
-                ],
+      child: FloatingGlassCard(
+        child: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: colors.isDark ? 0.18 : 0.22),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: accent.withValues(alpha: colors.isDark ? 0.28 : 0.35)),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  initial,
+                  style: campusHeading(21, colors.isDark ? accent : CampusPalette.ink),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: CampusPalette.accentSoft(colors), shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: MeetifyyIcon(MeetifyyIcons.chevronRight, size: 16, color: CampusPalette.accent(colors)),
-            ),
-          ],
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (type != null && type.isNotEmpty)
+                      Text(
+                        type.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(
+                          size: 10.5,
+                          weight: FontWeight.w700,
+                          letterSpacingEm: 0.08,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    Text(
+                      activity.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MeetifyyFonts.interStyle(size: 15.5, weight: FontWeight.w700, color: colors.textMain),
+                    ),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(size: 13, color: colors.textMuted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: CampusPalette.accentSoft(colors), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: MeetifyyIcon(MeetifyyIcons.chevronRight, size: 16, color: CampusPalette.accent(colors)),
+              ),
+            ],
+          ),
         ),
       ),
     );

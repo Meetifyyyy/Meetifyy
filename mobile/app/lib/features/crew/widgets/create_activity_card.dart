@@ -4,10 +4,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 import '../../campus/campus.dart';
 import '../../instant_match/instant_match.dart';
 
-/// A Crew colour tile (the Campus hub's tile): 3D icon, title, a short line.
+/// A Home-harmonised Crew action tile: floating glass surface with a soft
+/// corner tint, 3D icon, title, and short subtitle.
 class CrewTile extends StatelessWidget {
   const CrewTile({
     super.key,
@@ -28,40 +30,50 @@ class CrewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Pressable(
       onTap: onTap,
-      pressedScale: 0.96,
+      pressedScale: 0.97,
       semanticLabel: semanticLabel ?? title,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 128),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(24)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Campus3DIcon(icon, size: 56),
-                const Spacer(),
-                const MeetifyyIcon(MeetifyyIcons.arrowRight, size: 18, color: CampusPalette.ink),
-              ],
+      // No child clip: the tint draws its own rounded shape and nothing in
+      // the tile overflows.
+      child: FloatingGlassCard(
+        clipChild: false,
+        child: CustomPaint(
+          painter: CampusTileTintPainter(color: color, isDark: colors.isDark),
+          child: Container(
+          constraints: const BoxConstraints(minHeight: 126),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.postCard),
+            border: Border.all(
+              // Neutral hairline, as on the app's other cards.
+              color: colors.isDark ? const Color(0x1AFFFFFF) : const Color(0x1F000000),
+              width: 1,
             ),
-            const SizedBox(height: 12),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(title, maxLines: 1, style: campusHeading(19, CampusPalette.ink)),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: CampusPalette.inkMuted),
-            ),
-          ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Same as Campus's tiles: no arrow.
+              Campus3DIcon(icon, size: 52),
+              const SizedBox(height: 12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(title, maxLines: 1, style: campusHeading(17, colors.textMain)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: colors.textMuted),
+              ),
+            ],
+          ),
+          ),
         ),
       ),
     );
@@ -114,7 +126,7 @@ class InstantMatchTile extends ConsumerWidget {
       _ => 'Meet someone now',
     };
     return CrewTile(
-      color: CampusPalette.lime,
+      color: CampusPalette.violet,
       icon: Campus3DKind.match,
       title: 'Instant Match',
       subtitle: line,

@@ -73,7 +73,8 @@ class _CommunityMembersSheetBodyState
   List<CommunityMember> _resolvedMembers(CommunityDetail? comm, CurrentUser? me) {
     if (comm == null) return const <CommunityMember>[];
     if (comm.members.isNotEmpty) {
-      return sortCommunityMembers(comm.members, ownerId: comm.ownerId);
+      // You first, then the owner, mods and members.
+      return sortCommunityMembers(comm.members, ownerId: comm.ownerId, viewerId: me?.id);
     }
     if (comm.ownerId == null) return const <CommunityMember>[];
     final ownerRef = comm.owner ??
@@ -235,42 +236,25 @@ class _CommunityMembersSheetBodyState
                           ),
                         ),
                       ),
-                    Container(
+                    // Title only: no close cross (drag down, tap outside or
+                    // Back to close) and no line under it.
+                    Padding(
                       padding: isDialog
                           ? const EdgeInsets.fromLTRB(20, 18, 14, 14)
                           : const EdgeInsets.fromLTRB(20, 8, 14, 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: colors.borderLight),
+                      child: SizedBox(
+                        height: 34,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Members',
+                            style: MeetifyyFonts.interStyle(
+                              size: 18,
+                              weight: FontWeight.w700,
+                              color: colors.textMain,
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Members',
-                              style: MeetifyyFonts.interStyle(
-                                size: 18,
-                                weight: FontWeight.w700,
-                                color: colors.textMain,
-                              ),
-                            ),
-                          ),
-                          Pressable(
-                            onTap: widget.onClose,
-                            semanticLabel: 'Close',
-                            child: SizedBox.square(
-                              dimension: 34,
-                              child: Center(
-                                child: MeetifyyIcon(
-                                  MeetifyyIcons.x,
-                                  size: 20,
-                                  color: colors.textMuted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ],
@@ -290,7 +274,7 @@ class _CommunityMembersSheetBodyState
                         borderRadius: BorderRadius.circular(Radii.full),
                         border: Border.all(
                           color: _searchFocus.hasFocus
-                              ? colors.primary.withValues(alpha: 0.5)
+                              ? colors.primaryInk.withValues(alpha: 0.55)
                               : colors.borderLight,
                         ),
                       ),
@@ -323,9 +307,9 @@ class _CommunityMembersSheetBodyState
                                     size: 14.5,
                                     color: colors.textMain,
                                   ),
-                                  cursorColor: colors.primary,
+                                  cursorColor: colors.primaryInk,
                                   selectionColor:
-                                      colors.primary.withValues(alpha: 0.25),
+                                      colors.primaryInk.withValues(alpha: 0.25),
                                   backgroundCursorColor: colors.bgSoft,
                                   onChanged: (v) => setState(() => _query = v),
                                 ),
@@ -702,14 +686,14 @@ class _TransferOwnershipBodyState extends State<_TransferOwnershipBody> {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: colors.primary.withValues(alpha: 0.12),
+            color: colors.primarySoft,
             shape: BoxShape.circle,
           ),
           child: Center(
             child: MeetifyyIcon(
               MeetifyyIcons.userCheck,
               size: 24,
-              color: colors.primary,
+              color: colors.primaryInk,
             ),
           ),
         ),
@@ -803,13 +787,14 @@ class _RoleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final tint = isOwner
         ? const Color(0xFFEC4899)
-        : const Color(0xFF3B82F6);
+        : colors.primaryInk;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.12),
+        color: isOwner ? tint.withValues(alpha: 0.14) : colors.primarySoft,
         borderRadius: BorderRadius.circular(Radii.full),
       ),
       child: Text(

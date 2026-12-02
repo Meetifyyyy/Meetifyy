@@ -10,9 +10,10 @@ import 'package:meetifyy/features/campus/widgets/campus_style.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// The Campus hub's yellow block (redesign 2026-11-27, owner): joined to the
-/// top and both sides of the screen, only its bottom corners rounded, no
-/// "your campus" tag.
+/// The Campus hub's top block: joined to the top and both sides of the
+/// screen, no "your campus" tag. Since the 2026-12 glow redesign it is a
+/// crimson glow that is strongest at the top edge and fades out downwards
+/// (no hard rounded bottom any more).
 void main() {
   final shotDir = Platform.environment['CAMPUS_BANNER_SHOT_DIR'];
 
@@ -46,7 +47,7 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('joined to the top and sides, rounded only at the bottom (${brightness.name})', (tester) async {
+    testWidgets('joined to the top and sides, crimson at the top fading downwards (${brightness.name})', (tester) async {
       await pump(tester, brightness);
       expect(find.textContaining(RegExp('your campus', caseSensitive: false)), findsNothing);
       expect(find.text('Test College'), findsOneWidget);
@@ -65,17 +66,20 @@ void main() {
         image = await boundary.toImage();
         bytes = (await image.toByteData())!;
       });
-      bool isBanner(Color c) => c == CampusPalette.crimson;
+      // Red-dominant: the glow's crimson, not the page behind it.
+      bool isRed(Color c) => c.r - c.g > 0.35 && c.r - c.b > 0.35;
+      double redness(Color c) => c.r - (c.g + c.b) / 2;
       final w = image.width.toDouble();
       final h = image.height.toDouble();
-      // Top corners are square: banner colour right to the edge.
-      expect(isBanner(pixelAt(bytes, image.width, const Offset(0, 0))), isTrue);
-      expect(isBanner(pixelAt(bytes, image.width, Offset(w - 1, 0))), isTrue);
-      // Bottom corners are rounded: not banner colour at the very corner.
-      expect(isBanner(pixelAt(bytes, image.width, Offset(0, h - 1))), isFalse);
-      expect(isBanner(pixelAt(bytes, image.width, Offset(w - 1, h - 1))), isFalse);
-      // The middle of the bottom edge is the banner colour.
-      expect(isBanner(pixelAt(bytes, image.width, Offset(w / 2, h - 1))), isTrue);
+      // Crimson right to the top edge and both top corners.
+      expect(isRed(pixelAt(bytes, image.width, const Offset(0, 0))), isTrue);
+      expect(isRed(pixelAt(bytes, image.width, Offset(w - 1, 0))), isTrue);
+      expect(isRed(pixelAt(bytes, image.width, Offset(w / 2, 0))), isTrue);
+      // It fades downwards: the bottom edge is no redder than the top.
+      expect(
+        redness(pixelAt(bytes, image.width, Offset(w / 2, h - 1))),
+        lessThanOrEqualTo(redness(pixelAt(bytes, image.width, Offset(w / 2, 0)))),
+      );
 
       if (shotDir != null) {
         final png = await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.png));

@@ -161,11 +161,11 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> with SingleTick
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
           child: Row(
             children: [
-              MeetifyyIcon(MeetifyyIcons.users, size: 18, color: colors.primary),
+              MeetifyyIcon(MeetifyyIcons.users, size: 18, color: colors.primaryInk),
               const SizedBox(width: 8),
               Flexible(child: Text(
                 communities.isNotEmpty ? 'All communities' : 'Explore communities',
-                style: MeetifyyFonts.interStyle(size: 13.6, weight: FontWeight.w600, color: colors.primary),
+                style: MeetifyyFonts.interStyle(size: 13.6, weight: FontWeight.w600, color: colors.primaryInk),
               )),
             ],
           ),
@@ -180,6 +180,7 @@ class _CommunitiesBoxState extends ConsumerState<CommunitiesBox> with SingleTick
       // 2026-11-25); the sheen has a fixed height so expanding never stretches it.
       child: FloatingGlassCard(
         clipChild: false,
+        showShadow: false,
         fixedSheenHeight: 22,
         child: Padding(
           // 8 px content padding + 1 px glass hairline inset.

@@ -227,7 +227,7 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
                                   style: MeetifyyFonts.interStyle(
                                     size: 13.6,
                                     weight: FontWeight.w600,
-                                    color: colors.primary,
+                                    color: colors.primaryInk,
                                   ),
                                 ),
                               ),
@@ -332,9 +332,9 @@ class _GlassCollegeSearchField extends StatelessWidget {
                         size: 16,
                         color: colors.textMain,
                       ),
-                      cursorColor: colors.primary,
+                      cursorColor: colors.primaryInk,
                       backgroundCursorColor: colors.textLight,
-                      selectionColor: colors.primary.withValues(alpha: 0.25),
+                      selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                       selectionControls: materialTextSelectionHandleControls,
                       contextMenuBuilder: (ctx, state) =>
                           AdaptiveTextSelectionToolbar.editableText(

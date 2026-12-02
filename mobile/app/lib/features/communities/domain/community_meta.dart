@@ -213,13 +213,19 @@ int _roleRank(CommunityMember member, String? ownerId) {
 
 /// Sorts community members cleanly: Owner -> Moderator -> Member, then join time
 /// (missing `joinedAt` last), then display name (`memberSort.js` `sortGroupMembers`).
+/// With [viewerId], the viewer's own row comes first, ahead of the owner.
 List<CommunityMember> sortCommunityMembers(
   List<CommunityMember> members, {
   String? ownerId,
+  String? viewerId,
 }) {
   const missingTime = 1 << 62;
   final copy = [...members];
   copy.sort((a, b) {
+    if (viewerId != null) {
+      final aMe = a.user.id == viewerId, bMe = b.user.id == viewerId;
+      if (aMe != bMe) return aMe ? -1 : 1;
+    }
     final rankDiff = _roleRank(a, ownerId) - _roleRank(b, ownerId);
     if (rankDiff != 0) return rankDiff;
     final aTime = a.joinedAt == null

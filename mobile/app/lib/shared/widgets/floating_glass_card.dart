@@ -125,20 +125,36 @@ class _FloatingGlassCardPainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRRect(outer, sheenPaint);
 
-    paintInsetShadows(
-      canvas,
-      outer,
-      [
-        InsetShadow(
-          0,
-          1,
-          0,
-          isDark
+    // The `inset 0 1px 0` top highlight, drawn as `box − (box shifted 1 px
+    // down)` directly: inside the box that region is exactly the box minus a
+    // rect 1 px shorter at the top with the same corner radii, so one
+    // drawDRRect replaces a save + clipRRect + restore on every card, every
+    // scroll frame.
+    if (size.height > 2 * radius + 1) {
+      canvas.drawDRRect(
+        outer,
+        RRect.fromLTRBR(rect.left, rect.top + 1, rect.right, rect.bottom, Radius.circular(radius)),
+        Paint()
+          ..color = isDark
               ? const Color.fromRGBO(255, 255, 255, 0.08)
               : const Color.fromRGBO(255, 255, 255, 0.95),
-        ),
-      ],
-    );
+      );
+    } else {
+      paintInsetShadows(
+        canvas,
+        outer,
+        [
+          InsetShadow(
+            0,
+            1,
+            0,
+            isDark
+                ? const Color.fromRGBO(255, 255, 255, 0.08)
+                : const Color.fromRGBO(255, 255, 255, 0.95),
+          ),
+        ],
+      );
+    }
 
     canvas.drawRRect(
       inner,

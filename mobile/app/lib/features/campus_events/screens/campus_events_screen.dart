@@ -11,7 +11,7 @@ import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
-import '../../../shared/widgets/page_gradient.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 import '../../campus/campus.dart';
 import '../application/events_controller.dart';
 import '../sheets/event_form_sheet.dart';
@@ -115,7 +115,8 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
     final state = ref.watch(campusEventsProvider(_scope));
     final canManage = isCampusRep && _scope != CampusEventScope.past;
 
-    return PageGradient(
+    return ColoredBox(
+      color: CampusPalette.page(context.colors),
       child: CampusAffiliationGate(
         child: Column(
           children: [
@@ -147,6 +148,8 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
             ),
             Expanded(
               child: PullToRefresh(
+                ringBackdrop: CampusPalette.pullBackdrop,
+                ringTrack: CampusPalette.pullTrack,
                 onRefresh: _refreshAll,
                 child: ListView(
                   controller: _scroll,
@@ -158,12 +161,17 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
                         children: [for (var i = 0; i < 4; i++) const AspectRatio(aspectRatio: CampusEventCard.aspect, child: Skeleton(radius: 24))],
                       )
                     else if (state.events.isEmpty)
-                      CampusEmptyCard(icon: MeetifyyIcons.calendar, text: _empty(_scope))
+                      CampusEmptyCard(icon: MeetifyyIcons.calendar, text: _empty(_scope), boxed: false)
                     else ...[
                       // The same poster card as Campus's "Up next", two to a row.
-                      _EventGrid(
+                      // One list child per row of two (lazy, own layer each),
+                      // not one Wrap holding every event.
+                      for (var r = 0; r < state.events.length; r += 2)
+                      Padding(
+                        padding: EdgeInsets.only(top: r > 0 ? _EventGrid._gap : 0),
+                        child: _EventGrid(
                         children: [
-                          for (final ev in state.events)
+                          for (final ev in state.events.skip(r).take(2))
                             CampusEventCard(
                                 event: ev,
                                 ended: _scope == CampusEventScope.past,
@@ -176,6 +184,7 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
                                 onDelete: canManage ? () => unawaited(_deleteEvent(ev)) : null,
                               ),
                         ],
+                      ),
                       ),
                       if (state.loadingMore)
                         const Padding(
@@ -213,51 +222,53 @@ class _ScopeSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: CampusPalette.card(colors), borderRadius: BorderRadius.circular(999)),
-      child: Row(
-        children: [
-          for (final s in scopes)
-            Expanded(
-              child: Pressable(
-                onTap: () => onSelect(s),
-                pressedScale: 0.97,
-                semanticLabel: label(s),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  decoration: BoxDecoration(
-                    color: s == selected ? CampusPalette.accentStrong : const Color(0x00000000),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (s == CampusEventScope.ongoing && (counts[s] ?? 0) > 0) ...[
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle),
+    return FloatingGlassCard(
+      radius: Radii.full,
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          children: [
+            for (final s in scopes)
+              Expanded(
+                child: Pressable(
+                  onTap: () => onSelect(s),
+                  pressedScale: 0.97,
+                  semanticLabel: label(s),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    decoration: BoxDecoration(
+                      color: s == selected ? CampusPalette.accentStrongFor(colors) : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (s == CampusEventScope.ongoing && (counts[s] ?? 0) > 0) ...[
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          label(s),
+                          style: MeetifyyFonts.interStyle(
+                            size: 14,
+                            weight: FontWeight.w700,
+                            color: s == selected ? CampusPalette.onAccentStrong : colors.textMuted,
+                          ),
                         ),
-                        const SizedBox(width: 6),
                       ],
-                      Text(
-                        label(s),
-                        style: MeetifyyFonts.interStyle(
-                          size: 14,
-                          weight: FontWeight.w700,
-                          color: s == selected ? CampusPalette.onAccentStrong : colors.textMuted,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

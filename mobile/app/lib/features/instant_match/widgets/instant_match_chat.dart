@@ -200,7 +200,7 @@ class _InstantMatchChatOverlayState
                                 const SizedBox(height: 1),
                                 Row(
                                   children: [
-                                    MatchMark(size: 12, color: colors.primary),
+                                    MatchMark(size: 12, color: colors.primaryInk),
                                     const SizedBox(width: 4),
                                     Flexible(
                                       child: Text(
@@ -484,7 +484,7 @@ class _InstantMatchChatOverlayState
                                       size: 14.5,
                                       color: colors.textMain,
                                     ),
-                                    cursorColor: colors.primary,
+                                    cursorColor: colors.primaryInk,
                                     backgroundCursorColor: colors.bgSoft,
                                     selectionControls:
                                         materialTextSelectionHandleControls,

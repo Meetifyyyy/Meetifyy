@@ -457,7 +457,7 @@ class _RequestField extends StatelessWidget {
                   color: error != null
                       ? colors.danger
                       : (focused
-                          ? colors.primary
+                          ? colors.primaryInk
                           : (colors.isDark
                               ? const Color.fromRGBO(255, 255, 255, 0.12)
                               : colors.border)),
@@ -494,9 +494,9 @@ class _RequestField extends StatelessWidget {
                   size: 15.5,
                   color: colors.textMain,
                 ),
-                cursorColor: colors.primary,
+                cursorColor: colors.primaryInk,
                 backgroundCursorColor: colors.textLight,
-                selectionColor: colors.primary.withValues(alpha: 0.25),
+                selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                 selectionControls: materialTextSelectionHandleControls,
                 contextMenuBuilder: (ctx, state) =>
                     AdaptiveTextSelectionToolbar.editableText(

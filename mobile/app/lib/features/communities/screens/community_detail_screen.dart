@@ -147,7 +147,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                   MeetifyyIcon(
                     MeetifyyIcons.notificationOff,
                     size: 20,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -488,12 +488,15 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           SizedBox(height: math.max(0.0, coverHeight - 1.0)),
+                          // Same as the profile's info box: rounded bottom
+                          // corners and its soft shadow instead of a hairline.
                           Container(
                             decoration: BoxDecoration(
                               color: colors.bgWhite,
-                              border: Border(
-                                bottom: BorderSide(color: colors.border),
+                              borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(24),
                               ),
+                              boxShadow: Shadows.sm(colors),
                             ),
                             padding: EdgeInsets.fromLTRB(
                               12 + viewPadding.left,
@@ -675,11 +678,13 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                         else if (joined &&
                             (activeComm.allowMemberPosts || isOwner))
                           Padding(
+                            // 8 px to the first post, the same gap the posts
+                            // keep between them (as on the Home feed).
                             padding: EdgeInsets.fromLTRB(
                               8 + viewPadding.left,
                               0,
                               8 + viewPadding.right,
-                              12,
+                              8,
                             ),
                             child: VerificationGate(
                               message:
@@ -1454,14 +1459,14 @@ class _PrivateGateCard extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.1),
+              color: colors.primarySoft,
               shape: BoxShape.circle,
             ),
             child: Center(
               child: MeetifyyIcon(
                 MeetifyyIcons.lock,
                 size: 26,
-                color: colors.primary,
+                color: colors.primaryInk,
               ),
             ),
           ),

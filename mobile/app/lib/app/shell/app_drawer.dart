@@ -681,6 +681,7 @@ class _ProfileCard extends StatelessWidget {
         // 2026-11-25): no blurred bake, so it costs nothing on the slide.
         builder: (context, pressed) => FloatingGlassCard(
           clipChild: false,
+          showShadow: false,
           child: DecoratedBox(
             decoration: pressed
                 ? BoxDecoration(

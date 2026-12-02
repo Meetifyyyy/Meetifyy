@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,6 @@ import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/gates/verification_sheet.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
-import '../../../shared/widgets/page_gradient.dart';
 import '../../campus/campus.dart';
 import '../application/crew_controller.dart';
 import '../application/saved_activities_controller.dart';
@@ -40,8 +40,14 @@ class CrewScreen extends ConsumerStatefulWidget {
 
 class _CrewScreenState extends ConsumerState<CrewScreen> {
   final ScrollController _scroll = ScrollController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier(0);
+  final PullToRefreshController _pullController = PullToRefreshController();
   CrewTab _tab = CrewTab.all;
   CrewAllView _allView = CrewAllView.sections;
+
+  /// True for the frame where the tab changed by navigation (Campus's
+  /// Activities card, the bottom nav), so the tab highlight doesn't animate.
+  bool _tabFromRoute = false;
 
   @override
   void initState() {
@@ -61,6 +67,8 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     if (oldWidget.initialTabQuery != widget.initialTabQuery ||
         oldWidget.initialViewQuery != widget.initialViewQuery) {
       _applyQueryParams();
+      _tabFromRoute = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tabFromRoute = false);
       _ensureTabLoaded(_tab, _allView);
     }
   }
@@ -109,6 +117,10 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
+    final next = math.max(0.0, pos.pixels);
+    if ((next - _scrollOffset.value).abs() > 0.25) {
+      _scrollOffset.value = next;
+    }
     if (pos.maxScrollExtent - pos.pixels > 400) return;
     if (_tab == CrewTab.all && _allView == CrewAllView.forYou) {
       unawaited(ref.read(crewScopedFeedProvider('for_you').notifier).loadMore());
@@ -190,11 +202,13 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     _scroll
       ..removeListener(_onScroll)
       ..dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final discover = ref.watch(crewDiscoverProvider);
     final collegeName = _resolveCollegeName(user, discover.data.collegeName);
@@ -202,41 +216,67 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     final effectiveTab = (collegeName == null && _tab == CrewTab.college) ? CrewTab.all : _tab;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final verified = user?.isVerified == true;
+    final topBoxHeight = CrewTopBox.heightFor(context);
+    final headerMotion = Listenable.merge([_scrollOffset, _pullController.pullDistance]);
 
     return CrewAccent(
-      child: PageGradient(
-        child: Column(
-          children: [
-            CrewTopBox(
-              top: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Crew',
-                      style: MeetifyyFonts.changaOneStyle(size: 32, height: 1.05, color: const Color(0xFFFFFFFF)),
-                    ),
-                  ),
-                  CrewBoxButton(
-                    icon: MeetifyyIcons.search,
-                    semanticLabel: 'Search activities',
-                    onTap: () => unawaited(context.openPage(Routes.crewSearch, effect: PageEffect.none)),
-                  ),
-                ],
+      child: ColoredBox(
+        color: CampusPalette.page(colors),
+        child: AppPullToRefresh(
+          ringBackdrop: CampusPalette.pullBackdrop,
+          ringTrack: CampusPalette.pullTrack,
+          controller: _pullController,
+          topOffset: topBoxHeight,
+          onRefresh: _onRefresh,
+          child: Stack(
+            children: [
+              // Layer 0: Deep ambient fuzzy blue aura behind the list so the
+              // glow flows generously down behind the top cards without
+              // washing over card surfaces, scrolling smoothly upward with them.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: headerMotion,
+                  builder: (_, _) {
+                    final pull = _pullController.pullDistance.value;
+                    final auraHeight = topBoxHeight + 80.0;
+                    // Still while scrolling (the pinned bar paints the same
+                    // glow over it, so the header's shade never shifts); it
+                    // only moves with a pull.
+                    return Transform.translate(
+                      offset: Offset(0, -pull),
+                      child: IgnorePointer(
+                        // Own layer: scrolling moves the cached glow, the
+                        // painter only re-runs when a pull resizes it.
+                        child: RepaintBoundary(
+                          child: SizedBox(
+                            height: auraHeight + pull,
+                            child: CustomPaint(
+                              painter: CampusTopGlowPainter(
+                                isDark: colors.isDark,
+                                tone: CampusTopGlowTone.blue,
+                                glowHeight: auraHeight + pull,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-              bottom: CrewTabPills<CrewTab>(
-                items: tabs,
-                selected: effectiveTab,
-                label: (t) => t.label(collegeName: collegeName),
-                onSelect: _selectTab,
-              ),
-            ),
-            Expanded(
-              child: AppPullToRefresh(
-                onRefresh: _onRefresh,
+              Positioned.fill(
                 child: ListView(
                   controller: _scroll,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(CrewSpace.gutter, CrewSpace.gutter, CrewSpace.gutter, bottomPad + 28),
+                  padding: EdgeInsets.fromLTRB(
+                    CrewSpace.gutter,
+                    topBoxHeight + CrewSpace.gutter,
+                    CrewSpace.gutter,
+                    bottomPad + 28,
+                  ),
                   children: [
                     if (effectiveTab == CrewTab.all && _allView == CrewAllView.sections) ...[
                       Row(
@@ -251,18 +291,66 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                       ),
                       const SizedBox(height: CrewSpace.section),
                     ],
-                    _buildTabBody(context, tab: effectiveTab, collegeName: collegeName, discover: discover),
+                    // Spread, not nested: each card is its own lazily built
+                    // list child (own repaint layer), so long paged feeds
+                    // build and lay out only what is on screen.
+                    ..._buildTabBody(context, tab: effectiveTab, collegeName: collegeName, discover: discover),
                   ],
                 ),
               ),
-            ),
-          ],
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: headerMotion,
+                  builder: (_, _) {
+                    final scroll = _scrollOffset.value;
+                    final pull = _pullController.pullDistance.value;
+                    final rawT = (scroll / 56.0).clamp(0.0, 1.0);
+                    final scrimFade = 0.5 - 0.5 * math.cos(math.pi * rawT);
+                    return Transform.translate(
+                      offset: Offset(0, -pull),
+                      child: CrewTopBox(
+                        paintGlow: false,
+                        glowHeight: topBoxHeight + 80.0,
+                        scrimOpacity: scrimFade,
+                        featherTail: 72.0,
+                        top: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Crew',
+                                style: MeetifyyFonts.changaOneStyle(size: 32, height: 1.05, color: const Color(0xFFFFFFFF)),
+                              ),
+                            ),
+                            CrewBoxButton(
+                              icon: MeetifyyIcons.search,
+                              semanticLabel: 'Search activities',
+                              onTap: () => unawaited(context.openPage(Routes.crewSearch, effect: PageEffect.none)),
+                            ),
+                          ],
+                        ),
+                        bottom: CrewTabPills<CrewTab>(
+                          animate: !_tabFromRoute,
+                          items: tabs,
+                          selected: effectiveTab,
+                          label: (t) => t.label(collegeName: collegeName),
+                          onSelect: _selectTab,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildTabBody(
+  List<Widget> _buildTabBody(
     BuildContext context, {
     required CrewTab tab,
     required String? collegeName,
@@ -272,23 +360,22 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
       case CrewTab.all:
         if (_allView == CrewAllView.forYou) {
           final forYou = ref.watch(crewScopedFeedProvider('for_you'));
-          return _ForYouFullView(
-            feed: forYou,
-            onBack: () => setState(() => _allView = CrewAllView.sections),
-            onOpen: _openDetail,
-          );
+          return [
+            _ForYouHeader(onBack: () => setState(() => _allView = CrewAllView.sections)),
+            const SizedBox(height: CrewSpace.titleToList),
+            ..._feedChildren(forYou, emptyMessage: 'Nothing to recommend just yet.', onRetry: null, onOpen: _openDetail),
+          ];
         }
-        if (discover.loading && !discover.loaded) return const _CrewSkeletonList();
+        if (discover.loading && !discover.loaded) return const [_CrewSkeletonList()];
         if (discover.error != null && !discover.loaded) {
-          return ErrorState(onRetry: () => unawaited(ref.read(crewDiscoverProvider.notifier).refresh()));
+          return [ErrorState(onRetry: () => unawaited(ref.read(crewDiscoverProvider.notifier).refresh()))];
         }
         final data = discover.data;
+        // Sections hold a handful of cards each: one child per section.
         if (data.isEmpty) {
-          return const CampusEmptyCard(icon: MeetifyyIcons.activity, text: 'No activities yet.');
+          return const [CampusEmptyCard(boxed: false, icon: MeetifyyIcons.activity, text: 'No activities yet.')];
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        return [
             if (data.forYou.items.isNotEmpty)
               _Section(
                 title: 'For you',
@@ -310,20 +397,19 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                 items: data.oneOnOne.items,
                 onOpen: _openDetail,
               ),
-          ],
-        );
+          ];
 
       case CrewTab.college:
-        return _ScopedFeedBody(
-          feed: ref.watch(crewScopedFeedProvider('college')),
+        return _feedChildren(
+          ref.watch(crewScopedFeedProvider('college')),
           emptyMessage: 'No activities yet.',
           onRetry: () => unawaited(ref.read(crewScopedFeedProvider('college').notifier).refresh()),
           onOpen: _openDetail,
         );
 
       case CrewTab.oneOnOne:
-        return _ScopedFeedBody(
-          feed: ref.watch(crewScopedFeedProvider('one_on_one')),
+        return _feedChildren(
+          ref.watch(crewScopedFeedProvider('one_on_one')),
           emptyMessage: 'No activities yet.',
           onRetry: () => unawaited(ref.read(crewScopedFeedProvider('one_on_one').notifier).refresh()),
           onOpen: _openDetail,
@@ -331,14 +417,12 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
 
       case CrewTab.myActivities:
         final mine = ref.watch(myActivitiesProvider);
-        if (mine.loading && !mine.loaded) return const _CrewSkeletonList();
+        if (mine.loading && !mine.loaded) return const [_CrewSkeletonList()];
         if (mine.error != null && !mine.loaded) {
-          return ErrorState(onRetry: () => unawaited(ref.read(myActivitiesProvider.notifier).refresh()));
+          return [ErrorState(onRetry: () => unawaited(ref.read(myActivitiesProvider.notifier).refresh()))];
         }
         final buckets = partitionCrewMyActivities(mine.items);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        return [
             _Section(
               title: 'Happening now',
               live: true,
@@ -361,28 +445,33 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
               items: buckets.past,
               onOpen: _openDetail,
             ),
-          ],
-        );
+        ];
 
       case CrewTab.saved:
         final savedFeed = ref.watch(savedActivitiesFeedProvider);
         final savedIds = ref.watch(savedActivitiesProvider);
-        if (savedFeed.loading && !savedFeed.loaded && savedIds.isEmpty) return const _CrewSkeletonList();
+        if (savedFeed.loading && !savedFeed.loaded && savedIds.isEmpty) return const [_CrewSkeletonList()];
         final items = ref.read(savedActivitiesFeedProvider.notifier).mergedWithLocalSaved();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        if (items.isEmpty) {
+          return const [
             _Section(
               title: 'Saved',
-              count: items.length,
+              count: 0,
               emptyMessage: 'Nothing saved yet. Bookmark an activity to find it here.',
               emptyIcon: MeetifyyIcons.bookmark,
-              items: items,
-              onOpen: _openDetail,
+              items: [],
+              onOpen: _noop,
             ),
-            if (savedFeed.loadingMore) const _MoreSpinner(),
-          ],
-        );
+          ];
+        }
+        // Paged: title, then each card as its own list child.
+        return [
+          Padding(
+            padding: const EdgeInsets.only(bottom: CrewSpace.titleToList),
+            child: CampusSectionTitle(title: 'Saved', count: items.length),
+          ),
+          ..._cardChildren(items, _openDetail, loadingMore: savedFeed.loadingMore),
+        ];
     }
   }
 }
@@ -433,7 +522,7 @@ class _Section extends StatelessWidget {
           ),
           const SizedBox(height: CrewSpace.titleToList),
           if (items.isEmpty && emptyMessage != null)
-            CampusEmptyCard(icon: emptyIcon, text: emptyMessage!)
+            CampusEmptyCard(boxed: false, icon: emptyIcon, text: emptyMessage!)
           else
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0) const SizedBox(height: CrewSpace.item),
@@ -445,67 +534,48 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _ForYouFullView extends StatelessWidget {
-  const _ForYouFullView({required this.feed, required this.onBack, required this.onOpen});
 
-  final CrewFeedState feed;
-  final VoidCallback onBack;
-  final ValueChanged<CrewActivity> onOpen;
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            CampusCircleButton(icon: MeetifyyIcons.chevronLeft, semanticLabel: 'Back to All sections', size: 38, onTap: onBack),
-            const SizedBox(width: 10),
-            Text('For you', style: campusHeading(22, colors.textMain)),
-          ],
-        ),
-        const SizedBox(height: CrewSpace.titleToList),
-        if (feed.loading && !feed.loaded)
-          const _CrewSkeletonList()
-        else if (feed.items.isEmpty)
-          const CampusEmptyCard(icon: MeetifyyIcons.activity, text: 'Nothing to recommend just yet.')
-        else ...[
-          for (var i = 0; i < feed.items.length; i++) ...[
-            if (i > 0) const SizedBox(height: CrewSpace.item),
-            CrewCard(activity: feed.items[i], onTap: () => onOpen(feed.items[i])),
-          ],
-          if (feed.loadingMore) const _MoreSpinner(),
-        ],
-      ],
-    );
-  }
+void _noop(CrewActivity _) {}
+
+/// A paged feed as list children: skeleton, error, empty, or one child per
+/// card (each lazily built with its own repaint layer) plus the spinner.
+List<Widget> _feedChildren(
+  CrewFeedState feed, {
+  required String emptyMessage,
+  required VoidCallback? onRetry,
+  required ValueChanged<CrewActivity> onOpen,
+}) {
+  if (feed.loading && !feed.loaded) return const [_CrewSkeletonList()];
+  if (feed.error != null && !feed.loaded && onRetry != null) return [ErrorState(onRetry: onRetry)];
+  if (feed.items.isEmpty) return [CampusEmptyCard(boxed: false, icon: MeetifyyIcons.activity, text: emptyMessage)];
+  return _cardChildren(feed.items, onOpen, loadingMore: feed.loadingMore);
 }
 
-class _ScopedFeedBody extends StatelessWidget {
-  const _ScopedFeedBody({required this.feed, required this.emptyMessage, required this.onRetry, required this.onOpen});
+List<Widget> _cardChildren(List<CrewActivity> items, ValueChanged<CrewActivity> onOpen, {bool loadingMore = false}) => [
+      for (var i = 0; i < items.length; i++)
+        Padding(
+          key: ValueKey<String>('crew-card-${items[i].id}'),
+          padding: EdgeInsets.only(top: i > 0 ? CrewSpace.item : 0),
+          child: CrewCard(activity: items[i], onTap: () => onOpen(items[i])),
+        ),
+      // Own layer: the spinning arc doesn't repaint the cards around it.
+      if (loadingMore) const RepaintBoundary(child: _MoreSpinner()),
+    ];
 
-  final CrewFeedState feed;
-  final String emptyMessage;
-  final VoidCallback onRetry;
-  final ValueChanged<CrewActivity> onOpen;
+class _ForYouHeader extends StatelessWidget {
+  const _ForYouHeader({required this.onBack});
+
+  final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context) {
-    if (feed.loading && !feed.loaded) return const _CrewSkeletonList();
-    if (feed.error != null && !feed.loaded) return ErrorState(onRetry: onRetry);
-    if (feed.items.isEmpty) return CampusEmptyCard(icon: MeetifyyIcons.activity, text: emptyMessage);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < feed.items.length; i++) ...[
-          if (i > 0) const SizedBox(height: CrewSpace.item),
-          CrewCard(activity: feed.items[i], onTap: () => onOpen(feed.items[i])),
+  Widget build(BuildContext context) => Row(
+        children: [
+          CrewBoxButton(icon: MeetifyyIcons.chevronLeft, semanticLabel: 'Back to All sections', onTap: onBack),
+          const SizedBox(width: 10),
+          Text('For you', style: campusHeading(20, context.colors.textMain)),
         ],
-        if (feed.loadingMore) const _MoreSpinner(),
-      ],
-    );
-  }
+      );
 }
 
 class _MoreSpinner extends StatelessWidget {

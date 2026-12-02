@@ -683,7 +683,7 @@ class _PeopleEntryStep extends ConsumerWidget {
         else if (count > 0)
           _PeopleSummaryRow(people: roster.people, onTap: onOpenList)
         else
-          const CampusEmptyCard(icon: MeetifyyIcons.users, text: 'Nobody yet - start a search and be first in line.'),
+          const CampusEmptyCard(boxed: false, icon: MeetifyyIcons.users, text: 'Nobody yet - start a search and be first in line.'),
         const SizedBox(height: 18),
         ImButton(label: 'Find my match', icon: MeetifyyIcons.heroBoltSolid, onPressed: onFindMatch),
       ],
@@ -791,7 +791,7 @@ class _PeopleRosterList extends ConsumerWidget {
           _RosterRow(entry: roster.people[i], onRequest: () => onRequest(roster.people[i])),
         ],
         if (roster.people.isEmpty)
-          const CampusEmptyCard(icon: MeetifyyIcons.users, text: 'No one else is searching right now.'),
+          const CampusEmptyCard(boxed: false, icon: MeetifyyIcons.users, text: 'No one else is searching right now.'),
       ],
     );
   }

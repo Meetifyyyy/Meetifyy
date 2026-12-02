@@ -325,7 +325,7 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
                                       borderRadius: BorderRadius.circular(29),
                                       border: Border.all(
                                         color: _emailFocus.hasFocus
-                                            ? colors.primary
+                                            ? colors.primaryInk
                                             : (colors.isDark
                                                 ? const Color.fromRGBO(
                                                     255, 255, 255, 0.12)
@@ -364,9 +364,9 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
                                           size: 16,
                                           color: colors.textMain,
                                         ),
-                                        cursorColor: colors.primary,
+                                        cursorColor: colors.primaryInk,
                                         backgroundCursorColor: colors.textLight,
-                                        selectionColor: colors.primary
+                                        selectionColor: colors.primaryInk
                                             .withValues(alpha: 0.25),
                                         selectionControls:
                                             materialTextSelectionHandleControls,
@@ -501,7 +501,7 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
                                           style: MeetifyyFonts.interStyle(
                                             size: 13.6,
                                             weight: FontWeight.w600,
-                                            color: colors.primary,
+                                            color: colors.primaryInk,
                                           ),
                                         ),
                                       ),
@@ -513,7 +513,7 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
                                         style: MeetifyyFonts.interStyle(
                                           size: 13.6,
                                           weight: FontWeight.w600,
-                                          color: colors.primary,
+                                          color: colors.primaryInk,
                                         ),
                                       ),
                                     ),

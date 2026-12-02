@@ -256,7 +256,7 @@ class EventDateTimeFields extends StatelessWidget {
               decoration: BoxDecoration(
                 color: summary.tone == WhenSummaryTone.warning
                     ? const Color.fromRGBO(245, 158, 11, 0.14)
-                    : colors.primary.withValues(alpha: 0.1),
+                    : colors.primarySoft,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -267,7 +267,7 @@ class EventDateTimeFields extends StatelessWidget {
                   height: 1.35,
                   color: summary.tone == WhenSummaryTone.warning
                       ? const Color(0xFFD97706)
-                      : colors.primary,
+                      : colors.primaryInk,
                 ),
               ),
             ),
@@ -649,9 +649,7 @@ class _TimeSlotPickerSheet extends StatelessWidget {
                     vertical: 11,
                   ),
                   decoration: BoxDecoration(
-                    color: selected
-                        ? colors.primary.withValues(alpha: 0.12)
-                        : null,
+                    color: selected ? colors.primarySoft : null,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -661,7 +659,7 @@ class _TimeSlotPickerSheet extends StatelessWidget {
                         style: MeetifyyFonts.interStyle(
                           size: 15,
                           weight: selected ? FontWeight.w700 : FontWeight.w500,
-                          color: selected ? colors.primary : colors.textMain,
+                          color: selected ? colors.primaryInk : colors.textMain,
                         ),
                       ),
                       if (suffix.isNotEmpty) ...[

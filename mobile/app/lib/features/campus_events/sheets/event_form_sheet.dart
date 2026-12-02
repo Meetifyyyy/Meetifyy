@@ -789,7 +789,7 @@ class _FormTextField extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: focusNode.hasFocus
-                    ? colors.primary
+                    ? colors.primaryInk
                     : (colors.isDark
                         ? const Color.fromRGBO(255, 255, 255, 0.12)
                         : colors.border),
@@ -823,9 +823,9 @@ class _FormTextField extends StatelessWidget {
                   height: 1.4,
                   color: colors.textMain,
                 ),
-                cursorColor: colors.primary,
+                cursorColor: colors.primaryInk,
                 backgroundCursorColor: colors.textLight,
-                selectionColor: colors.primary.withValues(alpha: 0.25),
+                selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                 selectionControls: materialTextSelectionHandleControls,
                 contextMenuBuilder: (ctx, state) =>
                     AdaptiveTextSelectionToolbar.editableText(

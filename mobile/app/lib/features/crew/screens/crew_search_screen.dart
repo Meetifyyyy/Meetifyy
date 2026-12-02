@@ -13,11 +13,11 @@ import '../../../app/router/routes.dart';
 import '../../../core/session/session_controller.dart';
 import '../application/crew_controller.dart';
 import '../application/crew_search_controller.dart';
+import '../application/saved_activities_controller.dart';
 import '../domain/crew_tabs.dart';
 import '../widgets/crew_card.dart';
 import '../widgets/crew_style.dart';
 import '../../campus/campus.dart';
-import '../../../shared/widgets/page_gradient.dart';
 import '../../../core/network/retry_hint.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 
@@ -96,6 +96,8 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
           q,
         );
       case CrewTab.saved:
+        ref.watch(savedActivitiesFeedProvider);
+        ref.watch(savedActivitiesProvider);
         final merged = ref
             .read(savedActivitiesFeedProvider.notifier)
             .mergedWithLocalSaved();
@@ -144,23 +146,33 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
             : search.tab.label(collegeName: collegeName));
 
     return CrewAccent(
-      child: PageGradient(
+      child: ColoredBox(
+        color: CampusPalette.page(colors),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           CrewTopBox(
+            featherTail: 92.0,
             top: Row(
               children: [
                 CrewBoxButton(icon: MeetifyyIcons.chevronLeft, semanticLabel: 'Back to Crew', onTap: _goBack),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.only(left: 14, right: 4),
-                    decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(999)),
+                  child: ListenableBuilder(
+                    listenable: _focus,
+                    builder: (context, child) => Container(
+                      height: 40,
+                      padding: const EdgeInsets.only(left: 14, right: 4),
+                      decoration: BoxDecoration(
+                        // Campus/Crew dark translucent background.
+                        color: CampusPalette.darkButton,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: child,
+                    ),
                     child: Row(
                       children: [
-                        const MeetifyyIcon(MeetifyyIcons.search, size: 18, color: CampusPalette.inkMuted),
+                        const MeetifyyIcon(MeetifyyIcons.search, size: 17, color: CampusPalette.onDarkButtonMuted),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Stack(
@@ -170,15 +182,16 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                                 IgnorePointer(
                                   child: Text(
                                     'Search activities',
-                                    style: MeetifyyFonts.interStyle(size: 15, color: CampusPalette.inkMuted),
+                                    style: MeetifyyFonts.interStyle(size: 14.5, color: CampusPalette.onDarkButtonMuted),
                                   ),
                                 ),
                               EditableText(
                                 controller: _input,
                                 focusNode: _focus,
-                                style: MeetifyyFonts.interStyle(size: 15, color: CampusPalette.ink),
-                                cursorColor: CrewPalette.blue,
-                                backgroundCursorColor: CampusPalette.inkMuted,
+                                style: MeetifyyFonts.interStyle(size: 14.5, color: CampusPalette.onDarkButton),
+                                cursorColor: CampusPalette.onDarkButton,
+                                selectionColor: const Color.fromRGBO(255, 255, 255, 0.30),
+                                backgroundCursorColor: colors.bgSoft,
                                 selectionControls: materialTextSelectionHandleControls,
                                 contextMenuBuilder: (ctx, editable) =>
                                     AdaptiveTextSelectionToolbar.editableText(editableTextState: editable),
@@ -196,9 +209,9 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                           CampusCircleButton(
                             icon: MeetifyyIcons.x,
                             semanticLabel: 'Clear search',
-                            size: 36,
+                            size: 32,
                             fill: const Color(0x00000000),
-                            iconColor: CampusPalette.ink,
+                            iconColor: CampusPalette.onDarkButtonMuted,
                             onTap: () {
                               _input.clear();
                               setState(() {});
@@ -279,6 +292,7 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                   )
                 else if (items.isEmpty)
                   CampusEmptyCard(
+                    boxed: false,
                     icon: q.isNotEmpty ? MeetifyyIcons.search : MeetifyyIcons.activity,
                     text: q.isNotEmpty ? 'No activities match “$q”.' : 'Nothing here yet.',
                   )

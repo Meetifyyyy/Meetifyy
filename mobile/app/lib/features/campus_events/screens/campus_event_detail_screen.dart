@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -13,7 +14,7 @@ import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/system_ui/system_bars.dart';
 import '../../../shared/media/viewer/media_viewer_sheet.dart';
-import '../../../shared/widgets/page_gradient.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 import '../../campus/campus.dart';
 import '../application/event_detail_controller.dart';
 import '../domain/event_date_time.dart';
@@ -32,7 +33,8 @@ class CampusEventDetailScreen extends ConsumerWidget {
     // The page sets the navigation bar's icons; the poster (below) claims the
     // status bar with light icons over its darkened top.
     return SystemBarsRegion(
-      child: PageGradient(
+      child: ColoredBox(
+        color: CampusPalette.page(context.colors),
         child: CampusAffiliationGate(
           child: _CampusEventDetailBody(eventId: eventId),
         ),
@@ -283,15 +285,16 @@ class _CampusEventDetailBodyState extends ConsumerState<_CampusEventDetailBody> 
                     _FactRow(color: CampusPalette.pink, icon: MeetifyyIcons.users, label: 'Organizer', value: event.hostedBy.trim()),
                   ],
                   if (event.description != null && event.description!.isNotEmpty) ...[
-                    const SizedBox(height: 26),
-                    Text('About', style: campusHeading(22, colors.textMain)),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(color: CampusPalette.card(colors), borderRadius: BorderRadius.circular(24)),
-                      child: Text(
-                        event.description!,
-                        style: MeetifyyFonts.interStyle(size: 15, height: 1.55, color: colors.textLight),
+                    const SizedBox(height: 24),
+                    Text('About', style: campusHeading(18.5, colors.textMain)),
+                    const SizedBox(height: 10),
+                    FloatingGlassCard(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          event.description!,
+                          style: MeetifyyFonts.interStyle(size: 15, height: 1.55, color: colors.textLight),
+                        ),
                       ),
                     ),
                   ],
@@ -301,15 +304,20 @@ class _CampusEventDetailBodyState extends ConsumerState<_CampusEventDetailBody> 
           ],
         ),
         ),
+        // Same spot as every Campus back button (16 px in, 12 px under the
+        // status bar); frosted so it stays legible over any cover photo.
         Positioned(
-          top: padding.top + 10,
-          left: 12,
-          child: CampusCircleButton(
-            icon: MeetifyyIcons.chevronLeft,
-            semanticLabel: 'Back',
-            fill: const Color(0xF2FFFFFF),
-            iconColor: CampusPalette.ink,
-            onTap: () => _goBack(context),
+          top: padding.top + 12,
+          left: 16,
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: CampusHeaderSquareButton(
+                icon: MeetifyyIcons.chevronLeft,
+                semanticLabel: 'Back to Events',
+                onTap: () => _goBack(context),
+              ),
+            ),
           ),
         ),
         if (hasLink)
@@ -324,8 +332,8 @@ class _CampusEventDetailBodyState extends ConsumerState<_CampusEventDetailBody> 
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    (colors.isDark ? const Color(0xFF000000) : colors.pageGradientMid).withValues(alpha: 0),
-                    colors.isDark ? const Color(0xFF000000) : colors.pageGradientMid,
+                    CampusPalette.page(colors).withValues(alpha: 0),
+                    CampusPalette.page(colors),
                   ],
                   stops: const [0, 0.35],
                 ),
@@ -337,7 +345,7 @@ class _CampusEventDetailBodyState extends ConsumerState<_CampusEventDetailBody> 
                 child: Container(
                   height: 56,
                   decoration: BoxDecoration(
-                    color: canRegister ? CampusPalette.accentStrong : CampusPalette.control(colors),
+                    color: canRegister ? CampusPalette.accentStrongFor(colors) : CampusPalette.control(colors),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -402,100 +410,120 @@ class _WhenCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final s = start.toLocal();
     final e = end?.toLocal();
     final multiDay = e != null && !_sameDay(s, e);
     final length = _duration(s, e);
     final sTime = formatTime12FromClock(s.hour, s.minute);
+    const accent = CampusPalette.yellow;
 
     Widget label(String t) => Text(
           t.toUpperCase(),
-          style: MeetifyyFonts.interStyle(size: 11, weight: FontWeight.w800, letterSpacingEm: 0.08, color: CampusPalette.inkMuted),
+          style: MeetifyyFonts.interStyle(size: 11, weight: FontWeight.w700, letterSpacingEm: 0.08, color: colors.textMuted),
         );
-    Widget big(String t) => Text(t, style: campusHeading(20, CampusPalette.ink, height: 1.15));
+    Widget big(String t) => Text(t, style: campusHeading(19, colors.textMain, height: 1.15));
     Widget small(String t) =>
-        Text(t, style: MeetifyyFonts.interStyle(size: 14.5, weight: FontWeight.w600, height: 1.3, color: CampusPalette.ink));
+        Text(t, style: MeetifyyFonts.interStyle(size: 14.5, weight: FontWeight.w500, height: 1.3, color: colors.textMuted));
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(color: CampusPalette.yellow, borderRadius: BorderRadius.circular(24)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const _IconDot(icon: MeetifyyIcons.calendar),
-              const SizedBox(width: 10),
-              Expanded(child: label(multiDay ? 'Dates' : 'When')),
-              if (length != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(color: const Color(0x1F111111), borderRadius: BorderRadius.circular(999)),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const MeetifyyIcon(MeetifyyIcons.clock, size: 12, color: CampusPalette.ink),
-                      const SizedBox(width: 4),
-                      Text(length, style: MeetifyyFonts.interStyle(size: 12, weight: FontWeight.w800, color: CampusPalette.ink)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (!multiDay) ...[
-            big(_dayLabel(s)),
-            const SizedBox(height: 2),
-            small(e == null ? sTime : '$sTime – ${formatTime12FromClock(e.hour, e.minute)}'),
-          ] else
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [label('Starts'), const SizedBox(height: 4), big(_dayLabel(s)), small(sTime)],
+    return FloatingGlassCard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconDot(icon: MeetifyyIcons.calendar, tint: accent),
+                const SizedBox(width: 10),
+                Expanded(child: label(multiDay ? 'Dates' : 'When')),
+                if (length != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: CampusPalette.accentSoft(colors),
+                      borderRadius: BorderRadius.circular(999),
                     ),
-                  ),
-                  Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 12), color: const Color(0x26111111)),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        label('Ends'),
-                        const SizedBox(height: 4),
-                        big(_dayLabel(e)),
-                        small(formatTime12FromClock(e.hour, e.minute)),
+                        MeetifyyIcon(MeetifyyIcons.clock, size: 12, color: CampusPalette.accent(colors)),
+                        const SizedBox(width: 4),
+                        Text(
+                          length,
+                          style: MeetifyyFonts.interStyle(
+                            size: 12,
+                            weight: FontWeight.w700,
+                            color: CampusPalette.accent(colors),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
-        ],
+            const SizedBox(height: 12),
+            if (!multiDay) ...[
+              big(_dayLabel(s)),
+              const SizedBox(height: 2),
+              small(e == null ? sTime : '$sTime – ${formatTime12FromClock(e.hour, e.minute)}'),
+            ] else
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [label('Starts'), const SizedBox(height: 4), big(_dayLabel(s)), small(sTime)],
+                      ),
+                    ),
+                    Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 12), color: colors.borderLight),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          label('Ends'),
+                          const SizedBox(height: 4),
+                          big(_dayLabel(e)),
+                          small(formatTime12FromClock(e.hour, e.minute)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _IconDot extends StatelessWidget {
-  const _IconDot({required this.icon});
+  const _IconDot({required this.icon, required this.tint});
 
   final IconPathData icon;
+  final Color tint;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 32,
-        height: 32,
-        decoration: const BoxDecoration(color: CampusPalette.ink, shape: BoxShape.circle),
-        alignment: Alignment.center,
-        child: MeetifyyIcon(icon, size: 15, color: const Color(0xFFFFFFFF)),
-      );
+  Widget build(BuildContext context) {
+    final dark = context.colors.isDark;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: dark ? 0.18 : 0.22),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: MeetifyyIcon(icon, size: 15, color: dark ? tint : CampusPalette.ink),
+    );
+  }
 }
 
-/// Venue or organizer: a full-width row whose value wraps as far as it
-/// needs, so a long hall name or club name is never cut.
+/// Venue or organizer: a full-width floating glass row whose value wraps as
+/// far as it needs, so a long hall name or club name is never cut.
 class _FactRow extends StatelessWidget {
   const _FactRow({required this.color, required this.icon, required this.label, required this.value});
 
@@ -506,27 +534,27 @@ class _FactRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Same build as the When card: icon and label on top, the value under
-    // them, wrapping as far as it needs so long names are never cut.
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(24)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _IconDot(icon: icon),
-              const SizedBox(width: 10),
-              Text(
-                label.toUpperCase(),
-                style: MeetifyyFonts.interStyle(size: 11, weight: FontWeight.w800, letterSpacingEm: 0.08, color: CampusPalette.inkMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(value, style: campusHeading(20, CampusPalette.ink, height: 1.2)),
-        ],
+    final colors = context.colors;
+    return FloatingGlassCard(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _IconDot(icon: icon, tint: color),
+                const SizedBox(width: 10),
+                Text(
+                  label.toUpperCase(),
+                  style: MeetifyyFonts.interStyle(size: 11, weight: FontWeight.w700, letterSpacingEm: 0.08, color: colors.textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(value, style: campusHeading(18, colors.textMain, height: 1.25)),
+          ],
+        ),
       ),
     );
   }

@@ -20,7 +20,6 @@ import '../widgets/confessions_deck.dart';
 import '../widgets/handle_mark.dart';
 import '../widgets/handle_setup.dart';
 import '../../../shared/widgets/floating_glass_card.dart';
-import '../../../shared/widgets/page_gradient.dart';
 
 /// Anonymous campus Confessions flow (`/campus/confessions` &
 /// `/campus/confessions/:id`, `ConfessionsPage.jsx`).
@@ -130,7 +129,8 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
     final state = ref.watch(confessionsProvider);
     final bottomPad = MediaQuery.paddingOf(context).bottom + 24;
 
-    return PageGradient(
+    return ColoredBox(
+      color: CampusPalette.page(colors),
       child: CampusAffiliationGate(
         child: Builder(
           builder: (context) {
@@ -206,6 +206,8 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                 ),
                 Expanded(
                   child: PullToRefresh(
+                    ringBackdrop: CampusPalette.pullBackdrop,
+                    ringTrack: CampusPalette.pullTrack,
                     onRefresh: () =>
                         ref.read(confessionsProvider.notifier).refreshFeed(),
                     child: ListView(
@@ -224,8 +226,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                           const _ConfessionCardSkeleton(short: false),
                           const SizedBox(height: 8),
                         ] else if (state.focusedMissing) ...[
-                          FloatingGlassCard(
-                            child: Padding(
+                          Padding(
                             padding: const EdgeInsets.all(14),
                             child: Text(
                               'This confession is no longer available.',
@@ -236,7 +237,6 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                               ),
                             ),
                             ),
-                          ),
                           const SizedBox(height: 8),
                         ] else if (focused != null) ...[
                           ConfessionCard(
@@ -271,8 +271,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                           const SizedBox(height: 8),
                           const _ConfessionCardSkeleton(short: false),
                         ] else if (feedItems.isEmpty && focused == null) ...[
-                          FloatingGlassCard(
-                            child: Padding(
+                          Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 20,
                               vertical: 34,
@@ -300,7 +299,6 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                               ],
                             ),
                             ),
-                          ),
                         ] else ...[
                           for (var i = 0; i < feedItems.length; i++) ...[
                             if (i > 0) const SizedBox(height: 8),
@@ -359,54 +357,44 @@ class _HandleHeaderPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final screenW = MediaQuery.sizeOf(context).width;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: screenW * 0.52),
-      child: Container(
-        height: 34,
-        padding: const EdgeInsets.fromLTRB(3, 2, 12, 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: const Color.fromRGBO(255, 255, 255, 0.22),
-          ),
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.fromRGBO(255, 255, 255, 0.2),
-              Color.fromRGBO(255, 255, 255, 0.09),
-            ],
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            HandleMark(handle: handle, size: 26),
-            const SizedBox(width: 7),
-            if (handle != null && handle!.isNotEmpty)
-              Flexible(
-                child: Text(
-                  '@$handle',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: MeetifyyFonts.interStyle(
-                    size: 13,
-                    weight: FontWeight.w700,
-                    color: const Color(0xFFFFFFFF),
+      child: SizedBox(
+        height: 36,
+        child: Container(
+          decoration: CampusPalette.darkButtonDecoration(colors),
+          padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HandleMark(handle: handle, size: 26),
+              const SizedBox(width: 7),
+              if (handle != null && handle!.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    '@$handle',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MeetifyyFonts.interStyle(
+                      size: 13,
+                      weight: FontWeight.w700,
+                      color: CampusPalette.onDarkButton,
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  width: 72,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: const Color(0x40FFFFFF),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-              )
-            else
-              Container(
-                width: 72,
-                height: 9,
-                decoration: BoxDecoration(
-                  color: const Color.fromRGBO(255, 255, 255, 0.28),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -422,7 +410,13 @@ class _ConfessionsLoadingShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        CampusCompactHeader(title: 'Confessions', onBack: onBack),
+        // Same header as the loaded page (handle pill, still a placeholder)
+        // so the title doesn't start centred and then jump left.
+        CampusCompactHeader(
+          title: 'Confessions',
+          onBack: onBack,
+          trailing: const [_HandleHeaderPill(handle: null)],
+        ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),

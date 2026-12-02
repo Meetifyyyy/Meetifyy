@@ -8,13 +8,14 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
-import '../../../shared/widgets/page_gradient.dart';
 import '../../communities/communities.dart';
 import '../application/campus_communities_controller.dart';
+import '../application/campus_hub_controller.dart';
 import '../widgets/affiliation_gate.dart';
 import '../widgets/campus_3d_icons.dart';
 import '../widgets/campus_banner.dart';
 import '../widgets/campus_community_tile.dart';
+import '../widgets/campus_skeleton.dart';
 import '../widgets/campus_style.dart';
 
 /// Searchable Campus Communities directory (`/campus/communities`,
@@ -64,8 +65,16 @@ class _CampusCommunitiesScreenState
     final state = ref.watch(campusCommunitiesProvider);
     final bottomPad = MediaQuery.paddingOf(context).bottom + 24;
     final query = state.search.trim();
+    // Until the first fetch lands, show the communities the Campus page
+    // already has (no "No communities yet" flash, no skeleton swap) and
+    // treat an empty list as loading rather than empty.
+    final hubCommunities = ref.watch(campusHubProvider.select((h) => h.communities));
+    final fetched = state.hasFetched || query.isNotEmpty;
+    final communities = fetched || state.communities.isNotEmpty ? state.communities : hubCommunities;
+    final loading = (state.loading || !fetched) && communities.isEmpty;
 
-    return PageGradient(
+    return ColoredBox(
+      color: CampusPalette.page(context.colors),
       child: CampusAffiliationGate(
         child: Column(
           children: [
@@ -87,21 +96,23 @@ class _CampusCommunitiesScreenState
             ),
             Expanded(
               child: PullToRefresh(
+                ringBackdrop: CampusPalette.pullBackdrop,
+                ringTrack: CampusPalette.pullTrack,
                 onRefresh: () =>
                     ref.read(campusCommunitiesProvider.notifier).refresh(),
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    if (state.loading && state.communities.isEmpty)
+                    if (loading)
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(12, 14, 12, bottomPad),
                         sliver: SliverList.separated(
-                          itemCount: 5,
+                          itemCount: 6,
                           separatorBuilder: (_, _) => const SizedBox(height: 10),
-                          itemBuilder: (_, _) => const Skeleton(height: 76, radius: 24),
+                          itemBuilder: (_, i) => CampusRowSkeleton(nameWidth: const <double>[130, 96, 150, 112, 140, 104][i]),
                         ),
                       )
-                    else if (state.communities.isEmpty)
+                    else if (communities.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: _EmptyCampusCommunities(
@@ -114,10 +125,10 @@ class _CampusCommunitiesScreenState
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(12, 14, 12, bottomPad),
                         sliver: SliverList.separated(
-                          itemCount: state.communities.length,
+                          itemCount: communities.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 10),
                           itemBuilder: (context, index) => CampusCommunityTile(
-                            community: state.communities[index],
+                            community: communities[index],
                           ),
                         ),
                       ),
@@ -182,7 +193,10 @@ class _EmptyCampusCommunities extends StatelessWidget {
                 child: Container(
                   height: 52,
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  decoration: BoxDecoration(color: CampusPalette.accentStrong, borderRadius: BorderRadius.circular(999)),
+                  decoration: BoxDecoration(
+                    color: CampusPalette.accentStrongFor(colors),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

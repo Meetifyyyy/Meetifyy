@@ -121,7 +121,20 @@ class PullToRefresh extends StatefulWidget {
     this.onOffline,
     this.topOffset = 0,
     this.ringGap = 0,
+    this.ringBackdrop,
+    this.ringTrack,
+    this.moveContent = true,
   });
+
+  /// False: only the ring comes down; the content stays where it is.
+  final bool moveContent;
+
+  /// A filled disc behind the ring (for screens where the ring comes out over
+  /// a colour block or busy content); null draws no disc.
+  final Color? ringBackdrop;
+
+  /// The ring's track path colour; null keeps the theme's muted border.
+  final Color? ringTrack;
 
   final Future<void> Function() onRefresh;
   final Widget child;
@@ -400,12 +413,16 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
       progress: _progress,
       armed: _phase == PullPhase.ready,
       refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
+      backdrop: widget.ringBackdrop,
+      track: widget.ringTrack,
     );
     final Widget ring = SizedBox.square(dimension: PullMetrics.slotSize, child: Center(child: dial));
     final content = AnimatedBuilder(
       animation: _distance,
       child: RepaintBoundary(child: widget.child),
-      builder: (context, child) => Transform.translate(offset: Offset(0, math.max(0, _distance.value)), child: child),
+      builder: (context, child) => widget.moveContent
+          ? Transform.translate(offset: Offset(0, math.max(0, _distance.value)), child: child)
+          : child!,
     );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _record(n.context, n.metrics),
@@ -505,12 +522,18 @@ class RefreshRing extends StatefulWidget {
     required this.progress,
     this.armed = false,
     this.refreshing = false,
+    this.backdrop,
+    this.track,
   });
 
   /// 0 to 1: how much of the ring is drawn while pulling.
   final ValueListenable<double> progress;
   final bool armed;
   final bool refreshing;
+
+  /// See [PullToRefresh.ringBackdrop] and [PullToRefresh.ringTrack].
+  final Color? backdrop;
+  final Color? track;
 
   @override
   State<RefreshRing> createState() => _RefreshRingState();
@@ -582,7 +605,8 @@ class _RefreshRingState extends State<RefreshRing> with TickerProviderStateMixin
           breathe: _breathe,
           refreshing: widget.refreshing,
           reduced: _reduced,
-          track: context.colors.border,
+          track: widget.track ?? context.colors.border,
+          backdrop: widget.backdrop,
         ),
       ),
     );
@@ -598,7 +622,13 @@ class _RingPainter extends CustomPainter {
     required this.refreshing,
     required this.reduced,
     required this.track,
+    this.backdrop,
   }) : super(repaint: Listenable.merge([progress, pulse, spin, breathe]));
+
+  final Color? backdrop;
+
+  /// The disc's radius in the 36-unit box: the ring (r 15) plus a margin.
+  static const double _discRadius = 19.5;
 
   final ValueListenable<double> progress;
   final Animation<double> pulse;
@@ -658,6 +688,9 @@ class _RingPainter extends CustomPainter {
       ..scale(scale)
       ..translate(-_box / 2, -_box / 2);
     const centre = Offset(_box / 2, _box / 2);
+    if (backdrop != null) {
+      canvas.drawCircle(centre, _discRadius, Paint()..color = backdrop!);
+    }
     canvas.drawCircle(
       centre,
       _radius,
@@ -679,5 +712,9 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.refreshing != refreshing || old.reduced != reduced || old.track != track || old.progress != progress;
+      old.refreshing != refreshing ||
+      old.reduced != reduced ||
+      old.track != track ||
+      old.backdrop != backdrop ||
+      old.progress != progress;
 }

@@ -224,8 +224,7 @@ class CommunityAboutPage extends ConsumerWidget {
                                       vertical: 6,
                                     ),
                                     decoration: BoxDecoration(
-                                      color:
-                                          colors.primary.withValues(alpha: 0.1),
+                                      color: colors.primarySoft,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -233,7 +232,7 @@ class CommunityAboutPage extends ConsumerWidget {
                                       style: MeetifyyFonts.interStyle(
                                         size: 13,
                                         weight: FontWeight.w600,
-                                        color: colors.primary,
+                                        color: colors.primaryInk,
                                       ),
                                     ),
                                   ),
@@ -264,7 +263,7 @@ class CommunityAboutPage extends ConsumerWidget {
                                       MeetifyyIcons.check,
                                       size: 14,
                                       strokeWidth: 2.5,
-                                      color: colors.primary,
+                                      color: colors.primaryInk,
                                     ),
                                   ),
                                   const SizedBox(width: 8),

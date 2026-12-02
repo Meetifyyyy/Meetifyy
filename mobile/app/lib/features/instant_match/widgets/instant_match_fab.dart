@@ -195,13 +195,13 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab> with SingleTi
                         animation: _orbit,
                         builder: (context, _) => Transform.rotate(
                           angle: _orbit.value * math.pi * 2,
-                          child: CustomPaint(painter: _OrbitRingPainter(colors.primary)),
+                          child: CustomPaint(painter: _OrbitRingPainter(colors.primaryInk)),
                         ),
                       ),
                     ),
                   if (isMatched)
                     Positioned.fill(
-                      child: FabCountdownRing(progress: matchRingProgress, color: colors.primary),
+                      child: FabCountdownRing(progress: matchRingProgress, color: colors.primaryInk),
                     ),
                   // The glass button of the app (primary tone, a circle), as the
                   // post actions' share button is drawn (owner, 2026-11-25).

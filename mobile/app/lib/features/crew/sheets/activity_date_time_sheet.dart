@@ -1289,7 +1289,8 @@ class _CalendarRangePainter extends CustomPainter {
           center,
           circleR - 0.75,
           Paint()
-            ..color = primary.withValues(alpha: isDark ? 0.50 : 0.38)
+            ..color = (isDark ? const Color(0xFF3B82F6) : primary)
+                .withValues(alpha: isDark ? 0.65 : 0.38)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5,
         );
@@ -1301,7 +1302,8 @@ class _CalendarRangePainter extends CustomPainter {
     // 1. Continuous colored range strip across every spanned week row.
     if (e - s > 0.001 || !hasStartCap || !hasEndCap) {
       final stripPaint = Paint()
-        ..color = primary.withValues(alpha: isDark ? 0.30 : 0.18)
+        ..color = (isDark ? const Color(0xFF3B82F6) : primary)
+            .withValues(alpha: isDark ? 0.24 : 0.18)
         ..style = PaintingStyle.fill;
 
       final firstRow = math.max(firstCell ~/ 7, s.floor() ~/ 7);
@@ -1544,12 +1546,10 @@ class _SegmentBox extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: selected
-              ? colors.primary.withValues(alpha: 0.10)
-              : colors.bgSoft,
+          color: selected ? colors.primarySoft : colors.bgSoft,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? colors.primary : colors.borderLight,
+            color: selected ? colors.primaryInk : colors.borderLight,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -1561,7 +1561,7 @@ class _SegmentBox extends StatelessWidget {
               style: MeetifyyFonts.interStyle(
                 size: 11,
                 weight: FontWeight.w600,
-                color: selected ? colors.primary : colors.textMuted,
+                color: selected ? colors.primaryInk : colors.textMuted,
               ),
             ),
             const SizedBox(height: 2),

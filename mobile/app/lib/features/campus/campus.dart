@@ -26,5 +26,7 @@ export 'widgets/campus_banner.dart'
     show CampusBannerHeader, CampusCompactHeader, CampusHeaderSquareButton;
 export 'widgets/campus_3d_icons.dart';
 export 'widgets/campus_style.dart';
+export 'widgets/campus_skeleton.dart'
+    show CampusSkeletonCard, CampusRowSkeleton, CampusRowSkeletonList;
 export 'widgets/college_logo.dart' show CollegeLogo;
 export 'widgets/join_flow.dart' show CampusJoinFlow;

@@ -25,7 +25,17 @@ class AppPullToRefresh extends ConsumerWidget {
     this.quietOffline = false,
     this.topOffset = 0,
     this.ringGap = 0,
+    this.ringBackdrop,
+    this.ringTrack,
+    this.moveContent = true,
   });
+
+  /// See [PullToRefresh.moveContent].
+  final bool moveContent;
+
+  /// See [PullToRefresh.ringBackdrop] / [PullToRefresh.ringTrack].
+  final Color? ringBackdrop;
+  final Color? ringTrack;
 
   final Future<void> Function() onRefresh;
   final Widget child;
@@ -47,6 +57,9 @@ class AppPullToRefresh extends ConsumerWidget {
       controller: controller,
       topOffset: topOffset,
       ringGap: ringGap,
+      ringBackdrop: ringBackdrop,
+      ringTrack: ringTrack,
+      moveContent: moveContent,
       isOnline: () => ref.read(onlineProvider),
       onOffline: quietOffline ? null : () => ref.read(toastsProvider).notice(offlineMessage),
       child: child,

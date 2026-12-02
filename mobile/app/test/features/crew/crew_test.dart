@@ -23,7 +23,6 @@ import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/campus/campus.dart' show CampusEmptyCard;
 import 'package:meetifyy/features/crew/crew.dart';
 import 'package:meetifyy/features/crew/sheets/activity_date_time_sheet.dart';
-import 'package:meetifyy/shared/widgets/page_gradient.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -751,7 +750,6 @@ void main() {
       final adapter = _MockCrewAdapter(verified: true);
       await _pumpCrewApp(tester, adapter: adapter, initialPath: '/crew');
 
-      expect(find.descendant(of: find.byType(CrewScreen), matching: find.byType(PageGradient)), findsOneWidget);
       expect(find.byType(CrewTopBox), findsOneWidget);
 
       final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;

@@ -84,14 +84,14 @@ class _ModeratorWelcomeBody extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: colors.primary.withValues(alpha: 0.12),
+            color: colors.primarySoft,
             shape: BoxShape.circle,
           ),
           child: Center(
             child: MeetifyyIcon(
               MeetifyyIcons.shield,
               size: 24,
-              color: colors.primary,
+              color: colors.primaryInk,
             ),
           ),
         ),
@@ -192,14 +192,14 @@ class _PromoteModeratorBodyState extends ConsumerState<_PromoteModeratorBody> {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: colors.primary.withValues(alpha: 0.12),
+            color: colors.primarySoft,
             shape: BoxShape.circle,
           ),
           child: Center(
             child: MeetifyyIcon(
               MeetifyyIcons.shieldPlus,
               size: 24,
-              color: colors.primary,
+              color: colors.primaryInk,
             ),
           ),
         ),
@@ -349,7 +349,7 @@ class _ModeratorPermissionList extends StatelessWidget {
                     width: 22,
                     height: 22,
                     decoration: BoxDecoration(
-                      color: colors.primary.withValues(alpha: 0.14),
+                      color: colors.primarySoft,
                       shape: BoxShape.circle,
                     ),
                     child: Center(
@@ -357,7 +357,7 @@ class _ModeratorPermissionList extends StatelessWidget {
                         MeetifyyIcons.check,
                         size: 12.5,
                         strokeWidth: 2.5,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                     ),
                   ),

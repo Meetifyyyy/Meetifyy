@@ -4,20 +4,13 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../core/system_ui/system_bars.dart';
 import '../../campus/campus.dart';
 
-/// Crew's design (redesign, 2026-11-27): the Campus system — a colour top
-/// box joined to the screen edges, round controls, heavy headings, 24 px
-/// cards on a 12 px gutter — in Crew's own electric blue.
+/// Crew's design tokens — harmonised with Home's floating glass cards, circular
+/// glass controls, Changa One title, and brand primary accent.
 abstract final class CrewPalette {
-  static const Color blue = Color(0xFF2747F5);
+  static const Color blue = Color(0xFF2563EB);
 
   /// Blue for icons and text on a dark page.
-  static const Color blueOnDark = Color(0xFF8EA2FF);
-
-  /// Controls on the blue box: dark glass with white content.
-  static const Color onBlueControl = Color(0x2E000000);
-
-  /// Unselected pills on the blue box.
-  static const Color onBluePill = Color(0x29FFFFFF);
+  static const Color blueOnDark = Color(0xFF3B82F6);
 }
 
 /// Spacing shared by every Crew screen.
@@ -29,22 +22,26 @@ abstract final class CrewSpace {
 }
 
 /// Gives the shared Campus kit (arrows, chevrons, counts, empty states)
-/// Crew's blue instead of the Campus crimson.
+/// Home's brand primary accent.
 class CrewAccent extends StatelessWidget {
   const CrewAccent({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => BlockAccent(
-        strong: CrewPalette.blue,
-        inkLight: CrewPalette.blue,
-        inkDark: CrewPalette.blueOnDark,
-        child: child,
-      );
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return BlockAccent(
+      strong: colors.primary,
+      inkLight: colors.primary,
+      inkDark: colors.primaryInk,
+      darkButtons: true,
+      child: child,
+    );
+  }
 }
 
-/// A round control on the blue box.
+/// A round action button in a Crew top bar (search, back).
 class CrewBoxButton extends StatelessWidget {
   const CrewBoxButton({super.key, required this.icon, required this.semanticLabel, required this.onTap});
 
@@ -53,50 +50,135 @@ class CrewBoxButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => CampusCircleButton(
-        icon: icon,
-        semanticLabel: semanticLabel,
-        onTap: onTap,
-        fill: CrewPalette.onBlueControl,
-        iconColor: const Color(0xFFFFFFFF),
-      );
+  Widget build(BuildContext context) {
+    // Campus's dark translucent button (CrewAccent opts in).
+    return CampusCircleButton(
+      icon: icon,
+      semanticLabel: semanticLabel,
+      size: 40,
+      onTap: onTap,
+    );
+  }
 }
 
-/// The blue top box: joined to the top and both sides, rounded at the bottom.
-/// [top] is the first row (title or search field); [bottom] usually the tabs,
-/// drawn edge to edge so they scroll under the box's padding.
+/// The Crew top header: edge-free fuzzy blue top gradient concentrated along
+/// the upper edge and dissolving cleanly into the page background, harmonised
+/// with Campus and Home (Changa One title row aligned with Messages/Campus,
+/// glass action buttons, and high-contrast frosted filter pills).
 class CrewTopBox extends StatelessWidget {
-  const CrewTopBox({super.key, required this.top, this.bottom});
+  const CrewTopBox({
+    super.key,
+    required this.top,
+    this.bottom,
+    this.scrimOpacity = 0.0,
+    this.featherTail = 0.0,
+    this.paintGlow = true,
+    this.glowHeight,
+  });
+
+  /// The still background glow's height (Crew's aura behind the list): the
+  /// pinned bar paints that same glow so its shade matches it exactly.
+  final double? glowHeight;
 
   final Widget top;
   final Widget? bottom;
 
+  /// When > 0, fades in a cosine-feathered page-background scrim behind the
+  /// blue glow so cards scrolling beneath a pinned CrewTopBox dissolve softly
+  /// with zero horizontal clip line.
+  final double scrimOpacity;
+
+  /// Extra vertical mist/feather extending below the header padding (does not
+  /// affect layout height when used in a [Stack]).
+  final double featherTail;
+
+  /// Set false when a parent layer behind the scroll view owns the resting
+  /// ambient blue aura so the foreground bar only paints its feathered scrim
+  /// while scrolling.
+  final bool paintGlow;
+
+  /// Exact vertical height of a standard CrewTopBox with [CrewTabPills].
+  static double heightFor(BuildContext context, {bool withBottom = true}) {
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final pillH = withBottom
+        ? (12.0 + 36.0 + (MeetifyyFonts.scaledLine(scaler, size: 13.2, height: 1.2) - 13.2 * 1.2))
+        : 0.0;
+    return mediaPadding.top + 10.0 + 44.0 + pillH + 14.0;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final inset = MediaQuery.paddingOf(context).top;
+    final colors = context.colors;
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final scrimBase = CampusPalette.page(colors);
+
+    final body = Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(top: mediaPadding.top + 10, bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16 + mediaPadding.left,
+              0,
+              16 + mediaPadding.right,
+              0,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: top,
+            ),
+          ),
+          if (bottom != null) ...[const SizedBox(height: 12), bottom!],
+        ],
+      ),
+    );
+
+    // dark: the blue glow sits under the status bar, so its icons are white.
     return SystemBarsRegion(
       dark: true,
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.only(top: inset + 10, bottom: 14),
-        decoration: const BoxDecoration(
-          color: CrewPalette.blue,
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: top),
-            if (bottom != null) ...[const SizedBox(height: 14), bottom!],
-          ],
-        ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (paintGlow || scrimOpacity > 0.005)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: -featherTail,
+              // Faded through paint alpha (no Opacity layer), in its own
+              // layer so the title and tabs above don't repaint with it.
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: CampusTopGlowPainter(
+                      isDark: colors.isDark,
+                      tone: CampusTopGlowTone.blue,
+                      scrimColor: scrimOpacity > 0.005 ? scrimBase : null,
+                      scrimOpacity: paintGlow ? scrimOpacity : 1.0,
+                      opacity: paintGlow ? 1.0 : scrimOpacity,
+                      glowHeight: paintGlow ? null : glowHeight,
+                      maskGlowToScrim: !paintGlow,
+                      // Solid behind the whole bar (title and tabs), feathering
+                      // only in the tail below it.
+                      scrimFeather: featherTail > 0 ? featherTail : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          RepaintBoundary(child: body),
+        ],
       ),
     );
   }
 }
 
-/// The filter pills inside the blue box: glass when idle, white when chosen.
+/// Theme-aware frosted filter pills inside the Crew header, crisp over the
+/// fuzzy blue top glow in both light and dark modes.
 class CrewTabPills<T> extends StatelessWidget {
   const CrewTabPills({
     super.key,
@@ -104,7 +186,12 @@ class CrewTabPills<T> extends StatelessWidget {
     required this.selected,
     required this.label,
     required this.onSelect,
+    this.animate = true,
   });
+
+  /// False when the selection changed by navigation (another page opened
+  /// Crew on a tab): the highlight jumps instead of sliding between labels.
+  final bool animate;
 
   final List<T> items;
   final T selected;
@@ -113,9 +200,10 @@ class CrewTabPills<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final scaler = MediaQuery.textScalerOf(context);
     return SizedBox(
-      height: 38 + (MeetifyyFonts.scaledLine(scaler, size: 13.5, height: 1.2) - 13.5 * 1.2),
+      height: 36 + (MeetifyyFonts.scaledLine(scaler, size: 13.2, height: 1.2) - 13.2 * 1.2),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -129,20 +217,24 @@ class CrewTabPills<T> extends StatelessWidget {
             pressedScale: 0.96,
             semanticLabel: label(t),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              duration: animate ? const Duration(milliseconds: 160) : Duration.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 15),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: active ? const Color(0xFFFFFFFF) : CrewPalette.onBluePill,
+                // Unselected: Campus's dark translucent button background.
+                color: active ? colors.primary : CampusPalette.darkButton,
                 borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: active ? colors.primary : CampusPalette.darkButtonBorder(colors),
+                ),
               ),
               child: Text(
                 label(t),
                 style: MeetifyyFonts.interStyle(
-                  size: 13.5,
-                  weight: FontWeight.w700,
+                  size: 13.2,
+                  weight: active ? FontWeight.w700 : FontWeight.w600,
                   height: 1.2,
-                  color: active ? CrewPalette.blue : const Color(0xFFFFFFFF),
+                  color: active ? const Color(0xFFFFFFFF) : CampusPalette.onDarkButton,
                 ),
               ),
             ),

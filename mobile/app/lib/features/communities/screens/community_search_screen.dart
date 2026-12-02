@@ -176,7 +176,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                             borderRadius: BorderRadius.circular(9999),
                             border: Border.all(
                               color: _focused
-                                  ? colors.primary
+                                  ? colors.primaryInk
                                   : const Color(0x00000000),
                               width: 1.5,
                             ),
@@ -191,7 +191,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                                     MeetifyyIcons.search,
                                     size: 18,
                                     color: _focused
-                                        ? colors.primary
+                                        ? colors.primaryInk
                                         : colors.textLight,
                                   ),
                                   const SizedBox(width: 9.6),
@@ -216,8 +216,8 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                                             size: 14.72,
                                             color: colors.textMain,
                                           ),
-                                          cursorColor: colors.primary,
-                                          selectionColor: colors.primary
+                                          cursorColor: colors.primaryInk,
+                                          selectionColor: colors.primaryInk
                                               .withValues(alpha: 0.25),
                                           backgroundCursorColor: colors.bgSoft,
                                           textInputAction:

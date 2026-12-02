@@ -291,9 +291,7 @@ class CampusEventTile extends StatelessWidget {
     final localStart = event.startTime.toLocal();
     final timeStr = campusEventWhen(event.startTime).split(' · ').last;
     final dateLabel = '${_weekdaysTitle[localStart.weekday - 1]}, ${localStart.day} ${_monthsTitle[localStart.month - 1]} · $timeStr';
-    final accentText = dimmed
-        ? colors.textMuted
-        : (colors.isDark ? const Color(0xFFFF8A8E) : CampusPalette.crimson);
+    final accentText = dimmed ? colors.textMuted : CampusPalette.accent(colors);
     return Pressable(
       onTap: onTap,
       pressedScale: 0.985,
@@ -349,9 +347,7 @@ class CampusEventTile extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: dimmed
-                          ? CampusPalette.control(colors)
-                          : CampusPalette.crimson.withValues(alpha: colors.isDark ? 0.24 : 0.11),
+                      color: dimmed ? CampusPalette.control(colors) : CampusPalette.accentSoft(colors),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(

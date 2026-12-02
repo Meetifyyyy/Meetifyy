@@ -34,27 +34,14 @@ class ConfessionCard extends StatefulWidget {
 class _ConfessionCardState extends State<ConfessionCard> {
   bool _expanded = false;
 
-  TextStyle _bodyStyle(MeetifyyColors colors, ConfessionTextSize sizeBucket) =>
-      switch (sizeBucket) {
-        ConfessionTextSize.xl => MeetifyyFonts.interStyle(
-            size: 19.2,
-            weight: FontWeight.w500,
-            height: 1.4,
-            color: colors.textMain,
-          ),
-        ConfessionTextSize.lg => MeetifyyFonts.interStyle(
-            size: 16.8,
-            weight: FontWeight.w400,
-            height: 1.48,
-            color: colors.textMain,
-          ),
-        ConfessionTextSize.md => MeetifyyFonts.interStyle(
-            size: 15.5,
-            weight: FontWeight.w400,
-            height: 1.52,
-            color: colors.textMain,
-          ),
-      };
+  // Same as a Home feed post's body (RichTextView default), whatever the
+  // confession's length.
+  TextStyle _bodyStyle(MeetifyyColors colors, ConfessionTextSize sizeBucket) => MeetifyyFonts.interStyle(
+        size: 15.52,
+        weight: FontWeight.w400,
+        height: 1.6,
+        color: colors.textMain,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +55,8 @@ class _ConfessionCardState extends State<ConfessionCard> {
     // light-mode lift); a focused confession adds the brand ring over it.
     return FloatingGlassCard(
       child: Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      // Home feed PostCard metrics (padding, avatar, name, time, body).
+      padding: const EdgeInsets.all(15.52),
       foregroundDecoration: widget.highlight
           ? BoxDecoration(
               borderRadius: BorderRadius.circular(24),
@@ -81,8 +69,8 @@ class _ConfessionCardState extends State<ConfessionCard> {
           // Header: HandleMark(40) + @handle + timeAgo + ⋮ menu.
           Row(
             children: [
-              HandleMark(handle: confession.handle, size: 40),
-              const SizedBox(width: 11),
+              HandleMark(handle: confession.handle, size: 40.74),
+              const SizedBox(width: 10.1),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,17 +81,20 @@ class _ConfessionCardState extends State<ConfessionCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: MeetifyyFonts.interStyle(
-                        size: 14.2,
-                        weight: FontWeight.w700,
+                        size: 15.05,
+                        weight: FontWeight.w600,
+                        letterSpacingEm: -0.01,
+                        height: 1.25,
                         color: colors.textMain,
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 2),
                     Text(
                       formatConfessionTimeAgo(confession.createdAt),
                       style: MeetifyyFonts.interStyle(
-                        size: 12.2,
-                        color: colors.textMuted,
+                        size: 12.99,
+                        height: 1.25,
+                        color: colors.textLight,
                       ),
                     ),
                   ],
@@ -141,7 +132,7 @@ class _ConfessionCardState extends State<ConfessionCard> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 11.64),
 
           // Body with real maxLines == 8 overflow measurement for `Read more`.
           LayoutBuilder(

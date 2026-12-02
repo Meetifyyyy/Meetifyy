@@ -126,7 +126,7 @@ class _CapacitySheetBodyState extends State<_CapacitySheetBody> {
                   weight: FontWeight.w600,
                   color: colors.textMain,
                 ),
-                cursorColor: colors.primary,
+                cursorColor: colors.primaryInk,
                 backgroundCursorColor: colors.bgSoft,
                 selectionControls: materialTextSelectionHandleControls,
                 contextMenuBuilder: (ctx, editable) =>

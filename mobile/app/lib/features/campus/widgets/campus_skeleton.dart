@@ -4,11 +4,11 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../core/system_ui/system_bars.dart';
 import 'campus_style.dart';
 
-/// The Campus hub while it loads (redesign, 2026-11-27): the same shapes,
-/// sizes and places as the real page. The crimson top box (joined to the
-/// screen edges, 24 px bottom corners) holds translucent white placeholders
-/// for the title, + button, "You may know" and five faces; below, on the page
-/// background, the 2 x 2 tiles, "Up next" and one poster card.
+/// The Campus hub while it loads: the page's outline, one or two shapes per
+/// section (not a copy of every line, not blank blocks). The crimson glow
+/// with the title and + button, "You may know" with five faces, the four
+/// tiles (icon and one line), then "Up next" and one poster, and the
+/// Communities heading with two plain rows.
 class CampusHubSkeleton extends StatelessWidget {
   const CampusHubSkeleton({super.key});
 
@@ -26,95 +26,77 @@ class CampusHubSkeleton extends StatelessWidget {
         children: [
           SystemBarsRegion(
             dark: true,
-            child: Container(
-              decoration: const BoxDecoration(
-                color: CampusPalette.crimson,
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-              ),
-              padding: EdgeInsets.fromLTRB(16, padding.top + 10, 16, 20),
-              child: SkeletonColors(
-                base: const Color(0x29FFFFFF),
-                band: const Color(0x40FFFFFF),
-                child: Column(
+            child: CustomPaint(
+              painter: CampusTopGlowPainter(isDark: colors.isDark),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, padding.top + 10, 16, 20),
+                child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title and the + button.
-                    const SizedBox(
+                    // Title and the + button, where the real ones sit.
+                    SizedBox(
                       height: 44,
                       child: Row(
-                        children: [Skeleton(width: 190, height: 30, radius: 10), Spacer(), Skeleton.circle(size: 44)],
+                        children: [Skeleton(width: 180, height: 28, radius: 9), Spacer(), Skeleton.circle(size: 40)],
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    // "You may know" and the Directory pill.
-                    const Row(
-                      children: [
-                        Skeleton(width: 112, height: 18, radius: 6),
-                        Spacer(),
-                        Skeleton(width: 92, height: 32, radius: 999),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    // Five faces with their names.
-                    // Clipped like the real row (it scrolls sideways).
+                    SizedBox(height: 22),
+                    Skeleton(width: 108, height: 16, radius: 6),
+                    SizedBox(height: 14),
+                    // Five faces, no name lines (the row scrolls sideways).
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      physics: const NeverScrollableScrollPhysics(),
+                      physics: NeverScrollableScrollPhysics(),
                       child: Row(
                         children: [
-                          for (var i = 0; i < 5; i++) ...[
-                            if (i > 0) const SizedBox(width: 12),
-                            const SizedBox(
-                              width: _face + 4,
-                              child: Column(
-                                children: [
-                                  Skeleton.circle(size: _face),
-                                  SizedBox(height: 6),
-                                  Skeleton(width: 40, height: 11, radius: 4),
-                                ],
-                              ),
-                            ),
-                          ],
+                          Skeleton.circle(size: _face),
+                          SizedBox(width: 16),
+                          Skeleton.circle(size: _face),
+                          SizedBox(width: 16),
+                          Skeleton.circle(size: _face),
+                          SizedBox(width: 16),
+                          Skeleton.circle(size: _face),
+                          SizedBox(width: 16),
+                          Skeleton.circle(size: _face),
                         ],
                       ),
                     ),
+                    SizedBox(height: 22),
                   ],
                 ),
               ),
             ),
           ),
           const Padding(
-            padding: EdgeInsets.fromLTRB(12, 12, 12, 0),
+            padding: EdgeInsets.fromLTRB(12, 6, 12, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The four tiles, at the real tiles' height and gaps.
                 Row(
                   children: [
-                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                    Expanded(child: _TileSkeleton()),
                     SizedBox(width: 10),
-                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                    Expanded(child: _TileSkeleton()),
                   ],
                 ),
                 SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                    Expanded(child: _TileSkeleton()),
                     SizedBox(width: 10),
-                    Expanded(child: Skeleton(height: 136, radius: 24)),
+                    Expanded(child: _TileSkeleton()),
                   ],
                 ),
-                SizedBox(height: 10),
-                // "Up next" and its arrow.
-                SizedBox(
-                  height: 36,
-                  child: Row(
-                    children: [Skeleton(width: 100, height: 24, radius: 8), Spacer(), Skeleton.circle(size: 36)],
-                  ),
-                ),
-                SizedBox(height: 12),
-                // One 4:5 poster card, 220 wide, as on the hub.
+                SizedBox(height: 22),
+                Skeleton(width: 84, height: 18, radius: 7),
+                SizedBox(height: 14),
                 Align(alignment: Alignment.centerLeft, child: Skeleton(width: 220, height: 275, radius: 24)),
+                SizedBox(height: 26),
+                Skeleton(width: 120, height: 18, radius: 7),
+                SizedBox(height: 14),
+                CampusSkeletonCard(height: 78, child: SizedBox.shrink()),
+                SizedBox(height: 10),
+                CampusSkeletonCard(height: 78, child: SizedBox.shrink()),
               ],
             ),
           ),
@@ -124,22 +106,120 @@ class CampusHubSkeleton extends StatelessWidget {
   }
 }
 
+/// A hub tile while loading: the tile's card with its icon and one line.
+class _TileSkeleton extends StatelessWidget {
+  const _TileSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const CampusSkeletonCard(
+        height: 130,
+        padding: EdgeInsets.fromLTRB(14, 14, 14, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Skeleton(width: 52, height: 52, radius: 16),
+            Spacer(),
+            Skeleton(width: 96, height: 15, radius: 6),
+          ],
+        ),
+      );
+}
+
+/// The flat card every Campus skeleton sits in: the real cards' surface and
+/// thin border (no shadow), so a loading list has the page's real outline.
+class CampusSkeletonCard extends StatelessWidget {
+  const CampusSkeletonCard({super.key, required this.child, this.padding = const EdgeInsets.all(11), this.radius = 24, this.height});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      height: height,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: CampusPalette.card(colors),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.10) : const Color.fromRGBO(41, 37, 36, 0.12),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A community or activity row: square picture, a name and one detail line,
+/// at the real row's 78 px.
+class CampusRowSkeleton extends StatelessWidget {
+  const CampusRowSkeleton({super.key, this.nameWidth = 130});
+
+  final double nameWidth;
+
+  @override
+  Widget build(BuildContext context) => CampusSkeletonCard(
+        height: 78,
+        child: Row(
+          children: [
+            const Skeleton(width: 54, height: 54, radius: 16),
+            const SizedBox(width: 14),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Skeleton(width: nameWidth, height: 15, radius: 6),
+                const SizedBox(height: 8),
+                const Skeleton(width: 78, height: 11, radius: 5),
+              ],
+            ),
+          ],
+        ),
+      );
+}
+
+/// A list of [CampusRowSkeleton]s with the real 10 px gaps.
+class CampusRowSkeletonList extends StatelessWidget {
+  const CampusRowSkeletonList({super.key, this.count = 3});
+
+  final int count;
+
+  static const _widths = <double>[130, 96, 150, 112, 140, 104];
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          for (var i = 0; i < count; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            CampusRowSkeleton(nameWidth: _widths[i % _widths.length]),
+          ],
+        ],
+      );
+}
+
+/// A Student Directory card: avatar, name, course line, year chip.
 class DirectoryCardSkeleton extends StatelessWidget {
   const DirectoryCardSkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Skeleton.circle(size: 88),
-        SizedBox(height: 8),
-        Skeleton.text(width: 64, height: 11.2),
-        SizedBox(height: 5),
-        Skeleton.text(width: 48, height: 9.6),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const CampusSkeletonCard(
+        radius: 20,
+        padding: EdgeInsets.fromLTRB(8, 12, 8, 10),
+        child: Column(
+          children: [
+            Skeleton.circle(size: 63),
+            Spacer(),
+            Skeleton(width: 64, height: 12, radius: 5),
+            SizedBox(height: 6),
+            Skeleton(width: 84, height: 10, radius: 5),
+            SizedBox(height: 8),
+            Skeleton(width: 40, height: 18, radius: 999),
+          ],
+        ),
+      );
 }
 
 class CollegePickerSkeletonGrid extends StatelessWidget {

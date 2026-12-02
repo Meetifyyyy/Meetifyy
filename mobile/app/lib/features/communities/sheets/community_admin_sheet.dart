@@ -385,8 +385,8 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
               focusNode: _nameFocus,
               maxLines: 1,
               style: MeetifyyFonts.interStyle(size: 15, color: colors.textMain),
-              cursorColor: colors.primary,
-              selectionColor: colors.primary.withValues(alpha: 0.25),
+              cursorColor: colors.primaryInk,
+              selectionColor: colors.primaryInk.withValues(alpha: 0.25),
               backgroundCursorColor: colors.bgSoft,
               onChanged: (v) {
                 if (v.length > communityNameMax) {
@@ -437,8 +437,8 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
                 height: 1.4,
                 color: colors.textMain,
               ),
-              cursorColor: colors.primary,
-              selectionColor: colors.primary.withValues(alpha: 0.25),
+              cursorColor: colors.primaryInk,
+              selectionColor: colors.primaryInk.withValues(alpha: 0.25),
               backgroundCursorColor: colors.bgSoft,
               onChanged: (v) {
                 var capped = limitLineBreaks(v);
@@ -947,7 +947,7 @@ class _AdminTabChip extends StatelessWidget {
       CommunityAdminTab.danger => 'Danger Zone',
     };
     final activeColor =
-        tab == CommunityAdminTab.danger ? colors.danger : colors.primary;
+        tab == CommunityAdminTab.danger ? colors.danger : colors.primaryInk;
 
     return Pressable(
       onTap: onTap,
