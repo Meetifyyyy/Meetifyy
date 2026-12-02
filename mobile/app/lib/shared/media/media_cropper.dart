@@ -7,7 +7,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../core/media/gpu_readback.dart';
 import '../../core/media/image_upload.dart';
+import '../../core/media/native_image.dart';
 
 enum CropShape { round, rect }
 
@@ -275,32 +277,49 @@ class _MediaCropperState extends State<MediaCropper> {
       final outW = math.max(1, (srcRect.width * scaleOut).round());
       final outH = math.max(1, (srcRect.height * scaleOut).round());
 
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      final dstRect = ui.Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble());
-      canvas.drawImageRect(
-        img,
-        srcRect,
-        dstRect,
-        ui.Paint()..filterQuality = ui.FilterQuality.high,
-      );
-      final picture = recorder.endRecording();
-      final ui.Image outImage;
+      // Android cuts and encodes on the CPU (core/media/native_image.dart):
+      // a GPU readback could return another picture's pixels on some phones.
+      // Tests have no Android side and draw, checked (gpu_readback.dart).
+      final NativePicture? native;
       try {
-        outImage = await picture.toImage(outW, outH);
-      } finally {
-        picture.dispose();
-      }
-      ByteData? encoded;
-      try {
-        encoded = await outImage.toByteData(format: ui.ImageByteFormat.png);
-      } finally {
-        outImage.dispose();
-      }
-      if (encoded == null) {
+        native = await NativeImage.crop(
+          widget.imageBytes,
+          left: srcRect.left / img.width,
+          top: srcRect.top / img.height,
+          right: srcRect.right / img.width,
+          bottom: srcRect.bottom / img.height,
+          maxEdge: widget.maxOutputEdge,
+        );
+      } on NativeImageFailure {
         throw const ImageUploadException(unreadableImageMessage);
       }
-      final outBytes = encoded.buffer.asUint8List();
+      final Uint8List outBytes;
+      final int finalW;
+      final int finalH;
+      if (native != null) {
+        outBytes = native.bytes;
+        finalW = native.width;
+        finalH = native.height;
+      } else {
+        final drawn = await renderVerifiedPng(() async {
+          final recorder = ui.PictureRecorder();
+          ui.Canvas(recorder).drawImageRect(
+            img,
+            srcRect,
+            ui.Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+            ui.Paint()..filterQuality = ui.FilterQuality.high,
+          );
+          final picture = recorder.endRecording();
+          try {
+            return await picture.toImage(outW, outH);
+          } finally {
+            picture.dispose();
+          }
+        });
+        outBytes = drawn.png;
+        finalW = drawn.width;
+        finalH = drawn.height;
+      }
       if (outBytes.isEmpty) {
         throw const ImageUploadException(unreadableImageMessage);
       }
@@ -313,8 +332,8 @@ class _MediaCropperState extends State<MediaCropper> {
       widget.onCropComplete(
         PickedImage(
           bytes: outBytes,
-          width: outW,
-          height: outH,
+          width: finalW,
+          height: finalH,
           filename: 'cropped.png',
           contentType: 'image/png',
         ),

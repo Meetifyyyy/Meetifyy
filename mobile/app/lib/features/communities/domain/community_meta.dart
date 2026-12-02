@@ -16,6 +16,8 @@ import 'package:flutter/painting.dart'
 import 'package:flutter/widgets.dart' show StringCharacters, immutable;
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../../../core/media/gpu_readback.dart';
+
 const int communityNameMin = 3;
 const int communityNameMax = 30;
 const int communityDescriptionMin = 3;
@@ -327,42 +329,49 @@ Future<Uint8List?> generateCommunityInitialAvatarPng(
     final tile = tileColors(gradientCss);
     final colors = tile.gradient?.colors ?? [tile.ground, tile.deep];
 
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder, const Rect.fromLTWH(0, 0, size, size));
-    final paint = ui.Paint()
-      ..shader = ui.Gradient.linear(
-        ui.Offset.zero,
-        const ui.Offset(size, size),
-        colors,
-      );
-    canvas.drawRect(const Rect.fromLTWH(0, 0, size, size), paint);
+    // Drawn and checked (core/media/gpu_readback.dart): this PNG is uploaded
+    // as the community's picture.
+    Future<ui.Image> draw() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder, const Rect.fromLTWH(0, 0, size, size));
+      final paint = ui.Paint()
+        ..shader = ui.Gradient.linear(
+          ui.Offset.zero,
+          const ui.Offset(size, size),
+          colors,
+        );
+      canvas.drawRect(const Rect.fromLTWH(0, 0, size, size), paint);
 
-    final painter = TextPainter(
-      text: TextSpan(
-        text: letter,
-        style: const TextStyle(
-          fontSize: 224,
-          fontWeight: FontWeight.w700,
-          color: ui.Color(0xFFFFFFFF),
-          height: 1.0,
+      final painter = TextPainter(
+        text: TextSpan(
+          text: letter,
+          style: const TextStyle(
+            fontSize: 224,
+            fontWeight: FontWeight.w700,
+            color: ui.Color(0xFFFFFFFF),
+            height: 1.0,
+          ),
         ),
-      ),
-      textDirection: TextDirection.ltr,
-      textAlign: TextAlign.center,
-    )..layout();
-    painter.paint(
-      canvas,
-      ui.Offset(
-        (size - painter.width) / 2,
-        (size - painter.height) / 2,
-      ),
-    );
-    final picture = recorder.endRecording();
-    final img = await picture.toImage(size.toInt(), size.toInt());
-    final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    img.dispose();
-    picture.dispose();
-    return data?.buffer.asUint8List();
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+      )..layout();
+      painter.paint(
+        canvas,
+        ui.Offset(
+          (size - painter.width) / 2,
+          (size - painter.height) / 2,
+        ),
+      );
+      painter.dispose();
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(size.toInt(), size.toInt());
+      } finally {
+        picture.dispose();
+      }
+    }
+
+    return (await renderVerifiedPng(draw)).png;
   } on Object {
     return null;
   }

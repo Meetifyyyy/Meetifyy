@@ -82,6 +82,12 @@ CheckResult checkTestConventions(String mobileRoot) {
 ///   watch `verificationStateProvider` (unknown / verified / notVerified) and
 ///   show a verify prompt only for notVerified. `?? false`, `?? true` and
 ///   `== false` on `isVerified` are refused.
+/// - Nothing reads a GPU picture back with `toByteData(` except
+///   app/lib/core/media/gpu_readback.dart. On a Galaxy Tab A9 (Mali-G57)
+///   Impeller returned stale or another picture's pixels for a few percent of
+///   reads, under Vulkan and OpenGL ES (2026-12-02): a chat row kept someone
+///   else's avatar, and an upload could have carried the wrong photo. Photos
+///   go through NativeImage (Android, CPU); drawings through renderVerified.
 CheckResult checkCodeRules(String mobileRoot) {
   _root = Directory(mobileRoot).absolute.path;
   final roots = [
@@ -105,6 +111,7 @@ CheckResult checkCodeRules(String mobileRoot) {
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
   final verifiedGuess = RegExp(r'\bisVerified\s*(?:\?\?|==\s*false\b)');
+  final gpuRead = RegExp(r'\.toByteData\s*\(');
   final connectionCopy = RegExp(r'check your (internet )?connection', caseSensitive: false);
   final connectionAware = RegExp(r'\b(retryHint|isConnectionFailure|NetworkFailure|TimeoutFailure)\b');
   for (final root in roots) {
@@ -112,6 +119,7 @@ CheckResult checkCodeRules(String mobileRoot) {
       files++;
       final path = _relative(file.absolute.path);
       final inApi = path.startsWith('packages/meetifyy_api/lib/src/transport/');
+      final mayReadGpu = path == 'app/lib/core/media/gpu_readback.dart';
       final lines = file.readAsLinesSync();
       if (path.startsWith('app/lib/') && !path.startsWith('app/lib/features/dev_lab/')) {
         for (var i = 0; i < lines.length; i++) {
@@ -153,6 +161,13 @@ CheckResult checkCodeRules(String mobileRoot) {
           violations.add(
             '$path:${i + 1}: "check your connection" for any failure misleads on a server error; '
             'use retryHint(error) or branch on isConnectionFailure(error)',
+          );
+        }
+        if (!mayReadGpu && gpuRead.hasMatch(code)) {
+          violations.add(
+            '$path:${i + 1}: a GPU readback can return another picture\'s pixels on some phones; '
+            'process photos with NativeImage (core/media/native_image.dart) and read drawings with '
+            'renderVerified / renderVerifiedPng (core/media/gpu_readback.dart)',
           );
         }
         if (verifiedGuess.hasMatch(code)) {

@@ -7,9 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/media/image_upload.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
-/// Upload images are WebP from the Android encoder at the website's quality
-/// (D-098), sized before encoding, with the thumbnail drawn from the same
-/// decode; PNG only where no encoder exists.
+/// Upload images are prepared by Android on the CPU (decode, orient, resize,
+/// WebP at the website's quality, D-098) so no GPU readback is involved
+/// (core/media/gpu_readback.dart). Without that call the Dart path sizes,
+/// checks and encodes; PNG only where no encoder exists.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('app.meetifyy/image_encode');
@@ -47,6 +48,8 @@ void main() {
 
   void fakeEncoder(int Function(int quality) sizeFor) {
     messenger.setMockMethodCallHandler(channel, (call) async {
+      // Only the encoder exists here: the Dart path is under test.
+      if (call.method != 'encodeWebp') return null;
       final args = Map<Object?, Object?>.from(call.arguments as Map);
       final width = args['width']! as int;
       final height = args['height']! as int;
@@ -56,6 +59,55 @@ void main() {
       return Uint8List(sizeFor(quality));
     });
   }
+
+  test('Android prepares the photo and its thumbnail; nothing is drawn or read back in Dart', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method != 'prepareUpload') fail('unexpected ${call.method}');
+      return <String, Object?>{
+        'bytes': Uint8List(90 * 1024),
+        'width': 1440,
+        'height': 1080,
+        'thumb': <String, Object?>{'bytes': Uint8List(9 * 1024), 'width': 400, 'height': 300},
+      };
+    });
+    final original = Uint8List.fromList([1, 2, 3, 4]);
+    final result = await uploadProcessedImage(
+      mediaApi: media,
+      bytes: original,
+      filename: 'IMG_7.jpg',
+      contentType: 'image/jpeg',
+      folder: 'posts',
+      maxEdge: 1440,
+      thumbEdge: 400,
+      maxBytes: maxPostImageBytes,
+    );
+    final args = Map<Object?, Object?>.from(calls.single.arguments as Map);
+    expect(args['bytes'], original);
+    expect(args['maxEdge'], 1440);
+    expect(args['thumbEdge'], 400);
+    expect(args['quality'], uploadWebpQuality);
+    expect(args['thumbQuality'], thumbWebpQuality);
+    expect(args['softMaxBytes'], uploadSoftMaxBytes);
+    expect(result.contentType, 'image/webp');
+    expect(presigned.first['filename'], 'IMG_7.webp');
+    expect(presigned.first['fileSize'], 90 * 1024);
+    expect(presigned.first['width'], 1440);
+    expect(presigned.last['variantKey'], 'posts/photo-1_thumb.webp');
+    expect(presigned.last['fileSize'], 9 * 1024);
+  });
+
+  test('a picture Android cannot read is refused with the unreadable message', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'DECODE_FAILED');
+    });
+    await expectLater(
+      uploadProcessedImage(mediaApi: media, bytes: Uint8List.fromList([9, 9]), folder: 'posts', maxEdge: 1440),
+      throwsA(isA<ImageUploadException>().having((e) => e.message, 'message', unreadableImageMessage)),
+    );
+    expect(presigned, isEmpty);
+  });
 
   test('a camera-sized photo uploads as WebP at 80, its thumbnail at 70, both sized first', () async {
     fakeEncoder((q) => 180 * 1024);

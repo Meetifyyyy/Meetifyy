@@ -10,6 +10,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../core/dev/dev_tools.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/lifecycle/frame_report.dart';
+import '../../../core/media/gpu_readback.dart';
 import '../../../core/system_ui/keyboard_motion.dart';
 import '../../../core/theme/theme_reveal.dart';
 import '../../../shared/gates/profile_completion_sheet.dart';
@@ -49,29 +50,30 @@ class _ComponentLabScreenState extends ConsumerState<ComponentLabScreen> {
   String _labOtp = '';
 
   Future<Uint8List> _sampleCropPng() async {
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
     const size = ui.Size(320, 240);
-    final shader = ui.Gradient.linear(
-      Offset.zero,
-      Offset(size.width, size.height),
-      const [Color(0xFF5C47FA), Color(0xFF2563EB), Color(0xFF10B981)],
-      const [0.0, 0.5, 1.0],
-    );
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
-    canvas.drawCircle(
-      const Offset(160, 120),
-      64,
-      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.25),
-    );
-    final picture = recorder.endRecording();
-    final img = await picture.toImage(size.width.toInt(), size.height.toInt());
-    try {
-      final data = await img.toByteData(format: ui.ImageByteFormat.png);
-      return data!.buffer.asUint8List();
-    } finally {
-      img.dispose();
-    }
+    final out = await renderVerifiedPng(() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      final shader = ui.Gradient.linear(
+        Offset.zero,
+        Offset(size.width, size.height),
+        const [Color(0xFF5C47FA), Color(0xFF2563EB), Color(0xFF10B981)],
+        const [0.0, 0.5, 1.0],
+      );
+      canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+      canvas.drawCircle(
+        const Offset(160, 120),
+        64,
+        Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.25),
+      );
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(size.width.toInt(), size.height.toInt());
+      } finally {
+        picture.dispose();
+      }
+    });
+    return out.png;
   }
 
   Future<void> _openCropperPreview() async {

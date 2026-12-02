@@ -52,6 +52,22 @@ void main() {
       expect(MediaRefs.isPlatformDefaultAvatar('avatars/me.webp'), isFalse);
     });
 
+    test('a Dicebear avatar is shown from the PNG Dicebear draws, never drawn on the device', () {
+      expect(
+        MediaRefs.dicebearPng('https://api.dicebear.com/10.x/fun-emoji/svg?seed=Aiden-fun-656u&backgroundColor=ffd5dc').toString(),
+        'https://api.dicebear.com/10.x/fun-emoji/png?seed=Aiden-fun-656u&backgroundColor=ffd5dc&size=256',
+      );
+      // The app's background is added, as for the SVG; no scheme still works.
+      expect(MediaRefs.dicebearPng('api.dicebear.com/9.x/x/svg?seed=a').toString(),
+          'https://api.dicebear.com/9.x/x/png?seed=a&backgroundColor=b6e3f4&size=256');
+      // Two people never share an address.
+      expect(MediaRefs.dicebearPng('https://api.dicebear.com/10.x/critters/svg?seed=Bella-cri-87mm&backgroundColor=fce38a'),
+          isNot(MediaRefs.dicebearPng('https://api.dicebear.com/10.x/critters/svg?seed=Oscar-cri-c1up&backgroundColor=fce38a')));
+      expect(MediaRefs.dicebearPng('https://api.dicebear.com/10.x/x/png?seed=a'), isNull);
+      expect(MediaRefs.dicebearPng('avatars/me.webp'), isNull);
+      expect(MediaRefs.dicebearPng('https://evil.example/10.x/x/svg?seed=a'), isNull);
+    });
+
     test('stable URLs carry no signature', () {
       expect(MediaRefs.isStableUrl('https://cdn.example.test/avatars/a.webp'), isTrue);
       expect(MediaRefs.isStableUrl('https://r2.example.test/a.webp?X-Amz-Signature=1'), isFalse);

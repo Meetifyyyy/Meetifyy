@@ -31,6 +31,32 @@ abstract final class MediaRefs {
     return '$url${url.contains('?') ? '&' : '?'}backgroundColor=b6e3f4';
   }
 
+  /// The largest PNG Dicebear renders (it ignores a larger `size`).
+  static const int dicebearPngSide = 256;
+
+  /// The same Dicebear avatar as a PNG Dicebear draws itself
+  /// (`/<version>/<style>/png`, [dicebearPngSide] px), or null for anything
+  /// that is not a Dicebear SVG URL.
+  ///
+  /// The app shows Dicebear avatars from this rather than drawing the SVG on
+  /// the device: reading a drawn picture back from the GPU is not reliable on
+  /// every phone (on a Mali-G57 under Impeller Vulkan it returned another
+  /// avatar's pixels, or noise), and the result used to be kept on disk, so a
+  /// person kept someone else's face until the cache was cleared.
+  static Uri? dicebearPng(String ref) {
+    if (!isDicebear(ref)) return null;
+    final value = normalizeDicebear(ref.trim());
+    final uri = Uri.tryParse(value.startsWith('//') ? 'https:$value' : (value.contains('://') ? value : 'https://$value'));
+    if (uri == null) return null;
+    final segments = uri.pathSegments;
+    if (segments.isEmpty || segments.last.toLowerCase() != 'svg') return null;
+    return uri.replace(
+      scheme: 'https',
+      pathSegments: [...segments.sublist(0, segments.length - 1), 'png'],
+      queryParameters: {...uri.queryParameters, 'size': '$dicebearPngSide'},
+    );
+  }
+
   /// The platform's own "no picture" avatar (the stored backend default at any
   /// version, the bundled file, or a legacy initials avatar).
   static bool isPlatformDefaultAvatar(String value) {

@@ -1,6 +1,6 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meetifyy/core/media/image_upload.dart';
@@ -85,7 +85,11 @@ void main() {
     cancelled = false;
     await pumpCropper();
     await tester.tap(find.text('Apply Crop'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    // The crop is drawn twice and checked (gpu_readback.dart): real async work.
+    for (var i = 0; i < 100 && result == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
@@ -136,11 +140,73 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Apply Crop'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    // The crop is drawn twice and checked (gpu_readback.dart): real async work.
+    for (var i = 0; i < 100 && result == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
     expect(result!.width, lessThanOrEqualTo(256));
     expect(result!.height, lessThanOrEqualTo(256));
+  });
+
+  testWidgets('on the phone Android cuts the crop from the original bytes; nothing is read back from the GPU',
+      (tester) async {
+    usePhone(tester, top: 30, bottom: 48);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    const channel = MethodChannel('app.meetifyy/image_encode');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final calls = <MethodCall>[];
+    final cut = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4, 5]);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method != 'crop') fail('unexpected ${call.method}');
+      return <String, Object?>{'bytes': cut, 'width': 80, 'height': 80};
+    });
+
+    final pngBytes = await tester.runAsync(_makeTestPng);
+    PickedImage? result;
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF5C47FA),
+        builder: (context, _) => MeetifyyTheme(
+          data: MeetifyyThemeData.light,
+          child: MediaCropper(
+            imageBytes: pngBytes!,
+            maxOutputEdge: 128,
+            onCancel: () {},
+            onCropComplete: (picked) => result = picked,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 80 && find.byType(RawImage).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump();
+    }
+    await tester.tap(find.text('Apply Crop'));
+    for (var i = 0; i < 100 && result == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    final args = Map<Object?, Object?>.from(calls.single.arguments as Map);
+    expect(args['bytes'], pngBytes);
+    expect(args['maxEdge'], 128);
+    final left = args['left']! as double, top = args['top']! as double;
+    final right = args['right']! as double, bottom = args['bottom']! as double;
+    expect(left, greaterThanOrEqualTo(0));
+    expect(top, greaterThanOrEqualTo(0));
+    expect(right, lessThanOrEqualTo(1));
+    expect(bottom, lessThanOrEqualTo(1));
+    expect(right, greaterThan(left));
+    expect(bottom, greaterThan(top));
+    expect(result!.bytes, cut);
+    expect((result!.width, result!.height), (80, 80));
   });
 }

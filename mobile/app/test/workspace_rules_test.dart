@@ -73,6 +73,21 @@ void main() {
     expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/old_home.dart'});
   });
 
+  test('pixels are read back from the GPU only through gpu_readback.dart (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final media = Directory('${probe.path}/app/lib/core/media')..createSync(recursive: true);
+    File('${probe.path}/app/lib/share.dart').writeAsStringSync(
+      'Future<void> f(ui.Image i) async {\n  final d = await i.toByteData(format: ui.ImageByteFormat.png);\n}\n',
+    );
+    File('${media.path}/gpu_readback.dart').writeAsStringSync(
+      'Future<void> f(ui.Image i) async => i.toByteData();\n',
+    );
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(1));
+    expect(result.violations.single, startsWith('app/lib/share.dart:2:'));
+  });
+
   test('no PlaceholderScreen ships; the Lab may show it (probe)', () {
     final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
     addTearDown(() => probe.deleteSync(recursive: true));

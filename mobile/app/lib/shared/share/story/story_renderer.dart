@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../../core/media/gpu_readback.dart';
 import '../../covers/profile_covers.dart';
 import 'story_model.dart';
 
@@ -67,21 +68,29 @@ Future<StoryCard> renderStoryCard(StoryModel model, Map<StoryImage, ui.Image> im
     ActivityStory() => _activityLayout(model, images),
   };
   final height = layout.height.ceilToDouble();
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)..scale(storyOutputScale);
-  if (model is! ActivityStory) _fillRRect(canvas, Rect.fromLTWH(0, 0, _w, height), _cardRadius, _surface);
-  layout.paint(canvas);
-  final picture = recorder.endRecording();
   final pw = (_w * storyOutputScale).round();
   final ph = (height * storyOutputScale).round();
-  final image = await picture.toImage(pw, ph);
-  picture.dispose();
+  // Drawn and checked (core/media/gpu_readback.dart): this PNG is what
+  // Instagram gets, and a faulty GPU readback could hand back another picture.
+  Future<ui.Image> draw() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(storyOutputScale);
+    if (model is! ActivityStory) _fillRRect(canvas, Rect.fromLTWH(0, 0, _w, height), _cardRadius, _surface);
+    layout.paint(canvas);
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(pw, ph);
+    } finally {
+      picture.dispose();
+    }
+  }
+
   try {
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (data == null || data.lengthInBytes == 0) throw const StoryRenderError('The card could not be encoded');
-    return StoryCard(png: data.buffer.asUint8List(), width: pw, height: ph);
-  } finally {
-    image.dispose();
+    final out = await renderVerifiedPng(draw);
+    if (out.png.isEmpty) throw const StoryRenderError('The card could not be encoded');
+    return StoryCard(png: out.png, width: out.width, height: out.height);
+  } on GpuReadbackFailure catch (e) {
+    throw StoryRenderError(e.message);
   }
 }
 

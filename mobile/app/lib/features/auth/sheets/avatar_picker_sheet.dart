@@ -506,7 +506,9 @@ class _AvatarGridItemState extends State<_AvatarGridItem> {
     final colors = widget.colors;
     final selected = _selected;
     final normalizedUrl = MediaRefs.normalizeDicebear(avatar.url);
-    final uri = Uri.tryParse(normalizedUrl);
+    // Dicebear's own PNG, as everywhere else (MediaRefs.dicebearPng): the
+    // preview must show the face that will be saved.
+    final uri = MediaRefs.dicebearPng(normalizedUrl) ?? Uri.tryParse(normalizedUrl);
     final pastel = _parseHexBg(avatar.backgroundColor, colors.bgSoft);
 
     final imageChild = ClipOval(

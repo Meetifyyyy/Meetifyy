@@ -7,11 +7,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// SVG pictures (Dicebear avatars are SVG; so are generated placeholders) for
-/// an image pipeline that decodes only raster formats: the SVG is drawn once,
-/// as soon as it is fetched, into a PNG of [svgRasterSide] on its longer side,
-/// and the PNG is what is cached on disk and decoded from then on. The web
-/// draws these with the browser's own SVG renderer.
+import 'gpu_readback.dart';
+
+/// SVG pictures for an image pipeline that decodes only raster formats: the
+/// SVG is drawn into a PNG of [svgRasterSide] on its longer side each time it
+/// is loaded, checked against a second drawing (gpu_readback.dart). The SVG
+/// is what is cached, never the drawing. Dicebear avatars do not come here:
+/// they load Dicebear's own PNG (MediaRefs.dicebearPng). The web draws SVG
+/// with the browser's own renderer.
 const int svgRasterSide = 512;
 
 class _AsyncSemaphore {
@@ -53,7 +56,8 @@ bool looksLikeSvg(Uint8List bytes) {
 
 /// Draws an SVG document directly into a GPU-backed [ui.Image], [side] pixels
 /// on its longer side (aspect kept), bounded by a 2-slot rasterization queue so
-/// opening an avatar grid does not stall animations.
+/// opening an avatar grid does not stall animations. Unchecked: the app uses
+/// [rasterizeSvgVerified] or [rasterizeSvg], never this picture as it is.
 Future<ui.Image> rasterizeSvgToImage(Uint8List bytes, {int side = svgRasterSide}) {
   return _svgSemaphore.run(() async {
     final info = await vg.loadPicture(SvgBytesLoader(bytes), null);
@@ -78,15 +82,17 @@ Future<ui.Image> rasterizeSvgToImage(Uint8List bytes, {int side = svgRasterSide}
   });
 }
 
+/// An SVG document as a [ui.Image] for the screen, [side] pixels on its
+/// longer side: drawn twice and checked (gpu_readback.dart), then made from
+/// the checked pixels, so a faulty GPU cannot show another picture here.
+Future<ui.Image> rasterizeSvgVerified(Uint8List bytes, {int side = svgRasterSide}) async {
+  final pixels = await renderVerified(() => rasterizeSvgToImage(bytes, side: side));
+  return imageFromPixels(pixels);
+}
+
 /// Draws an SVG document into PNG bytes, [side] pixels on its longer side
-/// (aspect kept). Throws if the document cannot be drawn.
+/// (aspect kept), checked as above. Throws if the document cannot be drawn.
 Future<Uint8List> rasterizeSvg(Uint8List bytes, {int side = svgRasterSide}) async {
-  final image = await rasterizeSvgToImage(bytes, side: side);
-  try {
-    final png = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (png == null) throw const FormatException('SVG could not be encoded');
-    return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
-  } finally {
-    image.dispose();
-  }
+  final out = await renderVerifiedPng(() => rasterizeSvgToImage(bytes, side: side));
+  return out.png;
 }

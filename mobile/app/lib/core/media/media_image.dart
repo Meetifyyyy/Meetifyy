@@ -98,6 +98,16 @@ class MediaLoader {
     if (value.length <= 2 || MediaRefs.isPlatformDefaultAvatar(value)) return const [];
     final full = MediaRefs.mediaUrl(value, apiBase);
     if (full == null) return const [];
+    // Dicebear: its own PNG, so nothing is drawn on the device. The SVG is
+    // the fallback, under a new key so a picture drawn by an older build
+    // (possibly another person's face, see dicebearPng) is never read again.
+    final png = MediaRefs.dicebearPng(value);
+    if (png != null) {
+      return [
+        MediaSource(cacheKey: png.toString(), url: () async => png),
+        MediaSource(cacheKey: '$full#svg', url: () async => full),
+      ];
+    }
     final key = MediaRefs.keyOf(value);
     final sources = <MediaSource>[];
     if (thumbnail) {
@@ -206,7 +216,7 @@ class MediaLoader {
 
   /// Bytes for the first source that answers, from disk or the network,
   /// deduplicating concurrent requests for the same primary cache key. An
-  /// SVG answer is drawn into a PNG once and the PNG is kept ([rasterizeSvg]).
+  /// SVG answer is kept as SVG and drawn, checked, on each load ([rasterizeSvg]).
   Future<Uint8List> load(List<MediaSource> sources) async {
     if (sources.isEmpty) throw const MediaUnavailable(null);
     final primaryKey = sources.first.cacheKey;
@@ -249,10 +259,10 @@ class MediaLoader {
           if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
           return stored;
         }
-        // Kept before SVG was drawn on arrival: convert it now, once.
+        // An SVG is kept as the SVG and drawn on each load, never kept as
+        // the drawing: a bad GPU readback then lasts one load, not forever.
         try {
           final png = await rasterizeSvg(stored);
-          unawaited(cache?.write(source.cacheKey, png));
           if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
           return png;
         } on Object catch (error) {
@@ -267,9 +277,11 @@ class MediaLoader {
           }
           continue;
         }
-        var bytes = await fetcher.fetch(url);
-        if (looksLikeSvg(bytes)) bytes = await rasterizeSvg(bytes);
-        if (cache != null) unawaited(cache.write(source.cacheKey, bytes));
+        final fetched = await fetcher.fetch(url);
+        final bytes = looksLikeSvg(fetched) ? await rasterizeSvg(fetched) : fetched;
+        // The source bytes are what is kept (see above for SVG), and only
+        // once they have drawn.
+        if (cache != null) unawaited(cache.write(source.cacheKey, fetched));
         if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
         return bytes;
       } on Object catch (error) {
@@ -405,7 +417,7 @@ class TransientMediaImage extends ImageProvider<TransientMediaImage> {
     try {
       final bytes = await loader.fetchTransient(url, cancelGroup: cancelGroup);
       if (looksLikeSvg(bytes)) {
-        final image = await rasterizeSvgToImage(bytes, side: pixelSize);
+        final image = await rasterizeSvgVerified(bytes, side: pixelSize);
         return ImageInfo(image: image, scale: 1);
       }
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);

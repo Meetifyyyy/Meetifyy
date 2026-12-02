@@ -125,6 +125,19 @@ void main() {
       expect(net.requests, isEmpty);
     });
 
+    test('a Dicebear avatar loads its PNG first, and the SVG under a new key only as a fallback', () async {
+      const ref = 'https://api.dicebear.com/10.x/critters/svg?seed=Bella-cri-87mm&backgroundColor=fce38a';
+      const png = 'https://api.dicebear.com/10.x/critters/png?seed=Bella-cri-87mm&backgroundColor=fce38a&size=256';
+      final net = _Net({png: 200});
+      final l = loader(net);
+      final sources = l.avatarSources(ref, thumbnail: true);
+      // The old key (the SVG URL itself) is never read: a build before this
+      // kept a GPU drawing there, which on some phones was another person.
+      expect(sources.map((s) => s.cacheKey), [png, '$ref#svg']);
+      expect(await l.load(sources), [1, 2, 3]);
+      expect(net.requests.map((r) => r.uri.toString()), [png]);
+    });
+
     test('the platform default and empty values have no picture', () {
       final l = loader(_Net({}));
       expect(l.avatarSources('/api/media/defaults/profile-avatar-v2.webp', thumbnail: true), isEmpty);
@@ -246,6 +259,35 @@ void main() {
       expect(at(400, 128), 0x0000FFFF, reason: 'blue');
       image.dispose();
       codec.dispose();
+    });
+
+    test('an SVG is kept on disk as the SVG, and drawn again on the next load', () async {
+      final l = MediaLoader(
+        signer: MediaSigner(
+          ApiClient(config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'), credentials: _Credentials()),
+          apiBase: api,
+        ),
+        fetcher: MediaFetcher(
+          ApiClient(config: ApiConfig(baseUrl: api, userAgent: 'Meetifyy/test (Android)'), credentials: _Credentials()),
+        ),
+        apiBase: api,
+        publicBase: cdn,
+        cache: Future.value(MediaDiskCache(dir)),
+      );
+      final ref = 'data:image/svg+xml,${Uri.encodeComponent(svg)}';
+      final first = await l.load(l.avatarSources(ref, thumbnail: false));
+      expect(first.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      File? stored;
+      for (var i = 0; i < 100 && stored == null; i++) {
+        final files = dir.listSync().whereType<File>().where((f) => !f.path.endsWith('.part'));
+        stored = files.isEmpty ? null : files.first;
+        if (stored == null) await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(stored, isNotNull);
+      expect(looksLikeSvg(stored!.readAsBytesSync()), isTrue, reason: 'the source, not a GPU readback');
+      final again = await l.load(l.avatarSources(ref, thumbnail: false));
+      expect(again.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      expect(looksLikeSvg(stored.readAsBytesSync()), isTrue, reason: 'a load from disk never replaces it');
     });
 
     test('MediaImage decodes rasterized bytes through Flutter PaintingBinding without double-disposing ImmutableBuffer', () async {
