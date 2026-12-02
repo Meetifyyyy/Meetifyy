@@ -355,6 +355,42 @@ export class AccountDeletionPurgeService {
         // still actionable, and the subject of them has done nothing to
         // warrant the report being dropped because the reporter left.
 
+        // 4d-ter. Automated moderation flags on this person's content.
+        //
+        //   Kept as an audit record, like reports, and the open ones closed:
+        //   the content they are about was deleted above, so nobody can act
+        //   on them. Each flag also holds an excerpt, a copy of what was
+        //   written, which must not outlive the account. The exception is a
+        //   CRITICAL finding (sexual content involving minors, explicit
+        //   images): that copy is evidence that may have to be produced to
+        //   the authorities, and is kept.
+        await tx.moderationFlag.updateMany({
+          where: { authorId: userId, status: 'OPEN' },
+          data: {
+            status: 'ACTIONED',
+            reviewedAt: now,
+            decisionNote:
+              'Closed automatically: the author’s account was permanently deleted.',
+          },
+        });
+        await tx.moderationFlag.updateMany({
+          where: {
+            authorId: userId,
+            severity: { not: 'CRITICAL' },
+            excerpt: { not: null },
+          },
+          data: { excerpt: null },
+        });
+
+        // 4d-quater. Group chats. The person leaves every group they are still
+        //     in, exactly as if they had tapped Leave: their messages stay
+        //     (rendered as "Deleted User"), but they stop counting as a
+        //     member, and a group they owned passes to someone still in it
+        //     instead of being left with nobody able to manage it. Invite
+        //     links they made die with their membership (group-invite-access
+        //     checks the creator is still in the group).
+        await this.leaveGroups(tx, userId, now);
+
         // 4e. Support tickets. The ticket body is a support and suspension-appeal
         //     record worth keeping, but it carries a denormalized copy of the
         //     real email and name, which must not survive the account. Identity
@@ -592,6 +628,89 @@ export class AccountDeletionPurgeService {
   }
 
   /**
+   * Takes the user out of every group they are still in, the same way
+   * `leaveGroup` does (markParticipantLeft + owner succession): oldest admin
+   * first, then the oldest remaining member; with nobody left the group is
+   * closed. DMs and Instant Match chats are untouched, as with leaving: the
+   * other participant keeps the conversation.
+   */
+  private async leaveGroups(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    now: Date,
+  ): Promise<void> {
+    const memberships = await tx.conversationParticipant.findMany({
+      where: { userId, leftAt: null, conversation: { type: 'GROUP' } },
+      select: {
+        conversationId: true,
+        role: true,
+        conversation: {
+          select: { ownerId: true, name: true, avatarKey: true },
+        },
+      },
+    });
+
+    for (const m of memberships) {
+      const group = m.conversation;
+      await tx.conversationParticipant.update({
+        where: {
+          userId_conversationId: { userId, conversationId: m.conversationId },
+        },
+        data: {
+          leftAt: now,
+          role: 'MEMBER',
+          unreadCount: 0,
+          leftGroupName: group.name,
+          leftGroupAvatarKey: group.avatarKey,
+        },
+      });
+
+      if (m.role !== 'OWNER' && group.ownerId !== userId) continue;
+
+      const stillIn = {
+        conversationId: m.conversationId,
+        userId: { not: userId },
+        leftAt: null,
+        deletedAt: null,
+        // Never another deleted account still sitting in the group.
+        user: { accountStatus: { not: 'DELETED' as const } },
+      };
+      const heir =
+        (await tx.conversationParticipant.findFirst({
+          where: { ...stillIn, role: 'ADMIN' },
+          orderBy: { joinedAt: 'asc' },
+          select: { userId: true },
+        })) ??
+        (await tx.conversationParticipant.findFirst({
+          where: stillIn,
+          orderBy: { joinedAt: 'asc' },
+          select: { userId: true },
+        }));
+
+      if (heir) {
+        await tx.conversation.update({
+          where: { id: m.conversationId },
+          data: { ownerId: heir.userId },
+        });
+        await tx.conversationParticipant.update({
+          where: {
+            userId_conversationId: {
+              userId: heir.userId,
+              conversationId: m.conversationId,
+            },
+          },
+          data: { role: 'OWNER' },
+        });
+      } else {
+        await tx.conversation.update({
+          where: { id: m.conversationId },
+          data: { status: 'Closed' },
+        });
+      }
+    }
+  }
+
+  /**
    * Relational rows that exist only to describe this user's participation.
    *
    * Nothing here is another user's content. Conversations, ConversationParticipant
@@ -669,6 +788,36 @@ export class AccountDeletionPurgeService {
     // The FK cascades on a hard delete, but a purge keeps the row as a
     // tombstone, so the affiliation has to go explicitly.
     await tx.collegeAffiliation.deleteMany({ where: { userId } });
+    // Personal data the account no longer needs. Push tokens (a device that
+    // signed out long ago keeps its row until now), ranking signals in both
+    // directions, one-time codes and re-auth grants, and the email-change
+    // history, which holds every address the account ever used.
+    await tx.pushDevice.deleteMany({ where: { userId } });
+    await tx.userAffinity.deleteMany({
+      where: { OR: [{ userId }, { targetId: userId }] },
+    });
+    await tx.userOtp.deleteMany({ where: { userId } });
+    await tx.reauthGrant.deleteMany({ where: { userId } });
+    await tx.authEmailChangeIntent.deleteMany({ where: { userId } });
+    await tx.emailChangeEvent.deleteMany({ where: { userId } });
+    // Kept as records (every session is already revoked, and which version of
+    // the terms was accepted is a compliance record), but without the network
+    // and device details, and without the stored provider refresh token.
+    await tx.userSession.updateMany({
+      where: { userId },
+      data: {
+        ip: null,
+        userAgent: null,
+        deviceName: null,
+        browser: null,
+        os: null,
+        providerRefresh: null,
+      },
+    });
+    await tx.legalAcknowledgement.updateMany({
+      where: { userId },
+      data: { ip: null, userAgent: null },
+    });
     // Detach remaining media rows from the purged owner. The objects
     // themselves are queued for storage deletion post-commit; the rows are
     // kept only where something still references them.

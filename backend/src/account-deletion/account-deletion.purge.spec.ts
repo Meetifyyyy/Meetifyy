@@ -234,6 +234,7 @@ describe('AccountDeletionPurgeService — permanent deletion', () => {
       },
       supportTicket: { updateMany: record('supportTicket', 'updateMany') },
       report: { updateMany: record('report', 'updateMany') },
+      moderationFlag: { updateMany: record('moderationFlag', 'updateMany') },
       notification: { deleteMany: record('notification', 'deleteMany') },
       mention: { deleteMany: record('mention', 'deleteMany') },
       follow: { deleteMany: record('follow', 'deleteMany') },
@@ -288,9 +289,68 @@ describe('AccountDeletionPurgeService — permanent deletion', () => {
         ),
       },
       confession: { updateMany: record('confession', 'updateMany') },
-      // Deliberately absent: conversation, conversationParticipant, message.
-      // Touching any of those would take the other participant's history with
-      // it, so a purge that reached for one should fail this suite loudly.
+      // Group membership is ended, never deleted: these fakes have no
+      // deleteMany, and `message` is absent altogether, so a purge that
+      // reached for the other participant's history fails this suite loudly.
+      conversationParticipant: {
+        // g-owned: owner with an admin heir; g-member: plain member;
+        // g-alone: owner with nobody left, so it closes.
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              conversationId: 'g-owned',
+              role: 'OWNER',
+              conversation: {
+                ownerId: USER_ID,
+                name: 'Owned',
+                avatarKey: null,
+              },
+            },
+            {
+              conversationId: 'g-member',
+              role: 'MEMBER',
+              conversation: {
+                ownerId: 'someone',
+                name: 'Member',
+                avatarKey: 'groups/m.jpg',
+              },
+            },
+            {
+              conversationId: 'g-alone',
+              role: 'OWNER',
+              conversation: {
+                ownerId: USER_ID,
+                name: 'Alone',
+                avatarKey: null,
+              },
+            },
+          ]),
+        ),
+        findFirst: jest.fn(
+          ({ where }: { where: { conversationId: string; role?: string } }) =>
+            Promise.resolve(
+              where.conversationId === 'g-owned' && where.role === 'ADMIN'
+                ? { userId: 'heir-admin' }
+                : null,
+            ),
+        ),
+        update: record('conversationParticipant', 'update'),
+      },
+      conversation: { update: record('conversation', 'update') },
+      pushDevice: { deleteMany: record('pushDevice', 'deleteMany') },
+      userAffinity: { deleteMany: record('userAffinity', 'deleteMany') },
+      userOtp: { deleteMany: record('userOtp', 'deleteMany') },
+      reauthGrant: { deleteMany: record('reauthGrant', 'deleteMany') },
+      authEmailChangeIntent: {
+        deleteMany: record('authEmailChangeIntent', 'deleteMany'),
+      },
+      emailChangeEvent: {
+        deleteMany: record('emailChangeEvent', 'deleteMany'),
+      },
+      userSession: { updateMany: record('userSession', 'updateMany') },
+      legalAcknowledgement: {
+        updateMany: record('legalAcknowledgement', 'updateMany'),
+      },
     };
 
     prisma = {
@@ -436,9 +496,12 @@ describe('AccountDeletionPurgeService — permanent deletion', () => {
       expect(row.isCampusRep).toBe(false);
     });
 
-    it('never touches conversations, participants or messages', () => {
-      const touched = Object.keys(calls).filter((k) =>
-        /^(conversation|conversationParticipant|message)\./.test(k),
+    it('never deletes a conversation, a membership row or a message', () => {
+      // Leaving a group is an update; the history stays for everyone else.
+      const touched = Object.keys(calls).filter(
+        (k) =>
+          /^message\./.test(k) ||
+          /^(conversation|conversationParticipant)\.delete/.test(k),
       );
       expect(touched).toEqual([]);
     });
@@ -525,6 +588,91 @@ describe('AccountDeletionPurgeService — permanent deletion', () => {
       expect(args.data!.status).toBe('RESOLVED');
       expect(args.data!.resolvedAt).toBeInstanceOf(Date);
       expect(args.data!.resolution).toMatch(/permanently deleted/i);
+    });
+
+    it('closes open moderation flags and drops their copies of the content, except critical ones', () => {
+      const [[close], [scrub]] = calls['moderationFlag.updateMany'];
+      expect(close.where).toEqual({ authorId: USER_ID, status: 'OPEN' });
+      expect(close.data).toMatchObject({ status: 'ACTIONED' });
+      expect(close.data!.decisionNote).toMatch(/permanently deleted/i);
+      // The excerpt is a copy of what they wrote; only evidence of the worst
+      // material is kept.
+      expect(scrub.where).toMatchObject({
+        authorId: USER_ID,
+        severity: { not: 'CRITICAL' },
+      });
+      expect(scrub.data).toEqual({ excerpt: null });
+      expect(calls['moderationFlag.deleteMany']).toBeUndefined();
+    });
+
+    it('leaves every group, handing owned ones on or closing them', () => {
+      const left = calls['conversationParticipant.update']
+        .map(([a]) => a)
+        .filter((a) => a.data?.leftAt instanceof Date);
+      expect(left.map((a) => a.where)).toEqual([
+        {
+          userId_conversationId: { userId: USER_ID, conversationId: 'g-owned' },
+        },
+        {
+          userId_conversationId: {
+            userId: USER_ID,
+            conversationId: 'g-member',
+          },
+        },
+        {
+          userId_conversationId: { userId: USER_ID, conversationId: 'g-alone' },
+        },
+      ]);
+      expect(left[1].data).toMatchObject({
+        role: 'MEMBER',
+        unreadCount: 0,
+        leftGroupName: 'Member',
+        leftGroupAvatarKey: 'groups/m.jpg',
+      });
+      // The admin inherits the owned group; the empty one closes; the group
+      // they were only a member of keeps its owner.
+      const convs = calls['conversation.update'].map(([a]) => a);
+      expect(convs).toEqual([
+        { where: { id: 'g-owned' }, data: { ownerId: 'heir-admin' } },
+        { where: { id: 'g-alone' }, data: { status: 'Closed' } },
+      ]);
+      expect(calls['conversationParticipant.update']).toContainEqual([
+        {
+          where: {
+            userId_conversationId: {
+              userId: 'heir-admin',
+              conversationId: 'g-owned',
+            },
+          },
+          data: { role: 'OWNER' },
+        },
+      ]);
+    });
+
+    it('drops personal data the account no longer needs', () => {
+      for (const model of [
+        'pushDevice',
+        'userOtp',
+        'reauthGrant',
+        'authEmailChangeIntent',
+        'emailChangeEvent',
+      ]) {
+        expect(calls[`${model}.deleteMany`]).toEqual([
+          [{ where: { userId: USER_ID } }],
+        ]);
+      }
+      expect(calls['userAffinity.deleteMany'][0][0].where).toEqual({
+        OR: [{ userId: USER_ID }, { targetId: USER_ID }],
+      });
+      expect(calls['userSession.updateMany'][0][0].data).toMatchObject({
+        ip: null,
+        userAgent: null,
+        providerRefresh: null,
+      });
+      expect(calls['legalAcknowledgement.updateMany'][0][0].data).toEqual({
+        ip: null,
+        userAgent: null,
+      });
     });
 
     it('never touches reports the user filed about other people', () => {
