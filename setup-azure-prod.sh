@@ -41,6 +41,9 @@ SYNC_ONLY="false"
 PUSH_ENABLED="" VAPID_PUBLIC_KEY="" VAPID_PRIVATE_KEY="" VAPID_SUBJECT=""
 FCM_PROJECT_ID="" FCM_SERVICE_ACCOUNT_JSON="" FCM_SERVICE_ACCOUNT_FILE=""
 PUSH_GENERATE_VAPID="false"
+# Same rule for content moderation: only the env file or the prompts.
+CONTENT_MODERATION_MODE="" OPENAI_API_KEY=""
+AZURE_CONTENT_SAFETY_ENDPOINT="" AZURE_CONTENT_SAFETY_KEY=""
 
 usage() {
   cat <<'USAGE'
@@ -167,6 +170,12 @@ if [ -n "$ENV_FILE" ]; then
   FCM_PROJECT_ID="$(get_env FCM_PROJECT_ID)"
   FCM_SERVICE_ACCOUNT_JSON="$(get_env FCM_SERVICE_ACCOUNT_JSON)"
   FCM_SERVICE_ACCOUNT_FILE="$(get_env FCM_SERVICE_ACCOUNT_FILE)"
+  # Content moderation: optional, applied only when a provider key is given
+  # (see "Content moderation" below).
+  CONTENT_MODERATION_MODE="$(get_env CONTENT_MODERATION_MODE)"
+  OPENAI_API_KEY="$(get_env OPENAI_API_KEY)"
+  AZURE_CONTENT_SAFETY_ENDPOINT="$(get_env AZURE_CONTENT_SAFETY_ENDPOINT)"
+  AZURE_CONTENT_SAFETY_KEY="$(get_env AZURE_CONTENT_SAFETY_KEY)"
 
   # Azure identifiers are not part of the app's runtime config, so the env file
   # normally has no reason to carry them. Ask only for what is missing.
@@ -230,6 +239,14 @@ else
     read -rp "  Path to the meetifyy-prod Firebase service account JSON (blank: website push only): " FCM_SERVICE_ACCOUNT_FILE
     PUSH_GENERATE_VAPID="true"
     PUSH_ENABLED="true"
+  fi
+  echo "Content moderation (optional — press Enter to skip):"
+  read -rsp "  Production OpenAI API key (a NEW key, never the dev one): " OPENAI_API_KEY; echo
+  if [ -n "$OPENAI_API_KEY" ]; then
+    read -rp "  CONTENT_MODERATION_MODE [shadow]: " CONTENT_MODERATION_MODE
+    read -rp "  Azure Content Safety endpoint (blank to skip the fallback): " AZURE_CONTENT_SAFETY_ENDPOINT
+    [ -z "$AZURE_CONTENT_SAFETY_ENDPOINT" ] \
+      || { read -rsp "  Azure Content Safety key: " AZURE_CONTENT_SAFETY_KEY; echo; }
   fi
 fi
 
@@ -324,6 +341,64 @@ if [ -n "$VAPID_PUBLIC_KEY$VAPID_PRIVATE_KEY$FCM_SERVICE_ACCOUNT_JSON" ]; then
   PUSH_ENABLED="${PUSH_ENABLED:-true}"
   [ -z "$VAPID_PUBLIC_KEY" ] || VAPID_SUBJECT="${VAPID_SUBJECT:-mailto:support@meetifyy.app}"
 fi
+
+# ── Content moderation (optional) ───────────────────────────────────────────
+# Applied only when this run supplies a provider key, exactly like push: a
+# routine --sync-secrets with an env file that still holds the example's
+# CONTENT_MODERATION_MODE=off and blank keys leaves the app's moderation
+# settings as they are (to switch it off, set the variable on the app by hand).
+# With a key but no mode, the mode is shadow: production starts by recording
+# flags for review, never by blocking.
+MODERATION_APPLY="false"
+if [ -n "$OPENAI_API_KEY$AZURE_CONTENT_SAFETY_KEY$AZURE_CONTENT_SAFETY_ENDPOINT" ]; then
+  MODERATION_APPLY="true"
+  CONTENT_MODERATION_MODE="${CONTENT_MODERATION_MODE:-shadow}"
+  case "$CONTENT_MODERATION_MODE" in
+    off|shadow|enforce) ;;
+    *) echo "Moderation: CONTENT_MODERATION_MODE must be off, shadow or enforce." >&2; exit 1 ;;
+  esac
+  if { [ -n "$AZURE_CONTENT_SAFETY_ENDPOINT" ] && [ -z "$AZURE_CONTENT_SAFETY_KEY" ]; } \
+     || { [ -z "$AZURE_CONTENT_SAFETY_ENDPOINT" ] && [ -n "$AZURE_CONTENT_SAFETY_KEY" ]; }; then
+    echo "Moderation: AZURE_CONTENT_SAFETY_ENDPOINT and AZURE_CONTENT_SAFETY_KEY must be given together." >&2
+    exit 1
+  fi
+  case "$AZURE_CONTENT_SAFETY_ENDPOINT" in
+    ""|https://*) ;;
+    *) echo "Moderation: AZURE_CONTENT_SAFETY_ENDPOINT must start with https://" >&2; exit 1 ;;
+  esac
+fi
+
+# Same order as push: secrets first, then the variables that point at them.
+# Only the parts this run supplied are touched.
+apply_moderation() {
+  if [ "$MODERATION_APPLY" != "true" ]; then
+    echo "    Moderation: no provider key in this run; the app's moderation settings are left as they are."
+    return 0
+  fi
+  local secrets=() envs=("CONTENT_MODERATION_MODE=${CONTENT_MODERATION_MODE}")
+  if [ -n "$OPENAI_API_KEY" ]; then
+    secrets+=("openai-api-key=${OPENAI_API_KEY}")
+    envs+=("OPENAI_API_KEY=secretref:openai-api-key")
+  fi
+  if [ -n "$AZURE_CONTENT_SAFETY_KEY" ]; then
+    secrets+=("azure-content-safety-key=${AZURE_CONTENT_SAFETY_KEY}")
+    envs+=("AZURE_CONTENT_SAFETY_ENDPOINT=${AZURE_CONTENT_SAFETY_ENDPOINT}"
+           "AZURE_CONTENT_SAFETY_KEY=secretref:azure-content-safety-key")
+  fi
+  az containerapp secret set \
+    --name "$APP_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --secrets "${secrets[@]}" >/dev/null
+  az containerapp update \
+    --name "$APP_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --set-env-vars "${envs[@]}" >/dev/null
+  # Names only; never echo a key.
+  local openai="unchanged" azure="unchanged"
+  [ -z "$OPENAI_API_KEY" ] || openai="set"
+  [ -z "$AZURE_CONTENT_SAFETY_KEY" ] || azure="set"
+  echo "    Moderation: CONTENT_MODERATION_MODE=${CONTENT_MODERATION_MODE}; OpenAI ${openai}; Azure ${azure}."
+}
 
 # Stores the push secrets first, then points the variables at them: a secretref
 # naming a secret that does not exist stops the container from starting.
@@ -465,6 +540,7 @@ if [ "$SYNC_ONLY" = "true" ]; then
     --set-env-vars "BREVO_API_KEY=secretref:brevo-api-key" >/dev/null
 
   apply_push
+  apply_moderation
 
   # Updating a secret does NOT restart the app, and a running replica keeps the
   # value it started with. Without this restart the new credentials sit in the
@@ -820,6 +896,9 @@ az containerapp update \
 
 echo "==> 6b. Push notifications..."
 apply_push
+
+echo "==> 6c. Content moderation..."
+apply_moderation
 
 echo "==> 7. Creating GitHub Actions Service Principal for Production..."
 SP_JSON=$(az ad sp create-for-rbac \
