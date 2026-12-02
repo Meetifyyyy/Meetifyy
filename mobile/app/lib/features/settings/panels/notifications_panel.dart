@@ -138,7 +138,7 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel>
                   style: MeetifyyFonts.interStyle(
                     size: 13.5,
                     weight: TypeScale.semibold,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                 ),
               ),

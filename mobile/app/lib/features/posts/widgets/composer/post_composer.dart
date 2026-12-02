@@ -607,7 +607,7 @@ class _ComposerToolButton extends StatelessWidget {
           height: 36,
           decoration: BoxDecoration(
             color: active
-                ? colors.primary.withValues(alpha: colors.isDark ? 0.18 : 0.10)
+                ? colors.primarySoft
                 : const Color(0x00000000),
             borderRadius: BorderRadius.circular(Radii.full),
           ),
@@ -616,7 +616,7 @@ class _ComposerToolButton extends StatelessWidget {
             icon,
             size: 19,
             strokeWidth: 1.9,
-            color: active ? colors.primary : colors.iconBase,
+            color: active ? colors.primaryInk : colors.iconBase,
           ),
         ),
       ),
@@ -826,7 +826,7 @@ class _CharacterLimitRingState extends State<_CharacterLimitRing>
     final limit = widget.limit;
     final ringColor = limit.isAtLimit
         ? colors.danger
-        : (limit.isNearLimit ? const Color(0xFFF59E0B) : colors.primary);
+        : (limit.isNearLimit ? const Color(0xFFF59E0B) : colors.primaryInk);
     final pillVisible = _showPill || !_pillCtrl.isDismissed;
 
     final Color pillBg;

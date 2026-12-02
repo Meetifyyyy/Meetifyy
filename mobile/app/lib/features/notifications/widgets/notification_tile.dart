@@ -273,7 +273,7 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
             decoration: BoxDecoration(
               color: widget.grouped.isRead
                   ? null
-                  : colors.primary.withValues(alpha: 0.04),
+                  : colors.primaryInk.withValues(alpha: colors.isDark ? 0.08 : 0.04),
               border: widget.showDivider
                   ? Border(bottom: BorderSide(color: colors.borderLight))
                   : null,
@@ -296,7 +296,7 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
               left: 0,
               top: 0,
               bottom: 0,
-              child: Container(width: 3, color: colors.primary),
+              child: Container(width: 3, color: colors.primaryInk),
             ),
         ],
       ),

@@ -530,7 +530,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           if (_openingCamera) ...[
-                            MeetifyySpinner(size: 18, color: colors.primary),
+                            MeetifyySpinner(size: 18, color: colors.primaryInk),
                             const SizedBox(width: 8),
                             Text(
                               'Starting camera...',
@@ -606,7 +606,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
                                     style: MeetifyyFonts.interStyle(
                                       size: 13.5,
                                       weight: TypeScale.semibold,
-                                      color: colors.primary,
+                                      color: colors.primaryInk,
                                     ),
                                   ),
                                 ),
@@ -751,11 +751,13 @@ class _MethodCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           color: selected
-              ? colors.primary.withValues(alpha: 0.08)
+              ? (colors.isDark
+                  ? colors.primarySoft
+                  : colors.primary.withValues(alpha: 0.08))
               : colors.bgSoft,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? colors.primary : colors.borderLight,
+            color: selected ? colors.primaryInk : colors.borderLight,
             width: selected ? 1.5 : 1,
           ),
         ),

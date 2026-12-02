@@ -768,8 +768,7 @@ class _SharedPostSubtitle extends StatelessWidget {
     );
 
     if (communityName.isNotEmpty) {
-      final highlightColor =
-          colors.isDark ? const Color(0xFF3B82F6) : colors.primary;
+      final highlightColor = colors.primaryInk;
       return Text.rich(
         TextSpan(
           style: baseStyle,
@@ -1955,7 +1954,7 @@ class _ConfessionShareCardState extends ConsumerState<_ConfessionShareCard> {
                     style: MeetifyyFonts.interStyle(
                       size: 12.5,
                       weight: FontWeight.w600,
-                      color: colors.primary,
+                      color: colors.primaryInk,
                     ),
                   ),
                 ),

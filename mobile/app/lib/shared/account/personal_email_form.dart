@@ -264,7 +264,7 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
                       borderRadius: BorderRadius.circular(Radii.md),
                       border: Border.all(
                         color: focused
-                            ? colors.primary
+                            ? colors.primaryInk
                             : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border),
                       ),
                     ),
@@ -289,9 +289,9 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
                           autocorrect: false,
                           enableSuggestions: false,
                           style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
-                          cursorColor: colors.primary,
+                          cursorColor: colors.primaryInk,
                           backgroundCursorColor: colors.textLight,
-                          selectionColor: colors.primary.withValues(alpha: 0.25),
+                          selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                           selectionControls: materialTextSelectionHandleControls,
                           contextMenuBuilder: (ctx, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
                           onChanged: (_) {
@@ -394,7 +394,7 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
                       style: MeetifyyFonts.interStyle(
                         size: 13.6,
                         weight: TypeScale.semibold,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                     ),
                   ),
@@ -412,7 +412,7 @@ class _PersonalEmailFormState extends ConsumerState<PersonalEmailForm> {
                 style: MeetifyyFonts.interStyle(
                   size: 13.6,
                   weight: TypeScale.semibold,
-                  color: colors.primary,
+                  color: colors.primaryInk,
                 ),
               ),
             ),

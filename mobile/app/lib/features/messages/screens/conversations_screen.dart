@@ -224,7 +224,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                             borderRadius: BorderRadius.circular(9999),
                             border: Border.all(
                               color: focused
-                                  ? colors.primary.withValues(alpha: 0.5)
+                                  ? colors.primaryInk.withValues(alpha: 0.55)
                                   : colors.borderLight,
                               width: focused ? 1.5 : 1,
                             ),
@@ -264,8 +264,8 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                                         size: 14,
                                         color: colors.textMain,
                                       ),
-                                      cursorColor: colors.primary,
-                                      backgroundCursorColor: colors.primary,
+                                      cursorColor: colors.primaryInk,
+                                      backgroundCursorColor: colors.primaryInk,
                                     ),
                                   ],
                                 ),

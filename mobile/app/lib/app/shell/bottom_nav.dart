@@ -153,7 +153,7 @@ class _NavItem extends StatelessWidget {
     final colors = context.colors;
     final wrapper = compact ? 26.0 : 28.0;
     final iconSize = compact ? tab.sizeCompact : tab.size;
-    final color = active ? colors.primary : colors.iconBase;
+    final color = active ? colors.primaryInk : colors.iconBase;
     final avatar = this.avatar;
 
     final Widget glyph;
@@ -163,7 +163,7 @@ class _NavItem extends StatelessWidget {
         curve: Curves.easeOut,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          boxShadow: active ? [cssShadow(0, 0, 0, colors.primary, spread: 2)] : const [],
+          boxShadow: active ? [cssShadow(0, 0, 0, colors.primaryInk, spread: 2)] : const [],
         ),
         child: SizedBox.square(
           dimension: wrapper,
@@ -229,7 +229,7 @@ class _NavItem extends StatelessWidget {
                         height: 8,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: colors.primary,
+                          color: colors.primaryInk,
                           boxShadow: [cssShadow(0, 0, 0, colors.bottomNavBackground, spread: 2)],
                         ),
                       ),
@@ -245,7 +245,7 @@ class _NavItem extends StatelessWidget {
                 size: 11,
                 weight: active ? FontWeight.w700 : FontWeight.w500,
                 height: 1.1,
-                color: active ? colors.primary : colors.textMuted,
+                color: active ? colors.primaryInk : colors.textMuted,
               ),
               child: Text(
                 tab.label,

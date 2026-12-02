@@ -602,7 +602,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
                     weight: FontWeight.w700,
                     color: isMe
                         ? const Color(0xFFFFFFFF)
-                        : colors.primary,
+                        : colors.primaryInk,
                   ),
                 ),
               ),

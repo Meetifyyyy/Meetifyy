@@ -143,10 +143,10 @@ class ChatHeader extends ConsumerWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.14),
+                  color: colors.primarySoft,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: colors.primary.withValues(alpha: 0.28),
+                    color: colors.primaryInk.withValues(alpha: 0.30),
                   ),
                 ),
                 child: Text(
@@ -154,7 +154,7 @@ class ChatHeader extends ConsumerWidget {
                   style: MeetifyyFonts.interStyle(
                     size: 11.5,
                     weight: FontWeight.w600,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                 ),
               ),
@@ -246,7 +246,7 @@ class _ChatHeaderSubtitle extends ConsumerWidget {
     if (typing.isNotEmpty) {
       subtitle =
           isGroup ? '${typing.firstName ?? 'Someone'} is typing…' : 'typing…';
-      subtitleColor = colors.primary;
+      subtitleColor = colors.primaryInk;
     } else if (isGroup) {
       final count = conv?.memberCount ?? 0;
       subtitle = count == 1 ? '1 member' : '$count members';

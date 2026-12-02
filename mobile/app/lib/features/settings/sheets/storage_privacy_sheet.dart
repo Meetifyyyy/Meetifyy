@@ -70,11 +70,11 @@ class _StoragePrivacyBodyState extends State<_StoragePrivacyBody> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.12),
+                  color: colors.primarySoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
-                child: MeetifyyIcon(MeetifyyIcons.cookie, size: 20, color: colors.primary),
+                child: MeetifyyIcon(MeetifyyIcons.cookie, size: 20, color: colors.primaryInk),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -161,7 +161,7 @@ class _StoragePrivacyBodyState extends State<_StoragePrivacyBody> {
                   style: MeetifyyFonts.interStyle(
                     size: 12.5,
                     weight: TypeScale.semibold,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                 ),
                 const TextSpan(text: '.'),
@@ -181,7 +181,7 @@ class _StoragePrivacyBodyState extends State<_StoragePrivacyBody> {
                       style: MeetifyyFonts.interStyle(
                         size: 13.2,
                         weight: TypeScale.semibold,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                     ),
                   ),

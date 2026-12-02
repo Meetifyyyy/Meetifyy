@@ -177,9 +177,9 @@ class _BlockedContactsPanelState extends ConsumerState<BlockedContactsPanel> {
                               size: 14,
                               color: colors.textMain,
                             ),
-                            cursorColor: colors.primary,
+                            cursorColor: colors.primaryInk,
                             backgroundCursorColor: colors.textLight,
-                            selectionColor: colors.primary.withValues(alpha: 0.25),
+                            selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                             selectionControls: materialTextSelectionHandleControls,
                             contextMenuBuilder: (ctx, editableState) =>
                                 AdaptiveTextSelectionToolbar.editableText(

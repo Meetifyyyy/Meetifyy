@@ -296,7 +296,7 @@ class _CommunitiesCardShell extends StatelessWidget {
                       style: MeetifyyFonts.interStyle(
                         size: 12.61,
                         weight: FontWeight.w600,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                     ),
                   ),

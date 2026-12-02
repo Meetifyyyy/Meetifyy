@@ -360,7 +360,7 @@ class _PublicPostCard extends StatelessWidget {
                       MeetifyyIcon(
                         MeetifyyIcons.play,
                         size: 16,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -437,7 +437,7 @@ class _PublicPostCard extends StatelessWidget {
                             MeetifyyIcon(
                               MeetifyyIcons.barChart2,
                               size: 16,
-                              color: colors.primary,
+                              color: colors.primaryInk,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -466,7 +466,7 @@ class _PublicPostCard extends StatelessWidget {
                 style: MeetifyyFonts.interStyle(
                   size: 13,
                   weight: FontWeight.w600,
-                  color: colors.primary,
+                  color: colors.primaryInk,
                 ),
               ),
             ),

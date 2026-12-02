@@ -213,7 +213,7 @@ class _PollOptionRow extends StatelessWidget {
                               ? FontWeight.w700
                               : FontWeight.w600,
                           color: (isUserChoice || isLeader)
-                              ? (isDark ? const Color(0xFF60A5FA) : colors.primary)
+                              ? colors.primaryInk
                               : colors.textMuted,
                         ),
                       ),

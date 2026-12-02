@@ -438,7 +438,7 @@ class _CoverTileState extends State<_CoverTile> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: selected
-              ? Border.all(color: colors.primary, width: 2.5)
+              ? Border.all(color: colors.primaryInk, width: 2.5)
               : Border.all(
                   color: colors.isDark
                       ? const Color.fromRGBO(255, 255, 255, 0.08)

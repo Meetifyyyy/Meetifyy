@@ -689,7 +689,7 @@ class _SystemMessagePillState extends State<_SystemMessagePill> {
     if (_cachedSpan != null &&
         _cachedText == widget.text &&
         _cachedMuted == colors.textMuted &&
-        _cachedPrimary == colors.primary) {
+        _cachedPrimary == colors.primaryInk) {
       return _cachedSpan!;
     }
     _disposeRecognizers();
@@ -702,7 +702,7 @@ class _SystemMessagePillState extends State<_SystemMessagePill> {
     final mentionStyle = MeetifyyFonts.interStyle(
       size: 12,
       weight: FontWeight.w600,
-      color: colors.primary,
+      color: colors.primaryInk,
     );
 
     final spans = <InlineSpan>[];
@@ -755,7 +755,7 @@ class _SystemMessagePillState extends State<_SystemMessagePill> {
 
     _cachedText = widget.text;
     _cachedMuted = colors.textMuted;
-    _cachedPrimary = colors.primary;
+    _cachedPrimary = colors.primaryInk;
     return _cachedSpan = TextSpan(style: baseStyle, children: spans);
   }
 
@@ -831,7 +831,7 @@ class _AdminJoinRequestLine extends StatelessWidget {
                     size: 12,
                     weight: FontWeight.w600,
                     color: username.isNotEmpty
-                        ? colors.primary
+                        ? colors.primaryInk
                         : colors.textMuted,
                   ),
                 ),
@@ -864,7 +864,7 @@ class _AdminJoinRequestLine extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: colors.primary.withValues(alpha: 0.12),
+                      color: colors.primarySoft,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
@@ -872,7 +872,7 @@ class _AdminJoinRequestLine extends StatelessWidget {
                       style: MeetifyyFonts.interStyle(
                         size: 11.5,
                         weight: FontWeight.w700,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                     ),
                   ),

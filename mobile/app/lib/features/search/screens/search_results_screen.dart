@@ -243,7 +243,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                 borderRadius: BorderRadius.circular(9999),
                                 border: Border.all(
                                   color: _focused
-                                      ? colors.primary
+                                      ? colors.primaryInk
                                       : const Color(0x00000000),
                                   width: 1.5,
                                 ),
@@ -258,7 +258,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                         MeetifyyIcons.search,
                                         size: 18,
                                         color: _focused
-                                            ? colors.primary
+                                            ? colors.primaryInk
                                             : colors.textLight,
                                       ),
                                       const SizedBox(width: 9.6),
@@ -283,8 +283,8 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                                 size: 14.72,
                                                 color: colors.textMain,
                                               ),
-                                              cursorColor: colors.primary,
-                                              selectionColor: colors.primary
+                                              cursorColor: colors.primaryInk,
+                                              selectionColor: colors.primaryInk
                                                   .withValues(alpha: 0.25),
                                               backgroundCursorColor:
                                                   colors.bgSoft,
@@ -395,7 +395,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                     style: MeetifyyFonts.interStyle(
                                       size: 11.52,
                                       weight: FontWeight.w600,
-                                      color: colors.primary,
+                                      color: colors.primaryInk,
                                     ),
                                   ),
                                 ),
@@ -680,15 +680,15 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
             Container(
               width: 64,
               height: 64,
-              decoration: const BoxDecoration(
-                color: Color.fromRGBO(37, 99, 235, 0.10),
+              decoration: BoxDecoration(
+                color: colors.primarySoft,
                 shape: BoxShape.circle,
               ),
               child: Center(
                 child: MeetifyyIcon(
                   MeetifyyIcons.search,
                   size: 28,
-                  color: colors.primary,
+                  color: colors.primaryInk,
                 ),
               ),
             ),

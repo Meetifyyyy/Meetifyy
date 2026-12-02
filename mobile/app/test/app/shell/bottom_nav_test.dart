@@ -62,7 +62,8 @@ void main() {
     await pumpNav(tester, active: 2, theme: MeetifyyThemeData.dark);
     final i = icons(tester);
     expect(i[2].icon.name, 'navMessagesSolid');
-    expect(i[2].color, MeetifyyColors.dark.primary);
+    // The theme-safe primary ink (lighter blue on dark), not the fill colour.
+    expect(i[2].color, MeetifyyColors.dark.primaryInk);
     expect(i[2].strokeWidth, 1.82);
     expect(i[0].color, MeetifyyColors.dark.iconBase);
     // Home's solid heroicon takes no stroke prop on the web.

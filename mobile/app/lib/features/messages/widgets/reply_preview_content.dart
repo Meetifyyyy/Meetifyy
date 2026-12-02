@@ -274,7 +274,7 @@ class ComposerReplyBar extends StatelessWidget {
             width: 3,
             height: 32,
             decoration: BoxDecoration(
-              color: colors.primary,
+              color: colors.primaryInk,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -291,7 +291,7 @@ class ComposerReplyBar extends StatelessWidget {
                   style: MeetifyyFonts.interStyle(
                     size: 12,
                     weight: FontWeight.w600,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                 ),
                 const SizedBox(height: 1),

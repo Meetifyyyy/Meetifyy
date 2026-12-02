@@ -258,16 +258,14 @@ class _SavedEmptyCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: colors.isDark
-                      ? const Color.fromRGBO(59, 130, 246, 0.14)
-                      : const Color.fromRGBO(37, 99, 235, 0.10),
+                  color: colors.primarySoft,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
                 child: MeetifyyIcon(
                   MeetifyyIcons.bookmark,
                   size: 22,
-                  color: colors.primary,
+                  color: colors.primaryInk,
                 ),
               ),
               const SizedBox(height: 12),
@@ -427,7 +425,7 @@ class _CompactSavedPostTile extends ConsumerWidget {
                     child: MeetifyyIcon(
                       MeetifyyIcons.bookmark,
                       size: 18,
-                      color: colors.primary,
+                      color: colors.primaryInk,
                     ),
                   ),
                 ),

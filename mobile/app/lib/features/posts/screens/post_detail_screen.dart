@@ -368,7 +368,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                       style: MeetifyyFonts.interStyle(
                                         size: 13.4,
                                         weight: FontWeight.w600,
-                                        color: colors.primary,
+                                        color: colors.primaryInk,
                                       ),
                                     ),
                                   ),

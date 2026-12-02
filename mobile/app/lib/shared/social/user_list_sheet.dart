@@ -539,7 +539,7 @@ class _UserListSearchBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(Radii.full),
               border: Border.all(
                 color: focusNode.hasFocus
-                    ? colors.primary.withValues(alpha: 0.5)
+                    ? colors.primaryInk.withValues(alpha: 0.55)
                     : colors.borderLight,
               ),
             ),
@@ -575,7 +575,7 @@ class _UserListSearchBar extends StatelessWidget {
                             size: 14.5,
                             color: colors.textMain,
                           ),
-                          cursorColor: colors.primary,
+                          cursorColor: colors.primaryInk,
                           backgroundCursorColor: colors.bgSoft,
                           onChanged: onChanged,
                         ),
@@ -654,7 +654,7 @@ class _TabButton extends StatelessWidget {
               ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colors.primary,
+                  color: colors.primaryInk,
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
                 ),
                 child: const SizedBox(height: 3, width: 64),

@@ -519,8 +519,7 @@ class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
               ]
             : comment.mentions;
 
-    final activeLikeColor =
-        colors.isDark ? const Color(0xFF60A5FA) : colors.primary;
+    final activeLikeColor = colors.primaryInk;
     final hasMenuActions =
         comment.content.trim().isNotEmpty || canDelete || !isOwn;
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -710,9 +709,9 @@ class _CommentNodeViewState extends ConsumerState<CommentNodeView> {
         alpha: colors.isDark ? 0.09 : 0.06,
       );
     } else if (widget.isHighlighted) {
-      highlightColor = colors.primary.withValues(alpha: 0.12);
+      highlightColor = colors.primaryInk.withValues(alpha: colors.isDark ? 0.16 : 0.12);
     } else if (widget.isReplying) {
-      highlightColor = colors.primary.withValues(alpha: 0.07);
+      highlightColor = colors.primaryInk.withValues(alpha: colors.isDark ? 0.10 : 0.07);
     } else {
       highlightColor = null;
     }

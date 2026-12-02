@@ -175,7 +175,7 @@ class _AcademicSelectionState extends ConsumerState<AcademicSelection> {
                   style: MeetifyyFonts.interStyle(
                     size: 13,
                     weight: TypeScale.semibold,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                 ),
               ),

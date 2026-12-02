@@ -121,7 +121,7 @@ void main() {
           expect(round.boxShadow!.map((s) => s.spreadRadius), [4.5, 2.5]);
           // Ring first, gap painted over it (Flutter paints in list order).
           expect(round.boxShadow!.map((s) => s.color), [
-            colors.primary,
+            colors.primaryInk,
             colors.bgWhite,
           ]);
           final group = _decorationOf(tester, rings.at(1));
@@ -324,7 +324,7 @@ void main() {
           expect(focused.boxShadow!.single.spreadRadius, 2);
           expect(
             focused.boxShadow!.single.color,
-            colors.primary.withValues(alpha: 0.35),
+            colors.primaryInk.withValues(alpha: 0.35),
           );
 
           await tester.enterText(find.byType(EditableText), 'ana');

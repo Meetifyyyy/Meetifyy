@@ -706,7 +706,7 @@ class _TabPill extends StatelessWidget {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: active ? const Color(0xFFFFFFFF) : colors.primary,
+                  color: active ? const Color(0xFFFFFFFF) : colors.primaryInk,
                   shape: BoxShape.circle,
                 ),
               ),

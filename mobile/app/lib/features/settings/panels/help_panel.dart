@@ -141,9 +141,9 @@ class _HelpPanelState extends ConsumerState<HelpPanel> {
                             size: 14.5,
                             color: colors.textMain,
                           ),
-                          cursorColor: colors.primary,
+                          cursorColor: colors.primaryInk,
                           backgroundCursorColor: colors.textLight,
-                          selectionColor: colors.primary.withValues(alpha: 0.25),
+                          selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                           selectionControls: materialTextSelectionHandleControls,
                           contextMenuBuilder: (ctx, state) =>
                               AdaptiveTextSelectionToolbar.editableText(
@@ -425,7 +425,7 @@ class _HelpActionsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final orange = colors.isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
-    final blue = colors.isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    final blue = colors.primaryInk;
     final red = colors.isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
     final amber = colors.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
 
@@ -629,7 +629,7 @@ class _FaqAccordionItem extends ConsumerWidget {
                   child: MeetifyyIcon(
                     MeetifyyIcons.chevronDown,
                     size: 16,
-                    color: expanded ? colors.primary : colors.textMuted,
+                    color: expanded ? colors.primaryInk : colors.textMuted,
                   ),
                 ),
               ],
@@ -645,7 +645,7 @@ class _FaqAccordionItem extends ConsumerWidget {
                 if (answerHtml.isNotEmpty)
                   SimpleHtmlText(
                     html: answerHtml,
-                    linkColor: colors.primary,
+                    linkColor: colors.primaryInk,
                     style: MeetifyyFonts.interStyle(
                       size: 13.4,
                       height: 1.55,
@@ -672,7 +672,7 @@ class _FaqAccordionItem extends ConsumerWidget {
                             style: MeetifyyFonts.interStyle(
                               size: 13.4,
                               weight: TypeScale.semibold,
-                              color: colors.primary,
+                              color: colors.primaryInk,
                             ),
                           ),
                         ),
@@ -680,7 +680,7 @@ class _FaqAccordionItem extends ConsumerWidget {
                         MeetifyyIcon(
                           MeetifyyIcons.chevronRight,
                           size: 14,
-                          color: colors.primary,
+                          color: colors.primaryInk,
                         ),
                       ],
                     ),
@@ -972,7 +972,7 @@ class _SafetyCentreView extends ConsumerWidget {
                         constraints: const BoxConstraints(minWidth: 76),
                         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                         decoration: BoxDecoration(
-                          color: colors.primary.withValues(alpha: 0.1),
+                          color: colors.primarySoft,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         alignment: Alignment.center,
@@ -981,7 +981,7 @@ class _SafetyCentreView extends ConsumerWidget {
                           style: MeetifyyFonts.interStyle(
                             size: 12.4,
                             weight: TypeScale.semibold,
-                            color: colors.primary,
+                            color: colors.primaryInk,
                           ),
                         ),
                       ),
@@ -1415,8 +1415,8 @@ class _RequestStatusPill extends StatelessWidget {
     final meta = supportRequestStatusMeta[status] ?? (label: status, tone: 'neutral');
     final (bg, fg) = switch (meta.tone) {
       'active' => (
-          const Color.fromRGBO(37, 99, 235, 0.12),
-          colors.isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
+          colors.primarySoft,
+          colors.primaryInk,
         ),
       'attention' => (
           const Color.fromRGBO(217, 119, 6, 0.14),
@@ -1616,7 +1616,7 @@ class _RequestDetailSheetBody extends ConsumerWidget {
                             color: colors.bgSoft,
                             borderRadius: BorderRadius.circular(14),
                             border: m.from == 'ADMIN'
-                                ? Border(left: BorderSide(color: colors.primary, width: 3))
+                                ? Border(left: BorderSide(color: colors.primaryInk, width: 3))
                                 : Border.all(color: colors.borderLight),
                           ),
                           child: Column(
@@ -1632,14 +1632,14 @@ class _RequestDetailSheetBody extends ConsumerWidget {
                                 style: MeetifyyFonts.interStyle(
                                   size: 12.2,
                                   weight: TypeScale.semibold,
-                                  color: m.from == 'ADMIN' ? colors.primary : colors.textMuted,
+                                  color: m.from == 'ADMIN' ? colors.primaryInk : colors.textMuted,
                                 ),
                               ),
                               const SizedBox(height: 6),
                               if (m.from == 'ADMIN')
                                 SimpleHtmlText(
                                   html: m.body,
-                                  linkColor: colors.primary,
+                                  linkColor: colors.primaryInk,
                                   style: MeetifyyFonts.interStyle(
                                     size: 13.8,
                                     height: 1.55,

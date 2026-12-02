@@ -166,7 +166,7 @@ class _OpenWebsiteDocumentScreenState extends ConsumerState<OpenWebsiteDocumentS
                               child: MeetifyyIcon(
                                 MeetifyyIcons.externalLink,
                                 size: 22,
-                                color: colors.primary,
+                                color: colors.primaryInk,
                               ),
                             ),
                             const SizedBox(height: 16),

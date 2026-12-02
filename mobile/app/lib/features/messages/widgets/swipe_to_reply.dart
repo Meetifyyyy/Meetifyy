@@ -134,7 +134,7 @@ class _SwipeToReplyState extends State<SwipeToReply>
                         child: MeetifyyIcon(
                           MeetifyyIcons.reply,
                           size: 18,
-                          color: colors.primary,
+                          color: colors.primaryInk,
                         ),
                       ),
                     ),

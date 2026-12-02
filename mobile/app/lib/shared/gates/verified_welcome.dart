@@ -310,7 +310,7 @@ class _VerifiedWelcomeBodyState extends State<_VerifiedWelcomeBody> {
                         width: 8 + 16 * near,
                         height: 8,
                         decoration: BoxDecoration(
-                          color: Color.lerp(colors.textMuted.withValues(alpha: 0.35), colors.primary, near),
+                          color: Color.lerp(colors.textMuted.withValues(alpha: 0.35), colors.primaryInk, near),
                           borderRadius: BorderRadius.circular(999),
                         ),
                       );

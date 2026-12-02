@@ -290,7 +290,7 @@ class _LegalUpdateGateState extends ConsumerState<LegalUpdateGate> {
       color: colors.textMuted,
     );
     final linkStyle = bodyStyle.copyWith(
-      color: colors.primary,
+      color: colors.primaryInk,
       fontWeight: FontWeight.w600,
       decoration: TextDecoration.underline,
     );

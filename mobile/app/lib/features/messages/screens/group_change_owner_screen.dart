@@ -150,7 +150,7 @@ class _GroupChangeOwnerScreenState
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: selected
-                                  ? colors.primary
+                                  ? colors.primaryInk
                                   : colors.borderLight,
                               width: selected ? 1.5 : 1,
                             ),

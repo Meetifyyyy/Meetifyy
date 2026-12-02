@@ -42,7 +42,7 @@ class OtpCodeInputStyle {
         focusBackground: colors.isDark ? colors.bgAlt : colors.bgWhite,
         invalidBackground: colors.bgSoft,
         borderColor: colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border,
-        focusBorderColor: colors.primary,
+        focusBorderColor: colors.primaryInk,
         invalidBorderColor: colors.danger,
         textColor: colors.textMain,
       );

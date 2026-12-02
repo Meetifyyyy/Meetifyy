@@ -375,7 +375,7 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
                       borderRadius: BorderRadius.circular(Radii.md),
                       border: Border.all(
                         color: focused
-                            ? colors.primary
+                            ? colors.primaryInk
                             : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border),
                       ),
                     ),
@@ -393,9 +393,9 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
                   readOnly: _busy,
                   autofillHints: const [AutofillHints.password],
                   style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
-                  cursorColor: colors.primary,
+                  cursorColor: colors.primaryInk,
                   backgroundCursorColor: colors.textLight,
-                  selectionColor: colors.primary.withValues(alpha: 0.25),
+                  selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                   selectionControls: materialTextSelectionHandleControls,
                   contextMenuBuilder: (ctx, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
                   onChanged: (_) {
@@ -480,7 +480,7 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
                         style: MeetifyyFonts.interStyle(
                           size: 13.6,
                           weight: TypeScale.semibold,
-                          color: colors.primary,
+                          color: colors.primaryInk,
                         ),
                       ),
                     ),

@@ -33,7 +33,7 @@ const double selectionRingWidth = 2;
 /// over its inner part; the other way round the ring covered the gap and
 /// touched the avatar (seen on the I2208, 2026-11-25).
 List<BoxShadow> selectionRingShadows(MeetifyyColors colors) => [
-  BoxShadow(color: colors.primary, spreadRadius: selectionRingGap + selectionRingWidth),
+  BoxShadow(color: colors.primaryInk, spreadRadius: selectionRingGap + selectionRingWidth),
   BoxShadow(color: colors.bgWhite, spreadRadius: selectionRingGap),
 ];
 
@@ -330,7 +330,7 @@ class _SharePickerSearchState extends State<SharePickerSearch> {
               boxShadow: focused
                   ? [
                       BoxShadow(
-                        color: colors.primary.withValues(alpha: 0.35),
+                        color: colors.primaryInk.withValues(alpha: 0.35),
                         spreadRadius: 2,
                       ),
                     ]
@@ -379,8 +379,8 @@ class _SharePickerSearchState extends State<SharePickerSearch> {
                               size: 15.2,
                               color: colors.textMain,
                             ),
-                            cursorColor: colors.primary,
-                            backgroundCursorColor: colors.primary,
+                            cursorColor: colors.primaryInk,
+                            backgroundCursorColor: colors.primaryInk,
                           ),
                         ],
                       ),
@@ -531,7 +531,7 @@ class SharePickerLink extends StatelessWidget {
         style: MeetifyyFonts.interStyle(
           size: 14.4,
           weight: FontWeight.w600,
-          color: colors.primary,
+          color: colors.primaryInk,
         ),
       ),
     );

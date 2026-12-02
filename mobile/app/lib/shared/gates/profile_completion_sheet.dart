@@ -320,8 +320,8 @@ class _ProfileCompletionBodyState extends ConsumerState<_ProfileCompletionBody> 
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(4),
                         color: i == stepIndex
-                            ? colors.primary
-                            : colors.primary.withValues(alpha: colors.isDark ? 0.55 : 0.3),
+                            ? colors.primaryInk
+                            : colors.primaryInk.withValues(alpha: colors.isDark ? 0.35 : 0.3),
                       ),
                     ),
                   ],
@@ -511,13 +511,11 @@ class _GenderOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = active
-        ? colors.primary.withValues(alpha: colors.isDark ? 0.22 : 0.12)
-        : colors.bgSoft;
+    final bg = active ? colors.primarySoft : colors.bgSoft;
     final border = active
-        ? colors.primary
+        ? colors.primaryInk
         : (colors.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : colors.border);
-    final textColor = active ? (colors.isDark ? const Color(0xFFFFFFFF) : colors.primary) : colors.textMain;
+    final textColor = active ? (colors.isDark ? const Color(0xFFFFFFFF) : colors.primaryInk) : colors.textMain;
 
     return Semantics(
       inMutuallyExclusiveGroup: true,

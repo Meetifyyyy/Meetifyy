@@ -521,8 +521,7 @@ class _PostSubtitle extends StatelessWidget {
     if (!hideCommunityTag &&
         community != null &&
         community.name.trim().isNotEmpty) {
-      final highlightColor =
-          colors.isDark ? const Color(0xFF3B82F6) : colors.primary;
+      final highlightColor = colors.primaryInk;
       return GestureDetector(
         onTap: onTapCommunity,
         child: Text.rich(

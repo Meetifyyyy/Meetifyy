@@ -39,7 +39,7 @@ class CriticalErrorView extends StatelessWidget {
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: CustomPaint(size: const Size.square(22), painter: _Sparkle(colors.primary)),
+                      child: CustomPaint(size: const Size.square(22), painter: _Sparkle(colors.primaryInk)),
                     ),
                     const SizedBox(height: 16),
                     Semantics(
@@ -47,7 +47,7 @@ class CriticalErrorView extends StatelessWidget {
                       child: Text.rich(
                         TextSpan(
                           children: [
-                            TextSpan(text: 'Oops! ', style: TextStyle(color: colors.primary)),
+                            TextSpan(text: 'Oops! ', style: TextStyle(color: colors.primaryInk)),
                             const TextSpan(text: 'Something\nWent Wrong'),
                           ],
                         ),

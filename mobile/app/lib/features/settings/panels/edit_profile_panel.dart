@@ -435,7 +435,7 @@ class _DobBox extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: invalid
                   ? Border.all(color: colors.danger, width: 2)
-                  : (focused ? Border.all(color: colors.primary, width: 2) : null),
+                  : (focused ? Border.all(color: colors.primaryInk, width: 2) : null),
             ),
             alignment: Alignment.center,
             child: Stack(
@@ -464,9 +464,9 @@ class _DobBox extends StatelessWidget {
                     weight: TypeScale.medium,
                     color: colors.textMain,
                   ),
-                  cursorColor: colors.primary,
+                  cursorColor: colors.primaryInk,
                   backgroundCursorColor: colors.textLight,
-                  selectionColor: colors.primary.withValues(alpha: 0.25),
+                  selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                   selectionControls: materialTextSelectionHandleControls,
                   contextMenuBuilder: (ctx, state) =>
                       AdaptiveTextSelectionToolbar.editableText(editableTextState: state),

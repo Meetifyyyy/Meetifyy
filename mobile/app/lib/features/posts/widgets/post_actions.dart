@@ -154,8 +154,7 @@ class _PostActionsState extends State<PostActions>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final isDark = colors.isDark;
-    final activeLikeIcon =
-        isDark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
+    final activeLikeIcon = colors.primaryInk;
     // Dark mode: counts and icons are white (owner, 2026-11-25); only the
     // liked thumb keeps its blue, so a like still reads.
     final activeLikeText = isDark ? const Color(0xFFFFFFFF) : const Color(0xFF2563EB);

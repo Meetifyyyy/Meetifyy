@@ -169,7 +169,7 @@ class MeetifyyColors {
     actionSecondaryBgActive: Color.fromRGBO(255, 255, 255, 0.16),
     actionDangerBg: Color(0xFFDC2626),
     confirmIconPrimaryBg: Color.fromRGBO(59, 130, 246, 0.18),
-    confirmIconPrimary: Color(0xFF60A5FA),
+    confirmIconPrimary: Color(0xFF3B82F6),
     confirmIconDangerBg: Color.fromRGBO(239, 68, 68, 0.18),
     confirmIconDanger: Color(0xFFF87171),
     menuItemPressed: Color(0xFF404040),
@@ -277,6 +277,17 @@ class MeetifyyColors {
   final Color toastTintInfo;
 
   bool get isDark => brightness == Brightness.dark;
+
+  /// Theme-safe primary foreground/accent for text, icons, links, borders,
+  /// cursors, spinners and indicators on theme surfaces (`#2563EB` on light,
+  /// `#3B82F6` on dark). Keep [primary] for solid filled controls that carry
+  /// white text on top.
+  Color get primaryInk => confirmIconPrimary;
+
+  /// Soft translucent primary tint behind [primaryInk] chips, pills and icon
+  /// tiles (`rgba(37, 99, 235, 0.12)` on light, `rgba(59, 130, 246, 0.18)` on
+  /// dark).
+  Color get primarySoft => confirmIconPrimaryBg;
 
   /// --color-surface-screen for a layout of [width] logical px.
   Color surfaceScreen(double width) => width <= 768 ? surfaceScreenCompact : bgWhite;

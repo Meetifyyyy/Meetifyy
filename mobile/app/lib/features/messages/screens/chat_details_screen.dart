@@ -790,7 +790,7 @@ class _GalleryPreviewCard extends ConsumerWidget {
               onTap: onRetry,
               child: Text(
                 'Try again',
-                style: MeetifyyFonts.interStyle(size: 14, weight: FontWeight.w600, color: colors.primary),
+                style: MeetifyyFonts.interStyle(size: 14, weight: FontWeight.w600, color: colors.primaryInk),
               ),
             ),
           ],
@@ -1019,21 +1019,28 @@ class _GroupMemberRow extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.15),
+                color: colors.primarySoft,
                 borderRadius: BorderRadius.circular(100),
               ),
               child: Text(
                 'Owner',
-                style: MeetifyyFonts.interStyle(size: 11.2, weight: FontWeight.w600, color: colors.primary),
+                style: MeetifyyFonts.interStyle(size: 11.2, weight: FontWeight.w600, color: colors.primaryInk),
               ),
             )
           else if (isTargetAdmin)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: const Color(0x1A6366F1), borderRadius: BorderRadius.circular(100)),
+              decoration: BoxDecoration(
+                color: colors.isDark ? const Color(0x29818CF8) : const Color(0x1A6366F1),
+                borderRadius: BorderRadius.circular(100),
+              ),
               child: Text(
                 'Admin',
-                style: MeetifyyFonts.interStyle(size: 11.2, weight: FontWeight.w600, color: const Color(0xFF6366F1)),
+                style: MeetifyyFonts.interStyle(
+                  size: 11.2,
+                  weight: FontWeight.w600,
+                  color: colors.isDark ? const Color(0xFF818CF8) : const Color(0xFF6366F1),
+                ),
               ),
             ),
           if (!isSelf)

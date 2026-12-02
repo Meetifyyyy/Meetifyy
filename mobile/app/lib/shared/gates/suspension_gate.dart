@@ -275,7 +275,7 @@ class _SuspensionGateState extends ConsumerState<SuspensionGate> {
                                       height: 1.45,
                                       color: colors.textMain,
                                     ),
-                                    cursorColor: colors.primary,
+                                    cursorColor: colors.primaryInk,
                                     backgroundCursorColor: colors.border,
                                     inputFormatters: [
                                       LengthLimitingTextInputFormatter(

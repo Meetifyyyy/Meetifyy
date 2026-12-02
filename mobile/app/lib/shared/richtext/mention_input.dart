@@ -218,7 +218,7 @@ class _MentionInputState extends ConsumerState<MentionInput> {
               controller: widget.controller,
               focusNode: widget.focusNode,
               style: textStyle,
-              cursorColor: colors.primary,
+              cursorColor: colors.primaryInk,
               backgroundCursorColor: colors.border,
               minLines: widget.minLines,
               maxLines: widget.maxLines,

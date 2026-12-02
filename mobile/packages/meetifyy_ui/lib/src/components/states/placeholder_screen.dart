@@ -68,7 +68,7 @@ class PlaceholderScreen extends StatelessWidget {
                         const SizedBox(height: Space.x4),
                         Text(
                           'Placeholder · built in $phase',
-                          style: text.label.inter(weight: TypeScale.semibold, color: colors.primary),
+                          style: text.label.inter(weight: TypeScale.semibold, color: colors.primaryInk),
                         ),
                       ],
                     ),

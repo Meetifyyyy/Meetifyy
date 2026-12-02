@@ -609,13 +609,13 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                             height: 30,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: colors.primary.withValues(alpha: 0.14),
+                              color: colors.primarySoft,
                             ),
                             alignment: Alignment.center,
                             child: MeetifyyIcon(
                               MeetifyyIcons.users,
                               size: 15,
-                              color: colors.primary,
+                              color: colors.primaryInk,
                             ),
                           )
                         else
@@ -642,7 +642,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                           style: MeetifyyFonts.interStyle(
                             size: 12.5,
                             color: m.isEveryone
-                                ? colors.primary
+                                ? colors.primaryInk
                                 : colors.textMuted,
                           ),
                         ),
@@ -904,8 +904,8 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                                           height: 1.25,
                                           color: colors.textMain,
                                         ),
-                                        cursorColor: colors.primary,
-                                        backgroundCursorColor: colors.primary,
+                                        cursorColor: colors.primaryInk,
+                                        backgroundCursorColor: colors.primaryInk,
                                       ),
                                     ],
                                   ),

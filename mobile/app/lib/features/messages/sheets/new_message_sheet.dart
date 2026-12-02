@@ -427,7 +427,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: _searchFocus.hasFocus
-                                ? colors.primary.withValues(alpha: 0.5)
+                                ? colors.primaryInk.withValues(alpha: 0.55)
                                 : const Color(0x00000000),
                             width: 1.5,
                           ),
@@ -468,8 +468,8 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                                       size: 15.2,
                                       color: colors.textMain,
                                     ),
-                                    cursorColor: colors.primary,
-                                    backgroundCursorColor: colors.primary,
+                                    cursorColor: colors.primaryInk,
+                                    backgroundCursorColor: colors.primaryInk,
                                   ),
                                 ],
                               ),
@@ -862,7 +862,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                           color: _createError.isNotEmpty
                               ? colors.danger.withValues(alpha: 0.6)
                               : _groupNameFocus.hasFocus
-                                  ? colors.primary.withValues(alpha: 0.5)
+                                  ? colors.primaryInk.withValues(alpha: 0.55)
                                   : const Color(0x00000000),
                           width: 1.5,
                         ),
@@ -903,8 +903,8 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                               size: 16,
                               color: colors.textMain,
                             ),
-                            cursorColor: colors.primary,
-                            backgroundCursorColor: colors.primary,
+                            cursorColor: colors.primaryInk,
+                            backgroundCursorColor: colors.primaryInk,
                           ),
                         ],
                       ),

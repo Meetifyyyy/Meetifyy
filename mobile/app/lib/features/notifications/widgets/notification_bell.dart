@@ -81,7 +81,7 @@ class _NotificationBellState extends ConsumerState<NotificationBell>
                         : MeetifyyIcons.heroBellOutline,
                     size: 22,
                     strokeWidth: 1.75,
-                    color: widget.active ? colors.primary : colors.iconBase,
+                    color: widget.active ? colors.primaryInk : colors.iconBase,
                   ),
                   if (unread)
                     Positioned(

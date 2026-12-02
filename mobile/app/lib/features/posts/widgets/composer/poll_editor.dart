@@ -111,7 +111,7 @@ class _PollEditorState extends State<PollEditor> {
                     MeetifyyIcon(
                       MeetifyyIcons.barChart2,
                       size: 16,
-                      color: colors.primary,
+                      color: colors.primaryInk,
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -200,7 +200,7 @@ class _PollEditorState extends State<PollEditor> {
                                             size: 13.5,
                                             color: colors.textMain,
                                           ),
-                                          cursorColor: colors.primary,
+                                          cursorColor: colors.primaryInk,
                                           backgroundCursorColor: colors.border,
                                           maxLines: 1,
                                           inputFormatters: [
@@ -277,7 +277,7 @@ class _PollEditorState extends State<PollEditor> {
                       MeetifyyIcon(
                         MeetifyyIcons.plus,
                         size: 15,
-                        color: colors.primary,
+                        color: colors.primaryInk,
                       ),
                       const SizedBox(width: 5),
                       Text(
@@ -285,7 +285,7 @@ class _PollEditorState extends State<PollEditor> {
                         style: MeetifyyFonts.interStyle(
                           size: 13,
                           weight: FontWeight.w600,
-                          color: colors.primary,
+                          color: colors.primaryInk,
                         ),
                       ),
                     ],

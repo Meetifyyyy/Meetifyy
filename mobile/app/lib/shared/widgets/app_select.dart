@@ -45,7 +45,7 @@ class AppSelectStyle {
       fill: colors.bgSoft,
       fillPressed: colors.bgAlt,
       border: colors.border,
-      focusedBorder: colors.primary,
+      focusedBorder: colors.primaryInk,
       invalidFill: colors.bgSoft,
       invalidBorder: colors.danger,
       text: colors.textMain,
@@ -54,10 +54,10 @@ class AppSelectStyle {
       menuBorder: colors.border,
       rowActive: isDark ? const Color(0xFF383646) : const Color(0xFFE4E5EA),
       searchBg: isDark ? const Color(0xFF2C2A37) : const Color(0xFFF1F2F5),
-      focusRing: colors.primary.withValues(alpha: 0.35),
+      focusRing: colors.primaryInk.withValues(alpha: 0.35),
       invalidRing: AuthFillDefaults.invalidRing,
       errorText: colors.danger,
-      accent: colors.primary,
+      accent: colors.primaryInk,
     );
   }
 

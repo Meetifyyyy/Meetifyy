@@ -94,7 +94,7 @@ class CollegeRepresentativeBadge extends StatelessWidget {
                           size: 11,
                           weight: FontWeight.w500,
                           height: 1.2,
-                          color: colors.primary,
+                          color: colors.primaryInk,
                         ),
                       ),
                     ],

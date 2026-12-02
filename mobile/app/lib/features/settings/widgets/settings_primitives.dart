@@ -218,7 +218,7 @@ class SettingsListRow extends StatelessWidget {
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: colors.primary,
+                          color: colors.primaryInk,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -555,7 +555,7 @@ class _SettingsTextFieldRowState extends State<SettingsTextFieldRow> {
                 final borderColor = widget.error != null
                     ? colors.danger
                     : (focused
-                        ? colors.primary
+                        ? colors.primaryInk
                         : (colors.isDark
                             ? const Color.fromRGBO(255, 255, 255, 0.08)
                             : const Color.fromRGBO(15, 23, 42, 0.08)));
@@ -600,9 +600,9 @@ class _SettingsTextFieldRowState extends State<SettingsTextFieldRow> {
                                 size: 15,
                                 color: widget.enabled ? colors.textMain : colors.textLight,
                               ),
-                              cursorColor: colors.primary,
+                              cursorColor: colors.primaryInk,
                               backgroundCursorColor: colors.textLight,
-                              selectionColor: colors.primary.withValues(alpha: 0.25),
+                              selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                               selectionControls: materialTextSelectionHandleControls,
                               contextMenuBuilder: (ctx, state) =>
                                   AdaptiveTextSelectionToolbar.editableText(

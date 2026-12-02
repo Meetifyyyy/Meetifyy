@@ -146,7 +146,7 @@ class _InvitationTileState extends State<InvitationTile> {
             decoration: BoxDecoration(
               color: widget.isRead
                   ? null
-                  : colors.primary.withValues(alpha: 0.05),
+                  : colors.primaryInk.withValues(alpha: colors.isDark ? 0.08 : 0.05),
               border: widget.isLast
                   ? null
                   : Border(bottom: BorderSide(color: colors.borderLight)),
@@ -273,7 +273,7 @@ class _InvitationTileState extends State<InvitationTile> {
                 width: 5,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: colors.primary,
+                  color: colors.primaryInk,
                   shape: BoxShape.circle,
                 ),
               ),

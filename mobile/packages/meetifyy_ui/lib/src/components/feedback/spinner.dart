@@ -82,7 +82,7 @@ class _MeetifyySpinnerState extends State<MeetifyySpinner> with SingleTickerProv
         child: RepaintBoundary(
           child: CustomPaint(
             painter: SpinnerRingPainter(
-              color: widget.color ?? context.colors.primary,
+              color: widget.color ?? context.colors.primaryInk,
               track: widget.trackColor ?? MeetifyySpinner._track,
             ),
           ),

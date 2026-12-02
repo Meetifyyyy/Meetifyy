@@ -730,11 +730,11 @@ class _SupportRequestSheetBodyState
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                               decoration: BoxDecoration(
                                 color: _frequency == freq
-                                    ? colors.primary.withValues(alpha: 0.12)
+                                    ? colors.primarySoft
                                     : colors.bgSoft,
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
-                                  color: _frequency == freq ? colors.primary : colors.borderLight,
+                                  color: _frequency == freq ? colors.primaryInk : colors.borderLight,
                                 ),
                               ),
                               child: Text(
@@ -743,7 +743,7 @@ class _SupportRequestSheetBodyState
                                   size: 13,
                                   weight: TypeScale.medium,
                                   color: _frequency == freq
-                                      ? colors.primary
+                                      ? colors.primaryInk
                                       : colors.textMain,
                                 ),
                               ),
@@ -917,7 +917,7 @@ class _SupportRequestSheetBodyState
                                     style: MeetifyyFonts.interStyle(
                                       size: 12.2,
                                       weight: TypeScale.semibold,
-                                      color: colors.primary,
+                                      color: colors.primaryInk,
                                     ),
                                   ),
                                 ],
@@ -1071,7 +1071,7 @@ class _SheetField extends StatelessWidget {
                   border: Border.all(
                     color: error != null
                         ? colors.danger
-                        : (focused ? colors.primary : colors.border),
+                        : (focused ? colors.primaryInk : colors.border),
                   ),
                 ),
                 alignment: minLines > 1 ? Alignment.topLeft : Alignment.centerLeft,
@@ -1101,9 +1101,9 @@ class _SheetField extends StatelessWidget {
                         height: 1.45,
                         color: colors.textMain,
                       ),
-                      cursorColor: colors.primary,
+                      cursorColor: colors.primaryInk,
                       backgroundCursorColor: colors.textLight,
-                      selectionColor: colors.primary.withValues(alpha: 0.25),
+                      selectionColor: colors.primaryInk.withValues(alpha: 0.25),
                       selectionControls: materialTextSelectionHandleControls,
                       contextMenuBuilder: (ctx, state) =>
                           AdaptiveTextSelectionToolbar.editableText(

@@ -478,7 +478,7 @@ class _MediaCropperState extends State<MediaCropper> {
                                   final img = _decoded;
                                   if (img == null) {
                                     return Center(
-                                      child: MeetifyySpinner(color: colors.primary),
+                                      child: MeetifyySpinner(color: colors.primaryInk),
                                     );
                                   }
                                   final base = _baseImageDisplaySize(img, hole);
@@ -567,7 +567,7 @@ class _MediaCropperState extends State<MediaCropper> {
                                           min: _minZoom,
                                           max: _maxZoom,
                                           enabled: !_isProcessing,
-                                          activeColor: colors.primary,
+                                          activeColor: colors.primaryInk,
                                           trackColor: colors.borderDark,
                                           onChanged: _setZoom,
                                         ),

@@ -170,7 +170,7 @@ class ConversationTile extends ConsumerWidget {
                               weight:
                                   hasUnread ? FontWeight.w600 : FontWeight.w400,
                               color: hasUnread && !conversation.muted
-                                  ? colors.primary
+                                  ? colors.primaryInk
                                   : colors.textMuted,
                             ),
                           ),
@@ -201,7 +201,7 @@ class ConversationTile extends ConsumerWidget {
                                   ? FontWeight.w600
                                   : FontWeight.w400,
                               color: isTyping
-                                  ? colors.primary
+                                  ? colors.primaryInk
                                   : (hasUnread
                                       ? colors.textMain
                                       : colors.textMuted),

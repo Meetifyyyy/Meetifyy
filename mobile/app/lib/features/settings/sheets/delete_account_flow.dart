@@ -365,7 +365,7 @@ class _DeleteOtpBodyState extends State<_DeleteOtpBody> {
                   style: MeetifyyFonts.interStyle(
                     size: 13,
                     weight: TypeScale.semibold,
-                    color: colors.primary,
+                    color: colors.primaryInk,
                   ),
                 ),
               ),

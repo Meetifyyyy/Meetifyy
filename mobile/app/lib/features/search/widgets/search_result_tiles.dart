@@ -572,7 +572,7 @@ class _SearchActivityTileState extends ConsumerState<SearchActivityTile> {
                                   size: 16,
                                   strokeWidth: 2,
                                   color: isSaved
-                                      ? colors.primary
+                                      ? colors.primaryInk
                                       : colors.textLight,
                                 ),
                               ),

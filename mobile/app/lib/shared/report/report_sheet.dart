@@ -436,7 +436,7 @@ class _ReportDetailsBox extends StatelessWidget {
             color: colors.bgSoft,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: focusNode.hasFocus ? colors.primary : colors.border,
+              color: focusNode.hasFocus ? colors.primaryInk : colors.border,
             ),
           ),
           child: Padding(
@@ -464,7 +464,7 @@ class _ReportDetailsBox extends StatelessWidget {
                     height: 1.45,
                     color: colors.textMain,
                   ),
-                  cursorColor: colors.primary,
+                  cursorColor: colors.primaryInk,
                   backgroundCursorColor: colors.border,
                   minLines: 3,
                   maxLines: 5,
