@@ -183,7 +183,7 @@ class PostDetailController extends Notifier<PostDetailState> {
     _joinRoom();
     ref.onDispose(_leaveRoom);
 
-    final seededComments = seeded?.comments ?? const <Comment>[];
+    final seededComments = _withoutGone(seeded?.comments ?? const <Comment>[]);
     unawaited(Future.microtask(refresh));
     return PostDetailState(
       post: seeded,
@@ -232,7 +232,7 @@ class PostDetailController extends Notifier<PostDetailState> {
             ? Map<String, Object?>.from(data['comment']! as Map)
             : data;
         final incoming = Comment.fromJson(commentRaw, fallbackPostId: postId);
-        if (incoming.id.isEmpty) return;
+        if (incoming.id.isEmpty || _api.client.gone.contains(incoming.id)) return;
         if (currentUserId != null && incoming.authorId == currentUserId) return;
         if (state.comments.any((c) => c.id == incoming.id)) return;
         final pid = incoming.parentId;
@@ -345,6 +345,19 @@ class PostDetailController extends Notifier<PostDetailState> {
     if (realtime != null && realtime.connected) {
       realtime.emit('post:leave', [{'postId': postId}]);
     }
+  }
+
+  /// A kept copy of the comments, less any deleted since it was taken.
+  List<Comment> _withoutGone(List<Comment> comments) {
+    if (comments.isEmpty) return comments;
+    final gone = _api.client.gone;
+    var kept = comments;
+    for (final c in comments) {
+      if (!c.isDeleted && gone.contains(c.id)) {
+        kept = applyOptimisticCommentDelete(kept, c.id);
+      }
+    }
+    return kept;
   }
 
   Future<void> refresh() async {
@@ -503,7 +516,10 @@ class PostDetailController extends Notifier<PostDetailState> {
       undoCount();
       if (ref.mounted) {
         state = state.copyWith(
-          comments: previousComments,
+          comments: _withoutGone([
+            for (final c in state.comments)
+              if (c.id != tempId) c,
+          ]),
           submittingComment: false,
           replyTo: parent,
         );
@@ -545,7 +561,7 @@ class PostDetailController extends Notifier<PostDetailState> {
     } on ApiFailure catch (failure) {
       undoPost();
       if (ref.mounted) {
-        state = state.copyWith(comments: previous);
+        state = state.copyWith(comments: _withoutGone(previous));
         ref.read(toastsProvider).error(
               failure.message.isNotEmpty
                   ? failure.message

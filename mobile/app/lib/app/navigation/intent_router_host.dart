@@ -13,9 +13,11 @@ import '../../core/push/push_controller.dart';
 import '../../core/push/push_platform.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/session/session_controller.dart';
+import '../../features/feed/feed.dart';
 import '../../features/instant_match/instant_match.dart';
 import '../../features/messages/messages.dart';
 import '../../features/notifications/notifications.dart';
+import '../../features/posts/posts.dart';
 import '../../shared/island/island_controller.dart';
 import '../router/transitions/meetifyy_page.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -155,11 +157,8 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
 
   void _onResume() {
     if (!mounted || _activeUserId == null) return;
-    final pushCtrl = ref.read(pushControllerProvider.notifier);
-    unawaited(() async {
-      await pushCtrl.refreshStatus();
-      if (mounted) await pushCtrl.syncIfEnabled();
-    }());
+    // Refreshes the status itself.
+    unawaited(ref.read(pushControllerProvider.notifier).syncIfEnabled());
   }
 
   void _onRouteChanged() {
@@ -232,10 +231,28 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
         if (evName == 'invitation:new' || evName == 'invitation:updated') {
           notifCtrl.onInvitationChanged();
         }
+        _removeDeletedPosts(evName, JsonReader.mapOrNull(evMap?['data']));
       case 'message:new':
         _maybeShowMessageIsland(event.data);
       case 'instant_match:alert':
         _maybeShowInstantMatchAlert(event.data);
+    }
+  }
+
+  /// A post deleted elsewhere leaves every open list and the saved feed, and so
+  /// do the posts of a deleted community.
+  void _removeDeletedPosts(String? type, Map<String, Object?>? data) {
+    final posts = ref.read(postCacheControllerProvider);
+    final postId = data?['postId']?.toString() ?? '';
+    final communityId = data?['communityId']?.toString() ?? '';
+    if (type == 'post.deleted' && postId.isNotEmpty) {
+      unawaited(posts.markDeleted(postId));
+    } else if (type == 'community.deleted' && communityId.isNotEmpty) {
+      for (final id in ref.read(homeFeedProvider).postIds) {
+        if (ref.read(postEntityProvider(id))?.communityId == communityId) {
+          unawaited(posts.markDeleted(id));
+        }
+      }
     }
   }
 

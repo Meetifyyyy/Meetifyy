@@ -36,10 +36,15 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
   final ScrollController _scroll = ScrollController();
   late final ConfessionsController _ctrl;
 
+  /// The card built for each confession, reused while that confession is
+  /// unchanged: a live reaction then rebuilds one card, not every one on
+  /// screen.
+  final Map<String, (Confession, Widget)> _cards = {};
+
   @override
   void initState() {
     super.initState();
-    _ctrl = ref.read(confessionsProvider.notifier);
+    _ctrl = ref.read(confessionsProvider.notifier)..openScreen();
     _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -82,6 +87,33 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
       unawaited(ref.read(confessionsProvider.notifier).loadMore());
     }
   }
+
+  Widget _cardFor(Confession confession) {
+    final held = _cards[confession.id];
+    if (held != null && identical(held.$1, confession)) return held.$2;
+    final card = _buildCard(confession);
+    _cards[confession.id] = (confession, card);
+    return card;
+  }
+
+  Widget _buildCard(Confession confession, {bool highlight = false}) => ConfessionCard(
+        confession: confession,
+        highlight: highlight,
+        onReact: (next) => ref.read(confessionReactionsProvider.notifier).react(confession, next),
+        onShare: () => unawaited(
+          showShareConfessionSheet(context: context, confession: confession),
+        ),
+        onReport: () => unawaited(
+          showReportSheet(
+            context: context,
+            targetType: ReportTargetType.confession,
+            targetId: confession.id,
+            targetTitle: '@${confession.handle}',
+            targetSnippet: confession.content,
+          ),
+        ),
+        onDelete: () => unawaited(_confirmDelete(confession)),
+      );
 
   void _goBack(BuildContext context) {
     final router = GoRouter.of(context);
@@ -195,6 +227,67 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                       if (c.id != focused.id) c,
                   ];
 
+            const gap = SizedBox(height: 8);
+            // Everything above the confessions themselves.
+            final leading = <Widget>[
+              ConfessionComposerTrigger(
+                handle: handle,
+                onOpen: () => unawaited(showConfessionComposerSheet(context)),
+              ),
+              gap,
+              if (state.focusedLoading && focused == null) ...const [
+                _ConfessionCardSkeleton(short: false),
+                gap,
+              ] else if (state.focusedMissing) ...[
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    'This confession is no longer available.',
+                    textAlign: TextAlign.center,
+                    style: MeetifyyFonts.interStyle(size: 13.8, color: colors.textMuted),
+                  ),
+                ),
+                gap,
+              ] else if (focused != null) ...[
+                _buildCard(focused, highlight: true),
+                gap,
+              ],
+              if (!state.feedLoaded && state.feedError != null && !state.feedLoading)
+                ErrorState(
+                  message: "Couldn't load confessions.",
+                  onRetry: () => unawaited(ref.read(confessionsProvider.notifier).refreshFeed()),
+                )
+              else if (!state.feedLoaded) ...const [
+                _ConfessionCardSkeleton(short: false),
+                gap,
+                _ConfessionCardSkeleton(short: true),
+                gap,
+                _ConfessionCardSkeleton(short: false),
+              ] else if (feedItems.isEmpty && focused == null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Nothing confessed yet',
+                        textAlign: TextAlign.center,
+                        style: MeetifyyFonts.interStyle(
+                          size: 16,
+                          weight: FontWeight.w700,
+                          color: colors.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Be the first voice on campus.',
+                        textAlign: TextAlign.center,
+                        style: MeetifyyFonts.interStyle(size: 14, color: colors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+            ];
+
             return Column(
               children: [
                 CampusCompactHeader(
@@ -210,134 +303,36 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                     ringTrack: CampusPalette.pullTrack,
                     onRefresh: () =>
                         ref.read(confessionsProvider.notifier).refreshFeed(),
-                    child: ListView(
+                    child: ListView.builder(
                       controller: _scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: EdgeInsets.fromLTRB(10, 8, 10, bottomPad),
-                      children: [
-                        ConfessionComposerTrigger(
-                          handle: handle,
-                          onOpen: () => unawaited(
-                            showConfessionComposerSheet(context),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        if (state.focusedLoading && focused == null) ...[
-                          const _ConfessionCardSkeleton(short: false),
-                          const SizedBox(height: 8),
-                        ] else if (state.focusedMissing) ...[
-                          Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Text(
-                              'This confession is no longer available.',
-                              textAlign: TextAlign.center,
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.8,
-                                color: colors.textMuted,
-                              ),
+                      itemCount: leading.length + feedItems.length + (state.loadingMore ? 1 : 0),
+                      // New confessions arrive on top: each card keeps its
+                      // own state (and is not rebuilt) as it moves down.
+                      findChildIndexCallback: (key) {
+                        if (key is! ValueKey<String>) return null;
+                        final at = feedItems.indexWhere((c) => c.id == key.value);
+                        return at < 0 ? null : leading.length + at;
+                      },
+                      itemBuilder: (context, index) {
+                        if (index < leading.length) return leading[index];
+                        final at = index - leading.length;
+                        if (at >= feedItems.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Center(
+                              child: MeetifyySpinner(size: 20, color: colors.textMuted),
                             ),
-                            ),
-                          const SizedBox(height: 8),
-                        ] else if (focused != null) ...[
-                          ConfessionCard(
-                            confession: focused,
-                            highlight: true,
-                            onReact: (next) => ref
-                                .read(confessionReactionsProvider.notifier)
-                                .react(focused, next),
-                            onShare: () => unawaited(
-                              showShareConfessionSheet(
-                                context: context,
-                                confession: focused,
-                              ),
-                            ),
-                            onReport: () => unawaited(
-                              showReportSheet(
-                                context: context,
-                                targetType: ReportTargetType.confession,
-                                targetId: focused.id,
-                                targetTitle: '@${focused.handle}',
-                                targetSnippet: focused.content,
-                              ),
-                            ),
-                            onDelete: () => unawaited(_confirmDelete(focused)),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        if (state.feedLoading && state.items.isEmpty) ...[
-                          const _ConfessionCardSkeleton(short: false),
-                          const SizedBox(height: 8),
-                          const _ConfessionCardSkeleton(short: true),
-                          const SizedBox(height: 8),
-                          const _ConfessionCardSkeleton(short: false),
-                        ] else if (feedItems.isEmpty && focused == null) ...[
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 34,
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  'Nothing confessed yet',
-                                  textAlign: TextAlign.center,
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 16,
-                                    weight: FontWeight.w700,
-                                    color: colors.textMain,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Be the first voice on campus.',
-                                  textAlign: TextAlign.center,
-                                  style: MeetifyyFonts.interStyle(
-                                    size: 14,
-                                    color: colors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            ),
-                        ] else ...[
-                          for (var i = 0; i < feedItems.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 8),
-                            ConfessionCard(
-                              confession: feedItems[i],
-                              onReact: (next) => ref
-                                  .read(confessionReactionsProvider.notifier)
-                                  .react(feedItems[i], next),
-                              onShare: () => unawaited(
-                                showShareConfessionSheet(
-                                  context: context,
-                                  confession: feedItems[i],
-                                ),
-                              ),
-                              onReport: () => unawaited(
-                                showReportSheet(
-                                  context: context,
-                                  targetType: ReportTargetType.confession,
-                                  targetId: feedItems[i].id,
-                                  targetTitle: '@${feedItems[i].handle}',
-                                  targetSnippet: feedItems[i].content,
-                                ),
-                              ),
-                              onDelete: () => unawaited(
-                                _confirmDelete(feedItems[i]),
-                              ),
-                            ),
-                          ],
-                        ],
-                        if (state.loadingMore) ...[
-                          const SizedBox(height: 16),
-                          Center(
-                            child: MeetifyySpinner(
-                              size: 20,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ],
+                          );
+                        }
+                        final confession = feedItems[at];
+                        return Padding(
+                          key: ValueKey<String>(confession.id),
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _cardFor(confession),
+                        );
+                      },
                     ),
                   ),
                 ),

@@ -508,6 +508,8 @@ class _SharedPostCard extends ConsumerWidget {
         ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final isUnavailable = post['isUnavailable'] == true ||
         post['isDeleted'] == true ||
+        ref.watch(deletedPostIdsProvider).contains(postId) ||
+        ref.read(apiProvider).client.gone.contains(postId) ||
         (livePost != null && livePost.isDeleting);
 
     final rawText = (livePost != null && livePost.text.trim().isNotEmpty
@@ -1641,11 +1643,17 @@ class _ConfessionFetchEntry {
 }
 
 class _ConfessionShareCache {
+  _ConfessionShareCache(this._deleted);
+
+  /// Deleted in this session: never shown from the kept copy.
+  final GoneContent _deleted;
+
   static const int maxEntries = 80;
   final LinkedHashMap<String, _ConfessionFetchEntry> _entries =
       LinkedHashMap<String, _ConfessionFetchEntry>();
 
   _ConfessionFetchEntry? get(String id) {
+    if (_deleted.contains(id)) return const _ConfessionFetchEntry(gone: true);
     final hit = _entries.remove(id);
     if (hit != null) {
       _entries[id] = hit;
@@ -1666,7 +1674,7 @@ class _ConfessionShareCache {
 
 final _confessionShareCacheProvider = Provider<_ConfessionShareCache>((ref) {
   ref.watch(sessionControllerProvider.select((s) => s.user?.id));
-  final cache = _ConfessionShareCache();
+  final cache = _ConfessionShareCache(ref.watch(apiProvider).client.gone);
   ref.onDispose(cache.clear);
   return cache;
 });
@@ -2255,9 +2263,12 @@ class PostReplyPreviewCard extends ConsumerWidget {
     // Unavailable only when there is nothing to show and nothing to fetch, or
     // the fetch failed (a deleted or hidden post): PostReplyPreview.jsx
     // `isUnavailable`. While the post loads the card shows its frame.
-    final unavailable = livePost == null &&
-        post.isEmpty &&
-        (postId.isEmpty || fetched?.hasError == true);
+    final unavailable = post['isDeleted'] == true ||
+        ref.watch(deletedPostIdsProvider).contains(postId) ||
+        ref.read(apiProvider).client.gone.contains(postId) ||
+        (livePost == null &&
+            post.isEmpty &&
+            (postId.isEmpty || fetched?.hasError == true));
     final authorObj = JsonReader.mapOrNull(post['author']);
     final rawHandle = (livePost != null &&
             livePost.author.username.isNotEmpty &&

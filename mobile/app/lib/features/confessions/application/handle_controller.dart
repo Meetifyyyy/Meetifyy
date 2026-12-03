@@ -168,8 +168,9 @@ class HandleSetupController extends Notifier<HandleSetupState> {
       suggestions: state.suggestions,
     );
     try {
-      final profile = await _api.confessions.createProfile(handle);
+      // Read first: the account could change while the request is out.
       final uid = ref.read(sessionControllerProvider).user?.id;
+      final profile = await _api.confessions.createProfile(handle);
       if (uid != null && uid.isNotEmpty) {
         // Store ONLY a boolean presence hint; NEVER persist the handle string.
         unawaited(

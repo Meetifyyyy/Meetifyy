@@ -134,6 +134,11 @@ class _MockConfessionsAdapter implements HttpClientAdapter {
   bool failReactionWith500 = false;
   bool failReactionWith404 = false;
   String? lastCreatedContent;
+  bool failList = false;
+  int listCalls = 0;
+  int profileCalls = 0;
+  final List<Map<Object?, Object?>> syncBodies = <Map<Object?, Object?>>[];
+  Map<String, Object?> syncAnswer = const {};
 
   ResponseBody _json(int status, Object? body) => ResponseBody.fromString(
         jsonEncode(body),
@@ -164,6 +169,7 @@ class _MockConfessionsAdapter implements HttpClientAdapter {
       });
     }
     if (method == 'GET' && path == '/api/confessions/me') {
+      profileCalls++;
       return _json(
         200,
         profileHandle == null ? {'profile': null} : {'profile': {'handle': profileHandle}},
@@ -181,7 +187,13 @@ class _MockConfessionsAdapter implements HttpClientAdapter {
       profileHandle = body['handle']?.toString();
       return _json(201, {'handle': profileHandle});
     }
+    if (method == 'POST' && path == '/api/confessions/sync') {
+      syncBodies.add(options.data as Map);
+      return _json(200, syncAnswer);
+    }
     if (method == 'GET' && path == '/api/confessions') {
+      listCalls++;
+      if (failList) return _json(403, {'message': 'nope'});
       return _json(200, {'confessions': confessions, 'nextCursor': null});
     }
     if (method == 'POST' && path == '/api/confessions') {
@@ -639,5 +651,106 @@ void main() {
 
     expect(adapter.lastCreatedContent, 'Midnight chai near WindT is undefeated.');
     expect(find.text('Midnight chai near WindT is undefeated.'), findsOneWidget);
+  });
+
+  testWidgets('Catching up: asks from the newest one in the server\'s cursor form, at most 100 ids, and shows what is new',
+      (tester) async {
+    final adapter = _MockConfessionsAdapter(
+      profileHandle: 'lunar.owl22',
+      confessions: [
+        for (var i = 0; i < 130; i++)
+          _confessionMap(id: 'cf-$i', handle: 'quiet.fox', content: 'Confession number $i from the library.'),
+      ],
+    );
+    final h = await _pumpConfessionsApp(tester, adapter: adapter);
+    h.router.go('/campus/confessions');
+    await tester.pumpAndSettle();
+    // Built as they scroll in, not all at once.
+    expect(find.byType(ConfessionCard).evaluate().length, lessThan(15));
+
+    adapter.syncAnswer = {
+      'newer': [_confessionMap(id: 'cf-new', handle: 'amber.fern', content: 'Posted while you were away.')],
+      'gone': ['cf-0'],
+    };
+    unawaited(h.container.read(confessionsProvider.notifier).syncFeed(force: true));
+    await tester.pumpAndSettle();
+
+    expect(adapter.syncBodies.single['after'], '2026-11-24T09:00:00.000Z|cf-0');
+    expect((adapter.syncBodies.single['ids']! as List).length, 100);
+    expect(find.text('Posted while you were away.'), findsOneWidget);
+    expect(find.text('Confession number 0 from the library.'), findsNothing);
+  });
+
+  testWidgets('A live reaction rebuilds its own card only, and nothing for one that is not loaded',
+      (tester) async {
+    final adapter = _MockConfessionsAdapter(
+      profileHandle: 'lunar.owl22',
+      confessions: [
+        _confessionMap(id: 'cf-1', handle: 'quiet.fox', content: 'First one, from the library.'),
+        _confessionMap(id: 'cf-2', handle: 'amber.fern', content: 'Second one, from the canteen.'),
+      ],
+    );
+    final h = await _pumpConfessionsApp(tester, adapter: adapter);
+    h.router.go('/campus/confessions');
+    await tester.pumpAndSettle();
+    Widget card(String id) => tester.widgetList<ConfessionCard>(find.byType(ConfessionCard)).firstWhere((c) => c.confession.id == id);
+    final first = card('cf-1');
+    final second = card('cf-2');
+    final before = h.container.read(confessionsProvider);
+
+    h.realtime.pushDomainReaction(confessionId: 'elsewhere', reactions: const {'love': 3}, at: 10);
+    await tester.pumpAndSettle();
+    expect(identical(h.container.read(confessionsProvider), before), isTrue);
+
+    h.realtime.pushDomainReaction(confessionId: 'cf-1', reactions: const {'love': 3}, at: 20);
+    await tester.pumpAndSettle();
+    expect(identical(card('cf-1'), first), isFalse);
+    expect(identical(card('cf-2'), second), isTrue);
+  });
+
+  testWidgets('A failed first load says so and retries; off the page nothing is fetched or joined; the profile is asked for once',
+      (tester) async {
+    final adapter = _MockConfessionsAdapter(
+      profileHandle: 'lunar.owl22',
+      confessions: [_confessionMap(id: 'cf-1', handle: 'quiet.fox', content: 'First one, from the library.')],
+    )..failList = true;
+    final h = await _pumpConfessionsApp(tester, adapter: adapter);
+    h.router.go('/campus/confessions');
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load confessions."), findsOneWidget);
+    expect(find.text('Nothing confessed yet'), findsNothing);
+
+    adapter.failList = false;
+    unawaited(h.container.read(confessionsProvider.notifier).refreshFeed());
+    await tester.pumpAndSettle();
+    expect(find.text('First one, from the library.'), findsOneWidget);
+
+    h.router.go('/campus');
+    await tester.pumpAndSettle();
+    final joins = h.realtime.emitted.where((e) => e.$1 == 'confessions:join').length;
+    final lists = adapter.listCalls;
+    h.realtime
+      ..drop()
+      ..connect();
+    await tester.pumpAndSettle();
+    expect(h.realtime.emitted.where((e) => e.$1 == 'confessions:join').length, joins);
+    expect(adapter.listCalls, lists);
+    expect(adapter.syncBodies, isEmpty);
+
+    h.router.go('/campus/confessions');
+    await tester.pumpAndSettle();
+    expect(adapter.profileCalls, 1);
+  });
+
+  testWidgets('Changing account drops the previous one\'s anonymous name, even from a late answer', (tester) async {
+    final adapter = _MockConfessionsAdapter(profileHandle: 'lunar.owl22');
+    final h = await _pumpConfessionsApp(tester, adapter: adapter);
+    final ctrl = h.container.read(confessionsProvider.notifier);
+    unawaited(ctrl.enterScreen());
+    // The account changes while the answer is still on its way.
+    h.container.invalidate(confessionsProvider);
+    h.container.read(confessionsProvider);
+    await tester.pumpAndSettle();
+    expect(h.container.read(confessionsProvider).profile, isNull);
   });
 }

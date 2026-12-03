@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../storage/local_flags.dart';
 import '../config/app_config.dart';
 import '../session/foreground_gate.dart';
 import '../session/session_controller.dart';
@@ -31,8 +34,39 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     onForbiddenCode: (code) => handleForbiddenCode(ref, code),
     beforeRotate: gate.wait,
   );
+  unawaited(_rememberDeletions(client.gone, ref.watch(localFlagsProvider)));
   return MeetifyyApi(client);
 });
+
+/// Keeps the ids of what was deleted on this device across restarts: a chat
+/// saved on disk can still hold a copy of a deleted post.
+Future<void> _rememberDeletions(GoneContent gone, LocalFlagsStore flags) async {
+  const key = 'deleted_here';
+  const max = 200;
+  final ids = <String>[];
+  Future<void> save() async {
+    try {
+      await flags.writeString(key, ids.join(','));
+    } on Object {
+      // Best effort: the server's answer hides it too.
+    }
+  }
+
+  gone.onDeletedHere = (id) {
+    ids
+      ..remove(id)
+      ..add(id);
+    if (ids.length > max) ids.removeAt(0);
+    unawaited(save());
+  };
+  try {
+    final saved = (await flags.readString(key) ?? '').split(',').where((id) => id.isNotEmpty);
+    ids.insertAll(0, saved);
+    saved.forEach(gone.add);
+  } on Object {
+    // As above.
+  }
+}
 
 final supabaseAuthProvider = Provider<SupabaseAuthApi>((ref) {
   final config = ref.watch(appConfigProvider);

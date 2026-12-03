@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'transport/api_failure.dart';
+import 'transport/gone_content.dart';
 import 'transport/interceptors.dart';
 import 'transport/json_reader.dart';
 import 'transport/refresh_coordinator.dart';
@@ -74,6 +75,9 @@ class ApiClient {
   final RefreshCoordinator refresh;
   final void Function(String code)? _onForbiddenCode;
 
+  /// What was deleted in this session: no response brings it back.
+  final gone = GoneContent();
+
   Future<T> get<T>(String path, Decode<T> decode, {Map<String, Object?>? query, RequestFlags flags = const RequestFlags(), CancelToken? cancel}) =>
       send('GET', path, decode, query: query, flags: flags, cancel: cancel);
 
@@ -98,6 +102,8 @@ class ApiClient {
     RequestFlags flags = const RequestFlags(),
     CancelToken? cancel,
   }) async {
+    final deleting = method == 'DELETE' ? GoneContent.idIn(path) : null;
+    final added = deleting != null && gone.add(deleting);
     final Response<Object?> response;
     try {
       response = await dio.request<Object?>(
@@ -114,12 +120,19 @@ class ApiClient {
       );
     } on DioException catch (error) {
       final failure = ApiFailure.fromDio(error);
+      // 404: already gone, which is what was asked for.
+      if (added && !(failure is HttpFailure && failure.isNotFound)) gone.remove(deleting);
       if (failure is HttpFailure && failure.isForbidden) {
         final code = failure.code;
         if (code != null) _onForbiddenCode?.call(code);
       }
       throw failure;
     }
+    // Confessions are never kept on the device, so neither are their ids.
+    if (deleting != null && !path.startsWith('/api/confessions')) {
+      gone.onDeletedHere?.call(deleting);
+    }
+    gone.prune(response.data);
     try {
       return decode(response.data);
     } on FormatException catch (error) {

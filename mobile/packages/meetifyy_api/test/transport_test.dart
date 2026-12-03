@@ -46,6 +46,59 @@ void main() {
     expect(h['Accept'], 'application/json');
   });
 
+  test('a deleted comment never comes back in an older response', () async {
+    adapter = FakeAdapter(
+      (o) => jsonResponse(200, {
+        'comments': [
+          {'id': 'a', 'text': 'secret'},
+          {'id': 'b', 'text': 'reply', 'parentId': 'a'},
+          {'id': 'c', 'text': 'secret'},
+          {'id': 'd', 'text': 'kept'},
+        ],
+      }),
+    );
+    client = build();
+    await client.delete('/api/posts/comments/a', ApiClient.ignoreBody);
+    await client.delete('/api/posts/comments/c', ApiClient.ignoreBody);
+    final body = await client.get('/api/posts/p', ApiClient.objectBody);
+    final comments = (body['comments']! as List).cast<Map<String, Object?>>();
+    expect([for (final c in comments) c['id']], ['a', 'b', 'd']);
+    expect(comments.first['text'], isNull);
+    expect(comments.first['isDeleted'], isTrue);
+  });
+
+  test('a deleted community takes its posts with it, and is remembered', () async {
+    adapter = FakeAdapter(
+      (o) => jsonResponse(200, {
+        'posts': [{'id': 'a', 'communityId': 'com'}, {'id': 'b'}],
+      }),
+    );
+    client = build();
+    final remembered = <String>[];
+    client.gone.onDeletedHere = remembered.add;
+    await client.delete('/api/communities/com', ApiClient.ignoreBody);
+    // Confessions are never kept on the device.
+    await client.delete('/api/confessions/x', ApiClient.ignoreBody);
+    expect(remembered, ['com']);
+    final body = await client.get('/api/posts', ApiClient.objectBody);
+    expect(body['posts'], hasLength(1));
+  });
+
+  test('a delete that failed hides nothing', () async {
+    adapter = FakeAdapter(
+      (o) => o.method == 'DELETE'
+          ? jsonResponse(500, {'message': 'x'})
+          : jsonResponse(200, {'posts': [{'id': 'a'}]}),
+    );
+    client = build();
+    await expectLater(
+      client.delete('/api/posts/a', ApiClient.ignoreBody),
+      throwsA(isA<HttpFailure>()),
+    );
+    final body = await client.get('/api/posts', ApiClient.objectBody);
+    expect(body['posts'], hasLength(1));
+  });
+
   test('a session call carries the bearer and the session id', () async {
     await getMe();
     final h = adapter.requests.single.headers;

@@ -257,6 +257,8 @@ class RealtimeService {
   void _handleServerEvent(SocketEvent event) {
     if (_disposed) return;
     switch (event.name) {
+      case 'domainEvent':
+        _noteDeletion(event.data);
       case 'session:revoked':
         _refused = true;
         unawaited(_checkSession());
@@ -291,6 +293,21 @@ class RealtimeService {
           unawaited(_handleCampusChanged(data['campusAffiliation']));
         }
     }
+  }
+
+  /// Content somebody deleted: no older response may bring it back here.
+  void _noteDeletion(Object? envelope) {
+    if (envelope is! Map) return;
+    final data = envelope['data'];
+    final key = switch (envelope['type']) {
+      'post.deleted' => 'postId',
+      'comment.deleted' => 'commentId',
+      'community.deleted' => 'communityId',
+      _ => null,
+    };
+    if (key == null || data is! Map) return;
+    final id = data[key]?.toString();
+    if (id != null) _ref.read(apiProvider).client.gone.add(id);
   }
 
   Future<void> _handleCampusChanged(Object? campusAffiliation) async {

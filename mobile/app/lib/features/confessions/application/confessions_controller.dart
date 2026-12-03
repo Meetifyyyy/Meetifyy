@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +17,10 @@ import 'confession_reactions_controller.dart';
 const int _confessionsPageSize = 20;
 const Duration _syncThrottle = Duration(seconds: 10);
 const Duration _backgroundSyncThreshold = Duration(seconds: 15);
+const Duration _loadMoreRetryGap = Duration(seconds: 3);
+
+/// Most ids a sync may carry: the server refuses more (`SYNC_MAX_IDS`).
+const int _syncMaxIds = 100;
 
 enum OnboardingStep { deck, handle }
 
@@ -136,25 +139,49 @@ class ConfessionsController extends Notifier<ConfessionsState> {
   bool _roomJoined = false;
   DateTime? _hiddenAt;
   DateTime? _lastSyncAt;
+  DateTime? _loadMoreFailedAt;
   Future<void>? _bootstrapFlight;
+  Future<void>? _feedFlight;
+  RealtimeService? _rt;
+
+  /// Confessions pages on screen. Live updates and catch-ups run only while
+  /// there is one; the state itself is kept, so coming back is instant.
+  int _openScreens = 0;
+
+  /// The newest confession the server has told us about: where a sync starts.
+  /// Not simply the top of the list, which may be the user's own new post
+  /// with other people's, still unseen, just beneath it.
+  Confession? _newest;
+
+  /// Moves on when the account or campus changes. An answer to a question
+  /// asked before that is dropped: it may hold another account's anonymous
+  /// handle.
+  int _epoch = 0;
+  bool _hasCampus = false;
+
+  bool _stale(int epoch) => !ref.mounted || epoch != _epoch;
 
   MeetifyyApi get _api => ref.read(apiProvider);
 
   @override
   ConfessionsState build() {
     ref.watch(
-      sessionControllerProvider.select((s) => (s.user?.id, s.user?.collegeId)),
-    );
-    ref.watch(
-      campusAffiliationProvider.select(
-        (s) => s.status?.affiliation?.isActive,
+      sessionControllerProvider.select(
+        (s) => (s.user?.id, s.user?.collegeId, s.user?.hasActiveCampusAffiliation),
       ),
     );
+    final user = ref.read(sessionControllerProvider).user;
+    // The same rule as the page's gate, so an affiliation that merely finishes
+    // loading does not start everything again.
+    _hasCampus = ref.watch(
+      campusAffiliationProvider.select((s) => s.isActiveFor(user)),
+    );
+    _epoch++;
     ref.listen<RealtimeService?>(realtimeProvider, (_, next) {
       _bindSocket(next);
     });
     ref.listen<bool>(onlineProvider, (prev, next) {
-      if (prev == false && next == true && state.showHome) {
+      if (prev == false && next == true && _openScreens > 0 && state.showHome) {
         unawaited(syncFeed(force: true));
       }
     });
@@ -174,31 +201,63 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     });
 
     _bootstrapFlight = null;
+    _feedFlight = null;
+    _newest = null;
+    _lastSyncAt = null;
+    _loadMoreFailedAt = null;
     _bindSocket(ref.read(realtimeProvider), canJoinNow: false);
+    if (_openScreens > 0) {
+      // Changed under an open page: load it for who they are now.
+      final epoch = _epoch;
+      final focusedId = _focusedId;
+      scheduleMicrotask(() {
+        if (!_stale(epoch)) unawaited(enterScreen(focusedConfessionId: focusedId));
+      });
+    }
     return const ConfessionsState();
   }
 
   void _onAppShow() {
     final hidden = _hiddenAt;
     _hiddenAt = null;
-    if (!ref.mounted || !state.showHome) return;
+    if (!ref.mounted || _openScreens == 0 || !state.showHome) return;
     if (hidden != null &&
         DateTime.now().difference(hidden) >= _backgroundSyncThreshold) {
       unawaited(syncFeed(force: true));
     }
   }
 
-  void leaveScreen() => _leaveRoom();
+  /// A Confessions page was opened; paired with [leaveScreen].
+  void openScreen() => _openScreens++;
+
+  void leaveScreen() {
+    if (_openScreens > 0) _openScreens--;
+    if (_openScreens == 0) _leaveRoom();
+  }
+
+  /// Loads the feed ahead of a likely visit (the Campus hub), for people who
+  /// already use Confessions. Nothing to do once it is loaded.
+  Future<void> prime() async {
+    final epoch = _epoch;
+    final uid = ref.read(sessionControllerProvider).user?.id;
+    if (uid == null || !_hasCampus || state.feedLoaded) return;
+    final known = await ref.read(localFlagsProvider).readString(hasProfileFlagKey(uid)) == '1';
+    if (!known || _stale(epoch)) return;
+    await _bootstrapOnce();
+  }
 
   void _bindSocket(RealtimeService? rt, {bool canJoinNow = true}) {
     unawaited(_socketEvents?.cancel() ?? Future<void>.value());
     unawaited(_socketLifecycle?.cancel() ?? Future<void>.value());
     _roomJoined = false;
+    _rt = rt;
     if (rt == null) return;
     _socketEvents = rt.events.listen(_onSocketEvent);
     _socketLifecycle =
         rt.lifecycle.where((e) => e is SocketConnected).listen((_) {
-      if (!ref.mounted || !state.showHome) return;
+      // A new connection is in no rooms.
+      _roomJoined = false;
+      if (!ref.mounted || _openScreens == 0 || !state.showHome) return;
       _joinRoomIfNeeded();
       unawaited(syncFeed(force: true));
     });
@@ -208,8 +267,8 @@ class ConfessionsController extends Notifier<ConfessionsState> {
   }
 
   void _joinRoomIfNeeded() {
-    final rt = ref.read(realtimeProvider);
-    if (rt == null || !rt.connected || _roomJoined || !state.showHome) return;
+    final rt = _rt;
+    if (rt == null || !rt.connected || _roomJoined || _openScreens == 0 || !state.showHome) return;
     rt.emit('confessions:join');
     _roomJoined = true;
   }
@@ -217,11 +276,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
   void _leaveRoom() {
     if (!_roomJoined) return;
     _roomJoined = false;
-    try {
-      ref.read(realtimeProvider)?.emit('confessions:leave');
-    } on Object {
-      // Unmounted/disconnected safely.
-    }
+    _rt?.emit('confessions:leave');
   }
 
   void _onSocketEvent(SocketEvent event) {
@@ -249,44 +304,71 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     required ConfessionReactionCounts counts,
     required int at,
   }) {
-    Confession? updateOne(Confession? c) {
-      if (c == null || c.id != confessionId) return c;
+    _patch(id: confessionId, (c) {
       if (at > 0 && c.reactionsAt > 0 && at < c.reactionsAt) return c;
-      return c.copyWith(reactions: counts, reactionsAt: at > 0 ? at : c.reactionsAt);
-    }
+      final mine = c.myReaction;
+      return c.copyWith(
+        reactions: counts,
+        // Nobody holds that reaction now: the user took it back elsewhere.
+        myReaction: mine != null && counts.countFor(mine) == 0 ? null : mine,
+        reactionsAt: at > 0 ? at : c.reactionsAt,
+      );
+    });
+  }
 
+  /// Changes one confession wherever it is shown. Every other one keeps its
+  /// identity (so its card does not rebuild), and nothing at all is notified
+  /// for a confession that is not loaded.
+  void _patch(Confession Function(Confession c) change, {required String id}) {
+    final focused = state.focused;
+    final nextFocused = focused != null && focused.id == id ? change(focused) : focused;
+    final index = state.items.indexWhere((c) => c.id == id);
+    final nextItem = index < 0 ? null : change(state.items[index]);
+    final itemChanged = nextItem != null && !identical(nextItem, state.items[index]);
+    if (!itemChanged && identical(nextFocused, focused)) return;
     state = state.copyWith(
-      focused: updateOne(state.focused),
-      items: List<Confession>.unmodifiable([
-        for (final c in state.items) updateOne(c)!,
-      ]),
+      focused: nextFocused,
+      items: itemChanged ? List<Confession>.unmodifiable([...state.items]..[index] = nextItem) : null,
     );
   }
 
+  String? _focusedId;
+
   Future<void> enterScreen({String? focusedConfessionId}) async {
     if (!ref.mounted) return;
-    final focusChanged = focusedConfessionId != state.focusedId;
-    if (focusChanged) {
+    _focusedId = focusedConfessionId;
+    if (focusedConfessionId != state.focusedId) {
       state = state.copyWith(
         focusedId: focusedConfessionId,
         focused: null,
         focusedMissing: false,
       );
     }
-    await (_bootstrapFlight ??=
-        _bootstrap().whenComplete(() => _bootstrapFlight = null));
-    if (!ref.mounted) return;
+    // Without a campus the page shows the join flow; build() calls this again
+    // when there is one.
+    if (!_hasCampus) return;
+    final epoch = _epoch;
+    final hadFeed = state.feedLoaded;
+    final focusing = focusedConfessionId == null || focusedConfessionId.isEmpty
+        ? null
+        : _loadFocused(focusedConfessionId);
+    await _bootstrapOnce();
+    if (_stale(epoch)) return;
     if (state.showHome) {
       _joinRoomIfNeeded();
-      if (!state.feedLoaded) {
-        await _loadInitialFeed();
-      } else {
-        unawaited(syncFeed());
-      }
-      if (focusedConfessionId != null && focusedConfessionId.isNotEmpty) {
-        await _loadFocused(focusedConfessionId);
-      }
+      if (hadFeed) unawaited(syncFeed());
     }
+    await focusing;
+  }
+
+  Future<void> _bootstrapOnce() {
+    final running = _bootstrapFlight;
+    if (running != null) return running;
+    late final Future<void> flight;
+    flight = _bootstrap().whenComplete(() {
+      if (identical(_bootstrapFlight, flight)) _bootstrapFlight = null;
+    });
+    return _bootstrapFlight = flight;
   }
 
   Future<void> retryProfile() async {
@@ -294,31 +376,40 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     await enterScreen(focusedConfessionId: state.focusedId);
   }
 
+  /// The profile and the first page, asked for together: neither waits for
+  /// the other. For someone still choosing a name, the feed is then ready
+  /// when they finish.
   Future<void> _bootstrap() async {
+    final epoch = _epoch;
     final user = ref.read(sessionControllerProvider).user;
     if (user == null) return;
+    final feed = state.feedLoaded ? null : _loadInitialFeed();
+    // A chosen name never changes, so it is asked for once.
+    if (state.profile == null) await _loadProfile(user.id, epoch);
+    await feed;
+  }
+
+  Future<void> _loadProfile(String userId, int epoch) async {
     final flags = ref.read(localFlagsProvider);
-    final hasProfileHint =
-        await flags.readString(hasProfileFlagKey(user.id)) == '1';
-    final deckSeen = await flags.readString(deckSeenFlagKey(user.id)) == '1';
-    if (!ref.mounted) return;
+    final asked = _api.confessions.getProfile();
+    // Handled below; this only stops an early failure counting as unhandled.
+    asked.ignore();
+    final hasProfileHint = await flags.readString(hasProfileFlagKey(userId)) == '1';
+    final deckSeen = await flags.readString(deckSeenFlagKey(userId)) == '1';
+    if (_stale(epoch)) return;
 
     state = state.copyWith(
       hintHasProfile: hasProfileHint,
       step: deckSeen ? OnboardingStep.handle : OnboardingStep.deck,
-      profileLoading: state.profile == null,
+      profileLoading: true,
       profileError: null,
     );
 
-    if (state.showHome && !state.feedLoaded) {
-      unawaited(_loadInitialFeed());
-    }
-
     try {
-      final profile = await _api.confessions.getProfile();
-      if (!ref.mounted) return;
+      final profile = await asked;
+      if (_stale(epoch)) return;
       if (profile != null) {
-        unawaited(flags.writeString(hasProfileFlagKey(user.id), '1'));
+        unawaited(flags.writeString(hasProfileFlagKey(userId), '1'));
         state = state.copyWith(
           profile: profile,
           hintHasProfile: true,
@@ -328,7 +419,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         );
         _joinRoomIfNeeded();
       } else {
-        unawaited(flags.remove(hasProfileFlagKey(user.id)));
+        unawaited(flags.remove(hasProfileFlagKey(userId)));
         state = state.copyWith(
           profile: null,
           hintHasProfile: false,
@@ -338,7 +429,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         );
       }
     } on Object catch (err) {
-      if (!ref.mounted) return;
+      if (_stale(epoch)) return;
       state = state.copyWith(
         profileLoading: false,
         profileError: err,
@@ -367,7 +458,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         profileLoading: false,
       );
       _joinRoomIfNeeded();
-      unawaited(_loadInitialFeed());
+      unawaited(state.feedLoaded ? syncFeed(force: true) : _loadInitialFeed());
       if (state.focusedId != null && state.focusedId!.isNotEmpty) {
         unawaited(_loadFocused(state.focusedId!));
       }
@@ -376,12 +467,24 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     }
   }
 
-  Future<void> _loadInitialFeed() async {
-    if (!ref.mounted || state.feedLoading) return;
+  Future<void> _loadInitialFeed() {
+    final running = _feedFlight;
+    if (running != null) return running;
+    late final Future<void> flight;
+    flight = _fetchFirstPage().whenComplete(() {
+      if (identical(_feedFlight, flight)) _feedFlight = null;
+    });
+    return _feedFlight = flight;
+  }
+
+  Future<void> _fetchFirstPage() async {
+    final epoch = _epoch;
     state = state.copyWith(feedLoading: true, feedError: null);
     try {
       final page = await _api.confessions.list(limit: _confessionsPageSize);
-      if (!ref.mounted) return;
+      if (_stale(epoch)) return;
+      _newest = page.confessions.isEmpty ? null : page.confessions.first;
+      _lastSyncAt = DateTime.now();
       state = state.copyWith(
         items: page.confessions,
         nextCursor: page.nextCursor,
@@ -389,15 +492,17 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         feedLoaded: true,
       );
     } on Object catch (err) {
-      if (!ref.mounted) return;
+      if (_stale(epoch)) return;
       state = state.copyWith(feedLoading: false, feedError: err);
     }
   }
 
+  /// Pull to refresh, and the retry after a failed first load.
   Future<void> refreshFeed() async {
     if (!ref.mounted) return;
+    final epoch = _epoch;
     await _loadInitialFeed();
-    await syncFeed(force: true);
+    if (_stale(epoch)) return;
     if (state.focusedId != null && state.focusedId!.isNotEmpty) {
       await _loadFocused(state.focusedId!);
     }
@@ -410,13 +515,25 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         !state.hasNextPage) {
       return;
     }
+    // The list asks on every scrolled pixel near its end: after a failure,
+    // not again at once.
+    final failed = _loadMoreFailedAt;
+    if (failed != null && DateTime.now().difference(failed) < _loadMoreRetryGap) return;
+    final epoch = _epoch;
+    final cursor = state.nextCursor;
     state = state.copyWith(loadingMore: true);
     try {
       final page = await _api.confessions.list(
         limit: _confessionsPageSize,
-        cursor: state.nextCursor,
+        cursor: cursor,
       );
-      if (!ref.mounted) return;
+      if (_stale(epoch)) return;
+      _loadMoreFailedAt = null;
+      if (state.nextCursor != cursor) {
+        // Refreshed meanwhile: this page no longer follows the list.
+        state = state.copyWith(loadingMore: false);
+        return;
+      }
       final seen = {for (final c in state.items) c.id};
       final merged = [
         ...state.items,
@@ -429,11 +546,14 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         loadingMore: false,
       );
     } on Object {
-      if (ref.mounted) state = state.copyWith(loadingMore: false);
+      if (_stale(epoch)) return;
+      _loadMoreFailedAt = DateTime.now();
+      state = state.copyWith(loadingMore: false);
     }
   }
 
   Future<void> _loadFocused(String id) async {
+    final epoch = _epoch;
     for (final c in state.items) {
       if (c.id == id) {
         state = state.copyWith(focused: c, focusedLoading: false, focusedMissing: false);
@@ -443,14 +563,14 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     state = state.copyWith(focusedLoading: true, focusedMissing: false);
     try {
       final confession = await _api.confessions.getById(id);
-      if (!ref.mounted) return;
+      if (_stale(epoch) || state.focusedId != id) return;
       state = state.copyWith(
         focused: confession,
         focusedLoading: false,
         focusedMissing: false,
       );
     } on HttpFailure catch (err) {
-      if (!ref.mounted) return;
+      if (_stale(epoch) || state.focusedId != id) return;
       if (err.status == 404 || err.status == 403) {
         state = state.copyWith(
           focused: null,
@@ -461,7 +581,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         state = state.copyWith(focusedLoading: false);
       }
     } on Object {
-      if (ref.mounted) state = state.copyWith(focusedLoading: false);
+      if (!_stale(epoch) && state.focusedId == id) state = state.copyWith(focusedLoading: false);
     }
   }
 
@@ -475,23 +595,29 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     }
     _lastSyncAt = now;
 
-    final top = state.items.isNotEmpty ? state.items.first : null;
-    final afterCursor = top == null
-        ? null
-        : base64Encode(
-            utf8.encode('${top.createdAt.toUtc().toIso8601String()}|${top.id}'),
-          );
-    final ids = [
-      for (final c in state.items) c.id,
+    final newest = _newest;
+    if (newest == null) {
+      // Nothing held from the server yet: the first page is the catch-up.
+      await _loadInitialFeed();
+      return;
+    }
+    final epoch = _epoch;
+    final ids = {
       if (state.focused != null) state.focused!.id,
-    ];
+      for (final c in state.items) c.id,
+    }.take(_syncMaxIds).toList(growable: false);
     try {
-      final res = await _api.confessions.sync(after: afterCursor, ids: ids);
-      if (!ref.mounted) return;
+      final res = await _api.confessions.sync(
+        // The feed's own cursor form, as the server sends it in `nextCursor`.
+        after: '${newest.createdAt.toUtc().toIso8601String()}|${newest.id}',
+        ids: ids,
+      );
+      if (_stale(epoch)) return;
       if (res.hasMoreNewer) {
         await _loadInitialFeed();
         return;
       }
+      if (res.newer.isNotEmpty) _newest = res.newer.first;
       final goneSet = res.gone.toSet();
       final pendingNotifier = ref.read(confessionReactionsProvider.notifier);
 
@@ -506,12 +632,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         if (goneSet.contains(item.id) || !existingIds.add(item.id)) continue;
         final syncedState = res.states[item.id];
         if (syncedState != null && !pendingNotifier.isPending(item.id)) {
-          updatedList.add(
-            item.copyWith(
-              reactions: syncedState.reactions,
-              myReaction: syncedState.myReaction,
-            ),
-          );
+          updatedList.add(_withState(item, syncedState));
         } else {
           updatedList.add(item);
         }
@@ -525,11 +646,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
       } else if (nextFocused != null &&
           res.states.containsKey(nextFocused.id) &&
           !pendingNotifier.isPending(nextFocused.id)) {
-        final s = res.states[nextFocused.id]!;
-        nextFocused = nextFocused.copyWith(
-          reactions: s.reactions,
-          myReaction: s.myReaction,
-        );
+        nextFocused = _withState(nextFocused, res.states[nextFocused.id]!);
       }
 
       state = state.copyWith(
@@ -541,6 +658,12 @@ class ConfessionsController extends Notifier<ConfessionsState> {
       // Background catch-up is best-effort.
     }
   }
+
+  /// [c] itself when nothing changed, so its card does not rebuild.
+  static Confession _withState(Confession c, ConfessionReactionState s) =>
+      c.reactions == s.reactions && c.myReaction == s.myReaction
+          ? c
+          : c.copyWith(reactions: s.reactions, myReaction: s.myReaction);
 
   void setComposerDraft(String text) {
     state = state.copyWith(composerDraft: text);
@@ -560,7 +683,12 @@ class ConfessionsController extends Notifier<ConfessionsState> {
   }
 
   Future<void> deleteConfession(String id) async {
-    await _api.confessions.delete(id);
+    try {
+      await _api.confessions.delete(id);
+    } on HttpFailure catch (failure) {
+      // Already gone, which is what was asked for.
+      if (!failure.isNotFound) rethrow;
+    }
     if (ref.mounted) removeLocal(id);
   }
 
@@ -579,15 +707,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     required ConfessionReactionCounts reactions,
     required ConfessionReactionKey? myReaction,
   }) {
-    Confession? patch(Confession? c) => (c != null && c.id == id)
-        ? c.copyWith(reactions: reactions, myReaction: myReaction)
-        : c;
-    state = state.copyWith(
-      focused: patch(state.focused),
-      items: List<Confession>.unmodifiable([
-        for (final c in state.items) patch(c)!,
-      ]),
-    );
+    _patch(id: id, (c) => c.copyWith(reactions: reactions, myReaction: myReaction));
   }
 
   void applyConfirmedReactionState(

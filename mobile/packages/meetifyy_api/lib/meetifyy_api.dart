@@ -51,6 +51,7 @@ export 'src/models/search_models.dart';
 export 'src/models/settings_models.dart';
 export 'src/models/support_models.dart';
 export 'src/models/verification_models.dart';
+export 'src/transport/gone_content.dart';
 export 'src/transport/api_failure.dart';
 export 'src/transport/idempotency_key.dart';
 export 'src/transport/json_reader.dart';

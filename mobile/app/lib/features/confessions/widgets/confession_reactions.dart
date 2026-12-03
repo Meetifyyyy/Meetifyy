@@ -36,10 +36,7 @@ class _ConfessionReactionsState extends State<ConfessionReactions>
   final OverlayPortalController _portal = OverlayPortalController();
   final LayerLink _link = LayerLink();
   final GlobalKey _triggerKey = GlobalKey();
-  late final AnimationController _popoverAnim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-  );
+  late final AnimationController _popoverAnim;
 
   bool _openBelow = false;
   late List<ConfessionReactionKey> _stableOrder;
@@ -47,6 +44,10 @@ class _ConfessionReactionsState extends State<ConfessionReactions>
   @override
   void initState() {
     super.initState();
+    _popoverAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
     _stableOrder = _initialOrder(widget.confession.reactions);
   }
 

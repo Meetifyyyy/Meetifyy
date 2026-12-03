@@ -119,6 +119,12 @@ class ProfileController extends Notifier<ProfileViewState> {
       _coverUploadCancel?.cancel('disposed');
     });
 
+    ref.listen<Set<String>>(deletedPostIdsProvider, (_, deleted) {
+      for (final post in state.posts.where((p) => deleted.contains(p.id)).toList()) {
+        removePost(post.id);
+      }
+    });
+
     final key = username.trim().toLowerCase();
     final cached = key.isNotEmpty ? ref.read(userProfileEntityProvider(key)) : null;
 
@@ -255,6 +261,8 @@ class ProfileController extends Notifier<ProfileViewState> {
 
   /// Removes a deleted post from this profile's list and decrements the count.
   void removePost(String postId) {
+    // Already removed: the count goes down once.
+    if (!state.posts.any((p) => p.id == postId)) return;
     final next = [
       for (final p in state.posts)
         if (p.id != postId) p,

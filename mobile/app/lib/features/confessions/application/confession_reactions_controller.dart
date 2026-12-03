@@ -155,7 +155,7 @@ class ConfessionReactionsController extends Notifier<Set<String>> {
       final res = sentDesired == null
           ? await _api.confessions.removeReaction(confessionId)
           : await _api.confessions.setReaction(confessionId, sentDesired);
-      if (!ref.mounted) return;
+      if (_dropped(confessionId, entry)) return;
       entry.confirmedCounts = res.reactions;
       entry.confirmedMine = res.myReaction;
       entry.inFlight = false;
@@ -174,7 +174,7 @@ class ConfessionReactionsController extends Notifier<Set<String>> {
           );
     } on HttpFailure catch (err) {
       entry.inFlight = false;
-      if (!ref.mounted) return;
+      if (_dropped(confessionId, entry)) return;
       if (err.status == 404) {
         _entries.remove(confessionId);
         _syncPendingState();
@@ -190,11 +190,16 @@ class ConfessionReactionsController extends Notifier<Set<String>> {
           );
     } on Object {
       entry.inFlight = false;
-      if (!ref.mounted) return;
+      if (_dropped(confessionId, entry)) return;
       _rollback(confessionId, entry);
       ref.read(toastsProvider).error("Couldn't update that. Try again.");
     }
   }
+
+  /// Whether [entry] is no longer ours to settle: the account changed while
+  /// its request was out, and the answer is the previous account's.
+  bool _dropped(String confessionId, _PendingReactionEntry entry) =>
+      !ref.mounted || !identical(_entries[confessionId], entry);
 
   void _rollback(String confessionId, _PendingReactionEntry entry) {
     _entries.remove(confessionId);

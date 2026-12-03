@@ -486,6 +486,19 @@ void main() {
     expect(container.read(postDetailProvider('p-9')).comments.any((c) => c.id == 'c-2'), isFalse);
     expect(container.read(postEntityProvider('p-9'))?.commentCount, 1);
 
+    // Reopened after a deletion: neither the kept copy nor an older response
+    // (this server still returns c-1) may show the comment, even for a frame.
+    socket.push('domainEvent', {
+      'type': 'comment.deleted',
+      'data': {'postId': 'p-9', 'commentId': 'c-1', 'userId': 'u2'},
+    });
+    await settle(tester);
+    expect(container.read(postEntityProvider('p-9'))?.comments, isNotEmpty);
+    container.invalidate(postDetailProvider('p-9'));
+    expect(container.read(postDetailProvider('p-9')).comments, isEmpty);
+    await settle(tester);
+    expect(container.read(postDetailProvider('p-9')).comments, isEmpty);
+
     // post.liked & post.unliked
     socket.push('domainEvent', {
       'type': 'post.liked',
