@@ -15,10 +15,8 @@ import '../../../core/feedback/toasts.dart';
 import '../../../core/media/image_upload.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
-import '../../../shared/academics/academic_catalog.dart';
 import '../../../shared/badges/college_rep_badge.dart';
 import '../../../shared/covers/profile_covers.dart';
-import '../../../shared/interests/interests_catalog.dart';
 import '../../../shared/media/media_cropper.dart';
 import '../../../shared/report/report_sheet.dart';
 import '../../../shared/share/share_sheet.dart';
@@ -265,8 +263,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final colors = context.colors;
     final screenW = MediaQuery.sizeOf(context).width;
     final viewPadding = MediaQuery.viewPaddingOf(context);
-    final courses =
-        ref.watch(profileAcademicCoursesProvider).value ?? const <Course>[];
 
     final targetUsername = (widget.username?.trim().isNotEmpty ?? false)
         ? widget.username!.trim()
@@ -341,15 +337,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             avatar: authUser.avatar ?? fetchedProfile.avatar,
             cover: authUser.cover ?? fetchedProfile.cover,
             isCampusRep: fetchedProfile.isCampusRep || authUser.isCampusRep,
-            // The web merges the signed-in user under the profile
-            // (`{...authUser, ...profileUser}`): an affiliation in the
-            // profile decides, else the session's (the profile endpoint
-            // sends none), else a collegeId on either.
-            hasVerifiedCollege: fetchedProfile.hasAffiliationField
-                ? fetchedProfile.hasVerifiedCollege
-                : authUser.hasCampusAffiliationField
-                    ? authUser.campusAffiliation?.isActive == true
-                    : (fetchedProfile.collegeId ?? authUser.collegeId) != null,
             collegeName: fetchedProfile.collegeName ?? authUser.collegeName,
           )
         : fetchedProfile;
@@ -362,8 +349,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       previewBytes: state.pendingCoverBytes,
     );
 
-    final tags = _buildProfileTags(effectiveProfile, courses);
-    final (row1Tags, row2Tags) = balanceTagsIntoTwoRows(tags);
     final isHidden =
         effectiveProfile.isHiddenFromViewer(isOwnProfile: isOwnProfile);
 
@@ -546,17 +531,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ],
                             ),
                           ),
-
-                          // Balanced 1-or-2-row scrollable chips (full card width
-                          // so horizontal scrolling glides edge-to-edge without
-                          // awkward inner clipping or staggered row indentation)
-                          if (row1Tags.isNotEmpty) ...[
-                            const SizedBox(height: 14),
-                            _ProfileTagsStrip(
-                              row1Tags: row1Tags,
-                              row2Tags: row2Tags,
-                            ),
-                          ],
 
                           // Stats + Action Buttons
                           Padding(
@@ -1326,161 +1300,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  List<ProfileTag> _buildProfileTags(
-    UserProfile profile,
-    List<Course> courses,
-  ) {
-    final out = <ProfileTag>[];
-    if (profile.showCollegeOnProfile &&
-        profile.hasVerifiedCollege &&
-        profile.collegeName != null) {
-      out.add(ProfileTag(icon: '🏫', label: profile.collegeName!));
-    }
-    if (profile.showCollegeOnProfile && profile.course != null) {
-      final courseLabel =
-          findCourse(courses, profile.course!)?.name ?? profile.course!;
-      if (courseLabel.isNotEmpty) {
-        out.add(ProfileTag(icon: '🎓', label: courseLabel));
-      }
-    }
-    for (final interest in profile.interests) {
-      out.add(ProfileTag(icon: emojiForInterest(interest), label: interest));
-    }
-    return out;
-  }
-}
-
-class _ProfileTagsStrip extends StatelessWidget {
-  const _ProfileTagsStrip({
-    required this.row1Tags,
-    required this.row2Tags,
-  });
-
-  final List<ProfileTag> row1Tags;
-  final List<ProfileTag> row2Tags;
-
-  static double _measureRowWidth(
-    List<ProfileTag> tags,
-    TextScaler textScaler,
-    TextDirection textDirection,
-  ) {
-    if (tags.isEmpty) return 0;
-    final labelStyle = MeetifyyFonts.interStyle(
-      size: 13,
-      height: 1.1,
-      weight: FontWeight.w500,
-    );
-    final iconStyle = MeetifyyFonts.interStyle(size: 13.5, height: 1.1);
-    var total = 0.0;
-    for (var i = 0; i < tags.length; i++) {
-      if (i > 0) total += 7;
-      final iconPainter = TextPainter(
-        text: TextSpan(text: tags[i].icon, style: iconStyle),
-        maxLines: 1,
-        textDirection: textDirection,
-        textScaler: textScaler,
-      )..layout();
-      final labelPainter = TextPainter(
-        text: TextSpan(text: tags[i].label, style: labelStyle),
-        maxLines: 1,
-        textDirection: textDirection,
-        textScaler: textScaler,
-      )..layout(maxWidth: 260);
-      // Horizontal padding (12 * 2) + border (1 * 2) + icon-label gap (6)
-      total += 26 + iconPainter.width + labelPainter.width;
-    }
-    return total;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textScaler = MediaQuery.textScalerOf(context);
-    final textDirection = Directionality.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final viewportWidth = constraints.maxWidth;
-        final available = (viewportWidth - 32).clamp(0.0, double.infinity);
-        final w1 = _measureRowWidth(row1Tags, textScaler, textDirection);
-        final w2 = _measureRowWidth(row2Tags, textScaler, textDirection);
-        final widest = w1 > w2 ? w1 : w2;
-        final overflows = widest > available;
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: available),
-            child: Column(
-              crossAxisAlignment: overflows
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
-              children: [
-                _ProfileTagRow(tags: row1Tags),
-                if (row2Tags.isNotEmpty) ...[
-                  const SizedBox(height: 7),
-                  _ProfileTagRow(tags: row2Tags),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ProfileTagRow extends StatelessWidget {
-  const _ProfileTagRow({required this.tags});
-
-  final List<ProfileTag> tags;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < tags.length; i++) ...[
-          if (i > 0) const SizedBox(width: 7),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.bgWhite,
-              borderRadius: BorderRadius.circular(Radii.full),
-              border: Border.all(color: colors.border),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    tags[i].icon,
-                    style: MeetifyyFonts.interStyle(size: 13.5, height: 1.1),
-                  ),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 260),
-                    child: Text(
-                      tags[i].label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 13,
-                        height: 1.1,
-                        weight: FontWeight.w500,
-                        color: colors.textMain,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

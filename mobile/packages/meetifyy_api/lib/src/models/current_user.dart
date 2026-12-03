@@ -144,15 +144,6 @@ class CurrentUser {
 
   int? get passingYear => JsonReader.intOrNull(json, 'passingYear');
 
-  List<String> get interests {
-    final raw = json['interests'];
-    if (raw is! List) return const <String>[];
-    return [
-      for (final item in raw)
-        if (item is String && item.trim().isNotEmpty) item.trim(),
-    ];
-  }
-
   int get followersCount {
     final stats = JsonReader.mapOrNull(json['stats']);
     if (stats != null && stats['followers'] is num) return (stats['followers']! as num).toInt();

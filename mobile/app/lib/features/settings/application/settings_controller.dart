@@ -10,7 +10,7 @@ import '../../../core/session/session_controller.dart';
 import '../../../core/session/session_status.dart';
 
 /// Holds synced [UserSettings], handles sequenced optimistic toggle saves,
-/// profile/academic/interests saves, and password changes (`SettingsRoute.jsx`).
+/// profile/academic saves, and password changes (`SettingsRoute.jsx`).
 @immutable
 class SettingsState {
   const SettingsState({
@@ -185,13 +185,6 @@ class SettingsController extends Notifier<SettingsState> {
       'branch': branch,
       'passingYear': passingYear,
     });
-    if (!ref.mounted) return;
-    await ref.read(sessionControllerProvider.notifier).patchProfile(updated.json);
-  }
-
-  /// `PATCH /api/users/me` with interest tags.
-  Future<void> saveInterests(List<String> interests) async {
-    final updated = await _api.users.updateMe({'interests': interests});
     if (!ref.mounted) return;
     await ref.read(sessionControllerProvider.notifier).patchProfile(updated.json);
   }

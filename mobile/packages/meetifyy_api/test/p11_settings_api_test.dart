@@ -92,7 +92,6 @@ void main() {
             'privateProfile': true,
             'showOnlineStatus': false,
             'readReceipts': true,
-            'showCollegeOnProfile': false,
           });
         }
         if (opts.path == '/api/users/me/settings' && opts.method == 'PATCH') {
@@ -103,7 +102,6 @@ void main() {
             'privateProfile': true,
             'showOnlineStatus': false,
             'readReceipts': true,
-            'showCollegeOnProfile': false,
           });
         }
         return _json({'error': 'unexpected'}, status: 404);
@@ -113,7 +111,6 @@ void main() {
       final loaded = await api.users.getSettings();
       expect(loaded.privateProfile, isTrue);
       expect(loaded.showOnlineStatus, isFalse);
-      expect(loaded.showCollegeOnProfile, isFalse);
 
       final updated = await api.users.updateSettings(const {'emailNotifs': false});
       expect(updated.emailNotifs, isFalse);

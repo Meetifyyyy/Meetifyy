@@ -467,7 +467,6 @@ Map<String, Object?> _communityMap({
       'lastPostAt': ?lastPostAt,
       'createdAt': '2026-09-01T10:00:00.000Z',
       'joinedAt': '2026-09-02T10:00:00.000Z',
-      'interests': const ['Design', 'Robotics'],
       'rules': const ['Share work kindly', 'Credit collaborators'],
       'college': const {'id': 'col-1', 'name': 'IIT Campus'},
       'moderatorNotice': ?moderatorNotice,
@@ -1296,7 +1295,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(CommunityAboutPage), findsOneWidget);
         expect(find.text('About'), findsOneWidget);
-        expect(find.text('Interests'), findsOneWidget);
+        expect(find.text('Interests'), findsNothing);
         expect(find.text('Community rules'), findsOneWidget);
         expect(find.text('Guidelines'), findsOneWidget);
         await tester.binding.handlePopRoute();

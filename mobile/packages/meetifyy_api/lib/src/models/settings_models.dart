@@ -2,7 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../transport/json_reader.dart';
 
-/// User privacy, presence, notification and profile-tag preferences
+/// User privacy, presence and notification preferences
 /// (`GET` / `PATCH /api/users/me/settings`).
 @immutable
 class UserSettings {
@@ -17,7 +17,6 @@ class UserSettings {
     this.whoCanSeeOnline = 'everyone',
     this.whoCanSeeLastSeen = 'everyone',
     this.readReceipts = true,
-    this.showCollegeOnProfile = true,
   });
 
   factory UserSettings.fromJson(Object? data) {
@@ -33,7 +32,6 @@ class UserSettings {
       whoCanSeeOnline: JsonReader.stringOrNull(map, 'whoCanSeeOnline') ?? 'everyone',
       whoCanSeeLastSeen: JsonReader.stringOrNull(map, 'whoCanSeeLastSeen') ?? 'everyone',
       readReceipts: JsonReader.boolOr(map, 'readReceipts', true),
-      showCollegeOnProfile: JsonReader.boolOr(map, 'showCollegeOnProfile', true),
     );
   }
 
@@ -47,7 +45,6 @@ class UserSettings {
   final String whoCanSeeOnline;
   final String whoCanSeeLastSeen;
   final bool readReceipts;
-  final bool showCollegeOnProfile;
 
   Map<String, Object?> toJson() => {
         if (id.isNotEmpty) 'id': id,
@@ -60,7 +57,6 @@ class UserSettings {
         'whoCanSeeOnline': whoCanSeeOnline,
         'whoCanSeeLastSeen': whoCanSeeLastSeen,
         'readReceipts': readReceipts,
-        'showCollegeOnProfile': showCollegeOnProfile,
       };
 
   UserSettings copyWith({
@@ -72,7 +68,6 @@ class UserSettings {
     String? whoCanSeeOnline,
     String? whoCanSeeLastSeen,
     bool? readReceipts,
-    bool? showCollegeOnProfile,
   }) =>
       UserSettings(
         id: id,
@@ -85,7 +80,6 @@ class UserSettings {
         whoCanSeeOnline: whoCanSeeOnline ?? this.whoCanSeeOnline,
         whoCanSeeLastSeen: whoCanSeeLastSeen ?? this.whoCanSeeLastSeen,
         readReceipts: readReceipts ?? this.readReceipts,
-        showCollegeOnProfile: showCollegeOnProfile ?? this.showCollegeOnProfile,
       );
 
   bool? flagByKey(String key) => switch (key) {
@@ -94,7 +88,6 @@ class UserSettings {
         'privateProfile' => privateProfile,
         'showOnlineStatus' => showOnlineStatus,
         'readReceipts' => readReceipts,
-        'showCollegeOnProfile' => showCollegeOnProfile,
         _ => null,
       };
 
@@ -104,7 +97,6 @@ class UserSettings {
         'privateProfile' => copyWith(privateProfile: value),
         'showOnlineStatus' => copyWith(showOnlineStatus: value),
         'readReceipts' => copyWith(readReceipts: value),
-        'showCollegeOnProfile' => copyWith(showCollegeOnProfile: value),
         _ => this,
       };
 
@@ -118,8 +110,7 @@ class UserSettings {
       other.showLastSeen == showLastSeen &&
       other.whoCanSeeOnline == whoCanSeeOnline &&
       other.whoCanSeeLastSeen == whoCanSeeLastSeen &&
-      other.readReceipts == readReceipts &&
-      other.showCollegeOnProfile == showCollegeOnProfile;
+      other.readReceipts == readReceipts;
 
   @override
   int get hashCode => Object.hash(
@@ -131,7 +122,6 @@ class UserSettings {
         whoCanSeeOnline,
         whoCanSeeLastSeen,
         readReceipts,
-        showCollegeOnProfile,
       );
 }
 

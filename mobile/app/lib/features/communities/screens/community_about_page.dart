@@ -202,43 +202,6 @@ class CommunityAboutPage extends ConsumerWidget {
                               )),
                             ],
                           ),
-                          if (community.interests.isNotEmpty) ...[
-                            const SizedBox(height: 18),
-                            Text(
-                              'Interests',
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.5,
-                                weight: FontWeight.w700,
-                                color: colors.textMain,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final tag in community.interests)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.primarySoft,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      tag,
-                                      style: MeetifyyFonts.interStyle(
-                                        size: 13,
-                                        weight: FontWeight.w600,
-                                        color: colors.primaryInk,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
                           if (community.rules.isNotEmpty) ...[
                             const SizedBox(height: 18),
                             Container(height: 1, color: colors.border),

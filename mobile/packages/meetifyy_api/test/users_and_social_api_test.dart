@@ -82,8 +82,7 @@ void main() {
           'active': true,
         },
         'course': 'btech',
-        'interests': ['Photography', 'Coding & Tech'],
-        'settings': {'privateProfile': true, 'showCollegeOnProfile': true},
+        'settings': {'privateProfile': true},
         'isFollowing': false,
         'followRequested': true,
         'stats': {'posts': 7, 'followers': 124, 'following': 89},
@@ -96,7 +95,6 @@ void main() {
     expect(profile.id, 'u-2');
     expect(profile.shownName, 'Meera Nair');
     expect(profile.isCampusRep, isTrue);
-    expect(profile.hasVerifiedCollege, isTrue);
     expect(profile.collegeName, 'IIT Campus');
     expect(profile.isPrivate, isTrue);
     expect(profile.isFollowing, isFalse);
@@ -108,34 +106,7 @@ void main() {
     expect(profile.stats?.following, 89);
   });
 
-  test('the college tag follows the affiliation\'s `active`, as the server sends it', () {
-    Map<String, Object?> body(Object? affiliation) => {
-          'id': 'u-1',
-          'username': 'me',
-          'name': 'Me',
-          'collegeId': 'col-1',
-          'collegeName': 'IIT Campus',
-          'campusAffiliation': affiliation,
-        };
-    Map<String, Object?> view({required bool active}) => {
-          'collegeId': 'col-1',
-          'collegeName': 'IIT Campus',
-          'logoUrl': null,
-          'email': 'a***@iit.ac.in',
-          'method': 'EMAIL_OTP',
-          'verifiedAt': '2026-11-01T10:00:00.000Z',
-          'active': active,
-        };
-    expect(UserProfile.fromJson(body(view(active: true))).hasVerifiedCollege, isTrue);
-    // Revoked, or its college closed: no tag, though collegeId is still set.
-    expect(UserProfile.fromJson(body(view(active: false))).hasVerifiedCollege, isFalse);
-    // No affiliation at all.
-    expect(UserProfile.fromJson(body(null)).hasVerifiedCollege, isFalse);
-    // Another user's profile has no affiliation field: collegeId decides.
-    expect(UserProfile.fromJson({...body(null)}..remove('campusAffiliation')).hasVerifiedCollege, isTrue);
-  });
-
-  test('the profile endpoint\'s college (a string, with collegeId) is the tag, as getCollegeName reads it', () {
+  test('the profile endpoint\'s college (a string, with collegeId) reads as getCollegeName reads it', () {
     // GET /api/users/:username (users.service.ts) sends this shape.
     final profile = UserProfile.fromJson({
       'id': 'u-2',
@@ -144,14 +115,11 @@ void main() {
       'collegeId': 'col-9',
     });
     expect(profile.collegeName, 'Test College');
-    expect(profile.hasAffiliationField, isFalse);
-    expect(profile.hasVerifiedCollege, isTrue);
     // getCollegeName's order: college.name, collegeName, college_name, college.
     expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college': {'name': 'A'}, 'collegeName': 'B'}).collegeName, 'A');
     expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college_name': 'C'}).collegeName, 'C');
-    // "College" is the web's placeholder, not a college; no college, no tag.
+    // "College" is the web's placeholder, not a college.
     expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college': 'College'}).collegeName, isNull);
-    expect(UserProfile.fromJson({'id': 'u', 'username': 'u', 'college': null, 'collegeId': null}).hasVerifiedCollege, isFalse);
   });
 
   test('UsersApi.getFollowers & getFollowing preserve tri-state isFollowing and query params', () async {

@@ -248,7 +248,6 @@ Map<String, Map<String, Object?>> _fixtureProfiles() => {
         'college': 'IIT Campus',
         'collegeId': 'col-1',
         'course': 'btech',
-        'interests': ['Coding & Tech', 'Photography', 'Coffee Brewing'],
         'cover': coverGradients.first.css,
         'stats': {'posts': 1, 'followers': 42, 'following': 18},
       },
@@ -384,7 +383,7 @@ Future<({ProviderContainer container, GoRouter router, _ProfileMockAdapter adapt
 }
 
 void main() {
-  testWidgets('Own ProfileScreen renders identity, chips, stats, posts, cover editor, and share sheet', (tester) async {
+  testWidgets('Own ProfileScreen renders identity, stats, posts, cover editor, and share sheet', (tester) async {
     final env = await _pumpProfileApp(tester);
     env.router.go('/profile');
     await tester.pumpAndSettle();
@@ -394,9 +393,8 @@ void main() {
     expect(find.text('Aarav Sharma'), findsWidgets);
     expect(find.text('@aarav'), findsWidgets);
     expect(find.text('Building campus apps & drinking filter coffee.'), findsOneWidget);
-    expect(find.text('IIT Campus'), findsOneWidget);
-    expect(find.text('B.Tech'), findsOneWidget);
-    expect(find.text('Coding & Tech'), findsOneWidget);
+    // College/course/interest chips were removed (2026-12-02).
+    expect(find.text('B.Tech'), findsNothing);
     expect(find.text('42'), findsOneWidget);
     expect(find.text('18'), findsOneWidget);
     expect(find.text('Edit Profile'), findsOneWidget);
@@ -588,27 +586,10 @@ void main() {
     expect(find.text('No follow requests'), findsOneWidget);
   });
 
-  testWidgets('ProfileScreen aligns overflowing tag rows flush at the same left edge and stretches cover on pull-to-refresh', (tester) async {
-    final profiles = _fixtureProfiles();
-    profiles['aarav'] = {
-      ...profiles['aarav']!,
-      'interests': [
-        'Diljit Dosanjh',
-        'Photography',
-        'Content Creation',
-        'A.R. Rahman',
-        'Writing',
-        'Coffee Brewing',
-      ],
-    };
-    final env = await _pumpProfileApp(tester, profiles: profiles);
+  testWidgets('ProfileScreen stretches cover on pull-to-refresh', (tester) async {
+    final env = await _pumpProfileApp(tester);
     env.router.go('/profile');
     await tester.pumpAndSettle();
-
-    // Both overflowing tag rows must align cleanly at the same left edge.
-    final row1FirstLeft = tester.getTopLeft(find.text('IIT Campus')).dx;
-    final row2FirstLeft = tester.getTopLeft(find.text('B.Tech')).dx;
-    expect((row1FirstLeft - row2FirstLeft).abs(), lessThan(2.0));
 
     // Pulling down stretches the cover (scale > 1.0) and shows the RefreshRing.
     final gesture = await tester.startGesture(const Offset(180, 260));

@@ -221,7 +221,6 @@ void main() {
                 'course': 'BTech',
                 'branch': 'CSE',
                 'passingYear': 2027,
-                'interests': ['Coffee', 'Design'],
               },
               'activity': 'coffee',
               'area': 'cafeteria',

@@ -74,13 +74,9 @@ class UserProfile {
     this.isCampusRep = false,
     this.collegeId,
     this.collegeName,
-    this.hasVerifiedCollege = false,
-    this.hasAffiliationField = false,
-    this.showCollegeOnProfile = true,
     this.course,
     this.branch,
     this.passingYear,
-    this.interests = const <String>[],
     this.isPrivate = false,
     this.isFollowing = false,
     this.followRequested = false,
@@ -101,28 +97,9 @@ class UserProfile {
 
     final collegeId = _nonEmpty(JsonReader.stringOrNull(map, 'collegeId')) ??
         _nonEmpty(JsonReader.stringOrNull(college ?? const {}, 'id'));
-    // The server's AffiliationView (campus-affiliation.util.ts) says whether it
-    // grants Campus with `active`; it has no status field. Another user's
-    // profile carries only `collegeId`, which exists while the affiliation does.
-    final hasAffiliationField = map.containsKey('campusAffiliation');
-    final hasVerifiedCollege = hasAffiliationField
-        ? JsonReader.boolOr(affiliation ?? const {}, 'active', false)
-        : collegeId != null;
-
-    final showCollege = settings != null && settings.containsKey('showCollegeOnProfile')
-        ? JsonReader.boolOr(settings, 'showCollegeOnProfile', true)
-        : true;
 
     final isPrivate = JsonReader.boolOr(map, 'isPrivate', false) ||
         JsonReader.boolOr(settings ?? const {}, 'privateProfile', false);
-
-    final rawInterests = map['interests'];
-    final interests = rawInterests is List
-        ? [
-            for (final item in rawInterests)
-              if (item is String && item.trim().isNotEmpty) item.trim(),
-          ]
-        : const <String>[];
 
     final hasStats = map['stats'] is Map ||
         map['followersCount'] is num ||
@@ -142,13 +119,9 @@ class UserProfile {
           JsonReader.boolOr(map, 'isCollegeRepresentative', false),
       collegeId: collegeId,
       collegeName: cleanCollegeName,
-      hasVerifiedCollege: hasVerifiedCollege,
-      hasAffiliationField: hasAffiliationField,
-      showCollegeOnProfile: showCollege,
       course: _nonEmpty(JsonReader.stringOrNull(map, 'course')),
       branch: _nonEmpty(JsonReader.stringOrNull(map, 'branch')),
       passingYear: JsonReader.intOrNull(map, 'passingYear'),
-      interests: List.unmodifiable(interests),
       isPrivate: isPrivate,
       isFollowing: JsonReader.boolOr(map, 'isFollowing', false),
       followRequested: JsonReader.boolOr(map, 'followRequested', false),
@@ -165,16 +138,9 @@ class UserProfile {
   final bool isCampusRep;
   final String? collegeId;
   final String? collegeName;
-  final bool hasVerifiedCollege;
-
-  /// Whether the payload carried `campusAffiliation` (the profile endpoint
-  /// does not; the session does). The web's own-profile merge needs to know.
-  final bool hasAffiliationField;
-  final bool showCollegeOnProfile;
   final String? course;
   final String? branch;
   final int? passingYear;
-  final List<String> interests;
   final bool isPrivate;
   final bool isFollowing;
   final bool followRequested;
@@ -201,13 +167,9 @@ class UserProfile {
     bool? isCampusRep,
     String? collegeId,
     String? collegeName,
-    bool? hasVerifiedCollege,
-    bool? hasAffiliationField,
-    bool? showCollegeOnProfile,
     String? course,
     String? branch,
     int? passingYear,
-    List<String>? interests,
     bool? isPrivate,
     bool? isFollowing,
     bool? followRequested,
@@ -223,13 +185,9 @@ class UserProfile {
         isCampusRep: isCampusRep ?? this.isCampusRep,
         collegeId: collegeId ?? this.collegeId,
         collegeName: collegeName ?? this.collegeName,
-        hasVerifiedCollege: hasVerifiedCollege ?? this.hasVerifiedCollege,
-        hasAffiliationField: hasAffiliationField ?? this.hasAffiliationField,
-        showCollegeOnProfile: showCollegeOnProfile ?? this.showCollegeOnProfile,
         course: course ?? this.course,
         branch: branch ?? this.branch,
         passingYear: passingYear ?? this.passingYear,
-        interests: interests ?? this.interests,
         isPrivate: isPrivate ?? this.isPrivate,
         isFollowing: isFollowing ?? this.isFollowing,
         followRequested: followRequested ?? this.followRequested,

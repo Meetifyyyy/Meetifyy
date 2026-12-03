@@ -9,22 +9,10 @@ import '../../../core/media/image_upload.dart';
 import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
-import '../../../shared/academics/academic_catalog.dart';
 import '../../../shared/social/follow_state.dart';
 import '../../../shared/social/profile_cache.dart';
 import '../../posts/posts.dart';
 import '../../../core/network/retry_hint.dart';
-
-/// Cached academic course catalog for resolving a profile's `course` id to a
-/// readable label (e.g. `"btech"` → `"B.Tech"`). Fails silently to empty.
-final profileAcademicCoursesProvider = FutureProvider<List<Course>>((ref) async {
-  try {
-    final raw = await ref.read(apiProvider).academics.catalog();
-    return Course.listFrom(raw);
-  } on Object {
-    return const <Course>[];
-  }
-});
 
 @immutable
 class ProfileViewState {

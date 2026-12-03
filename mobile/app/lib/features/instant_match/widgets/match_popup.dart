@@ -111,14 +111,6 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
     final isTimedOut = widget.status == InstantMatchStatus.timedOut;
     final isMatched = widget.status == InstantMatchStatus.matched;
 
-    final myInterests = <String>{
-      for (final i in me?.interests ?? const <String>[]) i.trim().toLowerCase(),
-    };
-    final sharedInterests = <String>[
-      for (final i in m.candidate.interests)
-        if (myInterests.contains(i.trim().toLowerCase())) i,
-    ].take(4).toList(growable: false);
-
     final subline = [
       if (m.candidate.course != null && m.candidate.course!.isNotEmpty)
         m.candidate.course!,
@@ -300,32 +292,6 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
                                     ],
                                   ),
                                 ),
-                                if (sharedInterests.isNotEmpty) ...[
-                                  const SizedBox(height: 14),
-                                  Text(
-                                    'You both like',
-                                    style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w700, color: colors.textMuted),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      for (var i = 0; i < sharedInterests.length; i++)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                          decoration: BoxDecoration(
-                                            color: CampusPalette.cycle(i),
-                                            borderRadius: BorderRadius.circular(999),
-                                          ),
-                                          child: Text(
-                                            sharedInterests[i],
-                                            style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w700, color: CampusPalette.ink),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
                                 const SizedBox(height: 18),
                                 if (isTimedOut)
                                   const _StatusPill(text: "Time's up - syncing…")

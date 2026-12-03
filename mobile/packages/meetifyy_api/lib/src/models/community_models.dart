@@ -332,15 +332,6 @@ class CommunityDetail {
     return List.unmodifiable([for (final m in raw) CommunityMember.fromJson(m)]);
   }
 
-  List<String> get interests {
-    final raw = json['interests'];
-    if (raw is! List) return const <String>[];
-    return List.unmodifiable([
-      for (final item in raw)
-        if (item is String && item.trim().isNotEmpty) item.trim(),
-    ]);
-  }
-
   List<String> get rules {
     final raw = json['rules'] ?? json['goals'];
     if (raw is! List) return const <String>[];

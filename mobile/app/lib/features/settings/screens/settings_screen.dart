@@ -25,7 +25,6 @@ import '../panels/devices_panel.dart';
 import '../panels/edit_profile_panel.dart';
 import '../panels/email_panel.dart';
 import '../panels/help_panel.dart';
-import '../panels/interests_panel.dart';
 import '../panels/notifications_panel.dart';
 import '../panels/verification_panel.dart';
 import '../panels/visibility_panel.dart';
@@ -278,24 +277,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                   ),
-                  // Body (InterestsPanel owns its own scroll area + pinned save bar)
+                  // Body
                   Expanded(
-                    child: _activePanel == 'interests'
-                        ? InterestsPanel(
-                            bottomInset: bottomInset,
-                            onDirtyChanged: (v) {
-                              if (_dirty != v) setState(() => _dirty = v);
-                            },
-                          )
-                        : SingleChildScrollView(
-                            padding: EdgeInsets.fromLTRB(
-                              0,
-                              10,
-                              0,
-                              effectiveBottom + 32,
-                            ),
-                            child: _buildBody(),
-                          ),
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        10,
+                        0,
+                        effectiveBottom + 32,
+                      ),
+                      child: _buildBody(),
+                    ),
                   ),
                 ],
               ),

@@ -49,7 +49,6 @@ class MatchCandidate {
     this.course,
     this.branch,
     this.passingYear,
-    this.interests = const <String>[],
     this.bio,
   });
 
@@ -67,10 +66,6 @@ class MatchCandidate {
       course: JsonReader.stringOrNull(json, 'course'),
       branch: JsonReader.stringOrNull(json, 'branch'),
       passingYear: JsonReader.intOrNull(json, 'passingYear'),
-      interests: [
-        for (final item in JsonReader.listOrEmpty(json['interests']))
-          if (item is String && item.trim().isNotEmpty) item.trim(),
-      ],
       bio: JsonReader.stringOrNull(json, 'bio'),
     );
   }
@@ -82,7 +77,6 @@ class MatchCandidate {
   final String? course;
   final String? branch;
   final int? passingYear;
-  final List<String> interests;
   final String? bio;
 
   String get firstName {

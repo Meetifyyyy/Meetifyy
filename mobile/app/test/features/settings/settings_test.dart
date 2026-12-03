@@ -191,7 +191,6 @@ CurrentUser _sampleUser({
   bool needsGender = false,
   bool needsPersonalEmail = false,
   String verificationStatus = 'UNVERIFIED',
-  List<String> interests = const ['Reading'],
 }) =>
     CurrentUser.fromJson({
       'id': 'u-1',
@@ -204,7 +203,6 @@ CurrentUser _sampleUser({
       'course': 'btech',
       'branch': 'cse',
       'passingYear': 2027,
-      'interests': interests,
       'verificationStatus': verificationStatus,
       'profileCompletion': {
         'needsGender': needsGender,
@@ -216,7 +214,6 @@ CurrentUser _sampleUser({
         'privateProfile': false,
         'showOnlineStatus': true,
         'readReceipts': true,
-        'showCollegeOnProfile': true,
       },
     });
 
@@ -346,7 +343,6 @@ _RouteAdapter _defaultAdapter({
             'privateProfile': false,
             'showOnlineStatus': true,
             'readReceipts': true,
-            'showCollegeOnProfile': true,
           });
         case 'PATCH /api/users/me/settings':
           final body = Map<String, Object?>.from(opts.data as Map);
@@ -357,7 +353,6 @@ _RouteAdapter _defaultAdapter({
             'privateProfile': body['privateProfile'] ?? false,
             'showOnlineStatus': body['showOnlineStatus'] ?? true,
             'readReceipts': body['readReceipts'] ?? true,
-            'showCollegeOnProfile': body['showCollegeOnProfile'] ?? true,
           });
         case 'PATCH /api/users/me':
           final patch = Map<String, Object?>.from(opts.data as Map);
@@ -428,7 +423,7 @@ void main() {
       );
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Account'), findsOneWidget);
-      expect(find.text('Interests & Topics'), findsOneWidget);
+      expect(find.text('Interests & Topics'), findsNothing);
       expect(find.text('Privacy & Security'), findsOneWidget);
       expect(find.text('Visibility'), findsOneWidget);
       expect(find.text('Notifications'), findsOneWidget);
