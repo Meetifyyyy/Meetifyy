@@ -738,6 +738,15 @@ export function createTransport({
   const DEFAULT_TIMEOUT_MS = 30_000;
   const UPLOAD_TIMEOUT_MS = 5 * 60_000; // large media needs a far longer window
 
+  /** A 401 for a session the server has ended, not for a wrong password or token. */
+  async function isSessionEnded(res) {
+    try {
+      return (await res.clone().json())?.code === 'SESSION_ENDED';
+    } catch {
+      return false;
+    }
+  }
+
   async function _doFetch(cleanUrl, options, isRetry = false) {
     const isUpload = typeof FormData !== 'undefined' && options?.body instanceof FormData;
     const timeoutMs = options?.timeoutMs ?? (isUpload ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
@@ -811,7 +820,15 @@ export function createTransport({
       return _doFetch(cleanUrl, { ...options, headers }, isRetry);
     }
 
-    if (res.status === 401 && !isRetry && !options.publicPath && !options.explicitCredential) {
+    // The login was renewed and the server still says the session is over. Asked
+    // once more before it is believed: another tab renewing at the same moment
+    // ends the session this replay was sent with, and that is not a sign-out.
+    const countsForSession = res.status === 401 && !options.publicPath && !options.explicitCredential;
+    const endedAfterRenewal = countsForSession && Boolean(isRetry) && (await isSessionEnded(res));
+    if (endedAfterRenewal && isRetry === 2) {
+      clearLocalAuthState();
+      hooks.onUnauthorized?.();
+    } else if (countsForSession && (!isRetry || endedAfterRenewal)) {
       // The access cookie is short-lived by design, so a 401 here is the ordinary
       // end of its life far more often than it is a dead session. Ask the server
       // to rotate — it holds the refresh token — and replay the request once.
@@ -871,7 +888,7 @@ export function createTransport({
           }
         }
 
-        return _doFetch(cleanUrl, { ...options, headers: retryHeaders }, true);
+        return _doFetch(cleanUrl, { ...options, headers: retryHeaders }, isRetry ? 2 : true);
       }
 
       /**

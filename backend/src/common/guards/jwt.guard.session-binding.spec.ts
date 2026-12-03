@@ -1,6 +1,6 @@
 import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { JwtGuard } from './jwt.guard';
+import { JwtGuard, SESSION_ENDED_CODE } from './jwt.guard';
 import { stub } from '../testing/stub';
 import {
   buildSessionGuard,
@@ -140,7 +140,7 @@ describe('JwtGuard — session binding', () => {
   it('refuses a revoked session', async () => {
     await expect(
       attempt({ mf_access: 'tok', mf_sid: 'revoked-own' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toMatchObject({ response: { code: SESSION_ENDED_CODE } });
   });
 
   it('refuses an expired session', async () => {
@@ -165,7 +165,13 @@ describe('JwtGuard — session binding', () => {
 
     await expect(
       failing.canActivate(context({ mf_access: 'tok', mf_sid: 'live-own' })),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toMatchObject({
+      // Refused, but never told to sign out: the session may be fine.
+      response: expect.not.objectContaining({
+        code: SESSION_ENDED_CODE,
+      }) as unknown,
+      status: 401,
+    });
   });
 
   describe('CSRF, for cookie mutations only', () => {

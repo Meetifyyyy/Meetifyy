@@ -78,7 +78,7 @@ class RefreshCoordinator {
     // Never rotate where a kill could lose the new pair (backgrounded app).
     await _beforeRotate?.call();
     final stored = await _credentials.read();
-    if (stored == null) return _expire();
+    if (stored == null) return expire();
 
     final Response<Object?> response;
     try {
@@ -96,7 +96,7 @@ class RefreshCoordinator {
     }
 
     final status = response.statusCode ?? 0;
-    if (status == 401) return _expire();
+    if (status == 401) return expire();
     if (status < 200 || status >= 300) return RefreshOutcome.unavailable;
 
     final body = JsonReader.mapOrNull(response.data);
@@ -109,7 +109,8 @@ class RefreshCoordinator {
     return RefreshOutcome.renewed;
   }
 
-  Future<RefreshOutcome> _expire() async {
+  /// Ends the session here: credentials cleared, the app told to sign out.
+  Future<RefreshOutcome> expire() async {
     _bootProfile = null;
     await _credentials.clear();
     _onExpired?.call();

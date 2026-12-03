@@ -185,4 +185,26 @@ describe('an expired access cookie', () => {
     expect(localStorage.getItem('currentUser')).toBeNull();
     window.removeEventListener('auth:unauthorized', unauthorized);
   });
+
+  it.each([
+    ['signs out when the session is still over after renewing', 'SESSION_ENDED', 2, true],
+    ['stays signed in for any other 401, like a wrong password', 'WRONG_PASSWORD', 1, false],
+  ])('%s', async (_name, code, renewals, signedOut) => {
+    const unauthorized = vi.fn();
+    window.addEventListener('auth:unauthorized', unauthorized);
+    localStorage.setItem('loggedIn', 'true');
+    let renewed = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url.endsWith('/api/auth/session/refresh')) { renewed += 1; return reply({ body: '{"csrfToken":"t"}' }); }
+      const res = reply({ status: 401, body: JSON.stringify({ code }) });
+      return { ...res, clone: () => res };
+    }));
+
+    await expect(mod.apiClient.get('/api/posts/feed')).rejects.toMatchObject({ status: 401 });
+
+    expect(renewed).toBe(renewals);
+    expect(unauthorized).toHaveBeenCalledTimes(signedOut ? 1 : 0);
+    expect(localStorage.getItem('loggedIn')).toBe(signedOut ? null : 'true');
+    window.removeEventListener('auth:unauthorized', unauthorized);
+  });
 });

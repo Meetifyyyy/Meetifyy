@@ -72,6 +72,9 @@ export const LEGAL_ACK_ERROR_CODE = LEGAL_ACKNOWLEDGEMENT_REQUIRED_CODE;
  * validation runs at most once per token per window and steady-state latency
  * stays effectively zero.
  */
+/** On a 401: the session itself is over, whatever token came with it. */
+export const SESSION_ENDED_CODE = 'SESSION_ENDED';
+
 @Injectable()
 export class JwtGuard implements CanActivate {
   private readonly logger = new Logger(JwtGuard.name);
@@ -670,7 +673,15 @@ export class JwtGuard implements CanActivate {
       // and be served the victim's data, because identity came from the JWT and
       // liveness from an unrelated row.
       if (!session || !session.active || session.userId !== userPayload.id) {
-        throw new UnauthorizedException('Session has been signed out');
+        throw new UnauthorizedException({
+          message: 'Session has been signed out',
+          error: 'Unauthorized',
+          statusCode: 401,
+          // Tells clients to sign out instead of showing an error. Only for a
+          // session that was found ended: `null` is a lookup that failed, and a
+          // database hiccup must never sign everyone out.
+          ...(session ? { code: SESSION_ENDED_CODE } : {}),
+        });
       }
     }
 

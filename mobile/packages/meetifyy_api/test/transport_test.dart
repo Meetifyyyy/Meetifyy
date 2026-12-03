@@ -152,6 +152,19 @@ void main() {
     expect(adapter.to('/api/users/me'), hasLength(1), reason: 'no retry after an expired refresh');
   });
 
+  test('a session still refused after a renewal signs out; any other 401 does not', () async {
+    var code = 'SESSION_ENDED';
+    adapter.handler = (o) => o.path == '/api/auth/session/refresh'
+        ? jsonResponse(200, sessionBody('a2', 'r2'))
+        : jsonResponse(401, {'message': 'no', 'code': code});
+    code = 'WRONG_PASSWORD';
+    await expectLater(getMe(), throwsA(isA<HttpFailure>()));
+    expect(credentials.tokens, isNotNull);
+    code = 'SESSION_ENDED';
+    await expectLater(getMe(), throwsA(isA<HttpFailure>()));
+    expect(credentials.tokens, isNull);
+  });
+
   test('an unreachable refresh keeps the session (offline is not signed out)', () async {
     adapter.handler = (o) {
       if (o.path == '/api/auth/session/refresh') throw const SocketException('offline');

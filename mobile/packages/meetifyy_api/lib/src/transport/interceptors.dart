@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../api_config.dart';
 import 'api_failure.dart';
 import 'idempotency_key.dart';
+import 'json_reader.dart';
 import 'refresh_coordinator.dart';
 import 'request_flags.dart';
 import 'session_credentials.dart';
@@ -58,6 +59,7 @@ class IdempotencyInterceptor extends Interceptor {
 ///   session for that call and is never refreshed.
 /// - An access token about to expire (< 30 s) is refreshed before sending, so
 ///   a known-dead token never makes a round trip.
+/// - A session the server has ended (`SESSION_ENDED` after a renewal) signs out.
 /// - A 401 refreshes once (single flight) and retries the request once with
 ///   the renewed token and session id. If another request already renewed the
 ///   token, the retry goes out without rotating again.
@@ -124,6 +126,16 @@ class AuthInterceptor extends Interceptor {
     try {
       handler.resolve(await _dio.fetch<Object?>(options));
     } on DioException catch (retryError) {
+      // Renewed, and still refused: the session is over. Sign out instead of
+      // leaving every screen with an error. Only while it is still the login
+      // that was refused, never one signed in since.
+      final response = retryError.response;
+      if (response?.statusCode == 401 &&
+          JsonReader.mapOrNull(response?.data)?['code'] == 'SESSION_ENDED' &&
+          retryError.requestOptions.headers['Authorization'] ==
+              'Bearer ${(await _credentials.read())?.accessToken}') {
+        await _refresh.expire();
+      }
       handler.next(retryError);
     }
   }
