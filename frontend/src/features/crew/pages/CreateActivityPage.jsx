@@ -926,9 +926,9 @@ export default function CreateActivityPage() {
     if (isSameDay) {
       return `${formatMonthDay(startD)} • ${startTimeStr} – ${endTimeStr}`;
     } else if (isSameYear) {
-      return `${formatMonthDay(startD)} • ${startTimeStr} → ${formatMonthDay(endD)} • ${endTimeStr}`;
+      return `${formatMonthDay(startD)} • ${startTimeStr} - ${formatMonthDay(endD)} • ${endTimeStr}`;
     } else {
-      return `${formatFullDate(startD)} • ${startTimeStr} → ${formatFullDate(endD)} • ${endTimeStr}`;
+      return `${formatFullDate(startD)} • ${startTimeStr} - ${formatFullDate(endD)} • ${endTimeStr}`;
     }
   };
 

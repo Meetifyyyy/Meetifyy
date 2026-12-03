@@ -33,6 +33,8 @@
  * earlier one is still pending, as WhatsApp's clock icon does.
  */
 
+import { sendFailureReason } from './sendFailure';
+
 export const OUTBOX_MAX_ATTEMPTS = 8;
 export const OUTBOX_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** Failed entries are kept for tap-to-retry, but not forever. */
@@ -246,7 +248,7 @@ export function createOutbox({
       // Kept, marked failed, so tap-to-retry can send exactly this again.
       untrack(entry);
       soft.delete(entry.clientId);
-      const kept = await store.put({ ...entry, attempts, failed: true, failedAt: now() }, generation);
+      const kept = await store.put({ ...entry, attempts, failed: true, failedAt: now(), failReason: sendFailureReason(detail) }, generation);
       // Not stored as failed: left as it was it would be sent again by itself,
       // behind a "Not sent" the person can see. The screen's retry rebuilds
       // a send from the bubble when there is no entry.
@@ -454,7 +456,7 @@ export function createOutbox({
       // sign-out cannot write the previous account's entry back.
       soft.delete(clientId);
       const stored = await store.put(
-        { ...entry, failed: false, failedAt: undefined, attempts: 0, nextAttemptAt: 0 },
+        { ...entry, failed: false, failedAt: undefined, failReason: undefined, attempts: 0, nextAttemptAt: 0 },
         generation,
       );
       if (generation !== getGeneration()) return false;

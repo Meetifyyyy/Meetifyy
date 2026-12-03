@@ -20,6 +20,10 @@ import { refreshUnreadSummary } from '@features/messages/shared/utils/unreadSumm
 /** How many conversations the inbox loads. */
 export const CONVERSATION_LIST_PAGE = 50;
 
+/** Whether the inbox may hold more than the loaded list (requests are extra). */
+export const isFullInboxPage = (list) =>
+  (list || []).filter((c) => !c?.isRequest).length >= CONVERSATION_LIST_PAGE;
+
 export const MESSAGE_KEYS = {
   conversations: ['conversations'],
   history: (convId) => ['messages', convId],

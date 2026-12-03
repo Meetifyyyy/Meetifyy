@@ -1319,6 +1319,69 @@ button .spinner,
   isolation: auto !important;
 }
 
+/* The chat list sliding between the inbox and Requests (slideList.js), with the
+   page slide's own curve. The rest of the page is not captured and stays live. */
+html[data-list-slide] {
+  view-transition-name: none;
+}
+
+html[data-list-slide] [data-slide-list] {
+  view-transition-name: list-slide;
+  background: var(--color-bg-white);
+}
+
+@media (max-width: 768px) {
+  html[data-list-slide] [data-slide-list] {
+    background: var(--color-surface-screen);
+  }
+
+  html[data-list-slide]::view-transition-group(list-slide) {
+    border-radius: 0;
+  }
+}
+
+::view-transition-group(list-slide) {
+  overflow: clip;
+  border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+  animation: none;
+}
+
+::view-transition-old(list-slide),
+::view-transition-new(list-slide) {
+  mix-blend-mode: normal;
+  animation: 360ms cubic-bezier(0.3, 0.6, 0.2, 1) both;
+}
+
+html[data-list-slide='open']::view-transition-new(list-slide) {
+  z-index: 1;
+  animation-name: listSlideOver;
+}
+
+html[data-list-slide='open']::view-transition-old(list-slide) {
+  animation-name: listSlideUnder;
+}
+
+html[data-list-slide='close']::view-transition-old(list-slide) {
+  z-index: 1;
+  animation-name: listSlideOver;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(0.8, 0, 0.7, 0.4);
+}
+
+html[data-list-slide='close']::view-transition-new(list-slide) {
+  animation-name: listSlideUnder;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(0.8, 0, 0.7, 0.4);
+}
+
+@keyframes listSlideOver {
+  from { transform: translateX(100%); }
+}
+
+@keyframes listSlideUnder {
+  to { transform: translateX(-30%); }
+}
+
 /* Disable element-level CSS transitions during View Transition to prevent double fading/flashing.
    Added inside the transition's update callback, together with the theme, so it
    costs no restyle of its own (themeTransition.js). */
@@ -1509,43 +1572,88 @@ em-emoji-picker {
   box-shadow: none;
 }
 
+/* The brand glass of GlassPill's primary tone, as the app draws it, with no
+   shadow under it. */
 .action-btn--primary {
-  background: var(--color-primary);
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.28);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full, 9999px);
+  background:
+    linear-gradient(180deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.15) 18%,
+      rgba(255, 255, 255, 0.08) 36%,
+      rgba(255, 255, 255, 0.03) 52%,
+      rgba(255, 255, 255, 0) 64%,
+      rgba(0, 0, 0, 0.05) 100%) padding-box,
+    linear-gradient(135deg, var(--color-primary), var(--color-secondary)) border-box;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.22),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.1);
 }
 
 .action-btn--primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-  box-shadow: 0 6px 18px rgba(var(--color-primary-rgb), 0.36);
+  filter: brightness(1.06);
 }
 
 .action-btn--danger {
-  background: var(--action-danger-bg);
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(var(--action-danger-rgb), 0.26);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.15) 18%,
+      rgba(255, 255, 255, 0.08) 36%,
+      rgba(255, 255, 255, 0.03) 52%,
+      rgba(255, 255, 255, 0) 64%,
+      rgba(0, 0, 0, 0.05) 100%) padding-box,
+    linear-gradient(135deg, var(--action-danger-bg), var(--action-danger-bg-hover)) border-box;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.22),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.1);
 }
 
 .action-btn--danger:hover:not(:disabled) {
-  background: var(--action-danger-bg-hover);
-  box-shadow: 0 6px 18px rgba(var(--action-danger-rgb), 0.34);
+  filter: brightness(1.06);
 }
 
 .action-btn--danger:focus-visible {
   outline-color: var(--action-danger-bg);
 }
 
+/* GlassPill's neutral glass. */
 .action-btn--secondary {
-  background: var(--action-secondary-bg);
   color: var(--color-text-main);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 38%),
+    #ffffff;
+  border: 1px solid rgba(41, 37, 36, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    inset 0 0 10px rgba(41, 37, 36, 0.06),
+    inset 0 -1px 0 rgba(41, 37, 36, 0.05),
+    0 1px 3px rgba(41, 37, 36, 0.06);
+}
+
+[data-theme='dark'] .action-btn--secondary {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
+    var(--color-bg-alt);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 12px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 
 .action-btn--secondary:hover:not(:disabled) {
-  background: var(--action-secondary-bg-hover);
+  filter: brightness(0.97);
 }
 
-.action-btn--secondary:active:not(:disabled) {
-  background: var(--action-secondary-bg-active);
+[data-theme='dark'] .action-btn--secondary:hover:not(:disabled) {
+  filter: brightness(1.15);
 }
 
 /* ============================================================================

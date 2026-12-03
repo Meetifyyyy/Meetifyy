@@ -37,7 +37,7 @@ import ShareTargets from '@shared/components/share/ShareTargets';
 import styles from '@shared/components/share/ShareSheet.module.css';
 import { useAuth } from '@shared/context/AuthContext';
 import { useDebounce } from '@shared/hooks/useDebounce';
-import { selectableUsers } from '@shared/lib/conversationTargets';
+import { isClosedTo, selectableUsers } from '@shared/lib/conversationTargets';
 import { publicOrigin } from '@shared/utils/publicOrigin';
 import { newForwardOperationId } from '@features/messages/shared/utils/forwardDelivery';
 import { GROUP_FULL, GROUP_FULL_MESSAGE } from '@features/messages/shared/utils/groupMembership';
@@ -170,9 +170,11 @@ export default function InviteModal({ isOpen, onClose, group }) {
     () =>
       // `selectableUsers` drops deleted accounts a cached response may still hold.
       selectableUsers(people.data || []).filter(
-        (u) => String(u.id) !== String(currentUser?.id) && !memberIds.has(String(u.id)),
+        (u) => String(u.id) !== String(currentUser?.id) && !memberIds.has(String(u.id))
+          // Only a search shows someone who cannot be invited.
+          && (term || !isClosedTo(u, 'group')),
       ),
-    [people.data, currentUser?.id, memberIds],
+    [people.data, currentUser?.id, memberIds, term],
   );
 
   const sendOne = useCallback(
@@ -311,16 +313,17 @@ export default function InviteModal({ isOpen, onClose, group }) {
           <div className={styles.grid} role="listbox" aria-multiselectable="true" aria-label="Invite">
             {recipients.map((user) => {
               const picked = selected.includes(user.id);
-              const state = STATE_LABEL[status[user.id]];
+              const closed = isClosedTo(user, 'group');
+              const state = closed ? 'Unavailable' : STATE_LABEL[status[user.id]];
               return (
                 <button
                   key={user.id}
                   type="button"
                   role="option"
                   aria-selected={picked}
-                  className={`${styles.person} ${picked ? styles.picked : ''}`}
+                  className={`${styles.person} ${picked ? styles.picked : ''} ${closed ? styles.personDisabled : ''}`}
                   onClick={() => toggle(user.id)}
-                  disabled={busy || Boolean(stopped)}
+                  disabled={closed || busy || Boolean(stopped)}
                 >
                   <span className={`${styles.avatarWrap} ${isGroupTarget(user) ? styles.avatarWrapGroup : ''}`}>
                     <ShareModalAvatar conv={user} size="60px" />

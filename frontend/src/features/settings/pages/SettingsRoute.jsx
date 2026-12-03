@@ -28,7 +28,7 @@ import {
   User, GraduationCap, Shield, Bell, HelpCircle, LogOut,
   ChevronRight, ChevronDown, Check, Ban,
   LockKeyhole, Cookie, Eye, Devices, Mail, Smartphone,
-  ChevronLeft,
+  ChevronLeft, MessageCircle,
 } from '@shared/components/icons';
 import wordmark from '@assets/images/meetifyy_wordmark.svg';
 import PasswordToggle, { usePasswordVisibility } from '@shared/components/forms/PasswordToggle';
@@ -41,6 +41,7 @@ import SettingsEmailPanel from '../panels/SettingsEmailPanel';
 import { GENDER_OPTIONS } from '@shared/constants/gender';
 import SettingsHelpPanel from '../panels/SettingsHelpPanel';
 import DevicesPanel from '../panels/DevicesPanel';
+import ContactSettingsPanel from '../panels/ContactSettingsPanel';
 import PushNotificationsSettings from '../panels/PushNotificationsSettings';
 import { IS_DEV_BUILD, IS_MOBILE_BUILD } from '@config';
 import { useCookieConsent } from '@shared/context/CookieConsentContext';
@@ -96,6 +97,7 @@ export const SETTINGS_TREE = [
     label: 'Privacy & Security',
     icon: LockKeyhole,
     items: [
+      { panel: 'contact', label: 'Who can contact me', icon: MessageCircle },
       { panel: 'blocked-contacts', label: 'Blocked Contacts', icon: Ban },
       { panel: 'security', label: 'Change Password', icon: Lock },
       // Where a signed-in device is ended. Sits beside Change Password because
@@ -315,11 +317,12 @@ function runWhenOverlaysSettled(fn, tries = 40) {
   setTimeout(() => runWhenOverlaysSettled(fn, tries - 1), 25);
 }
 
-function CustomSelect({ value, onChange, options = [], disabled, placeholder, searchable, placement = 'bottom', id }) {
+function CustomSelect({ value, onChange, options = [], disabled, placeholder, searchable, placement = 'bottom', id, labelledBy, describedBy, plain }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const containerRef = useRef(null);
   const menuRef = useRef(null);
+  const buttonRef = useRef(null);
   const [menuBox, setMenuBox] = useState(null);
   // Whether the menu's own search box takes focus (see @shared/utils/textFocus),
   // and a pending open waiting for the keyboard to finish closing.
@@ -382,11 +385,38 @@ function CustomSelect({ value, onChange, options = [], disabled, placeholder, se
       if (e.key === 'Escape') {
         setIsOpen(false);
         setSearchQuery('');
+        if (menuRef.current?.contains(document.activeElement)) buttonRef.current?.focus();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen]);
+
+  // The menu is portalled to the end of the page, out of Tab's reach: focus is
+  // taken to the current choice, and the arrows move between the options. A
+  // searchable menu keeps its own search box first.
+  const placed = isOpen && Boolean(menuBox);
+  useEffect(() => {
+    if (!placed || searchable) return;
+    const menu = menuRef.current;
+    (menu?.querySelector('[aria-selected="true"]') || menu?.querySelector('[role="option"]'))
+      ?.focus({ preventScroll: true });
+  }, [placed, searchable]);
+
+  const onMenuKeyDown = (e) => {
+    if (e.key === 'Tab' && !searchable) {
+      // Continue from the field, not from the end of the page.
+      buttonRef.current?.focus();
+      setIsOpen(false);
+      return;
+    }
+    const all = [...(menuRef.current?.querySelectorAll('[role="option"]') || [])];
+    const at = all.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to === undefined || (at < 0 && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    all[Math.max(0, Math.min(to, all.length - 1))]?.focus();
+  };
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -413,9 +443,12 @@ function CustomSelect({ value, onChange, options = [], disabled, placeholder, se
   }, [options, searchQuery, searchable]);
 
   return (
-    <div className={`${styles.customSelectContainer} ${disabled ? styles.disabledSelect : ''} ${isOpen ? styles.customSelectOpen : ''}`} ref={containerRef}>
+    <div className={`${styles.customSelectContainer} ${disabled ? styles.disabledSelect : ''} ${isOpen ? styles.customSelectOpen : ''} ${plain ? styles.selectPlain : ''}`} ref={containerRef}>
       <button 
         id={id}
+        ref={buttonRef}
+        aria-labelledby={labelledBy ? `${labelledBy} ${id}` : undefined}
+        aria-describedby={describedBy}
         type="button"
         className={`${styles.selectButton} ${isOpen ? styles.selectButtonActive : ''}`} 
         onClick={() => {
@@ -453,8 +486,10 @@ function CustomSelect({ value, onChange, options = [], disabled, placeholder, se
       {isOpen && menuBox && createPortal(
         <div
           ref={menuRef}
-          className={`${styles.selectDropdown} ${styles.selectPortal} ${menuBox.up ? styles.selectDropdownTop : ''}`}
+          className={`${styles.selectDropdown} ${styles.selectPortal} ${menuBox.up ? styles.selectDropdownTop : ''} ${plain ? styles.selectPlainMenu : ''}`}
           role="listbox"
+          aria-labelledby={labelledBy}
+          onKeyDown={onMenuKeyDown}
           style={{
             left: menuBox.left,
             width: menuBox.width,
@@ -489,6 +524,7 @@ function CustomSelect({ value, onChange, options = [], disabled, placeholder, se
                     onChange(opt.value);
                     setIsOpen(false);
                     setSearchQuery('');
+                    buttonRef.current?.focus({ preventScroll: true });
                   }}
                 >
                   <span className={styles.selectOptionLabel}>{opt.label}</span>
@@ -946,6 +982,7 @@ export default function SettingsRoute() {
     security: 'Change Password',
     privacy: 'Visibility Settings',
     notifications: 'Notifications',
+    contact: 'Who can contact me',
     'blocked-contacts': 'Blocked Contacts',
     devices: 'Devices',
     verification: 'Account Verification',
@@ -1501,6 +1538,7 @@ export default function SettingsRoute() {
   // Self-contained: it owns its own fetching and needs nothing from the
   // settings form state around it.
   const blockedContactsPanel = <BlockedContacts />;
+  const contactPanel = <ContactSettingsPanel Select={CustomSelect} />;
   const verificationPanel = <SettingsVerificationPanel />;
   const emailPanel = <SettingsEmailPanel />;
   const helpPanel = <SettingsHelpPanel />;
@@ -1596,6 +1634,7 @@ export default function SettingsRoute() {
             {activePanel === 'security' && securityPanel}
             {activePanel === 'privacy' && privacyPanel}
             {activePanel === 'notifications' && notificationsPanel}
+            {activePanel === 'contact' && contactPanel}
             {activePanel === 'blocked-contacts' && blockedContactsPanel}
             {activePanel === 'verification' && verificationPanel}
             {activePanel === 'devices' && devicesPanel}
@@ -1611,6 +1650,7 @@ export default function SettingsRoute() {
         </div>
       ) : (
         <>
+          {activePanel === 'contact' && contactPanel}
           {!activePanel && !activeCategory && listPanel}
           {!activePanel && activeCategory && categoryPanel(activeCategory)}
           {activePanel === 'profile' && profilePanel}

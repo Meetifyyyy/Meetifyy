@@ -20,6 +20,7 @@ import { activitiesApi } from '@shared/api/apiClient';
 import ShareModalAvatar, { isGroupTarget } from '@shared/components/avatar/ShareModalAvatar';
 import DragSheet, { useDragSheet } from '@shared/components/DragSheet/DragSheet';
 import { Check } from '@shared/components/icons';
+import { isClosedTo } from '@shared/lib/conversationTargets';
 import { useInvitablePeople } from '@shared/hooks/useInvitablePeople';
 import styles from '../share/ShareSheet.module.css';
 
@@ -144,9 +145,12 @@ function InviteBody({ activityId, onSendInvites, sending, setSending }) {
       </label>
 
       <div className={styles.grid} role="listbox" aria-multiselectable="true" aria-label="Invite">
-        {people.people.map((user) => {
+        {/* Only a search shows someone who cannot be invited. */}
+        {people.people.filter((user) => term || !isClosedTo(user, 'activity')).map((user) => {
           const isPicked = picked.includes(user.id);
-          const blocked = isUnavailable(user.id);
+          const label = UNAVAILABLE_LABEL[statusOf(user.id)]
+            || (isClosedTo(user, 'activity') ? 'Unavailable' : null);
+          const blocked = Boolean(label);
           return (
             <button
               key={user.id}
@@ -166,7 +170,7 @@ function InviteBody({ activityId, onSendInvites, sending, setSending }) {
                 )}
               </span>
               <span className={styles.personName}>{user.displayName || user.username}</span>
-              {blocked && <span className={styles.personState}>{UNAVAILABLE_LABEL[statusOf(user.id)]}</span>}
+              {blocked && <span className={styles.personState}>{label}</span>}
             </button>
           );
         })}

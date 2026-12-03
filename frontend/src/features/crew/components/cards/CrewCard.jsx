@@ -50,7 +50,7 @@ function formatDateTime(activity) {
     if (startDateFormatted === endDateFormatted) {
       return `${startDateFormatted} • ${startTimeStr} – ${endTimeStr}`;
     } else {
-      return `${startDateFormatted} • ${startTimeStr} → ${endDateFormatted} • ${endTimeStr}`;
+      return `${startDateFormatted} • ${startTimeStr} - ${endDateFormatted} • ${endTimeStr}`;
     }
   }
 

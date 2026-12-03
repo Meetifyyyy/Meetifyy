@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import { slideList } from '../../shared/utils/slideList';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { usePageTransition } from '@shared/hooks/usePageTransition';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,7 +16,7 @@ import { prefetchChatHistory, routeIdOf } from '../../shared/utils/prefetchHisto
 import { generateConversationUrl, correctConversationUrl, parseConversationRoute } from '@shared/utils/conversationUrl';
 import { showToast } from '@shared/utils/toast';
 import { useSmartBack } from '@shared/hooks/useSmartBack';
-import { MessageSquarePlus, Search } from '@shared/components/icons';
+import { ChevronLeft, ChevronRight, Inbox, MessageSquarePlus, Search } from '@shared/components/icons';
 
 import DMItem from '../../direct-messages/components/sidebar/DMItem';
 import GroupItem from '../../group-chats/components/sidebar/GroupItem';
@@ -39,6 +40,7 @@ import { useOnlineStatus } from '@shared/lib/networkStatus';
 
 import styles from './MessagesLayout.module.css';
 import sidebarStyles from '../../shared/components/sidebar/ConversationList.module.css';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill/GlassPill';
 import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
 
 // One canonical prefix for every conversation URL. /inbox/* still resolves —
@@ -67,7 +69,7 @@ export default function MessagesLayout() {
   const online = useOnlineStatus();
   const {
     reactToMessage, clearChat, toggleBlockUser, createGroupConversation,
-    toggleMuteConversation, deleteConversation,
+    toggleMuteConversation, deleteConversation, acceptRequest,
   } = useMessageActions();
   const { leaveGroup, endGroup, togglePinConversation } = useGroupActions();
 
@@ -217,6 +219,7 @@ export default function MessagesLayout() {
 
   const [searchVal, setSearchVal] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [showRequests, setShowRequests] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
 
   const {
@@ -396,8 +399,19 @@ export default function MessagesLayout() {
     return sendMessageOptimistically(convId, text, replyTo, mentions, mediaUrl, mediaType, explicitLinkPreview, explicitInviteData, options);
   };
 
+  // Strangers waiting to be accepted. One who is blocked is no longer waiting.
+  const requests = useMemo(
+    () => (conversations || []).filter((c) => c.isRequest && !c.blocked && !c.isBlockedByMe && !c.isBlockedByThem),
+    [conversations],
+  );
+  const newRequests = requests.filter((c) => c.unread > 0).length;
+
+  const acceptRequestFrom = async (conv) => {
+    if (await acceptRequest(conv.id)) setShowRequests(false);
+  };
+
   const filteredConvs = useMemo(() => {
-    return (conversations || [])
+    return (showRequests ? requests : (conversations || []).filter((c) => !c.isRequest))
       .filter(c => !c.isDraft && !String(c.id).startsWith('draft_'))
       .filter(c => {
         if (!searchVal.trim()) return true;
@@ -421,7 +435,7 @@ export default function MessagesLayout() {
         const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
         return timeB - timeA;
       });
-  }, [conversations, searchVal]);
+  }, [conversations, requests, showRequests, searchVal]);
 
   const handleContextMenu = (e, convId) => {
     e.preventDefault();
@@ -463,11 +477,22 @@ export default function MessagesLayout() {
       <div className={`${styles.messagesLayout}${showChatOnMobile ? ` ${styles.showChat}` : ''}`}>
         
         {/* SIDEBAR */}
-        <div className={`${sidebarStyles.msgConvList}${showChatOnMobile ? ` ${sidebarStyles.hideOnMobile}` : ''}`}>
+        <div className={`${sidebarStyles.msgConvList}${showChatOnMobile ? ` ${sidebarStyles.hideOnMobile}` : ''}`} data-slide-list>
           <div className={sidebarStyles.headerWrapper}>
             <div className={sidebarStyles.msgConvHeader}>
               <div className={sidebarStyles.titleGroup}>
-                <h2 className={sidebarStyles.msgConvTitle}>Messages</h2>
+                {showRequests && (
+                  <button
+                    type="button"
+                    className={`${sidebarStyles.requestsBack} ${GLASS_CIRCLE}`}
+                    data-glass=""
+                    onClick={() => slideList('close', () => setShowRequests(false))}
+                    aria-label="Back to messages"
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                )}
+                <h2 className={sidebarStyles.msgConvTitle}>{showRequests ? 'Requests' : 'Messages'}</h2>
               </div>
             </div>
 
@@ -498,11 +523,25 @@ export default function MessagesLayout() {
           {/* data-offline-keep: the avatars drawn here are stored for offline
               (mobile/offlineFeedMedia.js). */}
           <div className={sidebarStyles.msgConvScroll} data-offline-keep="conversations">
+            {!showRequests && !searchVal && !isConversationsLoading && (
+              <button type="button" className={sidebarStyles.requestsRow} onClick={() => slideList('open', () => setShowRequests(true))}>
+                <Inbox size={18} aria-hidden="true" />
+                <span className={sidebarStyles.requestsLabel}>Requests</span>
+                {newRequests > 0 && (
+                  <span className={sidebarStyles.convBadge} aria-label={`${newRequests} new`}>{newRequests}</span>
+                )}
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
             {isConversationsLoading ? (
               <ConversationSkeleton count={7} />
             ) : filteredConvs.length === 0 && !online && conversations.length === 0 ? (
               // Offline with no saved inbox: not "no conversations yet".
               <OfflineState message="Your conversations will load when you are back online." />
+            ) : filteredConvs.length === 0 && showRequests && !searchVal ? (
+              <p className={sidebarStyles.requestsEmpty}>
+                No requests. Messages from people you don’t follow wait here until you accept them.
+              </p>
             ) : filteredConvs.length === 0 ? (
               <ConversationEmptyState
                 searchVal={searchVal}
@@ -606,6 +645,8 @@ export default function MessagesLayout() {
               onReactMessage={reactToMessage}
               onClearChat={clearChat}
               onBlockUser={requestBlock}
+              onAcceptRequest={acceptRequestFrom}
+              onDeleteRequest={handleDeleteConversation}
               onBack={handleBack}
               onNewMessage={() => setIsModalOpen(true)}
               showChatOnMobile={showChatOnMobile}

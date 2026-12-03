@@ -11,6 +11,8 @@ export default function DMChatArea({
   onReactMessage,
   onClearChat,
   onBlockUser,
+  onAcceptRequest,
+  onDeleteRequest,
   onBack,
   onNewMessage,
   showChatOnMobile,
@@ -53,6 +55,12 @@ export default function DMChatArea({
     verificationReason: unavailableReason,
   });
 
+  // A stranger's chat waiting to be accepted. A block or a deleted account says
+  // so instead, as in any other chat.
+  const request = conversation?.isRequest && !isBlocked
+    ? { onAccept: () => onAcceptRequest?.(conversation), onDelete: () => onDeleteRequest?.(conversation) }
+    : null;
+
   return (
     <>
       <ChatAreaLayout
@@ -78,6 +86,7 @@ export default function DMChatArea({
         onNewMessage={onNewMessage}
         inputDisabled={composer.disabled}
         inputDisabledReason={composer.reason}
+        request={request}
         header={
           <DMChatHeader
             conversation={conversation}

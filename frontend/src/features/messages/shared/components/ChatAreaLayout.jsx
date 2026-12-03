@@ -66,6 +66,7 @@ export default function ChatAreaLayout({
   emptyDescription = 'Send a private message to someone on campus, or start a group chat.',
   inputDisabled = false,
   inputDisabledReason = null,
+  request,
   extraModals = null,
   // Contact-details actions, supplied by the DM screen.
   onBlockUser = null,
@@ -245,6 +246,7 @@ export default function ChatAreaLayout({
         disabled={inputDisabled}
         disabledReason={inputDisabledReason}
         onBlockUser={onBlockUser}
+        request={request}
         keyboardDock={KEYBOARD_OVERLAYS_PAGE}
       />
 

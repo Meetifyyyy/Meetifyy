@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { offlineMediaUrl } from '@shared/lib/offlineFeed';
 import { useNavigate } from 'react-router-dom';
 
-import { Reply, MoreVertical, Image as ImageIcon, AlertCircle, Play } from '@shared/components/icons';
+import { Reply, MoreVertical, Image as ImageIcon, Play } from '@shared/components/icons';
 import Avatar from '@shared/components/avatar/Avatar';
 import { useSignedMediaSrc } from '@shared/hooks/useSignedMediaSrc';
 import RichText from '@shared/components/mentions/RichText';
@@ -25,7 +25,8 @@ import { prefetchGroupPreview } from '@features/messages/hooks/useGroupInvite';
 import GroupPreviewSheet from './modals/GroupPreviewSheet';
 import { useUsersMap } from '@shared/hooks/useUsersMap';
 import { checkIsMe, getMsgTimestamp } from '../utils/cacheUtils';
-import { describeSendFailure } from '../utils/sendFailure';
+import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill/GlassPill';
+import FailedMessageStatus from './FailedMessageStatus';
 import MediaUnavailable from './MediaUnavailable';
 import { mediaCache } from '@shared/utils/MediaCacheManager';
 import { isOnline } from '@shared/lib/networkStatus';
@@ -70,7 +71,8 @@ function MessageHoverActions({ msg, isMe, onReplyTo, onContextMenu }) {
       {onReplyTo && (
         <button
           type="button"
-          className={styles.msgHoverBtn}
+          className={`${styles.msgHoverBtn} ${GLASS_CIRCLE}`}
+          data-glass=""
           onClick={handleReply}
           title="Reply"
           aria-label="Reply to message"
@@ -81,7 +83,8 @@ function MessageHoverActions({ msg, isMe, onReplyTo, onContextMenu }) {
       {onContextMenu && (
         <button
           type="button"
-          className={styles.msgHoverBtn}
+          className={`${styles.msgHoverBtn} ${GLASS_CIRCLE}`}
+          data-glass=""
           onClick={handleMore}
           title="More options"
           aria-label="More message options"
@@ -1048,7 +1051,6 @@ const MessageBubble = memo(function MessageBubble({
   // The "Sending…" / "Not sent" / "Sent" line under a message of your own.
   // Failed and queued ones always show it; otherwise only the latest message.
   const hasStatusLine = Boolean(isMe && (isFailedMsg || isLatestMessage || msg.queued));
-  const failure = describeSendFailure(msg.failReason);
 
   let innerContent = null;
 
@@ -1452,30 +1454,17 @@ const MessageBubble = memo(function MessageBubble({
           {hasStatusLine && (
             <div className={`${styles.msgStatusLabel} ${isFailedMsg ? styles.msgStatusLabelFailed : ''}`}>
               {/* Failed status is always shown — never hidden even if not the latest message */}
-              {/* Says why when the server said (sendFailure.js), and offers a
-                  retry only where one can succeed: being out of the group or
-                  blocked is not changed by trying again. */}
-              {isFailedMsg && (onRetrySend && !isUploadFailed && failure.retryable ? (
-                // Re-sends the exact message the outbox kept, under the same
-                // clientId, so one that landed after all is not duplicated.
-                // A failed upload has its own retry on the media overlay.
-                <button
-                  type="button"
-                  className={styles.msgRetryButton}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void onRetrySend(msg.clientId || msg.tempId);
-                  }}
-                >
-                  <AlertCircle size={13} style={{ color: '#ef4444' }} aria-hidden="true" />
-                  <span>{failure.label} · Tap to retry</span>
-                </button>
-              ) : (
-                <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <AlertCircle size={13} style={{ color: '#ef4444' }} aria-hidden="true" />
-                  <span>{failure.label}</span>
-                </span>
-              ))}
+              {isFailedMsg && (
+                <FailedMessageStatus
+                  reason={msg.failReason}
+                  // Re-sends the exact message the outbox kept, under the same
+                  // clientId, so one that landed after all is not duplicated.
+                  // A failed upload has its own retry on the media overlay.
+                  onRetry={onRetrySend && !isUploadFailed
+                    ? () => void onRetrySend(msg.clientId || msg.tempId)
+                    : undefined}
+                />
+              )}
               {/* Normal delivery status: only shown on the latest message */}
               {!isFailedMsg && (() => {
                 const s = msg.status;

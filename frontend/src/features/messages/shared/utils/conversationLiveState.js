@@ -2,7 +2,7 @@
  * Two live updates that keep a conversation's state in step across devices
  * and across a group's admins, without a refetch of the whole list:
  *
- * - `conversation:prefs` — the viewer muted or pinned a conversation on
+ * - `conversation:prefs` — the viewer muted, pinned or accepted a conversation on
  *   another device. That device used to be the only one that knew: the
  *   others kept raising alerts and counting the badge for a chat muted on
  *   the phone until their list happened to refetch.
@@ -36,6 +36,9 @@ export function applyOwnConversationPrefs(queryClient, payload) {
     patch.isPinned = payload.pinned;
     patch.pinnedAt = payload.pinnedAt ?? null;
   }
+  // A message request was accepted: by this person elsewhere, by a reply, or by
+  // following the sender.
+  if (typeof payload.isRequest === 'boolean') patch.isRequest = payload.isRequest;
   if (Object.keys(patch).length === 0) return;
   queryClient.setQueryData(['conversations'], (old) =>
     Array.isArray(old) ? old.map((c) => (matchesAny(c, ids) ? { ...c, ...patch } : c)) : old,

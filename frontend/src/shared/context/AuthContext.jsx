@@ -1462,8 +1462,10 @@ export function AuthProvider({ children }) {
   }, [queryClient]);
 
   const updateSettings = useCallback(async (settingsData) => {
+    let before = null;
     setCurrentUser(prev => {
       if (!prev) return prev;
+      before = { ...(prev.settings || {}), ...(prev.preferences || {}) };
       const mergedSettings = {
         ...(prev?.settings || {}),
         ...(prev?.preferences || {}),
@@ -1482,6 +1484,8 @@ export function AuthProvider({ children }) {
       const res = await usersApi.updateSettings(settingsData);
       const { id, userId, createdAt, updatedAt, ...cleanRes } = (res && typeof res === 'object') ? res : {};
       setCurrentUser(prev => {
+        // Signed out while it was saving.
+        if (!prev) return prev;
         const mergedSettings = {
           ...(prev?.settings || {}),
           ...(prev?.preferences || {}),
@@ -1499,6 +1503,17 @@ export function AuthProvider({ children }) {
       return true;
     } catch (e) {
       console.error('Failed to update settings in AuthContext:', e);
+      // Put back what was saved, except where a newer change has replaced it.
+      setCurrentUser(prev => {
+        if (!prev || !before) return prev;
+        const settings = { ...(prev.settings || {}), ...(prev.preferences || {}) };
+        for (const key of Object.keys(settingsData)) {
+          if (settings[key] === settingsData[key]) settings[key] = before[key];
+        }
+        const updated = { ...prev, settings, preferences: settings };
+        localStorage.setItem('currentUser', JSON.stringify(updated));
+        return updated;
+      });
       return false;
     }
   }, []);

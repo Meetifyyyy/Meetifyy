@@ -15,7 +15,9 @@
   transition: background-color 0.2s;
 }
 
-.msgChatHeader:hover {
+/* The menu is its own button: pointing at it, or at its open list, is not
+   pointing at the header. */
+.msgChatHeader:hover:not(:has(.msgChatActions:hover, .msgBackBtn:hover)) {
   background-color: var(--color-bg-soft);
 }
 

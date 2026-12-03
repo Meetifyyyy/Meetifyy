@@ -8,19 +8,20 @@
  * reached the server is told apart by having no HTTP status at all.
  *
  * `retryable` is false for a refusal that a retry cannot change. Those keep
- * the message and its text in the bubble, but offer no "Tap to retry".
+ * the message and its text in the bubble, but offer no "Try again".
  */
 import { NOT_A_MEMBER } from './groupMembership';
 
 const REASONS = {
-  network: { label: 'Not sent · Check your connection', retryable: true },
-  'rate-limited': { label: 'Not sent · Too many messages, try again shortly', retryable: true },
-  auth: { label: 'Not sent · Sign in again to send', retryable: true },
-  'not-member': { label: "Not sent · You're no longer in this group", retryable: false },
-  unavailable: { label: 'Not sent · This account is no longer available', retryable: false },
-  verification: { label: 'Not sent · Verify your account to send messages', retryable: false },
-  refused: { label: "Not sent · You can't send messages here", retryable: false },
-  unknown: { label: 'Not sent', retryable: true },
+  network: { reason: 'Check your connection and try again.', retryable: true },
+  'rate-limited': { reason: 'You’ve sent too many messages. Try again shortly.', retryable: true },
+  auth: { reason: 'Sign in again to send messages.', retryable: true },
+  'not-member': { reason: 'You’re no longer in this group.', retryable: false },
+  unavailable: { reason: 'This account is no longer available.', retryable: false },
+  'not-accepting': { reason: "This person can't be added to groups.", retryable: false },
+  verification: { reason: 'Verify your account to send messages.', retryable: false },
+  refused: { reason: 'You can’t send messages here.', retryable: false },
+  unknown: { reason: 'Something went wrong. Try again.', retryable: true },
 };
 
 const codeOf = (failure) => {
@@ -34,6 +35,7 @@ export function sendFailureReason(failure) {
   const code = codeOf(failure);
   if (code === NOT_A_MEMBER) return 'not-member';
   if (code === 'RECIPIENT_UNAVAILABLE') return 'unavailable';
+  if (code === 'CONTACT_NOT_ACCEPTED') return 'not-accepting';
   if (code === 'VERIFICATION_REQUIRED') return 'verification';
   if (code === 'RATE_LIMITED') return 'rate-limited';
   const status = typeof failure?.status === 'number' ? failure.status : undefined;
@@ -45,7 +47,7 @@ export function sendFailureReason(failure) {
   return 'unknown';
 }
 
-/** What the bubble says, and whether it offers a retry, for a reason key. */
+/** Why, in words, and whether trying again can work, for a reason key. */
 export function describeSendFailure(reason) {
   return REASONS[reason] || REASONS.unknown;
 }

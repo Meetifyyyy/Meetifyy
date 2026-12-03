@@ -399,6 +399,25 @@
   background: var(--color-bg-main);
 }
 
+/* A message request: the composer's place offers the two answers to it. */
+.requestBar {
+  padding: 0 6px 0 16px;
+}
+
+.requestText {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.requestBtn {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 1rem;
+  font-size: 0.86rem;
+}
+
 .unblockBannerBtn {
   background: none;
   border: none;

@@ -32,7 +32,7 @@ export default function ConversationEmptyState({
   return (
     <div className={styles.inboxEmpty}>
       {/* Desktop: the chat pane beside this list already carries the full
-          invitation, so the list only says it is empty. */}
+          invitation, so the list only says it is empty, above the button. */}
       <p className={styles.inboxEmptyCompact}>No conversations yet</p>
       <div className={`${styles.inboxEmptyArt} ${styles.inboxEmptyFull}`} aria-hidden="true">
         <span className={styles.inboxEmptyRing}>
@@ -44,7 +44,7 @@ export default function ConversationEmptyState({
         Send a private message to someone on campus, or start a group chat.
       </p>
       {onNewMessage && (
-        <button type="button" className={`${styles.inboxEmptyCta} ${styles.inboxEmptyFull}`} onClick={onNewMessage}>
+        <button type="button" className={styles.inboxEmptyCta} onClick={onNewMessage}>
           <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
           Start a conversation
         </button>

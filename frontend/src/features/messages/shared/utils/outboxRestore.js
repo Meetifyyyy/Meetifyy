@@ -37,6 +37,7 @@ export function outboxEntryToMessage(entry, currentUser) {
     mediaType: p.mediaType ?? null,
     replyToId: p.replyToId ?? null,
     status: failed ? 'failed' : 'sending',
+    ...(entry.failReason ? { failReason: entry.failReason } : {}),
     queued: !failed,
     isOptimistic: true,
     createdAt: new Date(Number.isFinite(created) ? created : Date.now()).toISOString(),

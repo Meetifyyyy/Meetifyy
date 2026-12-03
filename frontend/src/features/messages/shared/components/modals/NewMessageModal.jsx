@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { usersApi } from '@shared/api/apiClient';
 import { useDebounce } from '@shared/hooks/useDebounce';
-import { selectableUsers } from '@shared/lib/conversationTargets';
+import { isClosedTo, selectableUsers } from '@shared/lib/conversationTargets';
 import { useAuth } from '@shared/context/AuthContext';
 import { isImageUrl } from '@shared/utils/avatar';
 import DefaultAvatar from '@shared/components/avatar/DefaultAvatar';
@@ -199,6 +199,8 @@ function NewMessageBody({ onStartChat, onCreateGroup }) {
     });
   };
   const atLimit = selected.length >= MAX_PICKS;
+  // Someone who can be messaged but not added to a group.
+  const notForGroup = selected.length > 1 ? selected.find((u) => isClosedTo(u, 'group')) : null;
 
   const goBack = useCallback(() => {
     setStep('pick');
@@ -418,11 +420,16 @@ function NewMessageBody({ onStartChat, onCreateGroup }) {
               A group can have up to {MAX_GROUP_MEMBERS} members, you included.
             </p>
           )}
+          {notForGroup && (
+            <p className={styles.limitNote} role="status">
+              {nameOf(notForGroup)} can’t be added to groups.
+            </p>
+          )}
           <button
             type="button"
             className={styles.primaryBtn}
             onClick={handlePrimary}
-            disabled={!selected.length}
+            disabled={!selected.length || Boolean(notForGroup)}
             tabIndex={selected.length ? 0 : -1}
           >
             {selected.length ? primaryLabel : 'Chat'}

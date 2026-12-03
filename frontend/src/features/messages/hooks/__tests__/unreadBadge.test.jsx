@@ -82,6 +82,15 @@ describe('useUnreadCounts', () => {
     await waitFor(() => expect(result.current).toEqual({ dm: 5, group: 7, total: 12 }));
   });
 
+  it('message requests count in neither the badge nor the size of the page', async () => {
+    api.getConversations.mockResolvedValue(
+      rows(CONVERSATION_LIST_PAGE, (i) => (i === 0 ? { unreadCount: 2 } : { unreadCount: 1, isRequest: true })),
+    );
+    const { result } = renderHook(() => useUnreadCounts(), { wrapper });
+    await waitFor(() => expect(result.current.total).toBe(2));
+    expect(api.getUnreadSummary).not.toHaveBeenCalled();
+  });
+
   it('asks again each time the list is fetched, for rows that dropped out of the page', async () => {
     api.getConversations.mockResolvedValue(rows(CONVERSATION_LIST_PAGE));
     const { result } = renderHook(() => useUnreadCounts(), { wrapper });

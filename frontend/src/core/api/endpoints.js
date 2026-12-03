@@ -550,6 +550,9 @@ export function createEndpoints({
       if (resolvedLimit) params.set('limit', String(resolvedLimit));
       if (resolvedOffset) params.set('offset', String(resolvedOffset));
       if (eligibleOnly) params.set('eligibleOnly', 'true');
+      // Message requests come with the first page, flagged `isRequest`, and take
+      // no room from the inbox's own page.
+      else params.set('requests', 'separate');
       // Matched by the database against the group's name or the DM partner's
       // handle, so a picker's search reaches every eligible thread rather than
       // only the page already in memory.
@@ -558,6 +561,7 @@ export function createEndpoints({
       const query = params.toString();
       return apiClient.get(`/api/messages${query ? `?${query}` : ''}`);
     },
+    acceptRequest: (conversationId) => apiClient.post(`/api/messages/${conversationId}/accept`, {}),
     /** Every conversation that raises the message badge, loaded or not. */
     getUnreadSummary: () => apiClient.get('/api/messages/unread-summary'),
     getHistory: (conversationId, deviceId, beforeCursor, limit) => {

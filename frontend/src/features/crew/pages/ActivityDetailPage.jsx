@@ -95,7 +95,7 @@ function formatDateTime(activity) {
     if (startDateFormatted === endDateFormatted) {
       return `${startDateFormatted} • ${startTimeStr} – ${endTimeStr}`;
     } else {
-      return `${startDateFormatted} • ${startTimeStr} → ${endDateFormatted} • ${endTimeStr}`;
+      return `${startDateFormatted} • ${startTimeStr} - ${endDateFormatted} • ${endTimeStr}`;
     }
   }
 
@@ -611,9 +611,13 @@ export default function ActivityDetailPage() {
     // Refused with the reason; the sheet stays open with its selection.
     if (blockIfOffline('action')) throw new OfflineError('action');
     try {
-      await activitiesApi.inviteFriends(activity.id, userIds);
+      const { results = [] } = (await activitiesApi.inviteFriends(activity.id, userIds)) || {};
       queryClient.invalidateQueries({ queryKey: ['activity-invitation-statuses', activity.id] });
-      showToast('Invitations sent successfully!', 'success');
+      const skipped = results.filter((r) => r.status !== 'INVITED');
+      const sent = results.length - skipped.length;
+      if (skipped.length === 0) showToast('Invitations sent successfully!', 'success');
+      else if (sent === 0) showToast(skipped[0].message || "Couldn't send the invitation", 'error');
+      else showToast(`${sent} invite${sent === 1 ? '' : 's'} sent, ${skipped.length} skipped`, 'success');
     } catch (err) {
       console.error('Failed to invite friends', err);
       showToast(err?.response?.data?.message || err?.message || 'Failed to send invitations', 'error');

@@ -42,6 +42,8 @@ export default function ChatInputArea({
   onCancelReply,
   onJoinGroup,
   onBlockUser,
+  // { onAccept, onDelete } for a message request (see DMChatArea).
+  request,
   onTyping,
   keyboardDock = false,
   stopTypingNow,
@@ -289,6 +291,24 @@ export default function ChatInputArea({
   const isNotMember = (conversation?.type === 'GROUP' || conversation?.isGroup) && conversation?.isMember === false;
   // Also respect the parent-level disabled flag (e.g. blocked DM, ended activity)
   const isDisabledByParent = !!disabled;
+
+  if (request) {
+    return (
+      <div ref={wrapRef} className={styles.msgChatInputWrap}>
+        <div className={`${styles.msgBlockedInputOverlay} ${styles.requestBar}`}>
+          <span className={styles.requestText}>{disabled ? disabledReason : 'Accept to reply'}</span>
+          <button type="button" className={`action-btn action-btn--secondary ${styles.requestBtn}`} onClick={request.onDelete}>
+            Delete
+          </button>
+          {!disabled && (
+            <button type="button" className={`action-btn action-btn--primary ${styles.requestBtn}`} onClick={request.onAccept}>
+              Accept
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (isClosed || isNotMember || isDisabledByParent) {
     // Same shell, same overlay, same typography as the block state below —

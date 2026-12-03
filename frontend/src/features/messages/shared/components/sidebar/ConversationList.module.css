@@ -42,6 +42,54 @@
   background: rgba(0, 0, 0, 0.1);
 }
 
+.requestsBack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  color: var(--color-text-main);
+  cursor: pointer;
+}
+
+.requestsRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+  min-height: 40px;
+  margin: 2px 0.5rem;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.requestsRow:hover {
+  background: var(--color-bg-soft, #f4f4f5);
+}
+
+.requestsLabel {
+  flex: 1;
+}
+
+.requestsEmpty {
+  margin: 1.5rem 1.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .msgConvTitle {
   font-family: "Changa One", cursive;
   font-weight: normal;
@@ -504,7 +552,8 @@
     border-bottom: none;
   }
 
-  .convItem {
+  .convItem,
+  .requestsRow {
     margin: 2px 0;
   }
 }
@@ -805,7 +854,7 @@
 
 .inboxEmptyCompact {
   display: none;
-  margin: 0;
+  margin: 0 0 1.1rem;
   font-family: var(--font-family-sans);
   font-size: 0.88rem;
   color: var(--color-text-muted);

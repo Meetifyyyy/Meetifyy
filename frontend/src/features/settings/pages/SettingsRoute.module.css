@@ -412,6 +412,36 @@
   composes: type-secondary from global;
 }
 
+/* A setting with a choice instead of a switch. Sized in rem, so the choice
+   drops under its text when the text is large rather than squeezing it. */
+.choiceRow {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.choiceRow .toggleInfo {
+  flex: 999 1 7.5rem;
+  min-width: 0;
+}
+
+.choiceSelect {
+  flex: 1 1 10.25rem;
+  min-width: 0;
+}
+
+.choiceSelect .selectButton {
+  height: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.88rem;
+}
+
+.choiceNote {
+  composes: type-caption from global;
+  margin: 0;
+  padding: 0 var(--settings-gutter);
+}
+
 /* ── iOS-style toggle ── */
 .toggle {
   position: relative;
@@ -696,6 +726,12 @@ input:checked + .slider::before {
 .selectOption:hover {
   background: var(--color-bg-soft);
   color: var(--color-primary);
+}
+
+/* Inside its edge: the list scrolls, and would clip it. */
+.selectOption:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .selectOptionActive {
@@ -1573,4 +1609,23 @@ input:checked + .slider::before {
 /* The last block ends at the body's own bottom padding, not padding + margin. */
 .body > :last-child {
   margin-bottom: 0;
+}
+
+/* No outline on the box or its menu, open or closed. Only someone moving by
+   keyboard gets a ring, to see where they are. */
+.page .selectPlain .selectButton,
+:global([data-theme='dark']) .page .selectPlain .selectButton {
+  border: none;
+}
+
+.page .selectPlain .selectButtonActive:not(:focus-visible) {
+  box-shadow: none !important;
+}
+
+.selectPortal.selectPlainMenu {
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.24);
+}
+
+:global([data-theme='dark']) .selectPortal.selectPlainMenu {
+  box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.7);
 }

@@ -9,6 +9,7 @@ describe('sendFailureReason: what went wrong, from what the server said', () => 
     ['a socket refusal because the sender was removed', { status: 'error', code: 'REJECTED', errorCode: 'NOT_A_MEMBER' }, 'not-member'],
     ['the same over REST', httpError(403, 'NOT_A_MEMBER'), 'not-member'],
     ['a deleted partner', httpError(403, 'RECIPIENT_UNAVAILABLE'), 'unavailable'],
+    ['someone who cannot be added to groups', { status: 'error', code: 'REJECTED', errorCode: 'CONTACT_NOT_ACCEPTED' }, 'not-accepting'],
     ['an expired sign-in', httpError(401), 'auth'],
     ['a rate limit over REST', httpError(429, 'rate_limited'), 'rate-limited'],
     ['a rate limit over the socket', { status: 'error', code: 'RATE_LIMITED' }, 'rate-limited'],
@@ -22,15 +23,10 @@ describe('sendFailureReason: what went wrong, from what the server said', () => 
 
   it('offers no retry where a retry cannot succeed', () => {
     expect(describeSendFailure('not-member')).toMatchObject({ retryable: false });
+    expect(describeSendFailure('not-accepting')).toMatchObject({ reason: "This person can't be added to groups.", retryable: false });
     expect(describeSendFailure('unavailable')).toMatchObject({ retryable: false });
     expect(describeSendFailure('network')).toMatchObject({ retryable: true });
-    expect(describeSendFailure(undefined)).toMatchObject({ label: 'Not sent', retryable: true });
-  });
-
-  it('says "Not sent", never that a failed message was sent', () => {
-    ['network', 'auth', 'not-member', 'unavailable', 'refused', 'rate-limited', 'verification', 'unknown'].forEach((r) => {
-      expect(describeSendFailure(r).label.startsWith('Not sent')).toBe(true);
-    });
+    expect(describeSendFailure(undefined)).toMatchObject({ retryable: true });
   });
 });
 

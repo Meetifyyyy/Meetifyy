@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { messagesApi, dmApi, groupApi, usersApi } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { showToast } from '../utils/toast';
-import { useConversations, CONVERSATION_LIST_PAGE } from './useMessages';
+import { isContactRefused } from '../lib/conversationTargets';
+import { useConversations, isFullInboxPage } from './useMessages';
 import { processAndUploadImage, uploadFileDirect } from '../utils/mediaPipeline';
 import { checkUploadFile } from '../constants/mediaLimits';
 import { purgeConversationFromCaches, matchesConversationId, getConversationAliases, appendMessageToCache } from '../../features/messages/shared/utils/cacheUtils';
@@ -265,7 +266,7 @@ export function useMessageActions() {
       return realId;
     } catch (err) {
       console.error('Failed to create group:', err);
-      showToast("Couldn't create group", 'error');
+      showToast(isContactRefused(err) ? err.message : "Couldn't create group", 'error');
       return null;
     }
   };
@@ -324,6 +325,26 @@ export function useMessageActions() {
     });
   };
 
+  /** Moves a message request to the inbox, at once on screen. */
+  const acceptRequest = async (convId) => {
+    const write = (isRequest) =>
+      queryClient.setQueryData(['conversations'], (old) =>
+        Array.isArray(old)
+          ? old.map((c) => (matchesConversationId(c, convId) ? { ...c, isRequest } : c))
+          : old,
+      );
+    write(false);
+    try {
+      await messagesApi.acceptRequest(convId);
+      return true;
+    } catch (e) {
+      write(true);
+      // A 403 says why, in words meant to be shown.
+      showToast(e?.status === 403 && e.message ? e.message : "Couldn't accept request", 'error');
+      return false;
+    }
+  };
+
   const deleteConversation = async (convId) => {
     // One shared purge for every surface: the list row, every cached message
     // history under any of the conversation's id aliases, and the offline
@@ -342,7 +363,7 @@ export function useMessageActions() {
       await messagesApi.deleteConversation(convId);
       // A full page had more behind it: refill it, so the next conversation
       // (and the badge's count for the rest) comes into view.
-      if (held.length >= CONVERSATION_LIST_PAGE) {
+      if (isFullInboxPage(held)) {
         queryClient.invalidateQueries({ queryKey: ['conversations'] });
       }
     } catch (e) {
@@ -551,6 +572,7 @@ export function useMessageActions() {
     writeMessageToCaches,
     toggleMuteConversation,
     deleteConversation,
+    acceptRequest,
     clearChat,
     toggleBlockUser,
     sendDirectMessage,

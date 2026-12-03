@@ -77,6 +77,19 @@ export function isUserUnavailable(user) {
 }
 
 /**
+ * True when this person does not accept `action` ('group' | 'activity') from
+ * the viewer, as the server said in the list. Such a person
+ * stays in the picker and cannot be picked.
+ */
+export function isClosedTo(user, action) {
+  return Array.isArray(user?.closedTo) && user.closedTo.includes(action);
+}
+
+/** The server's code for an action someone's contact settings refuse. Its
+ *  message is written to be shown. */
+export const isContactRefused = (err) => (err?.code || err?.errorCode) === 'CONTACT_NOT_ACCEPTED';
+
+/**
  * Users that can be picked.
  *
  * The server already excludes unavailable and unverified accounts from
