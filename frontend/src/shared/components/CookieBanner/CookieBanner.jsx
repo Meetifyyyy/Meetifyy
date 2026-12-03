@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { X, Lock, Shield, RefreshCw, Cookie } from '@shared/components/icons';
+import { X, Lock, Shield, RefreshCw, Cookie, Info } from '@shared/components/icons';
 import { useCookieConsent } from '@shared/context/CookieConsentContext';
 import { IS_MOBILE_BUILD } from '@config';
 import { useScrollLock } from '@shared/hooks/useScrollLock';
@@ -12,28 +12,22 @@ import styles from './CookieBanner.module.css';
    Storage categories - user-focused plain language
    No em dashes used anywhere in this file
    ───────────────────────────────────────────────────────────── */
+// Same wording and order as the app (storage_privacy_sheet.dart).
 const CATEGORIES = [
-  {
-    id: 'auth',
-    icon: Lock,
-    name: 'Essential Authentication & Security',
-    description: IS_MOBILE_BUILD
-      ? 'Keeps you signed in using your device\'s secure keystore, protects your account, and supports password recovery.'
-      : 'Keeps you signed in with secure session cookies, protects your account, supports password recovery, and remembers necessary navigation state.',
-  },
-  {
-    id: 'functional',
-    icon: Shield,
-    name: 'Functional Application Storage',
-    description:
-      'Remembers your preferences and settings to provide a more consistent experience.',
-  },
+  { id: 'auth', icon: Lock, name: 'Sign-in & security', description: 'Keeps you signed in and protects your account.' },
+  { id: 'functional', icon: Shield, name: 'Preferences', description: 'Remembers your settings.' },
   {
     id: 'performance',
     icon: RefreshCw,
-    name: 'Offline & Performance Storage',
+    name: 'Offline & speed',
+    description: `Keeps recent content so ${IS_MOBILE_BUILD ? 'the app' : 'Meetifyy'} loads faster.`,
+  },
+  {
+    id: 'errors',
+    icon: Info,
+    name: 'Error reports',
     description:
-      'Helps Meetifyy load faster, support offline features, and reduce unnecessary network requests.',
+      'If something breaks, we get an anonymised report tagged with an internal account id. No messages, no screen recording.',
   },
 ];
 
@@ -76,12 +70,9 @@ export function CookiePreferencesModal() {
         {/* Header */}
         <div className={styles.modalHeader}>
           <div className={styles.headerLeft}>
-            <div className={styles.headerIconWrap} aria-hidden="true">
-              <Cookie size={18} />
-            </div>
             <div className={styles.headerTextGroup}>
               <h2 className={styles.modalTitle}>How Meetifyy Uses Storage</h2>
-              <p className={styles.modalSubtitle}>Essential storage only. No tracking.</p>
+              <p className={styles.modalSubtitle}>Essential storage only. No advertising tracking{IS_MOBILE_BUILD ? '.' : ', and our analytics are cookieless.'}</p>
             </div>
           </div>
           <button
@@ -98,41 +89,17 @@ export function CookiePreferencesModal() {
 
         {/* Body */}
         <div className={styles.modalBody}>
-          <p className={styles.bodyLead}>
-            {IS_MOBILE_BUILD
-              ? 'Meetifyy stores data on your device to keep your account secure, remember preferences, and load faster. '
-              : 'Meetifyy uses cookies and browser storage to keep your account secure, remember preferences, and load faster. '}
-            Meetifyy does not use advertising tracking
-            {IS_MOBILE_BUILD ? '.' : ', and our analytics are cookieless.'} If something
-            breaks, an anonymised error report (no message content, no screen
-            recording) is sent to our error-monitoring service, tagged only with
-            an internal account id.
-          </p>
-
           <div className={styles.categoryList} role="list">
             {CATEGORIES.map(({ id, icon: Icon, name, description }) => (
               <div key={id} className={styles.categoryItem} role="listitem">
-                <div className={styles.catHeaderRow}>
-                  <Icon size={17} className={styles.catIcon} aria-hidden="true" />
+                <Icon size={18} className={styles.catIcon} aria-hidden="true" />
+                <div>
                   <span className={styles.catName}>{name}</span>
+                  <p className={styles.catDesc}>{description}</p>
                 </div>
-                <p className={styles.catDesc}>{description}</p>
               </div>
             ))}
           </div>
-
-          <p className={styles.policyNote}>
-            {IS_MOBILE_BUILD
-              ? 'Learn more about how we handle your data in our '
-              : 'Learn more about the specific technologies and storage we use in our '}
-            <Link
-              to={IS_MOBILE_BUILD ? '/privacy-policy' : '/cookie-policy'}
-              onClick={closePreferences}
-            >
-              {IS_MOBILE_BUILD ? 'Privacy Policy' : 'Cookie Policy'}
-            </Link>
-            .
-          </p>
         </div>
 
         {/* Footer */}
