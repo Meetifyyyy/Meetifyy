@@ -1,5 +1,6 @@
 import {
   PickerSocial,
+  circleIds,
   closestIds,
   matchTier,
   rankPickerCandidates,
@@ -160,5 +161,36 @@ describe('closestIds', () => {
       'fan',
     ]);
     expect(closestIds(s, 2)).toEqual(['early', 'late']);
+  });
+});
+
+describe('circleIds', () => {
+  it('lists only people the viewer chats with or follows, closest first', () => {
+    const s = social({
+      recentChat: new Map([
+        ['late', 3],
+        ['early', 0],
+      ]),
+      following: new Set(['oneway', 'mutual', 'engaged']),
+      followers: new Set(['mutual', 'fan']),
+      // `stranger` is someone they react to but neither follow nor message.
+      affinity: new Map([
+        ['engaged', 1],
+        ['stranger', 1],
+      ]),
+      collegeId: 'c1',
+    });
+    expect(circleIds(s, 10)).toEqual([
+      'early',
+      'late',
+      'engaged',
+      'mutual',
+      'oneway',
+    ]);
+    expect(circleIds(s, 2)).toEqual(['early', 'late']);
+  });
+
+  it('is empty for someone with no chats and no follows', () => {
+    expect(circleIds(social({ followers: new Set(['fan']) }), 10)).toEqual([]);
   });
 });

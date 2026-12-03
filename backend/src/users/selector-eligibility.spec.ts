@@ -55,8 +55,15 @@ describe('UsersService — selector eligibility', () => {
           provide: PrismaService,
           useValue: {
             user: { findMany, findUnique: jest.fn() },
-            // The closeness signals the picker ranks by; none for this viewer.
-            follow: { findMany: jest.fn().mockResolvedValue([]) },
+            // The closeness signals the picker ranks by.
+            // They follow one person, so the no-query list has a query to run.
+            follow: {
+              findMany: jest
+                .fn()
+                .mockResolvedValue([
+                  { followingId: 'friend', followerId: 'friend' },
+                ]),
+            },
             userAffinity: { findMany: jest.fn().mockResolvedValue([]) },
             conversationParticipant: {
               findMany: jest.fn().mockResolvedValue([]),
@@ -145,12 +152,23 @@ describe('UsersService — selector eligibility', () => {
     expect(where.verificationStatus).toBe(VerificationStatus.VERIFIED);
   });
 
+  it('offers only people the viewer chats with or follows until they search', async () => {
+    for (const audience of ['default', 'message'] as const) {
+      findMany.mockClear();
+      await service.getConnections('me', '', 50, audience);
+      expect(findMany).toHaveBeenCalledTimes(1);
+      expect(findMany.mock.calls[0][0].where.AND?.[1]).toEqual({
+        id: { in: ['friend'] },
+      });
+    }
+  });
+
   it('constrains the query rather than the result, so pages stay full', async () => {
-    await service.getConnections('me', '', 50);
-    const args = findMany.mock.calls[0][0];
+    await service.getConnections('me', 'john', 50);
+    const args = findMany.mock.calls[1][0];
     // take and the predicate are in the same call: the database applies the
     // limit to already-eligible rows.
-    expect(args.take).toBe(50);
+    expect(args.take).toBe(100);
     expect(eligibilityOf(args).verificationStatus).toBe(
       VerificationStatus.VERIFIED,
     );
@@ -251,7 +269,7 @@ describe('UsersService — connections cache', () => {
     // being served for the rest of their TTL under a rule that no longer
     // applies. v2 was the verification filter; v3 was first-year isolation;
     // v4 is its removal.
-    const expected = /^connections:v7:default:me:[0-9a-f]{16}:50$/;
+    const expected = /^connections:v8:default:me:[0-9a-f]{16}:50$/;
     expect(get.mock.calls[0][0]).toMatch(expected);
     expect(setex.mock.calls[0][0]).toBe(get.mock.calls[0][0]);
   });

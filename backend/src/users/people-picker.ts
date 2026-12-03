@@ -10,10 +10,9 @@ import { Prisma } from '@prisma/client';
  *   - With a query, how well the name matches decides first (exact, then
  *     starts-with — including any word of the display name — then contains),
  *     and the viewer's relationship to the person orders within that.
- *   - With no query, the list is the viewer's own people: whom they talk to
- *     most recently, then whom they interact with most (the learned affinity
- *     the For You feed uses), then mutual follows, then one-way follows, then
- *     campus.
+ *   - With no query, the share/invite/New Message list is only the people the
+ *     viewer chats with or follows (`circleIds`), closest first; a bare "@"
+ *     opens with everyone they are close to (`closestIds`).
  *
  * Candidate fetching is split the same way, because both pickers used to take
  * the newest N accounts that merely CONTAINED the query and rank only those —
@@ -118,7 +117,7 @@ export function rankPickerCandidates<
   return keyed.map((k) => k.u);
 }
 
-/** The ids the viewer is closest to, best first, for the no-query list. */
+/** The ids the viewer is closest to, best first, for the search pools. */
 export function closestIds(social: PickerSocial, cap: number): string[] {
   const ids = new Set<string>(
     [...social.recentChat.entries()]
@@ -137,24 +136,22 @@ export function closestIds(social: PickerSocial, cap: number): string[] {
 }
 
 /**
- * The New Message sheet's list with no query: the viewer's own circle, best
- * first. Whom they talk to most recently, then whom they interact with most
- * (learned affinity), then everyone they follow. Unlike `closestIds` it leaves
- * out people who only follow the viewer: a sheet for starting a conversation
- * offers the people the viewer chose, not the ones who chose them.
+ * Every people picker's list with no query (New Message, share, invites): the
+ * people the viewer has a direct chat with, latest first, then the people
+ * they follow, closest first. Nobody else: not people who only follow the
+ * viewer, not classmates, not people they merely react to. Affinity orders
+ * the follows but never adds anyone.
  */
-export function messageCircleIds(social: PickerSocial, cap: number): string[] {
+export function circleIds(social: PickerSocial, cap: number): string[] {
   const ids = new Set<string>(
     [...social.recentChat.entries()]
       .sort((a, b) => a[1] - b[1])
       .map(([id]) => id),
   );
-  for (const [id] of [...social.affinity.entries()].sort(
-    (a, b) => b[1] - a[1],
-  )) {
-    ids.add(id);
-  }
-  for (const id of social.following) ids.add(id);
+  const follows = [...social.following]
+    .map((id) => ({ id, close: socialScore(id, social) }))
+    .sort((a, b) => b.close - a.close);
+  for (const { id } of follows) ids.add(id);
   return [...ids].slice(0, cap);
 }
 

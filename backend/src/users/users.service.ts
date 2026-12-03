@@ -50,9 +50,9 @@ import { boundedTextKeyPart } from '../common/cache/cache-key';
 import { pickReason } from './follow-recommendation.scoring';
 import {
   PickerSocial,
+  circleIds,
   closestIds,
   matchTier,
-  messageCircleIds,
   rankPickerCandidates,
   startsWithWhere,
 } from './people-picker';
@@ -172,18 +172,18 @@ type ConnectionUser = Prisma.UserGetPayload<{
 }> & {
   /**
    * Whether a message can be sent to this person (they are verified). Present
-   * only on the New Message picker, which lists unverified people too so a
-   * search finds them; every other picker lists contactable people only.
+   * only for the `message` audience, which lists unverified people too so a
+   * search finds them; `default` lists contactable people only.
    */
   contactable?: boolean;
 };
 
 /**
- * Who a people picker is for. `message` is the New Message sheet: with no
- * query it lists only the viewer's own circle (people they talk to, interact
- * with most, or follow), and a search reaches everyone, unverified people
- * included and marked `contactable: false`. `default` is every other picker
- * (share, invite): contactable people only, filled out from campus.
+ * Who a people picker is for. With no query both list only people the viewer
+ * chats with or follows, and a search reaches everyone. They differ in who is
+ * eligible: `message` (New Message everywhere, and the app's share and invite
+ * sheets) includes unverified people, marked `contactable: false`; `default`
+ * (the website's invite, older apps) lists contactable people only.
  */
 export type PickerAudience = 'default' | 'message';
 
@@ -2641,12 +2641,14 @@ export class UsersService {
     // typed and without a length limit, so every distinct string a client sent
     // became its own Redis key of arbitrary size. A term longer than the
     // search box allows is simply not cached.
+    //
+    // `v8`: with no term, only people the viewer chats with or follows.
     const termKey = cleanQuery
       ? boundedTextKeyPart(cleanQuery, MAX_CACHED_PICKER_TERM_LENGTH)
       : 'none';
     const cacheKey =
       termKey && Number.isInteger(limit) && limit >= 1 && limit <= 100
-        ? `connections:v7:${audience}:${userId}:${termKey}:${limit}`
+        ? `connections:v8:${audience}:${userId}:${termKey}:${limit}`
         : null;
     if (redis && cacheKey) {
       try {
@@ -2726,11 +2728,11 @@ export class UsersService {
         }),
       ]);
       candidates = uniqueById([...mine, ...startsWith, ...contains]);
-    } else if (forMessage) {
-      // The viewer's own circle only: whom they talk to, interact with most,
-      // or follow. No campus fill and no one-way followers; a stranger is
-      // reached by searching.
-      const circle = messageCircleIds(social, POOL);
+    } else {
+      // Only people the viewer chats with or follows, in every picker. No
+      // campus fill and no one-way followers; anyone else is reached by
+      // searching.
+      const circle = circleIds(social, POOL);
       candidates =
         circle.length > 0
           ? await this.prisma.user.findMany({
@@ -2738,31 +2740,6 @@ export class UsersService {
               select: CONNECTION_SELECT,
             })
           : [];
-    } else {
-      const closest = closestIds(social, POOL);
-      const [known, campus] = await Promise.all([
-        closest.length > 0
-          ? this.prisma.user.findMany({
-              where: { AND: [whereClause, { id: { in: closest } }] },
-              select: CONNECTION_SELECT,
-            })
-          : Promise.resolve([]),
-        // Fill from the viewer's campus, so a new account with nobody to
-        // talk to yet still sees classmates rather than an empty list.
-        this.prisma.user.findMany({
-          where: {
-            AND: [
-              whereClause,
-              { id: { notIn: closest } },
-              social.collegeId ? campusMemberWhere(social.collegeId) : {},
-            ],
-          },
-          take: limit,
-          select: CONNECTION_SELECT,
-          orderBy: { createdAt: 'desc' },
-        }),
-      ]);
-      candidates = uniqueById([...known, ...campus]);
     }
     // Which candidates share the viewer's campus: one batched lookup on the
     // affiliation table (indexed by userId), not the User.collegeId mirror.
@@ -2831,10 +2808,15 @@ export class UsersService {
           take: 1000,
         }),
         this.prisma.conversationParticipant.findMany({
-          where: { userId, deletedAt: null, conversation: { type: 'DM' } },
+          // A chat with something said in it: opening one is not chatting.
+          where: {
+            userId,
+            deletedAt: null,
+            conversation: { type: 'DM', messages: { some: {} } },
+          },
           select: { conversationId: true },
           orderBy: { conversation: { updatedAt: 'desc' } },
-          take: 30,
+          take: 100,
         }),
         // The For You feed's learned closeness (ranking/affinity.service.ts),
         // at most AFFINITY_TOP_N rows per user, read by its primary key.

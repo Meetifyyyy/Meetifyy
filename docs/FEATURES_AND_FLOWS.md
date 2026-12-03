@@ -139,8 +139,8 @@ Campus routes are gated by **affiliation**, not by selfie verification:
 - **Same-college ranking boosts** also use the ACTIVE affiliation on both
   sides, not the mirror: people search (and campus-only community visibility in
   search), follow recommendations (campus arm + sameCollege/sameBranch/
-  sameBatch), the people pickers (campus fill + boost, one batched affiliation
-  lookup), the ranked home feed author boost, community recommendations
+  sameBatch), the people pickers (campus boost, one batched affiliation
+  lookup; with no search they list only people you chat with or follow), the ranked home feed author boost, community recommendations
   (`campusMemberCount`) and trending (viewer campus + campus authors; cache key
   `trending:v2:*`). Search's viewer context (`resolveViewer`, also used for
   COLLEGE_ONLY activity discovery) reads the affiliation in the same query.

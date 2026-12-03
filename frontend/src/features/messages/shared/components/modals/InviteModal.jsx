@@ -6,9 +6,9 @@
  * ShareSheet.module.css): tap to pick any number of people, then one button.
  * What it sends and to whom are the invite's own rules:
  *
- * - Who is offered: the viewer's connections (`/api/users/connections`, ranked
- *   by closeness, searched in the database before its limit, verified and
- *   unblocked only), so someone with no chat yet can be invited. Never the
+ * - Who is offered: people the viewer chats with or follows, and anyone by
+ *   search (`/api/users/connections`, ranked by closeness, searched in the
+ *   database before its limit, verified and unblocked only). Never the
  *   viewer, never a current member.
  * - One request per person (`POST /api/dm/invite`): the server finds or opens
  *   the chat and builds the card from the group itself. Each person's client
