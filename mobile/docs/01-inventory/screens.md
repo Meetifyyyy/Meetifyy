@@ -77,7 +77,7 @@ XL (> 1500 or many sub-views). Used to plan phases, not to estimate days.
 
 | Route | Screen | Web source | Size | Notes |
 |---|---|---|---|---|
-| `/profile/:username?` | **Profile** (own and other) | `profile/pages/ProfilePage.jsx`, `components/ProfileRightSidebar.jsx` (desktop only), `CoverEditorSheet.jsx`, `ArrivalReveal.jsx`, `ShareProfileModal.jsx`, `skeletons/ProfilePageSkeleton.jsx`, `shared/hooks/useProfile.js` | L | Cover image (preset or upload) with back/menu glass buttons, avatar with edit, name, @username, bio, college chip, interest chips, Posts / Followers / Following counts, Edit Profile / Share Profile (own) or Follow / Message (other), private-account state, posts list. Followers/Following open as a user-list sheet linked by `?tab=`. |
+| `/profile/:username?` | **Profile** (own and other) | `profile/pages/ProfilePage.jsx`, `components/ProfileRightSidebar.jsx` (desktop only), `CoverEditorSheet.jsx`, `ArrivalReveal.jsx`, `ShareProfileModal.jsx`, `skeletons/ProfilePageSkeleton.jsx`, `shared/hooks/useProfile.js` | L | Cover image (preset or upload) with back/menu glass buttons, avatar with edit, name, @username, bio, Posts / Followers / Following counts, Edit Profile / Share Profile (own) or Follow / Message (other), private-account state, posts list. Followers/Following open as a user-list sheet linked by `?tab=`. |
 
 ### Notifications
 
@@ -113,12 +113,12 @@ XL (> 1500 or many sub-views). Used to plan phases, not to estimate days.
 
 | Route | Screen | Web source | Size | Notes |
 |---|---|---|---|---|
-| `/settings` | **Settings home** | `settings/pages/SettingsRoute.jsx` (1889 lines), `useSettingsBack.js`, `components/skeletons/SettingsSkeleton.jsx` | XL | Sections: Account (Edit Profile, Email, Academic Info, Account Verification), Interests & Topics, Privacy & Security (Blocked Contacts, Change Password, Devices, Clear cached data, Delete Account), Visibility, Notifications, Help & Support, Log Out. Profile-completion hints on rows. |
+| `/settings` | **Settings home** | `settings/pages/SettingsRoute.jsx` (1889 lines), `useSettingsBack.js`, `components/skeletons/SettingsSkeleton.jsx` | XL | Sections: Account (Edit Profile, Email, Academic Info, Account Verification), Privacy & Security (Blocked Contacts, Change Password, Devices, Clear cached data, Delete Account), Visibility, Notifications, Help & Support, Log Out. Profile-completion hints on rows. |
 | `/settings/profile` | Edit profile | `SettingsRoute.jsx` | M | Display name, username, bio, gender, birthday (month/day/year), avatar/cover. |
 | `/settings/email` | Email | `panels/SettingsEmailPanel.jsx`, `shared/components/AccountEmail/*` | M | Add/change personal email with OTP + reauth. |
 | `/settings/academic` | Academic info | `shared/academics/*` | M | College affiliation, course/branch/year. |
 | `/settings/verification` | Account verification | `panels/SettingsVerificationPanel.jsx`, `VerificationCameraCapture.jsx`, `cameraAccess.js` | L | Live selfie capture with the front camera + ID; status. |
-| `/settings/interests` | Interests & topics | `SettingsRoute.jsx`, `shared/constants/interestsData.js` | S | |
+| ~~`/settings/interests`~~ | ~~Interests & topics~~ | — | — | **Removed 2026-12-02 (D-115)**; the URL now redirects to `/settings`. |
 | `/settings/blocked-contacts` | Blocked contacts | `panels/BlockedContacts.jsx`, `BlockedContactRow.jsx`, `UnblockConfirmDialog.jsx` | M | |
 | `/settings/security` | Change password | `SettingsRoute.jsx` | S | Signs out other sessions. |
 | `/settings/devices` | Devices | `panels/DevicesPanel.jsx` | M | Sessions list, sign out one / all others. |
