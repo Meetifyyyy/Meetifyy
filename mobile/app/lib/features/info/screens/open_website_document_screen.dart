@@ -13,7 +13,7 @@ import '../../../core/session/session_controller.dart';
 import '../../../core/session/session_status.dart';
 import '../../../core/system_ui/system_bars.dart';
 
-/// Hands legal documents and the full help centre to the device browser on
+/// Hands About, legal documents and the full help centre to the device browser on
 /// `MEETIFYY_SITE_URL`, then steps back so the app returns to the calling
 /// screen when the user comes back (`OpenLegalOnWebsite.jsx`).
 ///
@@ -37,6 +37,7 @@ class OpenWebsiteDocumentScreen extends ConsumerStatefulWidget {
   }
 
   static String titleForPath(String path) => switch (path) {
+        Routes.about => 'About Meetifyy',
         '/privacy-policy' => 'Privacy Policy',
         '/terms-and-conditions' => 'Terms of Service',
         '/community-guidelines' => 'Community Guidelines',

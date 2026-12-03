@@ -32,59 +32,48 @@ void main() {
     expect(uri.toString(), 'https://dev.meetifyy.app/help-and-support?q=delete%20account');
   });
 
-  testWidgets('AboutScreen forces light palette even under dark theme and renders all 6 sections',
-      (tester) async {
+  testWidgets('About opens the website page in the browser, not a page in the app', (tester) async {
     usePhone(tester, top: 32, bottom: 24);
     final launched = <Uri>[];
-
-    final router = GoRouter(
-      initialLocation: Routes.about,
-      routes: [
-        GoRoute(path: Routes.opening, builder: (_, _) => const Text('Opening')),
-        GoRoute(path: Routes.about, builder: (_, _) => const AboutScreen()),
+    final container = ProviderContainer(
+      overrides: [
+        appConfigProvider.overrideWithValue(_testConfig()),
+        sessionStatusProvider.overrideWithValue(SessionStatus.signedOut),
+        externalUrlLauncherProvider.overrideWithValue((uri, {mode = LaunchMode.externalApplication}) async {
+          launched.add(uri);
+          return true;
+        }),
       ],
     );
+    addTearDown(container.dispose);
+    // The same list the app's router builds its website hand-offs from.
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: Routes.opening, builder: (_, _) => const Text('Origin Screen')),
+        for (final path in Routes.websiteDocuments)
+          GoRoute(path: path, builder: (_, _) => OpenWebsiteDocumentScreen(path: path)),
+      ],
+    );
+    addTearDown(router.dispose);
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sessionStatusProvider.overrideWithValue(SessionStatus.signedOut),
-          externalUrlLauncherProvider.overrideWithValue((uri, {mode = LaunchMode.externalApplication}) async {
-            launched.add(uri);
-            return true;
-          }),
-        ],
+      UncontrolledProviderScope(
+        container: container,
         child: MeetifyyTheme(
-          data: MeetifyyThemeData.dark,
+          data: MeetifyyThemeData.light,
           child: Directionality(
             textDirection: TextDirection.ltr,
-            child: WidgetsApp.router(
-              color: const Color(0xFFFFFFFF),
-              routerConfig: router,
-            ),
+            child: WidgetsApp.router(color: const Color(0xFFFFFFFF), routerConfig: router),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-
-    expect(find.text('About Meetifyy'), findsOneWidget);
-    expect(find.text('ABOUT MEETIFYY'), findsOneWidget);
-    expect(find.text("What You'll Find Here"), findsOneWidget);
-    expect(find.text('Why We Built This'), findsOneWidget);
-    expect(find.text('Built for Real Connections'), findsOneWidget);
-    expect(find.text('What We Care About'), findsOneWidget);
-    expect(find.text('Join the Community'), findsOneWidget);
-    expect(find.text('Get in Touch'), findsOneWidget);
-
-    // Pinned to light heading color despite dark ancestor theme.
-    final titleWidget = tester.widget<Text>(find.text('About Meetifyy'));
-    expect(titleWidget.style?.color, const Color(0xFF0C0A09));
-
-    // Back from signed-out About with no history returns to Opening.
-    await tester.tap(find.bySemanticsLabel('Go back'));
+    unawaited(router.push(Routes.about));
     await tester.pumpAndSettle();
-    expect(find.text('Opening'), findsOneWidget);
+
+    expect(launched, [Uri.parse('https://dev.meetifyy.app/about')]);
+    expect(find.text('Origin Screen'), findsOneWidget);
   });
 
   testWidgets('OpenWebsiteDocumentScreen hands off to browser and pops back', (tester) async {

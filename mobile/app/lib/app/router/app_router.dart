@@ -99,10 +99,6 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       ),
 
       // Signed in or out.
-      GoRoute(
-        path: Routes.about,
-        pageBuilder: (context, state) => MeetifyyPage.of(state, const AboutScreen()),
-      ),
       for (final path in Routes.websiteDocuments)
         GoRoute(
           path: path,

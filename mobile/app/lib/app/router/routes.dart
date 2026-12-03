@@ -10,8 +10,9 @@ abstract final class Routes {
   // Reachable signed in or out (StaticRoute).
   static const about = '/about';
 
-  /// Website documents the app hands to the browser (OpenLegalOnWebsite.jsx).
+  /// Website pages the app hands to the browser (OpenLegalOnWebsite.jsx).
   static const websiteDocuments = [
+    about,
     '/privacy-policy',
     '/terms-and-conditions',
     '/community-guidelines',
@@ -66,7 +67,7 @@ abstract final class Routes {
   static bool isPublicOnly(String path) => _publicOnly.contains(path);
 
   /// Paths shown whether signed in or not.
-  static bool isStatic(String path) => path == about || websiteDocuments.contains(path);
+  static bool isStatic(String path) => websiteDocuments.contains(path);
 
   /// Paths a signed-out user may view without being sent to the opening
   /// screen (App.jsx PUBLIC_VIEW_ROUTES: a shared post).
