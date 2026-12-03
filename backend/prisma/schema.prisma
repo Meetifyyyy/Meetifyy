@@ -83,7 +83,10 @@ model UserSettings {
   whoCanSeeOnline   String  @default("everyone")
   whoCanSeeLastSeen String  @default("everyone")
   readReceipts      Boolean @default(true)
-  /// Whether the profile shows the college and course tags. Presentation only.
+  /// DEPRECATED (2026-12-02): profile college/course tags were removed and no
+  /// code uses this. Do NOT drop it in the next release: whole-row reads still
+  /// select every column listed here. First ship a release that marks it
+  /// `@ignore`, then drop the column in the release after that.
   showCollegeOnProfile Boolean @default(true)
   user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -212,6 +215,11 @@ model User {
   coverMediaId               String?
   deletedAt                  DateTime?
   birthday                   String?
+  /// DEPRECATED (2026-12-02): the Interests feature was removed. Only the
+  /// account purge still touches it, to clear it. Do NOT drop it in the next
+  /// release: whole-row reads still select every column listed here. First
+  /// ship a release that empties the column, marks it `@ignore` and removes
+  /// the purge line, then drop the column in the release after that.
   interests                  String[]
   /// Written at most every 15 minutes per active user (PresenceService), as
   /// a HOT update: deliberately NOT indexed (migration 44). The index made

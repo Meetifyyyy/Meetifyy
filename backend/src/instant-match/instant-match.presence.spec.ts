@@ -52,8 +52,7 @@ describe('Instant Match presence, background search and alerts', () => {
 
   beforeEach(() => {
     prisma = new PrismaFake();
-    for (const id of ['alice', 'bob', 'carol'])
-      prisma.seedUser(id, { interests: ['music'] });
+    for (const id of ['alice', 'bob', 'carol']) prisma.seedUser(id);
     emitter = createEmitterMock();
     setRealtimeGatewayRef(emitter);
     offline = new Set();

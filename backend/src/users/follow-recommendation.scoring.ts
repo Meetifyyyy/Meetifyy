@@ -16,7 +16,6 @@ export type RecommendationReason =
   | 'mutuals'
   | 'same_branch'
   | 'shared_communities'
-  | 'shared_interests'
   | 'same_college'
   | 'new_on_campus';
 
@@ -27,7 +26,6 @@ export interface RecommendationSignals {
   mutualCount: number;
   sameBranch: boolean;
   sharedCommunities: number;
-  sharedInterests: number;
   sameCollege: boolean;
 }
 
@@ -36,7 +34,6 @@ export function pickReason(s: RecommendationSignals): RecommendationReason {
   if (s.mutualCount > 0) return 'mutuals';
   if (s.sameBranch) return 'same_branch';
   if (s.sharedCommunities > 0) return 'shared_communities';
-  if (s.sharedInterests > 0) return 'shared_interests';
   if (s.sameCollege) return 'same_college';
   return 'new_on_campus';
 }

@@ -1316,7 +1316,7 @@ export class PostsService {
   /**
    * Scores the viewer's ranked window in one query.
    *
-   *   score = freshness × (1 + relationship + interest + engagement)
+   *   score = freshness × (1 + relationship + engagement)
    *
    * Freshness multiplies rather than adds, so no amount of engagement keeps a
    * week-old post above today's. Engagement is log-damped so one viral post
@@ -1349,13 +1349,12 @@ export class PostsService {
       WITH me AS (
         -- "collegeId" = the viewer's ACTIVE affiliation college, not the mirror.
         SELECT vu."id",
-          ${activeAffiliationCollegeIdSql(Prisma.raw('vu."id"'))} AS "collegeId",
-          ARRAY(SELECT DISTINCT lower(trim(i)) FROM unnest(vu."interests") i) AS "interests"
+          ${activeAffiliationCollegeIdSql(Prisma.raw('vu."id"'))} AS "collegeId"
         FROM "User" vu WHERE vu."id" = ${userId} LIMIT 1
       ),
       candidates AS (
         SELECT p.id, p."authorId", p."communityId", p."createdAt",
-               p."likeCount", p."commentCount", u."interests" AS "authorInterests"
+               p."likeCount", p."commentCount"
         FROM "Post" p
         JOIN "User" u ON u.id = p."authorId"
         LEFT JOIN "Community" c ON c.id = p."communityId"
@@ -1396,43 +1395,15 @@ export class PostsService {
       ),
       -- Per distinct author rather than per post: an author with several posts
       -- in the window is looked up once. CollegeAffiliation.userId is unique.
-      author_interests AS (
-        -- The author's interests that the viewer shares, counted in one pass
-        -- over all candidate authors. A NULL element equals a NULL element, as
-        -- it did under INTERSECT, which this replaces.
-        SELECT t."authorId", COUNT(*) AS "shared"
-        FROM (
-          SELECT DISTINCT ca."authorId", lower(trim(i)) AS v
-          FROM candidates ca
-          CROSS JOIN LATERAL unnest(ca."authorInterests") i
-        ) t
-        CROSS JOIN me
-        WHERE t.v = ANY(me."interests")
-          OR (t.v IS NULL AND array_position(me."interests", NULL) IS NOT NULL)
-        GROUP BY t."authorId"
-      ),
       author_signals AS (
         SELECT ca."authorId",
           -- Same campus: the author holds an active affiliation to it.
-          (me."collegeId" IS NOT NULL AND aa."userId" IS NOT NULL) AS "sameCampus",
-          COALESCE(ai."shared", 0) AS "sharedInterests"
+          (me."collegeId" IS NOT NULL AND aa."userId" IS NOT NULL) AS "sameCampus"
         FROM (SELECT DISTINCT "authorId" FROM candidates) ca
         CROSS JOIN me
         LEFT JOIN "CollegeAffiliation" aa
           ON aa."userId" = ca."authorId" AND aa."revokedAt" IS NULL
           AND aa."collegeId" = me."collegeId"
-        LEFT JOIN author_interests ai ON ai."authorId" = ca."authorId"
-      ),
-      -- The post's hashtags that match the viewer's interests, counted in one
-      -- pass over the candidates' PostHashtag rows (primary key prefix).
-      tag_hits AS (
-        SELECT ph."postId", COUNT(*) AS "hits"
-        FROM me
-        CROSS JOIN candidates cd
-        JOIN "PostHashtag" ph ON ph."postId" = cd.id
-        JOIN "Hashtag" h ON h.id = ph."hashtagId"
-        WHERE lower(h.name) = ANY(me."interests")
-        GROUP BY ph."postId"
       )
       SELECT
         cd.id,
@@ -1453,10 +1424,6 @@ export class PostsService {
           -- people you like, comment on and message rise above the people you
           -- merely follow. Absent until the first rebuild, which is fine.
           + 3.0 * COALESCE(ua."score", 0)
-          -- Interest: the post's hashtags against the viewer's interests,
-          -- then the author's interests against the viewer's.
-          + 1.5 * LEAST(COALESCE(th."hits", 0), 2) / 2.0
-          + 1.0 * LEAST(asg."sharedInterests", 3) / 3.0
           -- Engagement, log-damped and capped; comments are worth more than
           -- likes. The cap is what keeps "friends first": no amount of
           -- popularity outweighs the 3.0 a close friend's post carries.
@@ -1467,7 +1434,6 @@ export class PostsService {
       CROSS JOIN me
       LEFT JOIN my_follows mf ON mf."followingId" = cd."authorId"
       LEFT JOIN my_affinity ua ON ua."targetId" = cd."authorId"
-      LEFT JOIN tag_hits th ON th."postId" = cd.id
     `;
 
     const ids = arrangeRankedFeed(

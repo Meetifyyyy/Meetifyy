@@ -142,8 +142,14 @@ export function resolveWeights(
   if (intent.activity) multiply(weights, ACTIVITY_PROFILES[intent.activity]);
   multiply(weights, overrides);
 
-  const initial = SIGNAL_KEYS.reduce((s, k) => s + weights[k], 0);
-  if (!(initial > 0)) return { ...BASE_WEIGHTS };
+  let initial = SIGNAL_KEYS.reduce((s, k) => s + weights[k], 0);
+  if (!(initial > 0)) {
+    // Not reachable while every multiplier must be > 0, but if it ever is,
+    // fall back to the base table and still normalise it: the table holds
+    // relative numbers (they no longer sum to 100), never percentages.
+    Object.assign(weights, BASE_WEIGHTS);
+    initial = SIGNAL_KEYS.reduce((s, k) => s + weights[k], 0);
+  }
   for (const key of SIGNAL_KEYS) weights[key] = (weights[key] * 100) / initial;
 
   // Clamp the excess and hand it to the signals that are still under the

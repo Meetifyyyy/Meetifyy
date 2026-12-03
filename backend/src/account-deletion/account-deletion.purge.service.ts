@@ -254,6 +254,8 @@ export class AccountDeletionPurgeService {
             coverMediaId: null,
             bio: null,
             birthday: null,
+            // No longer read or written anywhere (interests were removed);
+            // still cleared here until the column itself is dropped.
             interests: [],
             location: null,
             course: null,

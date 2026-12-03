@@ -24,7 +24,7 @@ export const WelcomeEmail = ({
       <Steps
         title="What you can do next"
         items={[
-          'Complete your profile setup and add your interests',
+          'Complete your profile with a photo and a short bio',
           'Explore activities happening around you',
           'Join communities matching your passions',
           'Student? Verify your college email on the Campus page to meet classmates',

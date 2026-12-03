@@ -29,7 +29,6 @@ describe('Instant Match learning plan, phase 1', () => {
     campus: 'college-a',
     activity: 'study',
     timePreference: 'now',
-    interests: ['music'],
     ...over,
   });
 
@@ -44,7 +43,7 @@ describe('Instant Match learning plan, phase 1', () => {
 
     it('is the lower of the two views', () => {
       const a = side();
-      const b = side({ interests: ['music', 'chess'] });
+      const b = side({ course: 'B.Tech' });
       const mutual = scoreMutual(a, b, { feedback: passed });
       const mine = scorePair(a, b, { feedback: passed }).score;
       const theirs = scorePair(b, a, { feedback: flipFeedback(passed) }).score;
@@ -54,7 +53,7 @@ describe('Instant Match learning plan, phase 1', () => {
 
     it('is the same whoever searches', () => {
       const a = side();
-      const b = side({ interests: ['music', 'chess'] });
+      const b = side({ course: 'B.Tech' });
       expect(scoreMutual(a, b, { feedback: passed }).detail.score).toBe(
         scoreMutual(b, a, { feedback: flipFeedback(passed) }).detail.score,
       );
@@ -69,11 +68,12 @@ describe('Instant Match learning plan, phase 1', () => {
 
   describe('what is recorded is rounded', () => {
     it('keeps three decimals of each signal value', () => {
+      // Distance decays exponentially, so its value is never a round number.
       const mutual = scoreMutual(
-        side({ interests: ['music', 'chess', 'art'] }),
-        side({ interests: ['music', 'hiking'] }),
+        side({ latitude: 27.6051, longitude: 77.5932 }),
+        side({ latitude: 27.6139, longitude: 77.6021 }),
       );
-      const raw = mutual.detail.signals.find((s) => s.key === 'interests');
+      const raw = mutual.detail.signals.find((s) => s.key === 'proximity');
       expect(raw?.value).not.toBe(Math.round((raw?.value ?? 0) * 1000) / 1000);
 
       const features = proposalFeatures({
@@ -88,7 +88,7 @@ describe('Instant Match learning plan, phase 1', () => {
         string,
         { value: number | null; weight: number }
       >;
-      expect(signals.interests.value).toBe(
+      expect(signals.proximity.value).toBe(
         Math.round((raw?.value ?? 0) * 1000) / 1000,
       );
     });
@@ -112,8 +112,7 @@ describe('Instant Match learning plan, phase 1', () => {
       prisma = new PrismaFake();
       emitter = createEmitterMock();
       setRealtimeGatewayRef(emitter);
-      for (const id of ['alice', 'bob', 'carol'])
-        prisma.seedUser(id, { interests: ['music'] });
+      for (const id of ['alice', 'bob', 'carol']) prisma.seedUser(id);
       service = new InstantMatchService(
         prisma.asService(),
         stub<MessagesService>({

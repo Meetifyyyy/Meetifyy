@@ -760,7 +760,6 @@ describe('getProfileByUsername followRequested', () => {
     branch: null,
     passingYear: null,
     location: null,
-    interests: [],
     verificationStatus: 'UNVERIFIED',
     profileCompleted: true,
     createdAt: new Date('2026-01-01'),

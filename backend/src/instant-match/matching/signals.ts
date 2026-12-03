@@ -31,7 +31,6 @@ export interface SideContext {
   optionalDetail?: string | null;
   latitude?: number | null;
   longitude?: number | null;
-  interests?: string[] | null;
   course?: string | null;
   branch?: string | null;
   passingYear?: number | null;
@@ -91,15 +90,6 @@ function norm(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim().toLowerCase();
   return trimmed || null;
-}
-
-function tags(list: string[] | null | undefined): Set<string> {
-  const out = new Set<string>();
-  for (const raw of list ?? []) {
-    const n = norm(String(raw));
-    if (n) out.add(n);
-  }
-  return out;
 }
 
 function tokenize(value: string | null | undefined): Set<string> {
@@ -222,25 +212,6 @@ export const SIGNALS: readonly SignalDefinition[] = [
         b.longitude,
       );
       return Number.isFinite(km) ? `${km.toFixed(2)}km apart` : undefined;
-    },
-  },
-
-  {
-    key: 'interests',
-    label: 'Shared interests',
-    evaluate({ a, b }) {
-      const mine = tags(a.interests);
-      const theirs = tags(b.interests);
-      if (mine.size === 0 || theirs.size === 0) return null;
-
-      const shared = overlap(mine, theirs);
-      if (shared === 0) return 0.2;
-      const union = mine.size + theirs.size - shared;
-      // Jaccard blended with a saturating count, so two people sharing 3 of
-      // 30 tags still read as compatible rather than as 10% compatible.
-      const jaccard = shared / union;
-      const saturating = Math.min(1, shared / 3);
-      return Math.max(0.25, Math.min(1, 0.5 * jaccard + 0.5 * saturating));
     },
   },
 

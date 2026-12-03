@@ -16,7 +16,6 @@ describe('computeCompatibility', () => {
     optionalDetail: null,
     latitude: null,
     longitude: null,
-    interests: [],
     course: null,
     branch: null,
     passingYear: null,
@@ -36,7 +35,6 @@ describe('computeCompatibility', () => {
       optionalDetail: 'Physics',
       latitude: 27.6,
       longitude: 77.6,
-      interests: ['chess', 'music'],
       course: 'BTech',
       branch: 'CSE',
       passingYear: 2027,
@@ -49,7 +47,6 @@ describe('computeCompatibility', () => {
       optionalDetail: 'physics revision',
       latitude: 27.6001,
       longitude: 77.6,
-      interests: ['music'],
       course: 'BTech',
       branch: 'ECE',
       passingYear: 2028,
@@ -64,14 +61,12 @@ describe('computeCompatibility', () => {
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess'],
       },
       {
         ...blank,
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess'],
       },
     );
     const misaligned = computeMatchScore(
@@ -80,14 +75,12 @@ describe('computeCompatibility', () => {
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess'],
       },
       {
         ...blank,
         campus: 'Other',
         timePreference: 'today',
         area: 'hostel',
-        interests: ['golf'],
       },
     );
     // Not 100: the factors neither side supplied (GPS, detail, course) stay
@@ -142,7 +135,6 @@ describe('computeCompatibility', () => {
       const shared = {
         campus: 'Acme',
         timePreference: 'now',
-        interests: ['chess', 'music', 'film'],
         optionalDetail: 'Physics',
         course: 'BTech',
         branch: 'CSE',
@@ -201,27 +193,6 @@ describe('computeCompatibility', () => {
       expect(p(27.602)).toBeGreaterThan(p(27.62)); // ~220 m vs ~2 km
       expect(p(27.62)).toBeGreaterThan(p(28.6)); // ~2 km vs ~110 km
       expect(p(28.6)).toBeGreaterThan(0); // never zero
-    });
-  });
-
-  describe('interests', () => {
-    it('rewards deeper overlap more than a single shared tag', () => {
-      const one = computeCompatibility(
-        { ...blank, interests: ['chess', 'film', 'music'] },
-        { ...blank, interests: ['chess', 'golf', 'cooking'] },
-      ).breakdown.interests;
-      const three = computeCompatibility(
-        { ...blank, interests: ['chess', 'film', 'music'] },
-        { ...blank, interests: ['chess', 'film', 'music'] },
-      ).breakdown.interests;
-      expect(three).toBeGreaterThan(one);
-    });
-
-    it('is neutral when either side listed no interests at all', () => {
-      expect(
-        computeCompatibility({ ...blank, interests: ['chess'] }, blank)
-          .breakdown.interests,
-      ).toBe(0.5);
     });
   });
 

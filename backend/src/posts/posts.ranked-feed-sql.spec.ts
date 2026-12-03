@@ -91,7 +91,6 @@ describe('PostsService ranking statement', () => {
       expect(last).toContain(
         'LEFT JOIN my_affinity ua ON ua."targetId" = cd."authorId"',
       );
-      expect(last).toContain('LEFT JOIN tag_hits th ON th."postId" = cd.id');
       expect(last).toContain(
         'JOIN author_signals asg ON asg."authorId" = cd."authorId"',
       );
@@ -105,17 +104,16 @@ describe('PostsService ranking statement', () => {
       expect(last).not.toContain('LEFT JOIN "UserAffinity"');
     });
 
-    it('counts matching hashtags and shared interests in grouped CTEs', async () => {
+    it('reads no interests and scores the author in a grouped CTE', async () => {
       const { service, calls } = build();
       await service['buildRankedSession'](VIEWER);
 
       const { sql } = calls[0];
-      expect(sql).toContain(
-        'tag_hits AS (SELECT ph."postId", COUNT(*) AS "hits" FROM me CROSS JOIN candidates cd JOIN "PostHashtag" ph ON ph."postId" = cd.id JOIN "Hashtag" h ON h.id = ph."hashtagId" WHERE lower(h.name) = ANY(me."interests") GROUP BY ph."postId")',
-      );
-      expect(sql).toContain('author_interests AS (');
-      expect(sql).toContain('GROUP BY t."authorId"');
-      expect(sql).toContain('unnest(ca."authorInterests")');
+      // Interests were removed on 2026-12-02; hashtags stay a post feature
+      // but no longer feed the ranking.
+      expect(sql).not.toContain('interests');
+      expect(sql).not.toContain('Interests');
+      expect(sql).not.toContain('tag_hits');
       // Same campus is an active affiliation to the viewer's own college.
       expect(sql).toContain(
         'LEFT JOIN "CollegeAffiliation" aa ON aa."userId" = ca."authorId" AND aa."revokedAt" IS NULL AND aa."collegeId" = me."collegeId"',
@@ -194,8 +192,6 @@ describe('PostsService ranking statement', () => {
         '+ CASE WHEN cd."communityId" IS NOT NULL THEN 1.5 ELSE 0 END',
         '+ CASE WHEN asg."sameCampus" THEN 1.0 ELSE 0 END',
         '+ 3.0 * COALESCE(ua."score", 0)',
-        '+ 1.5 * LEAST(COALESCE(th."hits", 0), 2) / 2.0',
-        '+ 1.0 * LEAST(asg."sharedInterests", 3) / 3.0',
         '+ LEAST(0.35 * ln(1 + cd."likeCount" + 2 * cd."commentCount"), 1.5)',
         ') * 100 AS "score"',
       ];

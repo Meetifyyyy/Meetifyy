@@ -141,7 +141,6 @@ export interface ProfileSettings {
   whoCanSeeOnline: string | null;
   whoCanSeeLastSeen: string | null;
   readReceipts: boolean | null;
-  showCollegeOnProfile: boolean | null;
 }
 
 interface ProfileRow {
@@ -165,7 +164,6 @@ interface ProfileRow {
   coverMediaId: string | null;
   verificationStatus: string | null;
   birthday: Date | null;
-  interests: string[] | null;
   profileCompleted: boolean | null;
   accountStatus: string | null;
   deletedAt: Date | null;
@@ -200,7 +198,6 @@ interface ProfileRow {
   whoCanSeeOnline: string | null;
   whoCanSeeLastSeen: string | null;
   readReceipts: boolean | null;
-  showCollegeOnProfile: boolean | null;
   followingList: string[] | null;
   followersCount: number | null;
   followingCount: number | null;
@@ -273,7 +270,6 @@ function buildExistingProfile(
     coverMediaId: row.coverMediaId,
     verificationStatus: row.verificationStatus,
     birthday: row.birthday,
-    interests: row.interests || [],
     profileCompleted: row.profileCompleted,
     accountStatus: row.accountStatus,
     role: row.role,
@@ -544,7 +540,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         u."coverMediaId",
         u."verificationStatus",
         u."birthday",
-        u."interests",
         u."profileCompleted",
         u."accountStatus",
         u."deletedAt",
@@ -578,7 +573,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         s."whoCanSeeOnline",
         s."whoCanSeeLastSeen",
         s."readReceipts",
-        s."showCollegeOnProfile",
         COALESCE(
           (SELECT JSON_AGG(u_fol."username") 
            FROM "Follow" f 
@@ -687,7 +681,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
           whoCanSeeOnline: row.whoCanSeeOnline,
           whoCanSeeLastSeen: row.whoCanSeeLastSeen,
           readReceipts: row.readReceipts,
-          showCollegeOnProfile: row.showCollegeOnProfile,
         }
       : null;
 

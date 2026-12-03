@@ -30,7 +30,6 @@ describe('CommunitiesService — discovery recommendations', () => {
     friendCount: number;
     friendSampleName: string | null;
     campusMemberCount: number;
-    interestMatch: boolean;
     recentPosts: number;
     score: number;
   };
@@ -45,7 +44,6 @@ describe('CommunitiesService — discovery recommendations', () => {
       friendCount: 0,
       friendSampleName: null,
       campusMemberCount: 0,
-      interestMatch: false,
       recentPosts: 0,
       score: n - i,
       ...over,
@@ -269,13 +267,12 @@ describe('CommunitiesService — discovery recommendations', () => {
       const signals = rankingSql()
         .split('signals AS (')[1]
         .split(') SELECT s."id"')[0];
-      // The only subquery left is the interest match over the viewer's own
-      // (in-memory) interests; no table is read per candidate.
+      // No table is read per candidate, and nothing reads interests any more.
       expect(signals).not.toMatch(
         /FROM "(CommunityMember|CollegeAffiliation|Post|Follow|User)"/,
       );
       expect(signals).not.toMatch(/FROM my_follows/);
-      expect(signals).toContain('unnest(me."interests")');
+      expect(signals).not.toContain('interests');
     });
 
     it("reads the viewer's memberships once, by user, and the window's posts once", async () => {
@@ -298,7 +295,6 @@ describe('CommunitiesService — discovery recommendations', () => {
       const sql = rankingSql();
       for (const term of [
         '3.0 * ln(1 + s."friendCount")',
-        'CASE WHEN s."interestMatch" THEN 2.0 ELSE 0 END',
         '1.0 * ln(1 + s."campusMemberCount")',
         '1.5 * ln(1 + s."recentPosts")',
         '0.4 * ln(1 + s."memberCount")',

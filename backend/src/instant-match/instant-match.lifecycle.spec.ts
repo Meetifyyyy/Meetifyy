@@ -86,8 +86,7 @@ describe('Instant Match lifecycle (E-7a)', () => {
 
   beforeEach(() => {
     prisma = new PrismaFake();
-    for (const id of ['alice', 'bob', 'carol', 'dave'])
-      prisma.seedUser(id, { interests: ['music'] });
+    for (const id of ['alice', 'bob', 'carol', 'dave']) prisma.seedUser(id);
     emitter = createEmitterMock();
     setRealtimeGatewayRef(emitter);
     online = new Set(['alice', 'bob', 'carol', 'dave']);

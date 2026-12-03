@@ -47,7 +47,6 @@ export const SIGNAL_KEYS = [
   'timePreference',
   'area',
   'proximity',
-  'interests',
   'detail',
   'community',
   'network',
@@ -60,10 +59,13 @@ export const SIGNAL_KEYS = [
 export type SignalKey = (typeof SIGNAL_KEYS)[number];
 
 /**
- * Base importance, summing to 100 so a weight reads as a percentage.
+ * Base importance. `resolveWeights` normalises the table to 100, so the
+ * numbers are relative: they sum to 87 because the `interests` signal (13)
+ * was removed on 2026-12-02 and its share is spread over the rest in
+ * proportion, which leaves every remaining ratio exactly as it was.
  *
  * Ordered by how strongly each actually predicts a meet-up happening: being
- * on the same campus at a compatible time beats sharing a hobby tag, and both
+ * on the same campus at a compatible time beats sharing a course, and both
  * beat having followed each other. The behavioural signals (`rapport`,
  * `familiarity`, `recency`) carry real weight because a candidate this user
  * has already passed on twice is a worse suggestion than a stranger, however
@@ -72,7 +74,6 @@ export type SignalKey = (typeof SIGNAL_KEYS)[number];
 export const BASE_WEIGHTS: Record<SignalKey, number> = {
   campus: 16,
   timePreference: 12,
-  interests: 13,
   area: 9,
   proximity: 9,
   rapport: 9,
@@ -112,7 +113,6 @@ export const URGENCY_PROFILES: Record<0 | 1 | 2, WeightProfile> = {
     proximity: 1.5,
     area: 1.4,
     timePreference: 1.3,
-    interests: 0.8,
     community: 0.85,
     groups: 0.85,
   },
@@ -120,7 +120,6 @@ export const URGENCY_PROFILES: Record<0 | 1 | 2, WeightProfile> = {
   2: {
     proximity: 0.6,
     area: 0.7,
-    interests: 1.25,
     community: 1.2,
     groups: 1.2,
     network: 1.15,
@@ -136,23 +135,22 @@ export const URGENCY_PROFILES: Record<0 | 1 | 2, WeightProfile> = {
  * activity with no entry simply uses the base table.
  */
 export const ACTIVITY_PROFILES: Record<string, WeightProfile> = {
-  study: { community: 1.5, detail: 1.5, area: 1.2, interests: 0.85 },
-  coding: { community: 1.35, detail: 1.5, interests: 1.1 },
+  study: { community: 1.5, detail: 1.5, area: 1.2 },
+  coding: { community: 1.35, detail: 1.5 },
   library: { community: 1.3, detail: 1.3, area: 1.3 },
   sports: { proximity: 1.35, area: 1.3, detail: 1.25, community: 0.8 },
   walk: { proximity: 1.4, area: 1.25, community: 0.8 },
-  coffee: { interests: 1.3, network: 1.2, community: 0.85 },
-  food: { interests: 1.2, area: 1.2, community: 0.85 },
+  coffee: { network: 1.2, community: 0.85 },
+  food: { area: 1.2, community: 0.85 },
   chat: {
-    interests: 1.4,
     network: 1.25,
     groups: 1.2,
     community: 0.8,
     proximity: 0.85,
   },
-  gaming: { interests: 1.4, detail: 1.2, community: 0.85 },
-  movie: { interests: 1.35, area: 1.15, community: 0.85 },
-  event: { interests: 1.2, groups: 1.3, network: 1.15 },
+  gaming: { detail: 1.2, community: 0.85 },
+  movie: { area: 1.15, community: 0.85 },
+  event: { groups: 1.3, network: 1.15 },
 };
 
 /**

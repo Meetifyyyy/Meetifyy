@@ -195,7 +195,6 @@ interface CommunityScoreRow {
   friendCount: number;
   friendSampleName: string | null;
   campusMemberCount: number;
-  interestMatch: boolean;
   recentPosts: number;
   score: number;
 }
@@ -696,10 +695,10 @@ export class CommunitiesService implements OnModuleInit {
     // Scored in one query over a bounded pool, then the full rows are loaded
     // by id so the payload keeps exactly the shape it always had.
     //
-    // The pool is four arms, each answering a different "worth joining?":
-    // where the viewer's friends are, what matches their interests, what is
-    // alive right now, and what is big. Popularity alone (the old ORDER BY
-    // memberCount) showed every viewer the same large, often dormant groups.
+    // The pool is three arms, each answering a different "worth joining?":
+    // where the viewer's friends are, what is alive right now, and what is
+    // big. Popularity alone (the old ORDER BY memberCount) showed every
+    // viewer the same large, often dormant groups.
     //
     // Excluded in `eligible`: deleted, campus-only (a separate gated surface),
     // already joined, and anything the viewer has a pending join request for
@@ -716,11 +715,7 @@ export class CommunitiesService implements OnModuleInit {
       WITH me AS (
         -- "collegeId" = the viewer's ACTIVE affiliation college, not the mirror.
         SELECT vu."id",
-          ${activeAffiliationCollegeIdSql(Prisma.raw('vu."id"'))} AS "collegeId",
-          ARRAY(
-            SELECT DISTINCT lower(trim(i)) FROM unnest(vu."interests") i
-            WHERE length(trim(i)) >= 3
-          ) AS "interests"
+          ${activeAffiliationCollegeIdSql(Prisma.raw('vu."id"'))} AS "collegeId"
         FROM "User" vu WHERE vu."id" = ${userId} LIMIT 1
       ),
       -- Read by user (a handful of rows) and anti-joined below. Written as a
@@ -732,8 +727,7 @@ export class CommunitiesService implements OnModuleInit {
         WHERE cm."userId" = me."id"
       ),
       eligible AS (
-        SELECT c."id", c."name", c."description", c."memberCount", c."createdAt",
-          c."isPrivate"
+        SELECT c."id", c."memberCount", c."createdAt", c."isPrivate"
         FROM "Community" c, me
         WHERE c."deletedAt" IS NULL
           AND c."isCampusCommunity" = false
@@ -769,17 +763,6 @@ export class CommunitiesService implements OnModuleInit {
         ORDER BY COUNT(*) DESC
         LIMIT ${POOL}
       ),
-      interest_arm AS (
-        SELECT e."id" FROM eligible e, me
-        WHERE cardinality(me."interests") > 0
-          AND EXISTS (
-            SELECT 1 FROM unnest(me."interests") i
-            WHERE e."name" ILIKE '%' || i || '%'
-               OR e."description" ILIKE '%' || i || '%'
-          )
-        ORDER BY e."memberCount" DESC
-        LIMIT ${POOL}
-      ),
       -- Posts in the window per eligible community: read once, used by the
       -- active arm and by the per-candidate recentPosts signal below.
       recent_posts AS (
@@ -801,13 +784,11 @@ export class CommunitiesService implements OnModuleInit {
       ),
       pool AS (
         SELECT "id" FROM friends_arm
-        UNION SELECT "id" FROM interest_arm
         UNION SELECT "id" FROM active_arm
         UNION SELECT "id" FROM popular_arm
       ),
       pool_rows AS (
-        SELECT e."id", e."memberCount", e."isPrivate", e."name", e."description",
-          e."createdAt"
+        SELECT e."id", e."memberCount", e."isPrivate", e."createdAt"
         FROM pool JOIN eligible e ON e."id" = pool."id"
       ),
       -- The per-candidate aggregates are grouped once over the whole pool and
@@ -858,11 +839,6 @@ export class CommunitiesService implements OnModuleInit {
             ELSE fs."displayName" END AS "friendSampleName",
           CASE WHEN e."isPrivate" OR me."collegeId" IS NULL THEN 0
             ELSE COALESCE(cc."campusMemberCount", 0) END AS "campusMemberCount",
-          COALESCE(EXISTS (
-            SELECT 1 FROM unnest(me."interests") i
-            WHERE e."name" ILIKE '%' || i || '%'
-               OR e."description" ILIKE '%' || i || '%'
-          ), false) AS "interestMatch",
           COALESCE(rp."recentPosts", 0) AS "recentPosts",
           EXTRACT(EPOCH FROM (now() - e."createdAt")) / 86400.0 AS "ageDays"
         FROM pool_rows e
@@ -877,12 +853,10 @@ export class CommunitiesService implements OnModuleInit {
         s."friendCount",
         s."friendSampleName",
         s."campusMemberCount",
-        s."interestMatch",
         s."recentPosts",
         (
           -- Friends inside is the strongest "worth joining" evidence there is.
           3.0 * ln(1 + s."friendCount")
-          + CASE WHEN s."interestMatch" THEN 2.0 ELSE 0 END
           -- Local presence: the viewer's campus is in it.
           + 1.0 * ln(1 + s."campusMemberCount")
           -- Alive now, not just big. A community with no posts in the window
@@ -925,7 +899,6 @@ export class CommunitiesService implements OnModuleInit {
           reason: pickCommunityReason({
             friendCount,
             campusMemberCount: Number(p.campusMemberCount) || 0,
-            interestMatch: !!p.interestMatch,
             recentPosts: Number(p.recentPosts) || 0,
           }),
           friendCount,

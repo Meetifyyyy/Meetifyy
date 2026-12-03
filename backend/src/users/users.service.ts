@@ -142,7 +142,6 @@ interface RecommendationRow {
   sameBranch: boolean;
   followsMe: boolean;
   sharedCommunities: number;
-  sharedInterests: number;
   score: number;
   mutualSampleName: string | null;
 }
@@ -212,7 +211,6 @@ const PROFILE_UPDATE_SELECT = {
   branch: true,
   passingYear: true,
   location: true,
-  interests: true,
   profileCompleted: true,
   gender: true,
   createdAt: true,
@@ -232,7 +230,6 @@ type ProfileScalarWrite = {
   passingYear?: number;
   location?: string | null;
   profileCompleted?: boolean;
-  interests?: string[];
   gender?: Gender | null;
 };
 
@@ -875,7 +872,6 @@ export class UsersService {
           select: {
             privateProfile: true,
             showOnlineStatus: true,
-            showCollegeOnProfile: true,
             whoCanSeeOnline: true,
           },
         },
@@ -1033,8 +1029,10 @@ export class UsersService {
           privateProfile: !!targetUser.settings.privateProfile,
           showOnlineStatus: targetUser.settings.showOnlineStatus ?? true,
           whoCanSeeOnline: targetUser.settings.whoCanSeeOnline ?? 'everyone',
-          showCollegeOnProfile:
-            targetUser.settings.showCollegeOnProfile ?? true,
+          // Profile college/course tags were removed. Installed apps still draw
+          // them unless this is exactly `false`, and a missing value would show
+          // them again for people who had switched them off.
+          showCollegeOnProfile: false,
         }
       : null;
 
@@ -1057,7 +1055,6 @@ export class UsersService {
       branch: targetUser.branch,
       passingYear: targetUser.passingYear,
       location: targetUser.location,
-      interests: targetUser.interests || [],
       // The checkmark by a name means identity-verified. It used to read a
       // separate `emailVerified` column that no signup path ever wrote, so it
       // only ever appeared for accounts an admin had clicked a button on.
@@ -1931,7 +1928,6 @@ export class UsersService {
       cover,
       location,
       profileCompleted,
-      interests,
       birthday,
       gender,
     } = data;
@@ -2075,10 +2071,6 @@ export class UsersService {
       }
       updateData.profileCompleted = profileCompleted;
     }
-    if (Array.isArray(interests))
-      updateData.interests = (interests as unknown[]).filter(
-        (i): i is string => typeof i === 'string',
-      );
 
     // The sign-in address comes from the verified token only. A body `email`
     // is still type-checked (old clients send whole forms, and a wrongly typed
@@ -2325,7 +2317,6 @@ export class UsersService {
       privateProfile?: boolean;
       showOnlineStatus?: boolean;
       readReceipts?: boolean;
-      showCollegeOnProfile?: boolean;
       whoCanSeeOnline?: string;
     } = {};
     if (typeof data.emailNotifs === 'boolean')
@@ -2338,8 +2329,6 @@ export class UsersService {
       payload.showOnlineStatus = data.showOnlineStatus;
     if (typeof data.readReceipts === 'boolean')
       payload.readReceipts = data.readReceipts;
-    if (typeof data.showCollegeOnProfile === 'boolean')
-      payload.showCollegeOnProfile = data.showCollegeOnProfile;
 
     const validWho = ['everyone', 'following', 'mutual', 'nobody'];
     if (
@@ -3250,8 +3239,7 @@ export class UsersService {
         SELECT
           vu."id",
           ${activeAffiliationCollegeIdSql(Prisma.raw('vu."id"'))} AS "collegeId",
-          vu."branch", vu."batchYear",
-          ARRAY(SELECT DISTINCT lower(trim(i)) FROM unnest(vu."interests") i) AS "interests"
+          vu."branch", vu."batchYear"
         FROM "User" vu WHERE vu."id" = ${userId} LIMIT 1
       ),
       eligible AS (
@@ -3382,18 +3370,6 @@ export class UsersService {
             AND me."batchYear" IS NOT NULL AND u."batchYear" = me."batchYear",
             false
           ) AS "sameBatch",
-          (
-            SELECT COUNT(*)::int FROM (
-              SELECT DISTINCT lower(trim(i)) FROM unnest(u."interests") i
-              INTERSECT SELECT unnest(me."interests")
-            ) x
-          ) AS "sharedInterests",
-          GREATEST(
-            cardinality(me."interests") + (
-              SELECT COUNT(DISTINCT lower(trim(i)))::int FROM unnest(u."interests") i
-            ),
-            1
-          ) AS "interestTotal",
           COALESCE(u."lastSeenAt" > now() - interval '7 days', false) AS "activeRecently"
         FROM pool p
         JOIN "User" u ON u."id" = p."id"
@@ -3418,10 +3394,6 @@ export class UsersService {
             + CASE WHEN s."sameBatch" THEN 1.0 ELSE 0 END
             + CASE WHEN s."sameCollege" THEN 1.0 ELSE 0 END
             + 1.2 * ln(1 + s."sharedCommunities")
-            -- Jaccard: shared / (|A| + |B| - shared). Shared/union, so a
-            -- profile listing every interest does not match everyone.
-            + 2.5 * s."sharedInterests"::float
-                / GREATEST(s."interestTotal" - s."sharedInterests", 1)
             + CASE WHEN s."activeRecently" THEN 0.5 ELSE 0 END
             + 0.3 * ln(1 + s."followerCount")
           )::float AS "score"
@@ -3443,7 +3415,6 @@ export class UsersService {
         sc."sameBranch",
         sc."followsMe",
         sc."sharedCommunities",
-        sc."sharedInterests",
         sc."score",
         COALESCE(NULLIF(mu."displayName", ''), mu."username") AS "mutualSampleName"
       FROM scored sc
@@ -3481,7 +3452,6 @@ export class UsersService {
         mutualCount: Number(r.mutualCount || 0),
         sameBranch: !!r.sameBranch,
         sharedCommunities: Number(r.sharedCommunities || 0),
-        sharedInterests: Number(r.sharedInterests || 0),
         sameCollege: !!r.sameCollege,
       }),
       // Always false by construction — the query excludes what the viewer

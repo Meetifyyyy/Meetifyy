@@ -10,7 +10,6 @@ const none: RecommendationSignals = {
   mutualCount: 0,
   sameBranch: false,
   sharedCommunities: 0,
-  sharedInterests: 0,
   sameCollege: false,
 };
 
@@ -31,11 +30,8 @@ describe('pickReason', () => {
       'same_branch',
     );
     expect(
-      pickReason({ ...none, sharedCommunities: 1, sharedInterests: 3 }),
+      pickReason({ ...none, sharedCommunities: 1, sameCollege: true }),
     ).toBe('shared_communities');
-    expect(pickReason({ ...none, sharedInterests: 1, sameCollege: true })).toBe(
-      'shared_interests',
-    );
     expect(pickReason({ ...none, sameCollege: true })).toBe('same_college');
   });
 

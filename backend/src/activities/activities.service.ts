@@ -1,8 +1,4 @@
 import {
-  MIN_INTEREST_LENGTH,
-  countInterestMatches,
-} from '../common/utils/interest-match.util';
-import {
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -150,12 +146,6 @@ interface FeedResponse {
     }
   >;
   nextCursor: string | undefined;
-}
-
-/** The viewer's trusted context and the interests the "For You" ranking scores. */
-interface ForYouViewer {
-  viewer: UserAuthContext | null;
-  interests: string[];
 }
 
 /** An activity id is a 36-character UUID; a legacy cursor longer than this is not one. */
@@ -557,30 +547,6 @@ export class ActivitiesService implements OnModuleInit {
           collegeId: activeAffiliationCollegeId(u.collegeAffiliation),
         }
       : null;
-  }
-
-  /**
-   * The viewer plus the interests the "For You" ranking scores against, from
-   * one read: the ranking used to fetch the viewer and then, in a second
-   * sequential query, the same user's interests.
-   */
-  private async getForYouViewer(userId: string): Promise<ForYouViewer> {
-    const u = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        interests: true,
-        collegeAffiliation: { select: ACTIVE_AFFILIATION_SELECT },
-      },
-    });
-    if (!u) return { viewer: null, interests: [] };
-    return {
-      viewer: {
-        id: u.id,
-        collegeId: activeAffiliationCollegeId(u.collegeAffiliation),
-      },
-      interests: u.interests,
-    };
   }
 
   /**
@@ -998,8 +964,6 @@ export class ActivitiesService implements OnModuleInit {
     friendAttendingCap: 3,
     hostJoinedBefore: 2000,
     sameCollege: 1500,
-    interestMatch: 1200,
-    interestMatchCap: 2,
     startsSoonMax: 800,
     startsSoonWindowDays: 14,
     hasRoom: 300,
@@ -1019,7 +983,7 @@ export class ActivitiesService implements OnModuleInit {
     // A caller that has already started loading the viewer hands that read
     // over, so one request does not load the same user twice. Resolved only
     // after the cache check, so a cached ranking costs no user read here.
-    viewerProfile?: Promise<ForYouViewer>,
+    viewerProfile?: Promise<UserAuthContext | null>,
   ): Promise<string[]> {
     const cacheKey = `activities:foryou:rank:${userId}`;
     if (this.redis) {
@@ -1032,44 +996,39 @@ export class ActivitiesService implements OnModuleInit {
     }
 
     const now = new Date();
-    const [
-      { viewer, interests },
-      excludedUserIds,
-      followRows,
-      recentConvs,
-      historyRows,
-    ] = await Promise.all([
-      viewerProfile ?? this.getForYouViewer(userId),
-      this.blocksService.getExcludedUserIds(userId),
-      // Both directions in one read, split below: who the viewer follows and
-      // who follows the viewer.
-      this.prisma.follow.findMany({
-        where: { OR: [{ followerId: userId }, { followingId: userId }] },
-        select: { followerId: true, followingId: true },
-      }),
-      // The people in the viewer's most recent conversations, read through the
-      // conversations themselves so it is one query rather than the list of
-      // conversations followed by a lookup of their participants.
-      this.prisma.conversation.findMany({
-        where: { participants: { some: { userId, deletedAt: null } } },
-        orderBy: { updatedAt: 'desc' },
-        take: ActivitiesService.FOR_YOU_RECENT_CONVERSATIONS,
-        select: {
-          participants: {
-            where: { userId: { not: userId } },
-            select: { userId: true },
+    const [viewer, excludedUserIds, followRows, recentConvs, historyRows] =
+      await Promise.all([
+        viewerProfile ?? this.getViewer(userId),
+        this.blocksService.getExcludedUserIds(userId),
+        // Both directions in one read, split below: who the viewer follows and
+        // who follows the viewer.
+        this.prisma.follow.findMany({
+          where: { OR: [{ followerId: userId }, { followingId: userId }] },
+          select: { followerId: true, followingId: true },
+        }),
+        // The people in the viewer's most recent conversations, read through the
+        // conversations themselves so it is one query rather than the list of
+        // conversations followed by a lookup of their participants.
+        this.prisma.conversation.findMany({
+          where: { participants: { some: { userId, deletedAt: null } } },
+          orderBy: { updatedAt: 'desc' },
+          take: ActivitiesService.FOR_YOU_RECENT_CONVERSATIONS,
+          select: {
+            participants: {
+              where: { userId: { not: userId } },
+              select: { userId: true },
+            },
           },
-        },
-      }),
-      // The hosts of the activities the viewer has joined, via the membership
-      // row's activity, rather than the ids followed by a lookup of their hosts.
-      this.prisma.crewActivityMember.findMany({
-        where: { userId, status: 'MEMBER' },
-        select: { activity: { select: { creatorId: true } } },
-        orderBy: { joinedAt: 'desc' },
-        take: ActivitiesService.FOR_YOU_HISTORY_LIMIT,
-      }),
-    ]);
+        }),
+        // The hosts of the activities the viewer has joined, via the membership
+        // row's activity, rather than the ids followed by a lookup of their hosts.
+        this.prisma.crewActivityMember.findMany({
+          where: { userId, status: 'MEMBER' },
+          select: { activity: { select: { creatorId: true } } },
+          orderBy: { joinedAt: 'desc' },
+          take: ActivitiesService.FOR_YOU_HISTORY_LIMIT,
+        }),
+      ]);
 
     const followingRows = followRows.filter((f) => f.followerId === userId);
     const followerRows = followRows.filter((f) => f.followingId === userId);
@@ -1095,9 +1054,6 @@ export class ActivitiesService implements OnModuleInit {
       id: true,
       creatorId: true,
       collegeId: true,
-      title: true,
-      description: true,
-      location: true,
       startDate: true,
       maxMembers: true,
       // MEMBER rows only: that is what the join CTE counts against
@@ -1108,22 +1064,16 @@ export class ActivitiesService implements OnModuleInit {
       members: { where: { userId }, select: { status: true } },
     } satisfies Prisma.CrewActivitySelect;
 
-    // Three arms. The soonest-starting pool alone meant an activity hosted
-    // or joined by a friend, or matching the viewer's interests, never
-    // entered the ranking once enough sooner ones existed — the strongest
-    // signals were only scored among whatever happened to start first.
-    // The interest arm matches substrings; scoring then keeps only
-    // start-of-word matches (countInterestMatches).
-    const poolInterests = interests
-      .map((i) => (i || '').trim())
-      .filter((i) => i.length >= MIN_INTEREST_LENGTH)
-      .slice(0, 10);
-    // A fourth arm for the viewer's own college: `sameCollege` was scored, but
+    // Two arms. The soonest-starting pool alone meant an activity hosted or
+    // joined by a friend never entered the ranking once enough sooner ones
+    // existed — the strongest signal was only scored among whatever happened
+    // to start first.
+    // A third arm for the viewer's own college: `sameCollege` was scored, but
     // nothing put a college activity INTO the pool, so one that did not start
     // among the soonest FOR_YOU_POOL anywhere was never ranked at all, and the
     // All tab showed no activities from the viewer's college.
     const viewerCollegeId = viewer?.collegeId ?? null;
-    const [soonest, social, interesting, fromCollege] = await Promise.all([
+    const [soonest, social, fromCollege] = await Promise.all([
       this.prisma.crewActivity.findMany({
         where: candidateWhere({}),
         take: ActivitiesService.FOR_YOU_POOL,
@@ -1150,19 +1100,6 @@ export class ActivitiesService implements OnModuleInit {
             select: candidateSelect,
           })
         : Promise.resolve([]),
-      poolInterests.length > 0
-        ? this.prisma.crewActivity.findMany({
-            where: candidateWhere({
-              OR: poolInterests.flatMap((i) => [
-                { title: { contains: i, mode: 'insensitive' as const } },
-                { description: { contains: i, mode: 'insensitive' as const } },
-              ]),
-            }),
-            take: ActivitiesService.FOR_YOU_POOL,
-            orderBy: { startDate: 'asc' },
-            select: candidateSelect,
-          })
-        : Promise.resolve([]),
       viewerCollegeId
         ? this.prisma.crewActivity.findMany({
             where: candidateWhere({ collegeId: viewerCollegeId }),
@@ -1173,12 +1110,7 @@ export class ActivitiesService implements OnModuleInit {
         : Promise.resolve([]),
     ]);
     const seenCandidate = new Set<string>();
-    const candidates = [
-      ...soonest,
-      ...social,
-      ...interesting,
-      ...fromCollege,
-    ].filter((a) => {
+    const candidates = [...soonest, ...social, ...fromCollege].filter((a) => {
       if (seenCandidate.has(a.id)) return false;
       seenCandidate.add(a.id);
       // Full, and the viewer is not in it: the join would be refused, so it
@@ -1267,13 +1199,6 @@ export class ActivitiesService implements OnModuleInit {
       ) {
         score += W.sameCollege;
       }
-
-      score +=
-        countInterestMatches(
-          `${a.title || ''} ${a.description || ''} ${a.location || ''}`,
-          interests,
-          W.interestMatchCap,
-        ) * W.interestMatch;
 
       // A small freshness term so an empty signal profile still yields a sane,
       // soonest-first ordering rather than an arbitrary one.
@@ -1402,8 +1327,8 @@ export class ActivitiesService implements OnModuleInit {
 
     // One read of the viewer serves both the ranking (on a cache miss) and
     // the hydration policy below.
-    const viewerProfile = this.getForYouViewer(userId);
-    const [rankedIds, { viewer }] = await Promise.all([
+    const viewerProfile = this.getViewer(userId);
+    const [rankedIds, viewer] = await Promise.all([
       this.getForYouRankedIds(userId, viewerProfile),
       viewerProfile,
     ]);

@@ -50,7 +50,6 @@ const PROFILE_ROW = {
   coverMediaId: null,
   verificationStatus: 'VERIFIED',
   birthday: new Date('2000-01-01'),
-  interests: [],
   profileCompleted: true,
   accountStatus: 'ACTIVE',
   deletedAt: null,

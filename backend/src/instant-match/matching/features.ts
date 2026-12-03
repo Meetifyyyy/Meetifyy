@@ -19,8 +19,10 @@ function round3(value: number | null): number | null {
   return value === null ? null : Math.round(value * 1000) / 1000;
 }
 
-/** Bumped whenever the shape or the meaning of a field changes. */
-export const FEATURE_VERSION = 1;
+/** Bumped whenever the shape or the meaning of a field changes.
+ *  2: the `interests` signal was removed and its weight spread over the rest,
+ *  so a v1 row's weights and signal set are not comparable with a v2 row's. */
+export const FEATURE_VERSION = 2;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 

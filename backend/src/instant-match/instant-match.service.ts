@@ -103,7 +103,6 @@ export interface MatchCandidateDto {
   course: string | null;
   branch: string | null;
   passingYear: number | null;
-  interests: string[];
   bio: string | null;
 }
 
@@ -234,7 +233,6 @@ const USER_CARD_SELECT = {
   course: true,
   branch: true,
   passingYear: true,
-  interests: true,
   bio: true,
 } as const;
 
@@ -1195,7 +1193,6 @@ export class InstantMatchService implements OnModuleInit {
       joinedAt: Date;
     },
     user: {
-      interests: string[];
       course: string | null;
       branch: string | null;
       passingYear: number | null;
@@ -1214,7 +1211,6 @@ export class InstantMatchService implements OnModuleInit {
       optionalDetail: entry.optionalDetail,
       latitude: entry.latitude,
       longitude: entry.longitude,
-      interests: user.interests ?? [],
       course: user.course,
       branch: user.branch,
       passingYear: user.passingYear,
@@ -2252,7 +2248,6 @@ export class InstantMatchService implements OnModuleInit {
       : {
           // Browsing without searching: only the profile is known.
           campus: myCampus,
-          interests: viewer.interests ?? [],
           course: viewer.course,
           branch: viewer.branch,
           passingYear: viewer.passingYear,
@@ -3137,7 +3132,6 @@ export class InstantMatchService implements OnModuleInit {
     course: string | null;
     branch: string | null;
     passingYear: number | null;
-    interests: string[];
     bio: string | null;
   }): MatchCandidateDto {
     return {
@@ -3148,7 +3142,6 @@ export class InstantMatchService implements OnModuleInit {
       course: u.course,
       branch: u.branch,
       passingYear: u.passingYear,
-      interests: u.interests ?? [],
       bio: u.bio,
     };
   }

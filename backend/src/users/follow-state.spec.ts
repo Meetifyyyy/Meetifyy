@@ -331,7 +331,6 @@ describe('Follow state', () => {
       sameBranch: false,
       followsMe: false,
       sharedCommunities: 0,
-      sharedInterests: 0,
       score: 4.2,
       mutualSampleName: 'Asha',
     };

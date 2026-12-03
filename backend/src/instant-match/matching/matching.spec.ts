@@ -36,7 +36,6 @@ const side = (over: Partial<SideContext> = {}): SideContext => ({
   optionalDetail: null,
   latitude: null,
   longitude: null,
-  interests: [],
   course: null,
   branch: null,
   passingYear: null,
@@ -112,7 +111,7 @@ describe('weight resolution', () => {
 
     expect(now.proximity).toBeGreaterThan(later.proximity);
     expect(now.area).toBeGreaterThan(later.area);
-    expect(later.interests).toBeGreaterThan(now.interests);
+    expect(later.groups).toBeGreaterThan(now.groups);
   });
 
   it('weights course and branch for study, and distance for a walk', () => {
@@ -154,14 +153,12 @@ describe('score normalisation', () => {
       campus: 'Acme',
       timePreference: 'now',
       area: 'library',
-      interests: ['chess'],
       course: 'BTech',
     });
     const b = side({
       campus: 'Acme',
       timePreference: '30min',
       area: 'hostel',
-      interests: ['chess', 'film'],
       course: 'BTech',
     });
     expect(scoreOf(a, b)).toBe(scoreOf(b, a));
@@ -179,7 +176,6 @@ describe('score normalisation', () => {
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess', 'film', 'music'],
         course: 'BTech',
         branch: 'CSE',
         passingYear: 2027,
@@ -189,7 +185,6 @@ describe('score normalisation', () => {
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess', 'film', 'music'],
         course: 'BTech',
         branch: 'CSE',
         passingYear: 2027,
@@ -227,7 +222,6 @@ describe('score normalisation', () => {
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess'],
         course: 'BTech',
         branch: 'CSE',
       }),
@@ -235,7 +229,6 @@ describe('score normalisation', () => {
         campus: 'Acme',
         timePreference: 'now',
         area: 'library',
-        interests: ['chess'],
         course: 'BTech',
         branch: 'CSE',
       }),
@@ -250,13 +243,12 @@ describe('imperfect profile data', () => {
   it('survives nulls, wrong types and nonsense numbers', () => {
     const broken = side({
       campus: '   ',
-      interests: [null as unknown as string, '', 'Chess'],
       passingYear: Number.NaN,
       latitude: Number.NaN,
       longitude: 77.6,
       optionalDetail: '!!!',
     });
-    const result = scorePair(broken, side({ interests: ['chess'] }), {
+    const result = scorePair(broken, side({ optionalDetail: 'chess' }), {
       now: NOW,
     });
     expect(Number.isFinite(result.score)).toBe(true);
@@ -267,14 +259,14 @@ describe('imperfect profile data', () => {
   it('treats a signal that throws as a missing one, not as a failed match', () => {
     const hostile = {
       ...side({ campus: 'Acme' }),
-      get interests(): string[] {
+      get optionalDetail(): string {
         throw new Error('corrupt row');
       },
     } as SideContext;
 
     const result = scorePair(hostile, side({ campus: 'Acme' }), { now: NOW });
     expect(Number.isFinite(result.score)).toBe(true);
-    expect(result.signals.find((s) => s.key === 'interests')?.value).toBeNull();
+    expect(result.signals.find((s) => s.key === 'detail')?.value).toBeNull();
   });
 
   it('never returns a score outside 0–100, however bad the pairing', () => {
@@ -285,7 +277,6 @@ describe('imperfect profile data', () => {
         area: 'library',
         latitude: 27,
         longitude: 77,
-        interests: ['a'],
         course: 'x',
         branch: 'y',
         passingYear: 2020,
@@ -298,7 +289,6 @@ describe('imperfect profile data', () => {
         area: 'hostel',
         latitude: 40,
         longitude: 100,
-        interests: ['b'],
         course: 'z',
         branch: 'w',
         passingYear: 2030,
@@ -326,12 +316,10 @@ describe('passes and other negative signals', () => {
   const a = side({
     campus: 'Acme',
     timePreference: 'now',
-    interests: ['chess'],
   });
   const b = side({
     campus: 'Acme',
     timePreference: 'now',
-    interests: ['chess'],
   });
   const clean = scoreOf(a, b);
 
@@ -495,8 +483,8 @@ describe('explanations', () => {
   it('names every signal, its value and the weight it carried', () => {
     const line = explainPair(
       scorePair(
-        side({ campus: 'Acme', timePreference: 'now', interests: ['chess'] }),
-        side({ campus: 'Acme', timePreference: 'now', interests: ['chess'] }),
+        side({ campus: 'Acme', timePreference: 'now' }),
+        side({ campus: 'Acme', timePreference: 'now' }),
         { now: NOW },
       ),
     );
@@ -667,17 +655,17 @@ describe('filter bubbles', () => {
     const me = side({
       campus: 'Acme',
       timePreference: 'now',
-      interests: ['chess', 'film'],
+      optionalDetail: 'chess film',
     });
     const incumbent = side({
       campus: 'Acme',
       timePreference: 'now',
-      interests: ['chess', 'film'],
+      optionalDetail: 'chess film',
     });
     const newcomer = side({
       campus: 'Acme',
       timePreference: 'now',
-      interests: ['chess'],
+      optionalDetail: 'chess club',
     });
 
     const incumbentFirst = scoreOf(me, incumbent);

@@ -137,7 +137,6 @@ export type FakeUser = {
   course: string | null;
   branch: string | null;
   passingYear: number | null;
-  interests: string[];
   bio: string | null;
   verificationStatus?: string;
   accountStatus?: string;
@@ -224,7 +223,6 @@ export class PrismaFake {
       course: 'B.Tech',
       branch: 'CSE',
       passingYear: 2028,
-      interests: [],
       bio: null,
       verificationStatus: 'VERIFIED',
       accountStatus: 'ACTIVE',

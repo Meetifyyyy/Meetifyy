@@ -236,7 +236,6 @@ describe('UsersService.getProfileByUsername', () => {
     branch: null,
     passingYear: null,
     location: null,
-    interests: [],
     verificationStatus: 'UNVERIFIED',
     profileCompleted: true,
     createdAt: new Date('2026-01-01'),
@@ -285,6 +284,12 @@ describe('UsersService.getProfileByUsername', () => {
     const profile = await service.getProfileByUsername('sam', 'viewer');
     expect(profile.isOnline).toBe(false);
     expect(profile.lastActive).toBeNull();
+  });
+
+  it('tells installed apps to hide the removed college and course tags', async () => {
+    const { service } = build();
+    const profile = await service.getProfileByUsername('sam', 'viewer');
+    expect(profile.settings?.showCollegeOnProfile).toBe(false);
   });
 
   describe('birthday', () => {

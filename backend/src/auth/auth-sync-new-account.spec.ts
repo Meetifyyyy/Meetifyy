@@ -37,7 +37,6 @@ const CREATED_ROW = {
   coverMediaId: null,
   verificationStatus: 'UNVERIFIED',
   birthday: new Date('2006-01-01'),
-  interests: [],
   profileCompleted: false,
   accountStatus: 'ACTIVE',
   deletedAt: null,

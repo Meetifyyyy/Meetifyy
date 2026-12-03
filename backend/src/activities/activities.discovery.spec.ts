@@ -116,7 +116,6 @@ describe('Crew discovery', () => {
           id: ME,
           collegeId: GLA,
           collegeAffiliation: affiliatedWith(GLA),
-          interests: [] as string[],
           college: { name: 'GLA' },
         }),
       ),
@@ -229,10 +228,10 @@ describe('Crew discovery', () => {
     it('reads each signal once: one user, one follow and one conversation query', async () => {
       pool = [act('a')];
       await service.getForYouFeed(ME, 20);
-      // The viewer serves both the ranking and the hydration policy, and their
-      // interests come with them; follows go both ways in a single query; and
-      // recent conversations are read with their participants, never through a
-      // second lookup on ConversationParticipant.
+      // The viewer serves both the ranking and the hydration policy; follows
+      // go both ways in a single query; and recent conversations are read with
+      // their participants, never through a second lookup on
+      // ConversationParticipant.
       expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
       expect(prisma.follow.findMany).toHaveBeenCalledTimes(1);
       expect(prisma.conversation.findMany).toHaveBeenCalledTimes(1);
@@ -242,21 +241,6 @@ describe('Crew discovery', () => {
     it('lifts an activity from the user’s own college', async () => {
       pool = [act('elsewhere'), act('mycollege', { collegeId: GLA })];
       expect(await order()).toEqual(['mycollege', 'elsewhere']);
-    });
-
-    it('lifts an activity matching a stated interest', async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        id: ME,
-        collegeId: GLA,
-        collegeAffiliation: affiliatedWith(GLA),
-        interests: ['badminton'],
-        college: { name: 'GLA' },
-      });
-      pool = [
-        act('other'),
-        act('sport', { title: 'Evening Badminton doubles' }),
-      ];
-      expect(await order()).toEqual(['sport', 'other']);
     });
 
     it('falls back to soonest-first when no personal signal applies', async () => {

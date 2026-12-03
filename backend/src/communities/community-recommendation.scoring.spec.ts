@@ -4,17 +4,13 @@ describe('pickCommunityReason', () => {
   const none = {
     friendCount: 0,
     campusMemberCount: 0,
-    interestMatch: false,
     recentPosts: 0,
   };
 
-  it('puts friends first, then interests, campus, activity', () => {
+  it('puts friends first, then campus, activity', () => {
     expect(
-      pickCommunityReason({ ...none, friendCount: 1, interestMatch: true }),
+      pickCommunityReason({ ...none, friendCount: 1, campusMemberCount: 5 }),
     ).toBe('friends_joined');
-    expect(
-      pickCommunityReason({ ...none, interestMatch: true, recentPosts: 9 }),
-    ).toBe('matches_interests');
     expect(
       pickCommunityReason({ ...none, campusMemberCount: 3, recentPosts: 9 }),
     ).toBe('campus_members');

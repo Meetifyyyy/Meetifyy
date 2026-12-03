@@ -33,7 +33,6 @@ const ROW = {
   coverMediaId: null,
   verificationStatus: 'UNVERIFIED',
   birthday: null,
-  interests: [],
   profileCompleted: true,
   accountStatus: 'ACTIVE',
   deletedAt: null,

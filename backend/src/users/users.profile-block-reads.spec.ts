@@ -44,7 +44,6 @@ describe('UsersService — a profile view reads the block list once', () => {
       branch: null,
       passingYear: null,
       location: null,
-      interests: [],
       verificationStatus: 'UNVERIFIED',
       profileCompleted: true,
       createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -53,7 +52,6 @@ describe('UsersService — a profile view reads the block list once', () => {
         privateProfile: false,
         // Presence is public, so the visibility check consults the block list.
         showOnlineStatus: true,
-        showCollegeOnProfile: true,
         whoCanSeeOnline: 'everyone',
       },
       _count: { followers: 0, following: 0, posts: 0 },

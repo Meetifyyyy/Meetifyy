@@ -40,7 +40,6 @@ describe('Instant Match decisions', () => {
       createVerificationAccessMock(),
     );
     prisma.seedUser('viewer', {
-      interests: ['music', 'chess'],
       course: 'B.Tech',
       branch: 'CSE',
       passingYear: 2027,
@@ -50,14 +49,12 @@ describe('Instant Match decisions', () => {
   describe('D2: the roster is ranked for the viewer', () => {
     it('puts the more compatible person first, not the one who joined first', async () => {
       prisma.seedUser('stranger', {
-        interests: ['hiking'],
         course: 'B.A.',
         branch: 'History',
         passingYear: 2030,
       });
       prisma.seedAffiliation('stranger', 'college-z');
       prisma.seedUser('kindred', {
-        interests: ['music', 'chess'],
         course: 'B.Tech',
         branch: 'CSE',
         passingYear: 2027,
@@ -69,8 +66,10 @@ describe('Instant Match decisions', () => {
     });
 
     it('puts people searching for the viewer’s own activity first', async () => {
-      prisma.seedUser('gamer', { interests: ['music', 'chess'] });
-      prisma.seedUser('studier', { interests: ['hiking'] });
+      // The gamer is the better match on paper (same course and branch as the
+      // viewer), so only the shared activity can put the studier first.
+      prisma.seedUser('gamer', { course: 'B.Tech', branch: 'CSE' });
+      prisma.seedUser('studier', { course: 'B.A.', branch: 'History' });
       queue('viewer', { activity: 'study' });
       queue('gamer', { activity: 'gaming' });
       queue('studier', { activity: 'study' });
@@ -133,7 +132,6 @@ describe('Instant Match decisions', () => {
 
     it('drops further each time, but stays listed and can still be asked', async () => {
       prisma.seedUser('kindred', {
-        interests: ['music', 'chess'],
         course: 'B.Tech',
         branch: 'CSE',
         passingYear: 2027,
@@ -143,7 +141,7 @@ describe('Instant Match decisions', () => {
       queue('plain');
       expect(await roster('viewer')).toEqual(['kindred', 'plain']);
 
-      // One pass: the score barely moves (rapport is one signal of twelve),
+      // One pass: the score barely moves (rapport is one signal of eleven),
       // but the visibility drop takes them below a weaker match.
       passedOnViewer('kindred', 1);
       expect(await roster('viewer')).toEqual(['plain', 'kindred']);
