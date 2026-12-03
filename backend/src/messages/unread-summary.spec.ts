@@ -64,6 +64,7 @@ describe('the unread summary behind the message badge', () => {
       deletedAt: null,
       leftAt: null,
       isMuted: false,
+      isRequest: false,
       unreadCount: { gt: 0 },
       conversation: { type: { in: ['DM', 'GROUP'] } },
     });

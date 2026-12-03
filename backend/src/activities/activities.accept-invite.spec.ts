@@ -335,6 +335,7 @@ describe('inviteFriends — already-accepted invitees', () => {
   let activityMembers: Array<{ userId: string }>;
 
   const makePrisma = () => ({
+    $queryRaw: jest.fn(() => Promise.resolve([])),
     crewActivity: {
       findUnique: jest.fn(() =>
         Promise.resolve({
@@ -358,6 +359,7 @@ describe('inviteFriends — already-accepted invitees', () => {
       createMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
     user: {
+      findMany: jest.fn(() => Promise.resolve([{ id: INVITEE }])),
       findUnique: jest.fn(() =>
         Promise.resolve({
           id: HOST,

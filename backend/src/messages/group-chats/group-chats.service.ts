@@ -25,6 +25,7 @@ import { MediaCleanupService } from '../../uploads/media-cleanup.service';
 import { VerificationAccessService } from '../../common/verification/verification-access.service';
 import { RateLimitService } from '../../common/rate-limit/rate-limit.service';
 import { assertNewConversationWithinRateLimit } from '../core/message-limits';
+import { assertAcceptsContact } from '../../common/contact/contact-policy';
 import {
   UpdateGroupSettingsDto,
   pickGroupSettings,
@@ -271,10 +272,10 @@ export class GroupChatsService extends MessagingCoreService {
     currentUserId: string,
     groupName: string,
   ) {
-    const filteredUserIds = (userIds || []).filter(
+    const filteredUserIds = [...new Set(userIds || [])].filter(
       (id) => id && id !== currentUserId,
     );
-    const allParticipantIds = [...new Set([...filteredUserIds, currentUserId])];
+    const allParticipantIds = [...filteredUserIds, currentUserId];
     // Refused before the rate limit, so a list that is too long costs nothing.
     assertFoundingGroupSize(allParticipantIds);
 
@@ -292,6 +293,22 @@ export class GroupChatsService extends MessagingCoreService {
     await this.verificationAccess.assertUsersEligible(
       allParticipantIds,
       currentUserId,
+    );
+    // As when adding one member: a block either way refuses, without saying so.
+    const reachable = await this.blocksService.filterBlockedUsers(
+      currentUserId,
+      filteredUserIds,
+    );
+    if (reachable.length !== filteredUserIds.length) {
+      throw new ForbiddenException(
+        'Someone you picked is not available to add to the group.',
+      );
+    }
+    await assertAcceptsContact(
+      this.prisma,
+      currentUserId,
+      filteredUserIds,
+      'group',
     );
 
     const participantRows = allParticipantIds.map((id) => ({

@@ -83,6 +83,11 @@ model UserSettings {
   whoCanSeeOnline   String  @default("everyone")
   whoCanSeeLastSeen String  @default("everyone")
   readReceipts      Boolean @default(true)
+  /// "Who can contact me": 'everyone', 'following' (people this user follows)
+  /// or 'nobody'. Read only through src/common/contact/contact-policy.ts.
+  whoCanAddToGroups        String @default("everyone")
+  whoCanInviteToActivities String @default("everyone")
+  whoCanMention            String @default("everyone")
   /// DEPRECATED (2026-12-02): profile college/course tags were removed and no
   /// code uses this. Do NOT drop it in the next release: whole-row reads still
   /// select every column listed here. First ship a release that marks it
@@ -617,6 +622,8 @@ model ConversationParticipant {
   pinnedAt           DateTime?
   groupUpdatesActive Boolean          @default(true)
   unreadCount        Int              @default(0)
+  // A stranger started this chat and this person has not accepted it yet.
+  isRequest          Boolean          @default(false)
   clearedAt          DateTime?
   leftAt             DateTime?
   // The group's name and photo when this member left. A former member's list

@@ -1,3 +1,5 @@
+import type { ConversationBox } from './core/message-requests';
+
 /**
  * The conversation-list cache's keys, in one place.
  *
@@ -41,14 +43,15 @@ export function conversationListCacheKey(
   offset: number,
   search: string,
   eligibleOnly: boolean,
+  box: ConversationBox = 'all',
 ): string | null {
   if (offset !== 0 || search.trim() !== '') return null;
   if (!COMMON_LIMITS.includes(limit)) return null;
-  return `${CONVERSATION_LIST_CACHE_PREFIX}${eligibleOnly ? 'pick:' : ''}${userId}:${limit}:0:`;
+  return `${CONVERSATION_LIST_CACHE_PREFIX}${eligibleOnly ? 'pick:' : ''}${box === 'all' ? '' : `${box}:`}${userId}:${limit}:0:`;
 }
 
 /**
- * The first page, unsearched, of both list variants at every common page size:
+ * The first page, unsearched, of every list variant at every common page size:
  * what a client actually refetches after a change. Built directly rather than
  * found with SCAN, which walks the whole keyspace and is too slow to run on
  * every message send.
@@ -58,6 +61,10 @@ export function conversationListFirstPageKeys(userId: string): string[] {
   for (const limit of COMMON_LIMITS) {
     for (const eligibleOnly of [false, true]) {
       const key = conversationListCacheKey(userId, limit, 0, '', eligibleOnly);
+      if (key) keys.push(key);
+    }
+    for (const box of ['inbox', 'requests'] as const) {
+      const key = conversationListCacheKey(userId, limit, 0, '', false, box);
       if (key) keys.push(key);
     }
   }

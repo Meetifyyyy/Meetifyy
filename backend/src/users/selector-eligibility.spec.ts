@@ -54,6 +54,7 @@ describe('UsersService — selector eligibility', () => {
         {
           provide: PrismaService,
           useValue: {
+            $queryRaw: jest.fn(() => Promise.resolve([])),
             user: { findMany, findUnique: jest.fn() },
             // The closeness signals the picker ranks by.
             // They follow one person, so the no-query list has a query to run.
@@ -222,6 +223,7 @@ describe('UsersService — connections cache', () => {
         {
           provide: PrismaService,
           useValue: {
+            $queryRaw: jest.fn(() => Promise.resolve([])),
             user: {
               findMany: jest.fn().mockResolvedValue([]),
               findUnique: jest.fn().mockResolvedValue(null),
@@ -269,7 +271,7 @@ describe('UsersService — connections cache', () => {
     // being served for the rest of their TTL under a rule that no longer
     // applies. v2 was the verification filter; v3 was first-year isolation;
     // v4 is its removal.
-    const expected = /^connections:v8:default:me:[0-9a-f]{16}:50$/;
+    const expected = /^connections:v9:default:me:[0-9a-f]{16}:50$/;
     expect(get.mock.calls[0][0]).toMatch(expected);
     expect(setex.mock.calls[0][0]).toBe(get.mock.calls[0][0]);
   });

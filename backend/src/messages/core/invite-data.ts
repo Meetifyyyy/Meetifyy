@@ -14,10 +14,10 @@ export type InviteData = Record<string, unknown>;
 export const GROUP_INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 
 /** A group invite, as opposed to a shared entity: it grants entry to a chat. */
-function isGroupInvite(invite: InviteData): boolean {
-  return Boolean(
-    invite.type === 'group_invite' || invite.groupId || invite.conversationId,
-  );
+export function isGroupInvite(invite: unknown): boolean {
+  if (typeof invite !== 'object' || invite === null) return false;
+  const { type, groupId, conversationId } = invite as InviteData;
+  return Boolean(type === 'group_invite' || groupId || conversationId);
 }
 
 /** Epoch ms for a stored date value, or NaN for anything that is not one. */

@@ -10,7 +10,11 @@ import {
 } from '@nestjs/common';
 import { hideDeletedShares } from './core/hide-deleted-shares';
 import { messagingMetrics } from '../realtime/messaging-metrics';
-import { storableInviteData, withInviteExpiry } from './core/invite-data';
+import {
+  isGroupInvite,
+  storableInviteData,
+  withInviteExpiry,
+} from './core/invite-data';
 import {
   arrayOrEmpty,
   payloadFields,
@@ -98,6 +102,17 @@ import {
   groupDetailsVersionKey,
 } from './conversation-list-cache';
 import { announceRevived, revivedMemberIds } from './core/conversation-revive';
+import {
+  boxWhere,
+  opensMessageRequest,
+  type ConversationBox,
+} from './core/message-requests';
+import {
+  assertAcceptsContact,
+  assertMaySendInviteCard,
+  closedTo,
+  contactRefusals,
+} from '../common/contact/contact-policy';
 import { messageTime } from '../common/utils/message-time.util';
 
 /** The questions MessagesService asks the Instant Match domain. Kept small so
@@ -569,6 +584,7 @@ export class MessagesService
         name: true,
         type: true,
         isInstantMatch: true,
+        lastMessageId: true,
         participants: {
           // `deletedAt` is deliberately NOT filtered, as in
           // MessagingCoreService.sendMessage: someone who deleted (hid) the
@@ -582,6 +598,8 @@ export class MessagesService
             isMuted: true,
             // Who has it hidden: they join its rooms as it comes back.
             deletedAt: true,
+            // A request waiting on them: quiet until they accept it.
+            isRequest: true,
             // Lifecycle state of each member, for the unavailable-recipient
             // gate below (same rule as MessagingCoreService.sendMessage).
             user: { select: { accountStatus: true, deletedAt: true } },
@@ -741,7 +759,7 @@ export class MessagesService
 
     if (otherUserIds.length > 0) {
       const muteMap = new Map(
-        conv.participants.map((p) => [p.userId, p.isMuted]),
+        conv.participants.map((p) => [p.userId, p.isMuted || p.isRequest]),
       );
 
       // Fast path: the Redis-cached exclusion set (invalidated on every
@@ -802,6 +820,24 @@ export class MessagesService
 
       unmutedRecipientIds = recipientIds.filter((id) => !muteMap.get(id));
     }
+
+    // After the block and verification refusals, which always come first.
+    await assertMaySendInviteCard(
+      this.prisma,
+      conv,
+      senderId,
+      otherUserIds,
+      isGroupInvite(payload.inviteData),
+    );
+    const opensRequest = await opensMessageRequest(
+      this.prisma,
+      conv,
+      senderId,
+      otherUserIds,
+    );
+    const acceptsRequest = conv.participants.some(
+      (p) => p.userId === senderId && p.isRequest,
+    );
 
     const type =
       payload.mediaUrl || payload.mediaType
@@ -934,8 +970,18 @@ export class MessagesService
           userId: { not: senderId },
           leftAt: null,
         },
-        data: { unreadCount: { increment: 1 } },
+        data: {
+          unreadCount: { increment: 1 },
+          ...(opensRequest ? { isRequest: true } : {}),
+        },
       });
+      // Writing back accepts the request the sender had waiting.
+      if (acceptsRequest) {
+        await tx.conversationParticipant.updateMany({
+          where: { conversationId: realConvId, userId: senderId },
+          data: { isRequest: false },
+        });
+      }
 
       // New activity brings the chat back for anyone who had deleted it,
       // sender included (the same revive as the REST path); `clearedAt` stays,
@@ -961,6 +1007,9 @@ export class MessagesService
       },
       revivedMemberIds(conv.participants),
     );
+    if (acceptsRequest) {
+      this.announceOwnPrefs(senderId, realConvId, { isRequest: false });
+    }
 
     // Fire-and-forget: must never add latency to message delivery, and a
     // notification failure must never roll back the already-committed message.
@@ -1801,6 +1850,7 @@ export class MessagesService
         deletedAt: null,
         leftAt: null,
         isMuted: false,
+        isRequest: false,
         unreadCount: { gt: 0 },
         conversation: { type: { in: ['DM', 'GROUP'] } },
       },
@@ -1827,6 +1877,7 @@ export class MessagesService
     offset: number = 0,
     eligibleOnly = false,
     search?: string,
+    box: ConversationBox = 'all',
   ) {
     const cleanSearch = (search || '').trim();
     // Distinct key. The two shapes are different lists for the same user and
@@ -1841,6 +1892,7 @@ export class MessagesService
       offset,
       cleanSearch,
       eligibleOnly,
+      box,
     );
     if (this.redis && cacheKey) {
       try {
@@ -1859,6 +1911,8 @@ export class MessagesService
         where: {
           userId,
           deletedAt: null,
+          // A picker offers the people you chat with, not strangers waiting.
+          ...boxWhere(eligibleOnly ? 'inbox' : box),
           // Instant Match chats are a separate product surface reached only
           // through Instant Match. They must never appear in Messages, carry
           // a preview there, or contribute to its unread badge.
@@ -1992,6 +2046,7 @@ export class MessagesService
           clearedAt: true,
           lastReadAt: true,
           unreadCount: true,
+          isRequest: true,
           groupUpdatesActive: true,
           leftAt: true,
           leftGroupName: true,
@@ -2165,7 +2220,15 @@ export class MessagesService
       ? true
       : await verificationAccess.isUserEligible(userId);
 
-    const result = participants.map((p) => {
+    // Only the pickers ask for this (one query for the page): a person they
+    // list may not accept an activity or group invite.
+    const refusals = await contactRefusals(
+      this.prisma,
+      userId,
+      eligibleOnly ? targetUserIds : [],
+    );
+
+    const rows = participants.map((p) => {
       const conv = p.conversation;
       const otherUser = targetUserByConvId.get(conv.id);
       // Single source for the row title, avatar, composer state and
@@ -2292,6 +2355,7 @@ export class MessagesService
         pinned: p.isPinned || false,
         pinnedAt: p.pinnedAt || null,
         muted: p.isMuted || false,
+        isRequest: p.isRequest || false,
         // `blocked` drives the locked-input overlay, which both sides must get:
         // neither party can send once a block exists in either direction.
         blocked: blockStatus.isBlocked,
@@ -2335,10 +2399,13 @@ export class MessagesService
                 targetUnavailable || !presenceVisibleSet.has(otherUser.id)
                   ? null
                   : userPresence?.lastActive || null,
+              ...closedTo(refusals, otherUser.id),
             }
           : null,
       };
     });
+    // A block, either way, takes the request away with it.
+    const result = box === 'requests' ? rows.filter((r) => !r.blocked) : rows;
 
     if (this.redis && cacheKey) {
       this.redis.setex(cacheKey, 60, JSON.stringify(result)).catch(() => {});
@@ -2371,7 +2438,9 @@ export class MessagesService
     currentUserId: string,
     groupName?: string,
   ) {
-    const filteredUserIds = (userIds || []).filter(
+    // Each person once: the same id twice used to miss the one-to-one branch
+    // below and open a second chat with someone who already had one.
+    const filteredUserIds = [...new Set(userIds || [])].filter(
       (id) => id && id !== currentUserId,
     );
 
@@ -2420,6 +2489,14 @@ export class MessagesService
       [currentUserId, ...filteredUserIds],
       currentUserId,
     );
+    if (filteredUserIds.length > 1 || groupName) {
+      await assertAcceptsContact(
+        this.prisma,
+        currentUserId,
+        filteredUserIds,
+        'group',
+      );
+    }
 
     // Placed here for exactly the reason the verification gate above is: the
     // existing-conversation branch returned already, so this charges only for

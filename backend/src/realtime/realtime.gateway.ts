@@ -141,6 +141,14 @@ function socketIp(client: AppSocket): string {
  * kept for forwarding, and every field used for ROUTING is read through
  * `top`/`inData`, which answer only with a non-empty string.
  */
+/** A conversation the caller is in, as `conversationForParticipant` finds it. */
+interface ParticipantConversation {
+  id: string;
+  publicId: string | null;
+  /** A message request the caller has not accepted yet. */
+  isRequest: boolean;
+}
+
 interface RoutableDomainEvent {
   payload: Record<string, unknown>;
   type: string;
@@ -225,7 +233,7 @@ export class RealtimeGateway
    */
   private readonly participantConvCache = new Map<
     string,
-    { conv: { id: string; publicId: string | null } | null; expiresAt: number }
+    { conv: ParticipantConversation | null; expiresAt: number }
   >();
   private static readonly PARTICIPANT_HIT_TTL_MS = 30_000;
   private static readonly PARTICIPANT_MISS_TTL_MS = 5_000;
@@ -1988,6 +1996,8 @@ export class RealtimeGateway
 
       // Single DB write regardless of which event name the client used
       await this.messagesService.markAsRead(conv.id, readerId);
+      // Opening a message request tells its sender nothing.
+      if (conv.isRequest) return;
       const payload = {
         conversationId,
         lastMessageId,
@@ -2015,21 +2025,33 @@ export class RealtimeGateway
   private async conversationForParticipant(
     userId: string,
     ref: string,
-  ): Promise<{ id: string; publicId: string | null } | null> {
+  ): Promise<ParticipantConversation | null> {
     const key = `${userId}:${ref}`;
     const now = Date.now();
     const hit = this.participantConvCache.get(key);
     if (hit && hit.expiresAt > now) return hit.conv;
 
-    let conv: { id: string; publicId: string | null } | null;
+    let conv: ParticipantConversation | null;
     try {
-      conv = await this.prisma.conversation.findFirst({
+      const row = await this.prisma.conversation.findFirst({
         where: {
           OR: [{ id: ref }, { publicId: ref }],
           participants: { some: { userId, deletedAt: null, leftAt: null } },
         },
-        select: { id: true, publicId: true },
+        select: {
+          id: true,
+          publicId: true,
+          participants: {
+            where: { userId, isRequest: true },
+            select: { userId: true },
+          },
+        },
       });
+      conv = row && {
+        id: row.id,
+        publicId: row.publicId,
+        isRequest: row.participants.length > 0,
+      };
     } catch (err) {
       this.logger.warn(`participant lookup failed: ${errorMessage(err)}`);
       return null;

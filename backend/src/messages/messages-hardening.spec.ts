@@ -88,13 +88,18 @@ describe('MessagesService — hardening', () => {
             publicId: 'conv-1',
             name: null,
             type: 'DM',
+            lastMessageId: 'last',
             isInstantMatch: false,
             participants,
           }),
         ),
         // The pair already has a DM, so startConversation returns early.
         findFirst: jest.fn(() =>
-          Promise.resolve({ id: 'dm-1', publicId: 'dm-pub' }),
+          Promise.resolve({
+            id: 'dm-1',
+            publicId: 'dm-pub',
+            lastMessageId: 'last',
+          }),
         ),
       },
       message: { create: jest.fn(), findFirst: jest.fn() },
@@ -233,7 +238,11 @@ describe('DmService.startDM — pair lock', () => {
     const tx = {
       conversation: {
         findFirst: jest.fn(() =>
-          Promise.resolve({ id: 'dm-1', publicId: 'dm-pub' }),
+          Promise.resolve({
+            id: 'dm-1',
+            publicId: 'dm-pub',
+            lastMessageId: 'last',
+          }),
         ),
       },
       conversationParticipant: {

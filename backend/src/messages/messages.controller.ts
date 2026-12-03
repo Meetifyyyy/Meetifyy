@@ -11,6 +11,7 @@ import {
   Delete,
   Optional,
 } from '@nestjs/common';
+import type { ConversationBox } from './core/message-requests';
 import { queryUserIds, requestedUserIds } from './core/requested-user-ids';
 import type { AuthenticatedRequest } from '../common/types/authenticated-request';
 import { MessagesService } from './messages.service';
@@ -194,19 +195,31 @@ export class MessagesController {
     offset: number,
     @Query('eligibleOnly') eligibleOnly?: string,
     @Query('search') search?: string,
+    // `requests=separate`: a page of the inbox, plus (with the first page) the
+    // message requests, flagged `isRequest`. Apps that do not send it keep
+    // getting one list with both in it.
+    @Query('requests') requests?: string,
   ) {
     const userId = req.user?.id;
     // Capped so a pathological query string cannot become the cache key or a
     // very wide `contains` scan. Longer input is truncated, not rejected: the
     // extra characters could only have narrowed the result further.
     const searchTerm = (typeof search === 'string' ? search : '').slice(0, 100);
-    return this.messagesService.getUserConversations(
-      userId,
-      limit,
-      offset,
-      eligibleOnly === 'true',
-      searchTerm,
-    );
+    const list = (box: ConversationBox) =>
+      this.messagesService.getUserConversations(
+        userId,
+        limit,
+        offset,
+        eligibleOnly === 'true',
+        searchTerm,
+        box,
+      );
+    if (requests !== 'separate' || eligibleOnly === 'true') return list('all');
+    const [inbox, waiting] = await Promise.all([
+      list('inbox'),
+      offset === 0 ? list('requests') : [],
+    ]);
+    return [...inbox, ...waiting];
   }
 
   // Declared before `:conversationId`, which would otherwise take the path.
@@ -384,6 +397,18 @@ export class MessagesController {
   ) {
     const userId = req.user?.id;
     return this.messagesService.reactToMessage(messageId, userId, dto.reaction);
+  }
+
+  @Post(':id/accept')
+  @UseGuards(JwtGuard)
+  acceptMessageRequest(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') conversationId: string,
+  ) {
+    return this.messagesService.acceptMessageRequest(
+      conversationId,
+      req.user.id,
+    );
   }
 
   @Post(':id/read')

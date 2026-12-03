@@ -75,6 +75,7 @@ describe('the socket send path reaches someone who deleted the chat', () => {
               publicId: 'pub-1',
               name: null,
               type: 'DM',
+              lastMessageId: 'last',
               isInstantMatch: false,
               participants: [
                 {

@@ -28,7 +28,12 @@ import type { BlocksService } from '../users/blocks.service';
  */
 const ALICE = 'alice'; // a participant of c1
 const MALLORY = 'mallory'; // not a participant of anything
-const CONV = { id: 'c1', publicId: 'p1' };
+const CONV = {
+  id: 'c1',
+  publicId: 'p1',
+  // Filled only while the caller has not accepted it (a message request).
+  participants: [] as { userId: string }[],
+};
 
 type Emit = jest.Mock<void, [string, unknown]>;
 type ConvFindFirst = jest.Mock<Promise<typeof CONV | null>, [unknown]>;
@@ -177,6 +182,14 @@ describe('conversation events: only participants may cause them', () => {
       conversationId: 'c1',
     });
     expect(markAsRead).not.toHaveBeenCalled();
+    expect(emitted).toEqual([]);
+  });
+
+  it('tells the sender of a message request nothing when it is opened', async () => {
+    const { gateway, emitted, findFirst, markAsRead } = build();
+    findFirst.mockResolvedValue({ ...CONV, participants: [{ userId: ALICE }] });
+    await gateway.handleMarkSeen(socketFor(ALICE), { conversationId: 'p1' });
+    expect(markAsRead).toHaveBeenCalledWith('c1', ALICE);
     expect(emitted).toEqual([]);
   });
 

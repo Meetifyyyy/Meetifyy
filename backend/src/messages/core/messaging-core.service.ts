@@ -14,7 +14,15 @@ import {
   Logger,
 } from '@nestjs/common';
 import { StorageService } from '../../uploads/uploads.service';
-import { storableInviteData, withInviteExpiry } from './invite-data';
+import {
+  isGroupInvite,
+  storableInviteData,
+  withInviteExpiry,
+} from './invite-data';
+import {
+  assertAcceptsContact,
+  assertMaySendInviteCard,
+} from '../../common/contact/contact-policy';
 import {
   arrayOrEmpty,
   payloadFields,
@@ -68,6 +76,7 @@ import {
 } from './group-membership';
 import { announceRevived, revivedMemberIds } from './conversation-revive';
 import { conversationListFirstPageKeys } from '../conversation-list-cache';
+import { opensMessageRequest } from './message-requests';
 import { previewText, UNSENT_PREVIEW } from './message-preview';
 import {
   everyoneSpan,
@@ -266,7 +275,7 @@ export class MessagingCoreService {
     // this list and kept receiving every forwarded message.
     const participants = await this.prisma.conversationParticipant.findMany({
       where: { conversationId: realConvId, deletedAt: null, leftAt: null },
-      select: { userId: true, isMuted: true },
+      select: { userId: true, isMuted: true, isRequest: true },
     });
 
     const otherIds = participants
@@ -281,7 +290,9 @@ export class MessagingCoreService {
       senderId,
       otherIds,
     );
-    const muteMap = new Map(participants.map((p) => [p.userId, p.isMuted]));
+    const muteMap = new Map(
+      participants.map((p) => [p.userId, p.isMuted || p.isRequest]),
+    );
     const unmutedIds = unblockedIds.filter((id) => !muteMap.get(id));
 
     return { recipientIds: unblockedIds, unmutedRecipientIds: unmutedIds };
@@ -439,6 +450,8 @@ export class MessagingCoreService {
         publicId: true,
         name: true,
         type: true,
+        isInstantMatch: true,
+        lastMessageId: true,
         participants: {
           // `deletedAt` is deliberately NOT filtered here. A participant who
           // deleted this conversation is still a member of it — they simply
@@ -452,6 +465,8 @@ export class MessagingCoreService {
             isMuted: true,
             // Who has it hidden: they join its rooms as it comes back.
             deletedAt: true,
+            // A request waiting on them: quiet until they accept it.
+            isRequest: true,
             // The recipients' lifecycle state travels with the participant set
             // so the unavailability gate below costs no extra query.
             user: { select: { accountStatus: true, deletedAt: true } },
@@ -608,10 +623,28 @@ export class MessagingCoreService {
 
       recipientIds = otherUserIds.filter((id) => !blockedUserSet.has(id));
       const muteMap = new Map(
-        conv.participants.map((p) => [p.userId, p.isMuted]),
+        conv.participants.map((p) => [p.userId, p.isMuted || p.isRequest]),
       );
       unmutedRecipientIds = recipientIds.filter((id) => !muteMap.get(id));
     }
+
+    // After the block and verification refusals, which always come first.
+    if (!existing) {
+      await assertMaySendInviteCard(
+        this.prisma,
+        conv,
+        senderId,
+        otherUserIds,
+        isGroupInvite(payload.inviteData),
+      );
+    }
+    const opensRequest =
+      !existing &&
+      (await opensMessageRequest(this.prisma, conv, senderId, otherUserIds));
+    // Writing back accepts the request the sender had waiting.
+    const acceptsRequest =
+      !existing &&
+      conv.participants.some((p) => p.userId === senderId && p.isRequest);
 
     const type =
       payload.mediaUrl || payload.mediaType
@@ -738,7 +771,10 @@ export class MessagingCoreService {
                 },
                 leftAt: null,
               },
-              data: { deletedAt: null },
+              data: {
+                deletedAt: null,
+                ...(acceptsRequest ? { isRequest: false } : {}),
+              },
             }),
             ...(otherUserIds.length > 0
               ? [
@@ -748,7 +784,10 @@ export class MessagingCoreService {
                       userId: { not: senderId },
                       leftAt: null,
                     },
-                    data: { unreadCount: { increment: 1 } },
+                    data: {
+                      unreadCount: { increment: 1 },
+                      ...(opensRequest ? { isRequest: true } : {}),
+                    },
                   }),
                 ]
               : []),
@@ -798,6 +837,9 @@ export class MessagingCoreService {
         },
         revivedMemberIds(conv.participants),
       );
+      if (acceptsRequest) {
+        this.announceOwnPrefs(senderId, realConvId, { isRequest: false });
+      }
     }
 
     // Fire-and-forget: must never add latency to message delivery, and a
@@ -1211,10 +1253,27 @@ export class MessagingCoreService {
           conversationId: realConvId,
           deletedAt: null,
           leftAt: null,
+          isRequest: false,
         },
         data: { lastReadAt: now, unreadCount: 0 },
       });
-      if (updated.count === 0) return;
+      // Looking at a message request clears its count and nothing else: no
+      // read time is stored or sent, so the sender cannot tell it was opened.
+      const readRequest =
+        updated.count === 0 &&
+        (
+          await this.prisma.conversationParticipant.updateMany({
+            where: {
+              userId,
+              conversationId: realConvId,
+              deletedAt: null,
+              leftAt: null,
+              isRequest: true,
+            },
+            data: { unreadCount: 0 },
+          })
+        ).count > 0;
+      if (updated.count === 0 && !readRequest) return;
 
       // The reader's own devices. Reading on one used to leave the chat's
       // unread badge on every other one until its list happened to refetch:
@@ -1235,6 +1294,7 @@ export class MessagingCoreService {
         [userId],
       );
       void this.invalidateUserConversationsCache([userId]).catch(() => {});
+      if (readRequest) return;
 
       // Current members only: a former member must not be told what the group
       // is reading, and their frozen lastReadAt must not count towards (or
@@ -1829,16 +1889,63 @@ export class MessagingCoreService {
     return { success: true, muted };
   }
 
+  /** Moves a message request to the inbox. The sender is not told. */
+  async acceptMessageRequest(conversationId: string, userId: string) {
+    const realConvId = await this.resolveConversationId(conversationId, userId);
+    const mine = {
+      userId,
+      conversationId: realConvId,
+      leftAt: null,
+      isRequest: true,
+    };
+    const waiting = await this.prisma.conversationParticipant.count({
+      where: mine,
+    });
+    if (waiting === 0) return { success: true };
+
+    // Accepting opens a conversation, so it needs what sending a message does:
+    // no block either way, and both people verified.
+    const others = await this.prisma.conversationParticipant.findMany({
+      where: { conversationId: realConvId, userId: { not: userId } },
+      select: { userId: true },
+    });
+    const otherIds = others.map((p) => p.userId);
+    const reachable = await this.blocksService.filterBlockedUsers(
+      userId,
+      otherIds,
+    );
+    if (reachable.length !== otherIds.length) {
+      throw new ForbiddenException("You can't accept this request.");
+    }
+    await this.assertVerifiedForConversation(realConvId, userId);
+
+    const { count } = await this.prisma.conversationParticipant.updateMany({
+      where: mine,
+      data: { isRequest: false },
+    });
+    if (count > 0) {
+      // Before the event, so a device that refetches on it reads the new list.
+      await this.invalidateUserConversationsCache([userId]).catch(() => {});
+      this.announceOwnPrefs(userId, realConvId, { isRequest: false });
+    }
+    return { success: true };
+  }
+
   /**
    * A per-user preference of a conversation (mute, pin) changed: the user's
    * other devices take it now. They used to keep the old state until their
    * list happened to refetch, so a chat muted on the phone still raised
    * alerts and badges on the laptop.
    */
-  private announceOwnPrefs(
+  protected announceOwnPrefs(
     userId: string,
     realConvId: string,
-    prefs: { muted?: boolean; pinned?: boolean; pinnedAt?: string | null },
+    prefs: {
+      muted?: boolean;
+      pinned?: boolean;
+      pinnedAt?: string | null;
+      isRequest?: boolean;
+    },
   ): void {
     void this.domainEventService.emit(
       'conversation:prefs',
@@ -2149,6 +2256,12 @@ export class MessagingCoreService {
     if (isActiveParticipant(existing)) {
       return { success: true, alreadyMember: true };
     }
+    await assertAcceptsContact(
+      this.prisma,
+      requesterId,
+      [targetUserId],
+      'group',
+    );
 
     const joinedAt = new Date();
     await this.prisma.$transaction(async (tx) => {
@@ -2607,6 +2720,8 @@ export class MessagingCoreService {
         message: 'This person is already in the group.',
       });
     }
+    // Before the chat is found or created, so a refusal leaves nothing behind.
+    await assertAcceptsContact(this.prisma, inviterId, [targetUserId], 'group');
     // An invite into a full group could only end in a refusal when tapped.
     if (await isGroupFull(this.prisma, realConvId, targetUserId)) {
       throw groupFullError();

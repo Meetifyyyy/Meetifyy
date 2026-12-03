@@ -66,6 +66,7 @@ describe('MessagingCoreService — one message per client id', () => {
             publicId: CONV,
             name: null,
             type: 'DM',
+            lastMessageId: 'last',
             participants: [
               {
                 userId: ME,

@@ -18,6 +18,10 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationFactory } from '../notifications/notification.factory';
 import { BlocksService } from '../users/blocks.service';
+import {
+  contactRefusalMessage,
+  whoRefuses,
+} from '../common/contact/contact-policy';
 import { DomainEventService } from '../events/domain-event.service';
 import {
   ActivityAuthorizationService,
@@ -3071,7 +3075,13 @@ export class ActivitiesService implements OnModuleInit {
       return { results: [] };
     }
 
-    const [inviter, excludedUserIds, existingInvitations] = await Promise.all([
+    const [
+      inviter,
+      excludedUserIds,
+      existingInvitations,
+      notAccepting,
+      available,
+    ] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: inviterId },
         select: { id: true, displayName: true, username: true, avatar: true },
@@ -3083,6 +3093,18 @@ export class ActivitiesService implements OnModuleInit {
           inviteeId: { in: cleanInviteeIds },
         },
       }),
+      whoRefuses(this.prisma, inviterId, cleanInviteeIds, 'activity'),
+      // Real, active and verified accounts only. One id that was none of
+      // these used to fail the whole batch, or be invited all the same.
+      this.prisma.user.findMany({
+        where: {
+          id: { in: cleanInviteeIds },
+          deletedAt: null,
+          accountStatus: 'ACTIVE',
+          ...this.verificationAccess?.eligibleUserWhere(),
+        },
+        select: { id: true },
+      }),
     ]);
 
     const existingMembers = new Set(activity.members.map((m) => m.userId));
@@ -3090,11 +3112,18 @@ export class ActivitiesService implements OnModuleInit {
       existingInvitations.map((inv) => [inv.inviteeId, inv]),
     );
     const excludedSet = new Set(excludedUserIds);
+    const availableIds = new Set(available.map((u) => u.id));
 
     const results: Array<{
       inviteeId: string;
       status:
-        'MEMBER' | 'ACCEPTED' | 'PENDING' | 'COOLDOWN' | 'BLOCKED' | 'INVITED';
+        | 'MEMBER'
+        | 'ACCEPTED'
+        | 'PENDING'
+        | 'COOLDOWN'
+        | 'BLOCKED'
+        | 'NOT_ACCEPTING'
+        | 'INVITED';
       message?: string;
       invitationId?: string;
     }> = [];
@@ -3153,7 +3182,7 @@ export class ActivitiesService implements OnModuleInit {
         }
       }
 
-      if (excludedSet.has(inviteeId)) {
+      if (excludedSet.has(inviteeId) || !availableIds.has(inviteeId)) {
         results.push({
           inviteeId,
           status: 'BLOCKED',
@@ -3162,10 +3191,38 @@ export class ActivitiesService implements OnModuleInit {
         continue;
       }
 
+      if (notAccepting.has(inviteeId)) {
+        results.push({
+          inviteeId,
+          status: 'NOT_ACCEPTING',
+          message: contactRefusalMessage('activity'),
+        });
+        continue;
+      }
+
       inviteesToProcess.push(inviteeId);
     }
 
     if (inviteesToProcess.length > 0) {
+      // Someone invited before has a row already (one per person). It is opened
+      // again: left as it was, they were told of an invite they could not accept.
+      if (inviteesToProcess.some((id) => invitationMap.has(id))) {
+        await this.prisma.activityInvitation.updateMany({
+          where: {
+            activityId,
+            inviteeId: { in: inviteesToProcess },
+            status: { in: ['DECLINED', 'CANCELLED', 'EXPIRED'] },
+          },
+          data: {
+            status: 'PENDING',
+            inviterId,
+            createdAt: new Date(),
+            respondedAt: null,
+            revokedAt: null,
+            expiresAt: null,
+          },
+        });
+      }
       await this.prisma.activityInvitation.createMany({
         data: inviteesToProcess.map((inviteeId) => ({
           activityId,

@@ -44,6 +44,17 @@ import {
   FollowRequestNotifJob,
 } from '../notifications/notifications.processor';
 import { clearAuthSyncCache } from '../auth/auth.service';
+import {
+  closedTo,
+  CONTACT_CHOICES,
+  CONTACT_SETTING_KEYS,
+  contactRefusals,
+  isContactChoice,
+  type ContactAction,
+  type ContactChoice,
+  type ContactRefusals,
+  type ContactSettingKey,
+} from '../common/contact/contact-policy';
 import { parseKeysetCursor } from '../common/pagination.util';
 import { errorMessage } from '../common/utils/error.util';
 import { boundedTextKeyPart } from '../common/cache/cache-key';
@@ -66,6 +77,7 @@ import {
 } from '../common/users/reserved-usernames';
 import { isConfessionHandle } from '../common/users/confession-handle';
 import { conversationListFirstPageKeys } from '../messages/conversation-list-cache';
+import { acceptRequestsFrom } from '../messages/core/message-requests';
 import {
   ACTIVE_AFFILIATION_SELECT,
   activeAffiliationCollegeId,
@@ -176,6 +188,8 @@ type ConnectionUser = Prisma.UserGetPayload<{
    * search finds them; `default` lists contactable people only.
    */
   contactable?: boolean;
+  /** What this person does not accept from the viewer (contact-policy.ts). */
+  closedTo?: ContactAction[];
 };
 
 /**
@@ -1351,6 +1365,7 @@ export class UsersService {
     followersCount: number;
   }): void {
     clearAuthSyncCache(edge.followerId);
+    void this.acceptWaitingRequest(edge.followerId, edge.followingId);
 
     // Async non-blocking domain event broadcast
     this.domainEventService
@@ -1364,6 +1379,28 @@ export class UsersService {
       .catch((err) =>
         this.logger.warn('Failed to emit follow.created event', err),
       );
+  }
+
+  /** Following someone moves the chat they were waiting in to the inbox. */
+  private async acceptWaitingRequest(
+    ownerId: string,
+    senderId: string,
+  ): Promise<void> {
+    try {
+      const accepted = await acceptRequestsFrom(this.prisma, ownerId, senderId);
+      if (accepted.length === 0) return;
+      await this.invalidateConversationListCache([ownerId]);
+      for (const conversationId of accepted) {
+        await this.domainEventService.emit(
+          'conversation:prefs',
+          { conversationId, internalId: conversationId, isRequest: false },
+          [ownerId],
+        );
+      }
+    } catch (err) {
+      // The chat stays in Requests, where it can still be accepted.
+      this.logger.warn('Failed to accept a message request on follow', err);
+    }
   }
 
   async unfollowUser(followerId: string, followingUsername: string) {
@@ -1846,10 +1883,14 @@ export class UsersService {
       LIMIT ${limit} OFFSET ${offset};
     `;
 
-    const presenceMap = await this.maskedPresenceFor(
-      currentUserId,
-      rows.map((r) => r.id),
-    );
+    const ids = rows.map((r) => r.id);
+    const [presenceMap, refusals] = await Promise.all([
+      this.maskedPresenceFor(currentUserId, ids),
+      // As a picker only: who cannot be invited (one query for the page).
+      eligibleOnly && currentUserId
+        ? contactRefusals(this.prisma, currentUserId, ids)
+        : Promise.resolve<ContactRefusals>(new Map()),
+    ]);
 
     return rows.map((r) => {
       const { isOnline, lastActive } = presenceMap.get(r.id) ?? {
@@ -1867,6 +1908,7 @@ export class UsersService {
         isOnline,
         online: isOnline,
         lastActive,
+        ...closedTo(refusals, r.id),
       };
     });
   }
@@ -2318,7 +2360,7 @@ export class UsersService {
       showOnlineStatus?: boolean;
       readReceipts?: boolean;
       whoCanSeeOnline?: string;
-    } = {};
+    } & Partial<Record<ContactSettingKey, ContactChoice>> = {};
     if (typeof data.emailNotifs === 'boolean')
       payload.emailNotifs = data.emailNotifs;
     if (typeof data.pushNotifs === 'boolean')
@@ -2336,6 +2378,18 @@ export class UsersService {
       validWho.includes(data.whoCanSeeOnline)
     ) {
       payload.whoCanSeeOnline = data.whoCanSeeOnline;
+    }
+    for (const key of CONTACT_SETTING_KEYS) {
+      const choice = data[key];
+      if (choice === undefined) continue;
+      // Refused rather than ignored: "saved" must not be said of a choice
+      // that was dropped.
+      if (!isContactChoice(choice)) {
+        throw new BadRequestException(
+          `${key} must be one of ${CONTACT_CHOICES.join(', ')}`,
+        );
+      }
+      payload[key] = choice;
     }
 
     // Going public discards every request still waiting on this account (no
@@ -2380,11 +2434,22 @@ export class UsersService {
         );
     }
 
-    void this.domainEventService.emit(
-      'user.settings_updated',
-      { userId, settings: updated },
-      [userId],
-    );
+    // The session carries these settings and is cached for a minute; without
+    // this a reload showed the choice from before the save.
+    clearAuthSyncCache(userId);
+
+    // It re-announces their presence to every chat, briefly as offline, so only
+    // for a setting that decides who sees it.
+    if (
+      payload.showOnlineStatus !== undefined ||
+      payload.whoCanSeeOnline !== undefined
+    ) {
+      void this.domainEventService.emit(
+        'user.settings_updated',
+        { userId, settings: updated },
+        [userId],
+      );
+    }
 
     // C-4 fix: Immediately evict the cached notification preferences so that any
     // changes to notification opt-in/out take effect on the next notification delivery
@@ -2643,12 +2708,14 @@ export class UsersService {
     // search box allows is simply not cached.
     //
     // `v8`: with no term, only people the viewer chats with or follows.
+    //
+    // `v9`: rows carry `closedTo`.
     const termKey = cleanQuery
       ? boundedTextKeyPart(cleanQuery, MAX_CACHED_PICKER_TERM_LENGTH)
       : 'none';
     const cacheKey =
       termKey && Number.isInteger(limit) && limit >= 1 && limit <= 100
-        ? `connections:v8:${audience}:${userId}:${termKey}:${limit}`
+        ? `connections:v9:${audience}:${userId}:${termKey}:${limit}`
         : null;
     if (redis && cacheKey) {
       try {
@@ -2763,11 +2830,16 @@ export class UsersService {
       social,
       campusPeers,
     ).slice(0, limit);
-    if (forMessage && payload.length > 0) {
-      const eligible = await this.verificationAccess.getEligibilityMap(
-        payload.map((u) => u.id),
-      );
-      for (const u of payload) u.contactable = eligible.get(u.id) === true;
+    const payloadIds = payload.map((u) => u.id);
+    const [eligible, refusals] = await Promise.all([
+      forMessage && payloadIds.length > 0
+        ? this.verificationAccess.getEligibilityMap(payloadIds)
+        : null,
+      contactRefusals(this.prisma, userId, payloadIds),
+    ]);
+    for (const u of payload) {
+      if (eligible) u.contactable = eligible.get(u.id) === true;
+      Object.assign(u, closedTo(refusals, u.id));
     }
 
     if (redis && cacheKey) {
@@ -2812,6 +2884,7 @@ export class UsersService {
           where: {
             userId,
             deletedAt: null,
+            isRequest: false,
             conversation: { type: 'DM', messages: { some: {} } },
           },
           select: { conversationId: true },

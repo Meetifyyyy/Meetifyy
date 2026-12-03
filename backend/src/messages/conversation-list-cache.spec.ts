@@ -42,6 +42,18 @@ describe('conversation-list cache keys', () => {
               eligibleOnly,
             );
             if (key) produced.add(key);
+            if (eligibleOnly) continue;
+            for (const box of ['inbox', 'requests'] as const) {
+              const boxed = conversationListCacheKey(
+                'u1',
+                limit,
+                offset,
+                search,
+                false,
+                box,
+              );
+              if (boxed) produced.add(boxed);
+            }
           }
         }
       }

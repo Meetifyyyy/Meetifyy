@@ -41,6 +41,7 @@ describe('MessagingCoreService.buildGroupInvite', () => {
     rows = [{ userId: ME, leftAt: null, deletedAt: null }];
     conv = { status: 'ACTIVE' };
     const prisma = {
+      $queryRaw: jest.fn(() => Promise.resolve([])),
       conversation: {
         findFirst: jest.fn(() =>
           Promise.resolve(
