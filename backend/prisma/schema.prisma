@@ -655,6 +655,7 @@ model Message {
   replies           Message[]         @relation("MessageReplies")
   sender            User              @relation(fields: [senderId], references: [id], onDelete: Cascade)
   reactions         MessageReaction[]
+  unsent            UnsentMessage?
 
   // One index serves every read of a conversation's messages: the chat page in
   // both directions, the catch-up sync, previews, cascades. Nothing sets
@@ -662,6 +663,17 @@ model Message {
   // Also: partial indexes on replyToId and attachmentMediaId (migration 39).
   @@index([conversationId, createdAt(sort: Desc), id(sort: Desc)])
   @@unique([senderId, clientMessageId])
+}
+
+/// The original of an unsent message that had been reported, kept as evidence
+/// until ContentRetentionService erases it. A table of its own so no chat query can return it.
+model UnsentMessage {
+  messageId String   @id
+  payload   Json?
+  unsentAt  DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([unsentAt])
 }
 
 model CrewActivity {
@@ -2389,6 +2401,11 @@ model Confession {
   reportCount Int                @default(0)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
+  /// Set when the author deleted it: such a confession is never made visible
+  /// again. REMOVED alone does not say who removed it.
+  deletedByAuthorAt DateTime?
+  /// When a moderator removed it.
+  removedAt   DateTime?
   college     College            @relation(fields: [collegeId], references: [id])
   profile     ConfessionProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
   reactions   ConfessionReaction[]

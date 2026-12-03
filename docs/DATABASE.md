@@ -213,6 +213,7 @@ or grant for `anon`/`authenticated` without a written reason in this section.
 | `UserOtp` | Purposes `ACCOUNT_DELETION`, `ACCOUNT_RECOVERY`, `COLLEGE_EMAIL`, `PERSONAL_EMAIL`; nullable `target` and `collegeId` bind a code to the address/college it was sent for. |
 | `ReauthGrant`, `EmailChangeEvent`, `AuthEmailChangeIntent` | Email-change security ([SECURITY.md](SECURITY.md#8-email-change-security)). |
 | `PushDevice` | Keyed to the login (`UserSession.familyId`), cascades on user delete; at most 10 per user. |
+| Deleted content | Hidden at once, text erased after 30 days (180 if reported, flagged or moderated) by `ContentRetentionService`, for every type. `UnsentMessage` holds the original of a message reported before it was unsent. `Confession.deletedByAuthorAt` blocks republishing. Copies go too: notifications when the post or comment is deleted, a post shared into a chat when its text is erased (hidden from the chat at once, `hide-deleted-shares.ts`). |
 | `Media` | Rows are registered at **presign** time, so a row does not prove the object exists in R2. |
 
 The affiliation data model as introduced by migration 14 (additive only;

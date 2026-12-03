@@ -8,6 +8,7 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common';
+import { hideDeletedShares } from './core/hide-deleted-shares';
 import { messagingMetrics } from '../realtime/messaging-metrics';
 import { storableInviteData, withInviteExpiry } from './core/invite-data';
 import {
@@ -1290,6 +1291,7 @@ export class MessagesService
 
     const hasMore = messages.length > take;
     const page = hasMore ? messages.slice(0, take) : messages;
+    await hideDeletedShares(this.prisma, page);
     const last = page[page.length - 1];
 
     return {
@@ -1532,6 +1534,7 @@ export class MessagesService
       messages.pop(); // Remove the extra item
     }
     messages.reverse(); // Return in chronological order
+    await hideDeletedShares(this.prisma, messages);
     const realDbMessages = messages.filter((m) => !m.id.startsWith('sys_'));
     const oldestRealMessage = realDbMessages[0];
     const nextCursor =

@@ -108,8 +108,23 @@ describe('SearchService Redis writes', () => {
     await service.globalSearch('Priya', 'u1', 15);
     expect(setex).toHaveBeenCalledTimes(1);
     expect(setex.mock.calls[0][0]).toMatch(
-      /^search:v5:[0-9a-f]{16}:all:u1:15$/,
+      /^search:v5:[0-9a-f]{16}:all:u1:15:d0$/,
     );
+  });
+
+  it('never answers from results stored before a deletion', async () => {
+    const store = new Map<string, string>();
+    get.mockImplementation((key) => Promise.resolve(store.get(key) ?? null));
+    setex.mockImplementation((key, _ttl, value) => {
+      store.set(key, value);
+      return Promise.resolve('OK');
+    });
+    await service.globalSearch('priya', 'u1', 15);
+    await service.globalSearch('priya', 'u1', 15);
+    expect(setex).toHaveBeenCalledTimes(1);
+    store.set('search:deletions', '1');
+    await service.globalSearch('priya', 'u1', 15);
+    expect(setex).toHaveBeenCalledTimes(2);
   });
 
   it('writes nothing for a deep page or a 10 kB term', async () => {
@@ -122,7 +137,7 @@ describe('SearchService Redis writes', () => {
   it('keys suggestions by digest too, and skips a 10 kB term', async () => {
     await service.getSuggestions('Priya', 'u1');
     expect(setex.mock.calls[0][0]).toMatch(
-      /^search:suggestions:v4:[0-9a-f]{16}:u1$/,
+      /^search:suggestions:v4:[0-9a-f]{16}:u1:d0$/,
     );
     setex.mockClear();
     await service.getSuggestions('x'.repeat(10 * 1024), 'u1');

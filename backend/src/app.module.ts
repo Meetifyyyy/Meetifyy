@@ -60,6 +60,7 @@ import { ContentModerationModule } from './content-moderation/content-moderation
 import { ObservabilityModule } from './observability/observability.module';
 import { SuspensionModule } from './suspension/suspension.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
+import { ContentRetentionModule } from './content-retention/content-retention.module';
 import { RankingModule } from './ranking/ranking.module';
 import { AdminModule } from './admin/admin.module';
 import { VerificationModule } from './verification/verification.module';
@@ -259,6 +260,7 @@ import { requestDbStats } from './common/request-context/request-context';
     // The only surface a suspended account may use.
     SuspensionModule,
     AccountDeletionModule,
+    ContentRetentionModule,
     RankingModule,
     EventsModule,
   ],

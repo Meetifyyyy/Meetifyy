@@ -1,3 +1,4 @@
+import { OnEvent } from '@nestjs/event-emitter';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { buildPollView, withMediaUrl } from '../posts/post-view';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,6 +24,8 @@ import { boundedTextKeyPart } from '../common/cache/cache-key';
 const SEARCH_CACHE_TTL = 15;
 /** How long (seconds) typeahead suggestions are cached — short since results are small and per-keystroke. */
 const SUGGESTIONS_CACHE_TTL = 10;
+/** Counts deletions of searchable content (see dropCachedResults). */
+const DELETIONS_KEY = 'search:deletions';
 
 /**
  * The longest term worth caching. The search box stops at 100 characters, so
@@ -112,6 +115,32 @@ export class SearchService {
   }
 
   /**
+   * Cached results are stored under this number, so a deletion leaves every
+   * one of them unread rather than showing what was just deleted until it
+   * expires.
+   */
+  @OnEvent('post.deleted')
+  @OnEvent('community.deleted')
+  async dropCachedResults(): Promise<void> {
+    await this.redis?.incr(DELETIONS_KEY).catch(() => undefined);
+  }
+
+  /** The cached value, and the key to store a fresh one under. */
+  private async readCache<T>(
+    key: string,
+  ): Promise<{ key: string | null; hit: T | null }> {
+    try {
+      const deletions = (await this.redis?.get(DELETIONS_KEY)) ?? '0';
+      const current = `${key}:d${deletions}`;
+      const cached = await this.redis?.get(current);
+      return { key: current, hit: cached ? (JSON.parse(cached) as T) : null };
+    } catch {
+      // Redis unavailable: neither read nor written this time.
+      return { key: null, hit: null };
+    }
+  }
+
+  /**
    * Trusted viewer context straight from the database. `collegeId` is the
    * college of the viewer's ACTIVE affiliation (campus access), read in the
    * same query — not the `User.collegeId` mirror — so campus-only results
@@ -154,16 +183,14 @@ export class SearchService {
     );
 
     // 1. Cache read
+    let writeKey: string | null = null;
     if (this.redis && cacheKey) {
-      try {
-        const cached = await this.redis.get(cacheKey);
-        if (cached) {
-          this.logger.debug(`Cache hit: "${searchQuery || 'discovery'}"`);
-          return JSON.parse(cached) as GlobalSearchResult;
-        }
-      } catch {
-        // Redis unavailable — fall through to DB
+      const cached = await this.readCache<GlobalSearchResult>(cacheKey);
+      if (cached.hit) {
+        this.logger.debug(`Cache hit: "${searchQuery || 'discovery'}"`);
+        return cached.hit;
       }
+      writeKey = cached.key;
     }
 
     const result = await this.runGlobalSearch(
@@ -175,10 +202,10 @@ export class SearchService {
     );
 
     // 2. Cache write
-    if (this.redis && cacheKey) {
+    if (this.redis && writeKey) {
       try {
         await this.redis.setex(
-          cacheKey,
+          writeKey,
           SEARCH_CACHE_TTL,
           JSON.stringify(result),
         );
@@ -720,21 +747,19 @@ export class SearchService {
       ? `search:suggestions:v4:${termKey}:${currentUserId ?? 'anon'}`
       : null;
 
+    let writeKey: string | null = null;
     if (this.redis && cacheKey) {
-      try {
-        const cached = await this.redis.get(cacheKey);
-        if (cached) return JSON.parse(cached) as SuggestionsResult;
-      } catch {
-        // Redis unavailable — fall through to DB
-      }
+      const cached = await this.readCache<SuggestionsResult>(cacheKey);
+      if (cached.hit) return cached.hit;
+      writeKey = cached.key;
     }
 
     const result = await this.runSuggestions(query, currentUserId);
 
-    if (this.redis && cacheKey) {
+    if (this.redis && writeKey) {
       try {
         await this.redis.setex(
-          cacheKey,
+          writeKey,
           SUGGESTIONS_CACHE_TTL,
           JSON.stringify(result),
         );

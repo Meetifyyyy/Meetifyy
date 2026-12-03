@@ -72,6 +72,9 @@ describe('PostsService — comments', () => {
             author: { id: data.authorId, username: 'u' },
           }),
         ),
+        updateMany: jest.fn((_args: { data: Partial<CommentRow> }) =>
+          Promise.resolve({ count: 1 }),
+        ),
         update: jest.fn(({ data }: { data: Partial<CommentRow> }) =>
           Promise.resolve({ ...data }),
         ),
@@ -216,16 +219,16 @@ describe('PostsService — comments', () => {
       );
     });
 
-    it('scrubs the content but keeps the row', async () => {
+    it('hides the comment and leaves its text to content-retention', async () => {
       withReplies(1);
       await service.deleteComment('c1', AUTHOR);
-      const { data } = prisma.comment.update.mock.calls[0][0];
+      const { data } = prisma.comment.updateMany.mock.calls[0][0];
       expect(data).toMatchObject({
         isDeleted: true,
         deletedByUser: true,
-        text: '',
         likeCount: 0,
       });
+      expect(data).not.toHaveProperty('text');
     });
   });
 

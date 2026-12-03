@@ -135,6 +135,23 @@ export class ReportTargetResolver {
     }
   }
 
+  /** With what it said before it was unsent, while that is still kept. */
+  private async reportedMessage(id: string) {
+    const row = await this.prisma.message.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        payload: true,
+        createdAt: true,
+        senderId: true,
+        unsent: { select: { payload: true } },
+      },
+    });
+    if (!row) return null;
+    const { unsent, ...message } = row;
+    return { ...message, payload: unsent?.payload ?? message.payload };
+  }
+
   /**
    * Hydrates preview payload for Super Admin Portal review
    */
@@ -203,10 +220,7 @@ export class ReportTargetResolver {
           },
         });
       case ReportTargetType.MESSAGE:
-        return this.prisma.message.findUnique({
-          where: { id: targetId },
-          select: { id: true, payload: true, createdAt: true, senderId: true },
-        });
+        return this.reportedMessage(targetId);
       case ReportTargetType.GROUP:
         return this.prisma.conversation.findUnique({
           where: { id: targetId },

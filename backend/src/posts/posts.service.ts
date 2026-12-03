@@ -890,20 +890,17 @@ export class PostsService {
         -- 1. Soft-delete the post itself.
         soft_deleted AS (
           UPDATE "Post" SET "deletedAt" = ${now}
-          WHERE "id" = ${postId}
+          WHERE "id" = ${postId} AND "deletedAt" IS NULL
           RETURNING "id"
         ),
-        -- 2. Scrub every comment. Not just tombstoned: the original text and
-        --    mentions are removed from the row, so nothing survives in the
-        --    database either. isDeleted is what every read path branches on
-        --    (shapeComments, fetchCommentPage), so neither needs to consult
-        --    deletedAt. The returned ids are the input to steps 3 and 4.
-        scrubbed_comments AS (
+        -- 2. Hide every comment. isDeleted is what every read path branches on
+        --    (shapeComments, fetchCommentPage); the text itself is erased later,
+        --    like all deleted content (content-retention). One deleted earlier
+        --    keeps its own date. The returned ids feed steps 3 and 4.
+        hidden_comments AS (
           UPDATE "Comment"
-          SET "deletedAt" = ${now},
+          SET "deletedAt" = COALESCE("deletedAt", ${now}),
               "isDeleted" = true,
-              "text" = '',
-              "mentions" = NULL,
               "likeCount" = 0
           WHERE "postId" = ${postId}
           RETURNING "id"
@@ -911,14 +908,14 @@ export class PostsService {
         -- 3. Likes on those comments.
         del_comment_likes AS (
           DELETE FROM "CommentLike"
-          WHERE "commentId" IN (SELECT "id" FROM scrubbed_comments)
+          WHERE "commentId" IN (SELECT "id" FROM hidden_comments)
         ),
         -- 4. Mentions made inside those comments, and mentions of the post
         --    itself. Both are keyed by (sourceType, sourceId), which is indexed.
         del_comment_mentions AS (
           DELETE FROM "Mention"
           WHERE "sourceType" = 'COMMENT'::"MentionSource"
-            AND "sourceId" IN (SELECT "id" FROM scrubbed_comments)
+            AND "sourceId" IN (SELECT "id" FROM hidden_comments)
         ),
         del_post_mentions AS (
           DELETE FROM "Mention"
@@ -2065,25 +2062,24 @@ export class PostsService {
       'comment',
     );
 
-    // Captured before the update scrubs them.
     const originalAuthorId = comment.authorId;
     const originalText = comment.text || '';
 
     const hasActiveReplies = comment._count.replies > 0;
 
-    await this.prisma.comment.update({
-      where: { id: commentId },
+    // isDeleted is in the condition so two deletes at once count it once.
+    const deleted = await this.prisma.comment.updateMany({
+      where: { id: commentId, isDeleted: false },
       data: {
         isDeleted: true,
         deletedByUser: true,
         deletedAt: new Date(),
-        // Scrub content and attribution — preserve only structural fields
-        text: '',
-        mentions: Prisma.DbNull,
-        authorId: comment.authorId, // keep FK to avoid cascade issues
+        // Hidden, not erased: ContentRetentionService erases the text later.
         likeCount: 0,
       },
     });
+    if (deleted.count === 0)
+      throw new NotFoundException('Comment already deleted');
 
     // Always decrement. `addComment` increments unconditionally, so anything
     // conditional here drifts: deleting a comment that had replies used to leave

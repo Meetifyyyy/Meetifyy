@@ -403,24 +403,29 @@ export class ConfessionsService {
     collegeId: string,
     opts: { limit: number; cursor?: string },
   ): Promise<ConfessionPage> {
-    const myProfileId = await this.profileIdOf(userId);
     const cursor = parseKeysetCursor(opts.cursor);
     const where: Prisma.ConfessionWhereInput = {
       collegeId,
       status: ConfessionStatus.VISIBLE,
     };
     if (cursor) {
+      // Implied by the OR, but a plain bound is what lets the feed index start
+      // at the cursor: an OR alone reads every newer row first and drops it.
+      where.createdAt = { lte: cursor.date };
       where.OR = [
         { createdAt: { lt: cursor.date } },
         { createdAt: cursor.date, id: { lt: cursor.id } },
       ];
     }
-    const rows = await this.prisma.confession.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: opts.limit + 1,
-      select: CONFESSION_SELECT,
-    });
+    const [myProfileId, rows] = await Promise.all([
+      this.profileIdOf(userId),
+      this.prisma.confession.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: opts.limit + 1,
+        select: CONFESSION_SELECT,
+      }),
+    ]);
     const page = rows.slice(0, opts.limit);
     const hasMore = rows.length > opts.limit;
 
@@ -559,6 +564,8 @@ export class ConfessionsService {
         ? this.prisma.confession.findMany({
             where: {
               ...scope,
+              // As in list(): where the index starts.
+              createdAt: { gte: cursor.date },
               OR: [
                 { createdAt: { gt: cursor.date } },
                 { createdAt: cursor.date, id: { gt: cursor.id } },
@@ -849,7 +856,11 @@ export class ConfessionsService {
         profileId,
         status: { not: ConfessionStatus.REMOVED },
       },
-      data: { status: ConfessionStatus.REMOVED },
+      // The text is erased later, like all deleted content (content-retention).
+      data: {
+        status: ConfessionStatus.REMOVED,
+        deletedByAuthorAt: new Date(),
+      },
     });
     if (result.count === 0) throw notFound();
     return { ok: true };
@@ -914,9 +925,14 @@ export async function moderateConfession(
   return prisma.$transaction(async (tx) => {
     const found = await tx.confession.findUnique({
       where: { id: confessionId },
-      select: { id: true },
+      select: { id: true, deletedByAuthorAt: true, removedAt: true },
     });
     if (!found) throw notFound();
+    if (found.deletedByAuthorAt && status !== ConfessionStatus.REMOVED) {
+      throw new ConflictException(
+        'This was deleted by its author, so it cannot be shown again.',
+      );
+    }
     let reportCount: number | undefined;
     if (status === ConfessionStatus.VISIBLE) {
       await tx.report.updateMany({
@@ -936,7 +952,14 @@ export async function moderateConfession(
     }
     return tx.confession.update({
       where: { id: confessionId },
-      data: { status, ...(reportCount === undefined ? {} : { reportCount }) },
+      data: {
+        status,
+        removedAt:
+          status === ConfessionStatus.REMOVED
+            ? (found.removedAt ?? new Date())
+            : null,
+        ...(reportCount === undefined ? {} : { reportCount }),
+      },
       select: { id: true, status: true, reportCount: true },
     });
   });

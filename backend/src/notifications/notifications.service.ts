@@ -5,7 +5,7 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   DomainEventService,
@@ -22,6 +22,7 @@ import { ConfigService } from '@nestjs/config';
 import { RedisService } from '../redis/redis.service';
 import { BlocksService } from '../users/blocks.service';
 import Redis from 'ioredis';
+import { errorMessage } from '../common/utils/error.util';
 import { detach } from '../common/utils/detach.util';
 import { stringField } from '../common/utils/type-guards.util';
 import { isJsonObject } from '../common/utils/json.util';
@@ -1138,6 +1139,53 @@ export class NotificationsService implements OnModuleInit {
       `Notification cancelled type=${type} recipient=${recipientId}`,
     );
     return updated;
+  }
+
+  /**
+   * A notification quotes the post or comment it is about, so it goes when that
+   * does. SYSTEM ones stay: they tell an author their content was removed.
+   */
+  @OnEvent('post.deleted')
+  @OnEvent('comment.deleted')
+  async removeForDeletedContent(event: DomainEventPayload): Promise<void> {
+    try {
+      const commentId = stringField(event.data, 'commentId');
+      const postId = stringField(event.data, 'postId');
+      const ids = commentId ? [commentId] : [];
+      if (!commentId && postId) {
+        const comments = await this.prisma.comment.findMany({
+          where: { postId },
+          select: { id: true },
+        });
+        ids.push(postId, ...comments.map((c) => c.id));
+      }
+      if (ids.length === 0) return;
+      const rows = await this.prisma.notification.findMany({
+        where: {
+          entityId: { in: ids },
+          type: { not: NotificationType.SYSTEM },
+        },
+        select: { id: true, recipientId: true },
+      });
+      if (rows.length === 0) return;
+      await this.prisma.notification.deleteMany({
+        where: { id: { in: rows.map((r) => r.id) } },
+      });
+      for (const { id, recipientId } of rows) {
+        void this.domainEventService.emit(
+          'notification:cancelled',
+          { notificationId: id, recipientId },
+          [recipientId],
+        );
+      }
+      for (const userId of new Set(rows.map((r) => r.recipientId))) {
+        await this.recountUnread(userId);
+      }
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Notifications of deleted content not removed: ${errorMessage(err)}`,
+      );
+    }
   }
 
   /**

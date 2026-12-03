@@ -192,12 +192,10 @@ describe('PostsService — deletion lifecycle & data cleanup', () => {
     // 1. The post itself is soft-deleted, not removed.
     expect(sql).toMatch(/UPDATE "Post"\s+SET "deletedAt"/);
 
-    // 2. Comments are scrubbed, not merely tombstoned: no original text or
-    //    mentions survive in the database.
+    // 2. Comments are hidden. Their text is content-retention's to erase.
     expect(sql).toMatch(/UPDATE "Comment"/);
     expect(sql).toMatch(/"isDeleted" = true/);
-    expect(sql).toMatch(/"text" = ''/);
-    expect(sql).toMatch(/"mentions" = NULL/);
+    expect(sql).not.toMatch(/"text" =/);
     expect(sql).toMatch(/"likeCount" = 0/);
 
     // 3. Disposable engagement relations. A database cascade cannot reach
@@ -224,7 +222,7 @@ describe('PostsService — deletion lifecycle & data cleanup', () => {
     //    is the only real ordering constraint in the statement, and taking the
     //    ids this way is what removes the separate read they used to need.
     expect(sql).toMatch(/RETURNING "id"/);
-    expect(sql).toMatch(/IN \(SELECT "id" FROM scrubbed_comments\)/);
+    expect(sql).toMatch(/IN \(SELECT "id" FROM hidden_comments\)/);
 
     // 7. Media keys come back for object-storage cleanup.
     expect(sql).toMatch(/SELECT "objectKey" FROM "Media"/);

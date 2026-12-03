@@ -49,7 +49,7 @@ describe('MessagingCoreService — unsend window', () => {
   let mentionRows: { id: string; recipientId: string; metadata: unknown }[];
   let messageUpdateMany: jest.Mock<
     Promise<{ count: number }>,
-    [{ where: UpdateWhere }]
+    [{ where: UpdateWhere; data?: object }]
   >;
   let conversationUpdateMany: jest.Mock<Promise<{ count: number }>, [unknown]>;
   let notificationUpdate: jest.Mock<
@@ -57,10 +57,17 @@ describe('MessagingCoreService — unsend window', () => {
     [{ where: { id: string }; data: { metadata: Record<string, unknown> } }]
   >;
   let emit: jest.Mock<Promise<void>, [string, unknown, string[]?]>;
+  let reports: number;
+  let unsentCreate: jest.Mock<Promise<unknown>, [unknown]>;
   let service: MessagingCoreService;
 
   /** What the database would do with the conditional update. */
-  const applyConditionalUpdate = ({ where }: { where: UpdateWhere }) => {
+  const applyConditionalUpdate = ({
+    where,
+  }: {
+    where: UpdateWhere;
+    data?: object;
+  }) => {
     const matches =
       where.id === message.id &&
       where.senderId === message.senderId &&
@@ -81,6 +88,7 @@ describe('MessagingCoreService — unsend window', () => {
       type: 'CHAT',
       payload: { text: 'secret plans' },
     };
+    reports = 0;
     senderLeftAt = null;
     others = [{ userId: 'them', leftAt: null }];
     mentionedIds = [];
@@ -98,7 +106,15 @@ describe('MessagingCoreService — unsend window', () => {
       Promise.resolve(),
     );
 
+    unsentCreate = jest.fn((_args: unknown) => Promise.resolve({}));
     const prisma = {
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          message: { updateMany: messageUpdateMany },
+          report: { count: jest.fn(() => Promise.resolve(reports)) },
+          unsentMessage: { create: unsentCreate },
+        }),
+      ),
       message: {
         findUnique: jest.fn((args: { select?: { conversation?: unknown } }) =>
           Promise.resolve(
@@ -252,6 +268,35 @@ describe('MessagingCoreService — unsend window', () => {
   });
 
   describe('nothing keeps showing the original', () => {
+    it('keeps no copy of a message nobody reported', async () => {
+      at(1000);
+      await service.unsendMessage('m-1', ME);
+      expect(unsentCreate).not.toHaveBeenCalled();
+      expect(messageUpdateMany.mock.calls[0][0].data).toHaveProperty(
+        'attachmentMediaId',
+        null,
+      );
+    });
+
+    it('sets a reported one aside once, out of reach of the chat', async () => {
+      at(1000);
+      reports = 1;
+      await service.unsendMessage('m-1', ME);
+      await service.unsendMessage('m-1', ME);
+      expect(unsentCreate).toHaveBeenCalledTimes(1);
+      // Its photo is evidence too.
+      expect(messageUpdateMany.mock.calls[0][0].data).not.toHaveProperty(
+        'attachmentMediaId',
+      );
+      expect(unsentCreate).toHaveBeenCalledWith({
+        data: {
+          messageId: 'm-1',
+          payload: { text: 'secret plans' },
+          unsentAt: new Date(SENT_AT.getTime() + 1000),
+        },
+      });
+    });
+
     it('clears the list preview when this was the latest message', async () => {
       at(1000);
       await service.unsendMessage('m-1', ME);

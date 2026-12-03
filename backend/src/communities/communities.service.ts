@@ -2642,19 +2642,17 @@ export class CommunitiesService implements OnModuleInit {
       if (postIds.length > 0) {
         // ✅ 2. Soft-delete all community posts
         await tx.post.updateMany({
-          where: { id: { in: postIds } },
+          where: { id: { in: postIds }, deletedAt: null },
           data: { deletedAt: now },
         });
 
-        // ✅ 3. Fully scrub all comments on community posts — same behaviour
-        //       as a direct comment deletion so no original text survives in DB.
+        // ✅ 3. Hide all comments on community posts, as a direct deletion does.
+        //       Their text is erased later (content-retention).
         await tx.comment.updateMany({
-          where: { postId: { in: postIds } },
+          where: { postId: { in: postIds }, isDeleted: false },
           data: {
             deletedAt: now,
             isDeleted: true,
-            text: '',
-            mentions: Prisma.DbNull,
             likeCount: 0,
           },
         });
@@ -2855,16 +2853,14 @@ export class CommunitiesService implements OnModuleInit {
 
         if (postIds.length > 0) {
           await tx.post.updateMany({
-            where: { id: { in: postIds } },
+            where: { id: { in: postIds }, deletedAt: null },
             data: { deletedAt: now },
           });
           await tx.comment.updateMany({
-            where: { postId: { in: postIds } },
+            where: { postId: { in: postIds }, isDeleted: false },
             data: {
               deletedAt: now,
               isDeleted: true,
-              text: '',
-              mentions: Prisma.DbNull,
               likeCount: 0,
             },
           });

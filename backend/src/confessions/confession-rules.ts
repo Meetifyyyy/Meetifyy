@@ -30,6 +30,25 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'team',
 ]);
 
+/** Words that make a handle read as someone with authority here. */
+const STAFF_WORDS: ReadonlySet<string> = new Set([
+  'admin',
+  'administrator',
+  'moderator',
+  'mod',
+  'official',
+  'staff',
+]);
+
+/**
+ * Whether a handle passes itself off as Meetifyy or its staff: "admin_1" or
+ * "campus.mod", not just "admin". Whole words only, so "badminton" is fine.
+ */
+function impersonatesStaff(key: string): boolean {
+  if (key.replace(/[._]/g, '').includes('meetifyy')) return true;
+  return key.split(/[._0-9]+/).some((word) => STAFF_WORDS.has(word));
+}
+
 export type HandleProblem = 'invalid' | 'reserved';
 
 /** Lower-cased form used for uniqueness and comparisons. */
@@ -53,7 +72,7 @@ export function checkHandle(
   if (/[._]{2}/.test(handle)) return 'invalid';
   if (/[._]$/.test(handle)) return 'invalid';
   const key = handleKey(handle);
-  if (RESERVED_HANDLES.has(key)) return 'reserved';
+  if (RESERVED_HANDLES.has(key) || impersonatesStaff(key)) return 'reserved';
   if (ownUsername && key === ownUsername.toLowerCase()) return 'reserved';
   return null;
 }

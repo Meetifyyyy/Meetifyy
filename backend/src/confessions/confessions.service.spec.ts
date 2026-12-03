@@ -200,6 +200,12 @@ describe('confession rules', () => {
     ['MODERATOR', 'reserved'],
     ['meetifyy', 'reserved'],
     ['Real.Name', 'reserved'],
+    ['admin_1', 'reserved'],
+    ['Campus.Mod', 'reserved'],
+    ['the_official7', 'reserved'],
+    ['meeti.fyy_help', 'reserved'],
+    ['badminton', null],
+    ['modern.owl', null],
     ['Night.Owl_7', null],
     ['abc', null],
   ])('checkHandle(%p) → %p', (handle, expected) => {
@@ -490,6 +496,7 @@ describe('ConfessionsService — feed', () => {
         where: {
           collegeId: 'c1',
           status: ConfessionStatus.VISIBLE,
+          createdAt: { lte: NOW },
           OR: [
             { createdAt: { lt: NOW } },
             { createdAt: NOW, id: { lt: 'abc' } },
@@ -579,6 +586,7 @@ describe('ConfessionsService — sync', () => {
         where: {
           collegeId: 'college-1',
           status: ConfessionStatus.VISIBLE,
+          createdAt: { gte: NOW },
           OR: [
             { createdAt: { gt: NOW } },
             { createdAt: NOW, id: { gt: 'top' } },
@@ -818,7 +826,10 @@ describe('ConfessionsService — delete', () => {
         profileId: 'p1',
         status: { not: ConfessionStatus.REMOVED },
       },
-      data: { status: ConfessionStatus.REMOVED },
+      data: {
+        status: ConfessionStatus.REMOVED,
+        deletedByAuthorAt: expect.any(Date) as unknown,
+      },
     });
     t.confessionUpdateMany.mockResolvedValue({ count: 1 });
     await expect(t.service.remove('u1', 'x')).resolves.toEqual({
@@ -936,9 +947,9 @@ describe('syncConfessionReports — only open reports count', () => {
 });
 
 describe('ConfessionsService — moderate', () => {
-  const setup = (exists = true) => {
+  const setup = (exists = true, deletedByAuthorAt: Date | null = null) => {
     const findUnique = jest.fn(() =>
-      Promise.resolve(exists ? { id: 'cf1' } : null),
+      Promise.resolve(exists ? { id: 'cf1', deletedByAuthorAt } : null),
     );
     const update = jest.fn(
       ({
@@ -973,6 +984,14 @@ describe('ConfessionsService — moderate', () => {
       t.service.moderate('cf1', ConfessionStatus.REMOVED, 'admin-1'),
     ).resolves.toEqual({ id: 'cf1', status: 'REMOVED', reportCount: 7 });
     expect(t.reportUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('never shows again what its author deleted', async () => {
+    const t = setup(true, NOW);
+    await expect(
+      t.service.moderate('cf1', ConfessionStatus.VISIBLE, 'admin-1'),
+    ).rejects.toThrow('deleted by its author');
+    expect(t.update).not.toHaveBeenCalled();
   });
 
   it('restoring closes the open reports so they cannot re-hide it', async () => {

@@ -1,4 +1,5 @@
 import type { GroupDepartureEvent } from '../group-departure-announce.util';
+import { hideDeletedShares } from './hide-deleted-shares';
 import { randomUUID } from 'crypto';
 import { retryOnClientIdConflict, withClientSendLock } from './send-lock';
 import type { RedisService } from '../../redis/redis.service';
@@ -1067,6 +1068,7 @@ export class MessagingCoreService {
       messages.pop();
     }
     messages.reverse();
+    await hideDeletedShares(this.prisma, messages);
     const realDbMessages = messages.filter((m) => !m.id.startsWith('sys_'));
     const oldestRealMessage = realDbMessages[0];
     // Use timestamp|id cursor so the server can seek with a pure index scan
@@ -1450,24 +1452,46 @@ export class MessagingCoreService {
       throw unsendWindowExpiredError();
     }
 
-    const updated = await this.prisma.message.updateMany({
-      where: {
-        id: messageId,
-        senderId: userId,
-        state: { not: 'UNSENT' },
-        createdAt: { gte: unsendCutoff(now) },
-      },
-      data: {
-        state: 'UNSENT',
-        replyToId: null,
-        payload: {
-          text: 'This message was unsent',
-          mediaUrl: null,
-          mediaType: null,
-          inviteData: null,
-          isForwarded: false,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const reported =
+        (await tx.report.count({
+          where: { targetType: 'MESSAGE', targetId: messageId },
+        })) > 0;
+      const res = await tx.message.updateMany({
+        where: {
+          id: messageId,
+          senderId: userId,
+          state: { not: 'UNSENT' },
+          createdAt: { gte: unsendCutoff(now) },
         },
-      },
+        data: {
+          state: 'UNSENT',
+          replyToId: null,
+          // Lets the abandoned-upload sweep delete the file, unless another
+          // message still uses it. A reported one keeps it with the copy below.
+          ...(reported ? {} : { attachmentMediaId: null }),
+          payload: {
+            text: 'This message was unsent',
+            mediaUrl: null,
+            mediaType: null,
+            inviteData: null,
+            isForwarded: false,
+          },
+        },
+      });
+      // A private message is erased here and now. Only one already reported is
+      // set aside, where no chat query can reach it: unsending must not destroy
+      // the evidence. content-retention erases that copy.
+      if (reported && res.count > 0) {
+        await tx.unsentMessage.create({
+          data: {
+            messageId,
+            payload: message.payload ?? Prisma.DbNull,
+            unsentAt: now,
+          },
+        });
+      }
+      return res;
     });
 
     if (updated.count === 0) {

@@ -164,19 +164,18 @@ describe('CommunitiesService — deletion lifecycle & data cleanup', () => {
     // 2. Posts soft-deleted
     expect(prisma.post.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: ['p1', 'p2'] } },
+        where: { id: { in: ['p1', 'p2'] }, deletedAt: null },
         data: expect.objectContaining({ deletedAt: expect.any(Date) }),
       }),
     );
 
-    // 3. Comments scrubbed
+    // 3. Comments hidden
     expect(prisma.comment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { postId: { in: ['p1', 'p2'] } },
+        where: { postId: { in: ['p1', 'p2'] }, isDeleted: false },
         data: expect.objectContaining({
           isDeleted: true,
           deletedAt: expect.any(Date),
-          text: '',
           likeCount: 0,
         }),
       }),

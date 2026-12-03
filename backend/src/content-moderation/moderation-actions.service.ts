@@ -12,6 +12,7 @@ import {
   NotificationEntityType,
 } from '@prisma/client';
 import { errorMessage } from '../common/utils/error.util';
+import { heldEraseCutoff } from '../content-retention/content-retention.policy';
 import { moderateConfession } from '../confessions/confessions.service';
 import { DomainEventService } from '../events/domain-event.service';
 import { NotificationFactory } from '../notifications/notification.factory';
@@ -213,6 +214,8 @@ export class ModerationActionsService {
             id: targetId,
             isDeleted: true,
             removalReason: MODERATION_REMOVAL_REASON,
+            // Older than this, its text has been erased.
+            deletedAt: { gte: heldEraseCutoff(new Date()) },
           },
           data: {
             isDeleted: false,
@@ -222,7 +225,7 @@ export class ModerationActionsService {
         });
         if (restored.count === 0) {
           throw new ConflictException(
-            'This comment was not removed by moderation, so it cannot be restored here.',
+            'This comment was not removed by moderation, or its text has since been erased, so it cannot be restored.',
           );
         }
         const comment = await this.prisma.comment.findUnique({
@@ -240,7 +243,7 @@ export class ModerationActionsService {
       case ModerationTargetType.CONFESSION: {
         const confession = await this.prisma.confession.findUnique({
           where: { id: targetId },
-          select: { status: true, updatedAt: true },
+          select: { status: true, removedAt: true, updatedAt: true },
         });
         if (!confession) {
           throw new NotFoundException('The confession no longer exists.');
@@ -252,7 +255,7 @@ export class ModerationActionsService {
           await this.assertRemovedByModeration(
             targetType,
             targetId,
-            confession.updatedAt,
+            confession.removedAt ?? confession.updatedAt,
           );
         }
         await moderateConfession(
@@ -308,6 +311,11 @@ export class ModerationActionsService {
     targetId: string,
     removedAt: Date,
   ): Promise<void> {
+    if (removedAt < heldEraseCutoff(new Date())) {
+      throw new ConflictException(
+        'This was removed too long ago: its text has been erased.',
+      );
+    }
     const since = new Date(removedAt.getTime() - REMOVAL_RECORD_SLACK_MS);
     const [byPerson, byCheck] = await Promise.all([
       this.prisma.auditLog.count({
@@ -508,7 +516,15 @@ export class ModerationActionsService {
       where: { id: communityId, deletedAt: null },
       data: { deletedAt: new Date() },
     });
-    return removed.count > 0;
+    if (removed.count === 0) return false;
+    void this.events
+      .emit('community.deleted', { communityId })
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `community.deleted broadcast failed: ${errorMessage(err)}`,
+        ),
+      );
+    return true;
   }
 
   private async removeCampusEvent(
