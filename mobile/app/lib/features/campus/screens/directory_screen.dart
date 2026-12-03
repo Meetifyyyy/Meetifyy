@@ -99,8 +99,7 @@ class _DirectoryScreenState extends ConsumerState<DirectoryScreen> {
             ),
             Expanded(
               child: PullToRefresh(
-                ringBackdrop: CampusPalette.pullBackdrop,
-                ringTrack: CampusPalette.pullTrack,
+                ringDisc: true,
                 onRefresh: () => ref.read(directoryProvider.notifier).refresh(),
                 child: CustomScrollView(
                   controller: _scroll,

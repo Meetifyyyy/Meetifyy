@@ -96,8 +96,7 @@ class _CampusCommunitiesScreenState
             ),
             Expanded(
               child: PullToRefresh(
-                ringBackdrop: CampusPalette.pullBackdrop,
-                ringTrack: CampusPalette.pullTrack,
+                ringDisc: true,
                 onRefresh: () =>
                     ref.read(campusCommunitiesProvider.notifier).refresh(),
                 child: CustomScrollView(

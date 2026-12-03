@@ -128,7 +128,7 @@ String formatActivityCardTime(DateTime? startUtc, DateTime? endUtc) {
     return '$startDateStr • $startTimeStr – $endTimeStr';
   }
   final endDateStr = '${_shortMonths[end.month - 1]} ${end.day}';
-  return '$startDateStr • $startTimeStr → $endDateStr • $endTimeStr';
+  return '$startDateStr • $startTimeStr - $endDateStr • $endTimeStr';
 }
 
 /// Formats date/time on `ActivityDetailScreen` (includes year).
@@ -144,7 +144,7 @@ String formatActivityDetailTime(DateTime? startUtc, DateTime? endUtc) {
     return '$startDateStr • $startTimeStr – $endTimeStr';
   }
   final endDateStr = '${_shortMonths[end.month - 1]} ${end.day}, ${end.year}';
-  return '$startDateStr • $startTimeStr → $endDateStr • $endTimeStr';
+  return '$startDateStr • $startTimeStr - $endDateStr • $endTimeStr';
 }
 
 /// Client-side filter for non-`All` tabs in `/crew/search`.

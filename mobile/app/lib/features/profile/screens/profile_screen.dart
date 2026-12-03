@@ -406,6 +406,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         child: AppPullToRefresh(
           controller: _pullController,
           surface: PullSurface.canvas,
+          ringDisc: true,
           topOffset: topInset + 10,
           onRefresh: () => notifier.refresh(initial: false),
           child: Stack(

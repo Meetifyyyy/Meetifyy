@@ -121,20 +121,16 @@ class PullToRefresh extends StatefulWidget {
     this.onOffline,
     this.topOffset = 0,
     this.ringGap = 0,
-    this.ringBackdrop,
-    this.ringTrack,
+    this.ringDisc = false,
     this.moveContent = true,
   });
 
   /// False: only the ring comes down; the content stays where it is.
   final bool moveContent;
 
-  /// A filled disc behind the ring (for screens where the ring comes out over
-  /// a colour block or busy content); null draws no disc.
-  final Color? ringBackdrop;
-
-  /// The ring's track path colour; null keeps the theme's muted border.
-  final Color? ringTrack;
+  /// A filled disc behind the ring, white in light mode and dark in dark mode,
+  /// for screens where the ring comes out over a cover or a colour block.
+  final bool ringDisc;
 
   final Future<void> Function() onRefresh;
   final Widget child;
@@ -413,8 +409,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
       progress: _progress,
       armed: _phase == PullPhase.ready,
       refreshing: _phase == PullPhase.refreshing || _settlingFromRefresh,
-      backdrop: widget.ringBackdrop,
-      track: widget.ringTrack,
+      backdrop: widget.ringDisc ? colors.bgWhite : null,
     );
     final Widget ring = SizedBox.square(dimension: PullMetrics.slotSize, child: Center(child: dial));
     final content = AnimatedBuilder(
@@ -523,7 +518,6 @@ class RefreshRing extends StatefulWidget {
     this.armed = false,
     this.refreshing = false,
     this.backdrop,
-    this.track,
   });
 
   /// 0 to 1: how much of the ring is drawn while pulling.
@@ -531,9 +525,8 @@ class RefreshRing extends StatefulWidget {
   final bool armed;
   final bool refreshing;
 
-  /// See [PullToRefresh.ringBackdrop] and [PullToRefresh.ringTrack].
+  /// See [PullToRefresh.ringDisc].
   final Color? backdrop;
-  final Color? track;
 
   @override
   State<RefreshRing> createState() => _RefreshRingState();
@@ -605,7 +598,7 @@ class _RefreshRingState extends State<RefreshRing> with TickerProviderStateMixin
           breathe: _breathe,
           refreshing: widget.refreshing,
           reduced: _reduced,
-          track: widget.track ?? context.colors.border,
+          track: context.colors.border,
           backdrop: widget.backdrop,
         ),
       ),

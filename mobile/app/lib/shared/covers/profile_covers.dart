@@ -224,24 +224,9 @@ bool hasVisibleCover(String? cover, {Uint8List? previewBytes}) =>
         cover.trim().isNotEmpty &&
         !isLegacyDefaultCover(cover));
 
-/// Theme-aware default/empty cover base color fallback.
-Color emptyCoverColor(MeetifyyColors colors) =>
-    colors.isDark ? const Color(0xFF22262C) : const Color(0xFFECF1F6);
-
-/// Theme-aware default/empty cover gradient matching Capacitor
-/// `styles/variables.css` (`--empty-cover-gradient`):
-/// - Light: `linear-gradient(135deg, #ecf1f6 0%, #c8d3db 100%)`
-/// - Dark:  `linear-gradient(135deg, #404650 0%, #22262c 100%)`
-LinearGradient emptyCoverGradient(MeetifyyColors colors) => LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: colors.isDark
-          ? const [Color(0xFF404650), Color(0xFF22262C)]
-          : const [Color(0xFFECF1F6), Color(0xFFC8D3DB)],
-    );
-
+/// The default cover, the same gradient as the website (`--empty-cover-gradient`).
 Widget _emptyCoverSurface(MeetifyyColors colors) => DecoratedBox(
-      decoration: BoxDecoration(gradient: emptyCoverGradient(colors)),
+      decoration: BoxDecoration(gradient: Gradients.emptyCover(colors)),
       child: const SizedBox.expand(),
     );
 
@@ -471,11 +456,7 @@ class _CoverDesignPainter extends CustomPainter {
       switch (design.kind) {
       case CoverDesignKind.gradient:
         final paint = Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: design.colors,
-          ).createShader(rect);
+          ..shader = cssLinearGradient(135, design.colors).createShader(rect);
         canvas.drawRect(rect, paint);
       case CoverDesignKind.orbit:
         _paintLinear(canvas, rect, Alignment.topLeft, Alignment.bottomRight, const [

@@ -84,11 +84,6 @@ abstract final class CampusPalette {
   static const Color onDarkButton = Color(0xFFFFFFFF);
   static const Color onDarkButtonMuted = Color(0xB3FFFFFF);
 
-  /// The pull-to-refresh ring on Campus, its subpages and Crew: a disc in
-  /// the buttons' dark translucent fill, with a faint white track path.
-  static const Color pullBackdrop = Color.fromRGBO(18, 18, 22, 0.55);
-  static const Color pullTrack = Color.fromRGBO(255, 255, 255, 0.22);
-
   /// Hairline that keeps a dark button's edge visible on a black page.
   static Color darkButtonBorder(MeetifyyColors c) =>
       c.isDark ? const Color.fromRGBO(255, 255, 255, 0.12) : const Color(0x00000000);

@@ -104,6 +104,19 @@ abstract final class Gradients {
   static Gradient emptyCover(MeetifyyColors c) =>
       cssLinearGradient(135, [c.emptyCoverStart, c.emptyCoverEnd]);
 
+  /// A community without a cover (`.heroCover` in CommunityView.module.css):
+  /// its see-through 135deg tint laid over the card's colour.
+  static Gradient communityCover(MeetifyyColors c) => cssLinearGradient(135, [
+        for (final tint in c.isDark
+            ? const [Color.fromRGBO(37, 99, 235, 0.18), Color.fromRGBO(30, 41, 59, 0.85)]
+            : const [
+                Color.fromRGBO(37, 99, 235, 0.09),
+                Color.fromRGBO(147, 197, 253, 0.12),
+                Color.fromRGBO(241, 245, 249, 0.75),
+              ])
+          Color.alphaBlend(tint, c.bgWhite),
+      ]);
+
   /// The activity card background (start → end, top to bottom).
   static Gradient activityCard(MeetifyyColors c) =>
       cssLinearGradient(180, [c.activityCardGradientStart, c.activityCardGradientEnd]);

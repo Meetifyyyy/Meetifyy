@@ -263,8 +263,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
       child: ColoredBox(
         color: CampusPalette.page(colors),
         child: AppPullToRefresh(
-          ringBackdrop: CampusPalette.pullBackdrop,
-          ringTrack: CampusPalette.pullTrack,
+          ringDisc: true,
           // Only the ring comes down; the page and its red stay put.
           moveContent: false,
           controller: _pullController,

@@ -148,8 +148,7 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
             ),
             Expanded(
               child: PullToRefresh(
-                ringBackdrop: CampusPalette.pullBackdrop,
-                ringTrack: CampusPalette.pullTrack,
+                ringDisc: true,
                 onRefresh: _refreshAll,
                 child: ListView(
                   controller: _scroll,

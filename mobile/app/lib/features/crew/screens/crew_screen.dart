@@ -215,8 +215,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
       child: ColoredBox(
         color: CampusPalette.page(colors),
         child: AppPullToRefresh(
-          ringBackdrop: CampusPalette.pullBackdrop,
-          ringTrack: CampusPalette.pullTrack,
+          ringDisc: true,
           controller: _pullController,
           topOffset: topBoxHeight,
           onRefresh: _onRefresh,

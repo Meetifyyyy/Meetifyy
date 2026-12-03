@@ -475,6 +475,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
           child: AppPullToRefresh(
             controller: _pullController,
             surface: PullSurface.canvas,
+            ringDisc: true,
             topOffset: topInset + 10,
             onRefresh: () => ctrl.loadInitial(background: false),
             child: Stack(
@@ -1240,17 +1241,7 @@ class _CommunityCoverSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors.isDark
-              ? const [Color(0xFF1F2433), Color(0xFF141824)]
-              : const [
-                  Color(0xFFEEF2FF),
-                  Color(0xFFE0E7FF),
-                  Color(0xFFF1F5F9),
-                ],
-        ),
+        gradient: Gradients.communityCover(colors),
       ),
     );
     if (coverRef == null || coverSources.isEmpty) return fallback;

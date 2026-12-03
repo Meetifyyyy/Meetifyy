@@ -591,17 +591,7 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
           child: Container(
             height: 120,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: colors.isDark
-                    ? const [Color(0xFF1F2433), Color(0xFF141824)]
-                    : const [
-                        Color(0xFFEEF2FF),
-                        Color(0xFFE0E7FF),
-                        Color(0xFFF1F5F9),
-                      ],
-              ),
+              gradient: Gradients.emptyCover(colors),
               border: Border.all(color: colors.border),
               borderRadius: BorderRadius.circular(12),
             ),

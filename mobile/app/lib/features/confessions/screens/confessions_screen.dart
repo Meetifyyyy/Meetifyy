@@ -299,8 +299,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                 ),
                 Expanded(
                   child: PullToRefresh(
-                    ringBackdrop: CampusPalette.pullBackdrop,
-                    ringTrack: CampusPalette.pullTrack,
+                    ringDisc: true,
                     onRefresh: () =>
                         ref.read(confessionsProvider.notifier).refreshFeed(),
                     child: ListView.builder(
