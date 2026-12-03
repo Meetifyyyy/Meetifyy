@@ -295,18 +295,6 @@
 }
 .im-match-intent-where svg { width: 14px; height: 14px; }
 
-.im-match-shared { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.im-match-tags {
-  max-width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 /* The other side has accepted (IM-26): one line, close to the buttons. */
 .im-match-partner-in {
   margin-bottom: -6px;

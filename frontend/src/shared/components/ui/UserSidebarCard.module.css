@@ -101,44 +101,6 @@
   word-break: break-word;
 }
 
-/* 2-Row Tag Layout — Matched exactly with Profile Page */
-.tagsScrollWrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.tagsScrollWrapper::-webkit-scrollbar {
-  display: none;
-}
-
-.tagsRow {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0.5rem;
-  width: max-content;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background: var(--color-bg-white);
-  border: 1px solid var(--color-border);
-  border-radius: 100px;
-  padding: 0.4rem 0.85rem;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--color-text-main);
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.18s ease;
-}
-
 /* Stats Row aligned slightly right without divider lines */
 .statsRow {
   display: flex;

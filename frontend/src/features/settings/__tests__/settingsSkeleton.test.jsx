@@ -46,7 +46,7 @@ describe('SettingsSkeleton', () => {
   });
 
   it('leaves the title blank on a panel URL rather than guessing it', () => {
-    const { container, queryByText, getByRole } = renderAt('/settings/interests');
+    const { container, queryByText, getByRole } = renderAt('/settings/notifications');
     expect(queryByText('Settings')).toBeNull();
     expect(getByRole('button', { name: 'Go back' })).toBeTruthy();
     expect(container.querySelector('[class*="topBarTitle"]').textContent).toBe('');

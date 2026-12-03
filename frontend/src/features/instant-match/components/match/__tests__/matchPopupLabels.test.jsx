@@ -13,7 +13,7 @@ vi.mock('../../../context/InstantMatchContext', async (importActual) => ({
   useInstantMatch: () => state.value,
 }));
 vi.mock('@shared/context/AuthContext', () => ({
-  useAuth: () => ({ currentUser: { id: 'me', interests: [] } }),
+  useAuth: () => ({ currentUser: { id: 'me' } }),
 }));
 vi.mock('../../../hooks/useMatchTimer', () => ({
   useMatchTimer: () => ({ timeLeft: 20 }),

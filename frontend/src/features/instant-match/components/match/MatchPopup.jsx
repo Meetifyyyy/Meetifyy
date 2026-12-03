@@ -1,4 +1,4 @@
-import { useRef, useMemo, useId } from 'react';
+import { useRef, useId } from 'react';
 import {
   useInstantMatch, isRequestSent, isPartnerIn, matchTagLabel,
 } from '../../context/InstantMatchContext';
@@ -56,14 +56,6 @@ function MatchCard() {
 
   // No Escape handler: a live match is a decision, not something to dismiss.
   useFocusTrap(cardRef, true, undefined);
-
-  const sharedInterests = useMemo(() => {
-    const mine = currentUser?.interests;
-    const theirs = candidate?.interests;
-    if (!Array.isArray(mine) || !Array.isArray(theirs)) return [];
-    const mineLower = new Set(mine.map((i) => String(i).toLowerCase()));
-    return theirs.filter((i) => mineLower.has(String(i).toLowerCase()));
-  }, [currentUser?.interests, candidate?.interests]);
 
   const name = candidate?.displayName || candidate?.username || 'A student';
   const areaLabel = getAreaLabel(area);
@@ -170,17 +162,6 @@ function MatchCard() {
               </span>
             </span>
           </div>
-
-          {sharedInterests.length > 0 && (
-            <div className="im-match-shared">
-              <span className="im-eyebrow">You both like</span>
-              <ul className="im-match-tags">
-                {sharedInterests.slice(0, 4).map((interest) => (
-                  <li key={interest} className="im-chip">{interest}</li>
-                ))}
-              </ul>
-            </div>
-          )}
 
           <MatchFooter
             status={status}

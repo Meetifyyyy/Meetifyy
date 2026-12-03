@@ -22,8 +22,6 @@ export function suggestionReasonText(user) {
       return 'Same branch';
     case 'shared_communities':
       return 'In your communities';
-    case 'shared_interests':
-      return 'Similar interests';
     case 'same_college':
       return 'From your campus';
     case 'new_on_campus':
@@ -48,8 +46,6 @@ export function communityReasonText(community) {
       const others = friends - 1;
       return others <= 0 ? `${name} joined` : `${name} + ${others} more joined`;
     }
-    case 'matches_interests':
-      return 'Matches your interests';
     case 'campus_members':
       return `${Number(community.campusMemberCount) || 0} from your campus`;
     case 'active':

@@ -13,8 +13,8 @@ export default function AboutPage() {
       {/* Intro section */}
       <p className={styles.changaIntroText}>
         Meetifyy is a student-first platform built to help college students find their people:
-        whether that's a study partner, a hackathon team, a club, or just someone who shares the
-        same niche interest.
+        whether that's a study partner, a hackathon team, a club, or just someone who's into the
+        same niche hobby.
       </p>
       <div className={styles.heroImageWrapper}>
         <img src="/about_hero.webp" alt="Students connecting on Meetifyy" className={styles.heroImage} />
@@ -25,7 +25,7 @@ export default function AboutPage() {
         <span className={styles.bigEmoji}>🎓</span>
         <h2 className={styles.cleanSectionTitle}>What You'll Find Here</h2>
         <p className={styles.hierarchyParagraph}>
-          Communities organized around courses, clubs, and shared interests. Campus events you
+          Communities organized around courses, clubs, and hobbies. Campus events you
           can discover and RSVP to. Crew activities where you can find collaborators for projects
           and hackathons. And direct messaging to actually connect with the people you meet.
         </p>

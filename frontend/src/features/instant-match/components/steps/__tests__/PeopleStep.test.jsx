@@ -24,7 +24,7 @@ const { default: PeopleStep } = await import('../PeopleStep');
 const person = (overrides = {}) => ({
   user: {
     id: 'u1', username: 'riya', displayName: 'Riya', avatar: null,
-    course: 'B.Tech', branch: 'CSE', passingYear: 2028, interests: [], bio: null,
+    course: 'B.Tech', branch: 'CSE', passingYear: 2028, bio: null,
   },
   activity: 'study',
   timePreference: 'now',

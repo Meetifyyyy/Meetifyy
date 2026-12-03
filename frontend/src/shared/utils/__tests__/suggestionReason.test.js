@@ -36,7 +36,8 @@ describe('communityReasonText', () => {
   });
 
   it('maps the other reasons', () => {
-    expect(communityReasonText({ reason: 'matches_interests' })).toBe('Matches your interests');
+    // Retired with the Interests feature: an old cached payload falls back.
+    expect(communityReasonText({ reason: 'matches_interests' })).toBeNull();
     expect(communityReasonText({ reason: 'campus_members', campusMemberCount: 4 })).toBe('4 from your campus');
     expect(communityReasonText({ reason: 'active' })).toBe('Active this week');
   });

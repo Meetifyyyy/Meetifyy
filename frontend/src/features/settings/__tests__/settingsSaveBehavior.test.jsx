@@ -22,7 +22,6 @@ const auth = {
     displayName: 'Asha',
     bio: 'Hello',
     birthday: '2004-03-07',
-    interests: [],
     settings: { privateProfile: false, emailNotifs: true, showOnlineStatus: true, readReceipts: true },
   },
   updateProfile: vi.fn(),

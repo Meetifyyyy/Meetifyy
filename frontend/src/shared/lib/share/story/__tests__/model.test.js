@@ -49,18 +49,16 @@ describe('story model', () => {
     expect(fresh.poll.options.every((o) => o.pct === null)).toBe(true);
   });
 
-  it('gives a community a member line and no tags', () => {
+  it('gives a community a member line', () => {
     const model = buildStoryModel(normalizeShareContent(SHARE_KIND.COMMUNITY, { id: 'c', name: 'Chess', memberCount: 12_400 }));
     expect(model.subtitle).toBe('12.4K members');
-    expect(model.tags).toEqual([]);
     const one = buildStoryModel(normalizeShareContent(SHARE_KIND.COMMUNITY, { id: 'c', name: 'Chess', memberCount: 1 }));
     expect(one.subtitle).toBe('1 member');
   });
 
-  it('gives a profile its handle and interests', () => {
-    const model = buildStoryModel(normalizeShareContent(SHARE_KIND.PROFILE, { username: 'al', displayName: 'Al', interests: ['Chess', ' ', 'Run'] }));
+  it('gives a profile its handle', () => {
+    const model = buildStoryModel(normalizeShareContent(SHARE_KIND.PROFILE, { username: 'al', displayName: 'Al' }));
     expect(model.subtitle).toBe('@al');
-    expect(model.tags).toEqual([]); // the story carries no interest tags
   });
 
   it('words an activity like its chat card, with a fallback cover', () => {

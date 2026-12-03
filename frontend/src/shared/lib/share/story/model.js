@@ -3,7 +3,7 @@
  *
  * `ShareContent` (../content.js) says what the thing is; this says what the
  * card says about it: which images make it into the collage, how many poll
- * options fit, what the member count reads as, which tags survive. The
+ * options fit, what the member count reads as. The
  * renderer (./renderer.js) then only has to place what it is given. Keeping
  * the decisions here makes them testable without a canvas, and keeps the
  * renderer free of content rules.
@@ -118,8 +118,6 @@ export function buildStoryModel(content) {
         subtitle: content.username ? `@${content.username}` : '',
         avatar: content.avatar,
         cover: content.cover,
-        // A shared profile story carries no interest tags.
-        tags: [],
         imageUrls: [content.avatar, content.cover.type === 'image' ? content.cover.url : ''].filter(Boolean),
       };
     case SHARE_KIND.COMMUNITY:
@@ -133,7 +131,6 @@ export function buildStoryModel(content) {
         squareAvatar: true,
         description: String(content.description || '').replace(/\s+/g, ' ').trim(),
         cover: content.cover,
-        tags: [],
         imageUrls: [content.avatar, content.cover.type === 'image' ? content.cover.url : ''].filter(Boolean),
       };
     case SHARE_KIND.ACTIVITY:

@@ -38,65 +38,10 @@ import ProfilePageSkeleton from '../components/skeletons/ProfilePageSkeleton';
 import PostSkeleton from '@features/feed/components/skeletons/PostSkeleton';
 import ReportModal from '@shared/components/modals/ReportModal/LazyReportModal';
 import { getCollegeName } from '@shared/utils/user';
-import { hasAffiliationField, isAffiliationActive } from '@shared/lib/campusAccess';
 
 import RightPanel from '@layout/RightPanel';
-import { INTERESTS_BY_CATEGORY } from '@shared/constants/interestsData';
-import { useAcademicSummary } from '@shared/academics/useAcademicSummary';
-import { useAcademicCatalog } from '@shared/academics/useAcademicCatalog';
 import { IS_MOBILE_BUILD } from '@config';
 import { useSystemBars } from '@shared/hooks/useSystemBars';
-
-// Rough width budget, in characters, for one centred row on a phone. Below it
-// the tags sit side by side; above it they are balanced over two rows that
-// scroll sideways together.
-const ONE_ROW_CHAR_BUDGET = 40;
-
-function tagWidth(tag) {
-  return (tag.label || '').length + 6;
-}
-
-function balanceTagsIntoTwoRows(tags) {
-  if (!tags || tags.length === 0) return [[], []];
-  const total = tags.reduce((sum, tag) => sum + tagWidth(tag), 0);
-  if (tags.length === 1 || total <= ONE_ROW_CHAR_BUDGET) return [tags, []];
-
-  const row1 = [];
-  const row2 = [];
-  let len1 = 0;
-  let len2 = 0;
-
-  tags.forEach(tag => {
-    const tagLen = tagWidth(tag);
-    if (len1 <= len2) {
-      row1.push(tag);
-      len1 += tagLen;
-    } else {
-      row2.push(tag);
-      len2 += tagLen;
-    }
-  });
-
-  return [row1, row2];
-}
-
-function renderProfileTag(tag, key) {
-  return (
-    <div key={key} className={s.tag}>
-      <span>{tag.icon}</span>
-      <span>{tag.label}</span>
-    </div>
-  );
-}
-
-// Build emoji lookup map
-const emojiMap = {};
-INTERESTS_BY_CATEGORY.forEach(category => {
-  category.tags.forEach(tag => {
-    emojiMap[tag.label] = tag.emoji;
-  });
-});
-
 
 import CoverImage, { warmCover, getCleanCoverUrl } from '@shared/components/ui/CoverImage';
 import CoverEditorSheet from '../components/CoverEditorSheet';
@@ -355,12 +300,10 @@ export default function ProfilePage() {
   // also reports pending, hence the `postsEnabled` guard.)
   const postsLoading = postsEnabled && isPostsPending;
 
-  // Derived above the early returns below, because useAcademicSummary must run on
-  // EVERY render. Placing it after `return <ProfilePageSkeleton />` meant the hook
-  // was skipped while loading and called once loaded, so React saw a different
-  // hook count between renders and threw "rendered more hooks than during the
-  // previous render" (#310). Spreading a null profileUser is a no-op, so this is
-  // safe to compute before the data has arrived.
+  // Derived above the early returns below: anything a hook reads must exist on
+  // EVERY render, or React sees a different hook count between renders (#310).
+  // Spreading a null profileUser is a no-op, so this is safe before the data
+  // has arrived.
   // Each comparison needs a real value on both sides: `undefined === undefined`
   // (no profile loaded yet, or a signed-out viewer) is not ownership.
   const isOwnProfile = !profileUsername
@@ -382,13 +325,6 @@ export default function ProfilePage() {
         ...(authUser?.cover != null ? { cover: authUser.cover } : {}),
       }
     : profileUser;
-
-  // The tag sits in a row of one-word interest chips, so it carries the course
-  // name alone rather than the full course • branch • year line.
-  const academicSummary = useAcademicSummary(effectiveUser, { branch: false, year: false });
-  // The course tag needs the catalogue. Hold the skeleton until it is there, so
-  // the tag rows are laid out once instead of re-balancing when it arrives.
-  const { loading: catalogLoading } = useAcademicCatalog();
 
   /*
    * Declared above the skeleton early-return below, so it runs on every
@@ -423,8 +359,7 @@ export default function ProfilePage() {
   // Show skeleton on first load OR while fetching incomplete/different user data
   const isDataIncomplete = profileUser && !profileUser.stats;
   const isDifferentUser = profileUser && targetUsername && profileUser.username?.toLowerCase() !== targetUsername.toLowerCase();
-  const showingSkeleton = isLoadingProfile || isDataIncomplete || isDifferentUser
-    || (catalogLoading && Boolean(effectiveUser?.course));
+  const showingSkeleton = isLoadingProfile || isDataIncomplete || isDifferentUser;
   if (showingSkeleton) {
     // On your own profile the header is already known from the signed-in
     // user, so it renders for real and only stats and posts wait.
@@ -464,38 +399,7 @@ export default function ProfilePage() {
     );
   }
 
-  // Build dynamic user tags list
-  const userTags = [];
   const universityName = getCollegeName(effectiveUser);
-  // The college tag is for a verified college email only: `getCollegeName`
-  // falls back to the word "College", which is not a college. Own profile reads
-  // the live affiliation; another user's carries `collegeId`, which exists only
-  // while the affiliation does. Both the college and course tags can be hidden
-  // from Settings → Interests.
-  const hasVerifiedCollege = hasAffiliationField(effectiveUser)
-    ? isAffiliationActive(effectiveUser.campusAffiliation)
-    : Boolean(effectiveUser.collegeId);
-  const showAcademicTags = (isOwnProfile ? authUser?.settings : profileUser?.settings)
-    ?.showCollegeOnProfile !== false;
-  const collegeTagName = getCollegeName(effectiveUser, '');
-  if (showAcademicTags && hasVerifiedCollege && collegeTagName) {
-    userTags.push({ icon: '🏫', label: collegeTagName });
-  }
-
-  // Just the course, e.g. "B.Tech". Null for accounts with no academic data yet
-  // (including legacy users cleared by the migration), in which case no tag is
-  // rendered at all.
-  if (showAcademicTags && academicSummary) {
-    userTags.push({ icon: '🎓', label: academicSummary });
-  }
-
-  if (effectiveUser.interests && Array.isArray(effectiveUser.interests)) {
-    effectiveUser.interests.forEach(interest => {
-      const emoji = emojiMap[interest] || '✨';
-      userTags.push({ icon: emoji, label: interest });
-    });
-  }
-
   const posts = postsData?.posts || [];
 
   const handleMessageClick = () => {
@@ -704,25 +608,6 @@ export default function ProfilePage() {
               <ArrivalReveal show={Boolean(effectiveUser.bio)}>
                 <p className={s.bio}>{effectiveUser.bio}</p>
               </ArrivalReveal>
-
-              {/* Interest tags */}
-              {(() => {
-                const [row1Tags, row2Tags] = balanceTagsIntoTwoRows(userTags);
-                return (
-                  <ArrivalReveal show={userTags.length > 0} delay={140}>
-                  <div className={s.tagsScrollWrapper}>
-                    <div className={s.tagsRow}>
-                      {row1Tags.map((tag, idx) => renderProfileTag(tag, `tag-row1-${idx}`))}
-                    </div>
-                    {row2Tags.length > 0 && (
-                      <div className={s.tagsRow}>
-                        {row2Tags.map((tag, idx) => renderProfileTag(tag, `tag-row2-${idx}`))}
-                      </div>
-                    )}
-                  </div>
-                  </ArrivalReveal>
-                );
-              })()}
 
               {/* Stats */}
               <div className={s.statsContainer}>

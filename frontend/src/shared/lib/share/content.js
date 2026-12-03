@@ -219,9 +219,6 @@ function postContent(post, author) {
 // ── Profiles ─────────────────────────────────────────────────────────────
 
 function profileContent(user) {
-  const interests = Array.isArray(user?.interests)
-    ? user.interests.filter((t) => typeof t === 'string' && t.trim())
-    : [];
   return {
     kind: SHARE_KIND.PROFILE,
     id: user?.id ?? null,
@@ -230,7 +227,6 @@ function profileContent(user) {
     username: str(user?.username),
     avatar: mediaUrl(user?.avatar),
     cover: describeCover(user?.cover),
-    tags: interests,
   };
 }
 

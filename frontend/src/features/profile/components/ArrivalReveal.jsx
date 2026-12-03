@@ -3,8 +3,8 @@ import styles from './ArrivalReveal.module.css';
 
 /**
  * Shows content that arrives after the card is already on screen (a profile's
- * bio and interests load after its avatar, name and counts) by growing its
- * space smoothly and fading it in, instead of the card snapping taller.
+ * bio loads after its avatar, name and counts) by growing its space smoothly
+ * and fading it in, instead of the card snapping taller.
  *
  * Content that is already there on the first render shows at once: a profile
  * opened from cache must not animate on every visit.

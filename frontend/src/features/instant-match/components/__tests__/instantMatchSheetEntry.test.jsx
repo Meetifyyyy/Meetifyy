@@ -13,7 +13,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
  */
 
 const somebody = {
-  user: { id: 'u9', username: 'riya', displayName: 'Riya', avatar: null, course: null, branch: null, passingYear: null, interests: [], bio: null },
+  user: { id: 'u9', username: 'riya', displayName: 'Riya', avatar: null, course: null, branch: null, passingYear: null, bio: null },
   activity: 'study', timePreference: 'now', area: null, optionalDetail: null, joinedAt: Date.now(),
 };
 const listQueue = vi.fn();
@@ -121,7 +121,7 @@ describe('Instant Match sheet entry', () => {
 describe('a result still outranks the roster', () => {
   const candidate = {
     id: 'u2', username: 'ridhima', displayName: 'Ridhima', avatar: null,
-    course: 'B.Tech', branch: 'CSE', passingYear: 2028, interests: [], bio: null,
+    course: 'B.Tech', branch: 'CSE', passingYear: 2028, bio: null,
   };
 
   it('shows the matched panel, not the roster, when a pairing is live', async () => {

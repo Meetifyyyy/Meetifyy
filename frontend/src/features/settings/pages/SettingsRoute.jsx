@@ -20,7 +20,6 @@ import { useSettingsBack } from './useSettingsBack';
 import { usePageTransition } from '@shared/hooks/usePageTransition';
 import { validateDOB } from '@shared/utils/dateValidation';
 import { validatePasswordChange } from '@features/auth/shared/passwordRules';
-import { INTERESTS_BY_CATEGORY } from '@shared/constants/interestsData';
 import AcademicSelection from '@shared/academics/AcademicSelection';
 import { useAcademicCatalog } from '@shared/academics/useAcademicCatalog';
 import { validateAcademicSelection } from '@shared/academics/academicCatalog';
@@ -28,7 +27,7 @@ import {
   Pencil, Lock, AlertCircle, Trash2,
   User, GraduationCap, Shield, Bell, HelpCircle, LogOut,
   ChevronRight, ChevronDown, Check, Ban,
-  LockKeyhole, Cookie, Sparkles, Eye, Devices, Mail, Smartphone,
+  LockKeyhole, Cookie, Eye, Devices, Mail, Smartphone,
   ChevronLeft,
 } from '@shared/components/icons';
 import wordmark from '@assets/images/meetifyy_wordmark.svg';
@@ -91,18 +90,6 @@ export const SETTINGS_TREE = [
       { panel: 'academic', label: 'Academic Info', icon: GraduationCap },
       { panel: 'verification', label: 'Account Verification', icon: Shield },
     ],
-  },
-  /**
-   * Interests sat under Account, which put the one setting people actually
-   * revisit two steps in behind the ones they set once. It is not an account
-   * detail either — it feeds the feed and the people suggestions, so it reads
-   * as its own thing at the root. The picker it opens is unchanged.
-   */
-  {
-    slug: 'interests',
-    label: 'Interests & Topics',
-    icon: Sparkles,
-    panel: 'interests',
   },
   {
     slug: 'privacy-security',
@@ -310,12 +297,6 @@ export function isProfileFormDirty(form, saved) {
     || (form.birthYear || '') !== (saved.birthYear || '')
     || dobPart(form.birthMonth) !== dobPart(saved.birthMonth)
     || dobPart(form.birthDay) !== dobPart(saved.birthDay);
-}
-
-function sameSet(a = [], b = []) {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((x) => set.has(x));
 }
 
 /**
@@ -600,13 +581,6 @@ export default function SettingsRoute() {
   const [academicAttempted, setAcademicAttempted] = useState(false);
   const { courses: academicCourses } = useAcademicCatalog();
 
-  // Interests state
-  const [selectedInterests, setSelectedInterests] = useState(currentUser?.interests || []);
-  const [showCollegeOnProfile, setShowCollegeOnProfile] = useState(
-    currentUser?.settings?.showCollegeOnProfile !== false,
-  );
-  const [initialPanelInterests, setInitialPanelInterests] = useState(currentUser?.interests || []);
-
   // Which form's Save is in flight; the panel stays open while it is.
   const [savingPanel, setSavingPanel] = useState(null);
 
@@ -650,15 +624,6 @@ export default function SettingsRoute() {
     } else if (activePanel === 'academic') {
       setAcademic(academicFromUser(user));
       setAcademicAttempted(false);
-    } else if (activePanel === 'interests') {
-      const saved = user?.interests || [];
-      setSelectedInterests(saved);
-      // The order the pills are laid out in: saved choices first, fixed while
-      // the panel is open so a tap does not move the pill under the finger.
-      setInitialPanelInterests(saved);
-      // Re-read the saved value on opening, so a switch initialised before the
-      // account's settings arrived cannot show the wrong state.
-      setShowCollegeOnProfile(user?.settings?.showCollegeOnProfile !== false);
     }
     if (activePanel !== 'security') {
       setCurrentPassword('');
@@ -737,7 +702,6 @@ export default function SettingsRoute() {
               setBirthDay(form.birthDay);
             }
             setAcademic(academicFromUser(user));
-            setSelectedInterests(user.interests || []);
             updateCurrentUserRef.current?.({ ...currentUserRef.current, ...user });
           }
           const s = settingsRes || user?.settings || user?.preferences;
@@ -815,11 +779,9 @@ export default function SettingsRoute() {
   const academicDirty = academic.course !== savedAcademic.course
     || academic.branch !== savedAcademic.branch
     || academic.passingYear !== savedAcademic.passingYear;
-  const interestsDirty = !sameSet(selectedInterests, currentUser?.interests || []);
   const passwordDirty = Boolean(currentPassword || newPassword || confirmPassword);
   const hasUnsavedChanges = (activePanel === 'profile' && profileDirty)
     || (activePanel === 'academic' && academicDirty)
-    || (activePanel === 'interests' && interestsDirty)
     || (activePanel === 'security' && passwordDirty);
 
   /**
@@ -973,32 +935,7 @@ export default function SettingsRoute() {
       } finally {
         setIsSavingPassword(false);
       }
-    } else if (activePanel === 'interests') {
-      setSavingPanel('interests');
-      try {
-        await updateProfile({ interests: selectedInterests });
-        queryClient.invalidateQueries({ queryKey: ['profile'] });
-        showToast('Interests saved', 'success');
-      } catch (err) {
-        console.error('Failed to update interests:', err);
-        showToast(err?.message || "Couldn't save interests", 'error');
-      } finally {
-        setSavingPanel(null);
-      }
     }
-  };
-
-  const toggleInterest = (id) => {
-    setSelectedInterests(prev => {
-      if (prev.includes(id)) {
-        return prev.filter(i => i !== id);
-      }
-      if (prev.length >= 10) {
-        showToast('Maximum 10 interests', 'error');
-        return prev;
-      }
-      return [...prev, id];
-    });
   };
 
   const panelTitle = {
@@ -1009,7 +946,6 @@ export default function SettingsRoute() {
     security: 'Change Password',
     privacy: 'Visibility Settings',
     notifications: 'Notifications',
-    interests: 'Interests & Topics',
     'blocked-contacts': 'Blocked Contacts',
     devices: 'Devices',
     verification: 'Account Verification',
@@ -1598,77 +1534,6 @@ export default function SettingsRoute() {
     </div>
   );
 
-  const interestsPanel = (
-    <div className={styles.interestsContainer}>
-      <div className={`${styles.body} ${styles.bodyInterests} animate-in`}>
-        <div className={styles.interestsHeader}>
-          <p className={styles.interestsSubheadline}>
-            Select up to 10 topics to customize your experience ({selectedInterests.length}/10)
-          </p>
-        </div>
-
-        <label className={styles.collegeTagToggle}>
-          <span className={styles.collegeTagText}>
-            <span className={styles.collegeTagTitle}>Show college and course</span>
-            <span className={styles.collegeTagHint}>Display them as tags on your profile</span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={showCollegeOnProfile}
-            onChange={(e) => saveToggle('showCollegeOnProfile', e.target.checked, setShowCollegeOnProfile, { invalidate: [['profile']], errorText: "Couldn't save the college tag setting" })}
-          />
-        </label>
-
-        <div className={styles.categoriesWrapper}>
-          {INTERESTS_BY_CATEGORY.map((category, catIndex) => {
-            const selectedInCat = category.tags.filter(tag => initialPanelInterests.includes(tag.label));
-            const unselectedInCat = category.tags.filter(tag => !initialPanelInterests.includes(tag.label));
-            const sortedTags = [...selectedInCat, ...unselectedInCat];
-            const row1 = sortedTags.filter((_, i) => i % 2 === 0);
-            const row2 = sortedTags.filter((_, i) => i % 2 !== 0);
-            return (
-              <div key={catIndex} className={styles.categorySection}>
-                <h3 className={styles.categoryTitle}>{category.title}</h3>
-                <div className={styles.tagsContainer}>
-                  {[row1, row2].map((rowTags, rowIndex) => (
-                    <div key={rowIndex} className={styles.tagsRow}>
-                      {rowTags.map((tag) => {
-                        const isSelected = selectedInterests.includes(tag.label);
-                        return (
-                          <button
-                            key={tag.label}
-                            type="button"
-                            className={`${styles.optionPill} ${isSelected ? styles.selectedPill : ''}`}
-                            onClick={() => toggleInterest(tag.label)}
-                          >
-                            <span className={styles.pillIcon}>{tag.emoji}</span>
-                            <span className={styles.pillLabel}>{tag.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <div className={styles.floatingSaveWrapper}>
-        <button 
-          type="button"
-          className={`${styles.floatingSaveBtn} ${glassStyles.glass} ${glassStyles.pill} ${glassStyles.primary}`}
-          data-glass=""
-          onClick={handleSave}
-          disabled={savingPanel === 'interests'}
-        >
-          {savingPanel === 'interests' ? 'Saving…' : 'Save Interests'}
-        </button>
-      </div>
-    </div>
-  );
-
   // Address hygiene, after every hook has run so the order stays stable.
   // An unknown segment is neither a category nor a panel, so it is not a valid
   // address: send it to the settings root rather than render the list under a
@@ -1731,7 +1596,6 @@ export default function SettingsRoute() {
             {activePanel === 'security' && securityPanel}
             {activePanel === 'privacy' && privacyPanel}
             {activePanel === 'notifications' && notificationsPanel}
-            {activePanel === 'interests' && interestsPanel}
             {activePanel === 'blocked-contacts' && blockedContactsPanel}
             {activePanel === 'verification' && verificationPanel}
             {activePanel === 'devices' && devicesPanel}
@@ -1755,7 +1619,6 @@ export default function SettingsRoute() {
           {activePanel === 'security' && securityPanel}
           {activePanel === 'privacy' && privacyPanel}
           {activePanel === 'notifications' && notificationsPanel}
-          {activePanel === 'interests' && interestsPanel}
           {activePanel === 'blocked-contacts' && blockedContactsPanel}
           {activePanel === 'verification' && verificationPanel}
           {activePanel === 'devices' && devicesPanel}

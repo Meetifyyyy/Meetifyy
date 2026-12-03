@@ -84,8 +84,6 @@
   background: var(--color-bg-soft);
 }
 
-
-
 /* ============================================================
    HERO SECTION
    ============================================================ */
@@ -138,8 +136,6 @@
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
   z-index: 1;
 }
-
-
 
 .coverSkeleton {
   position: absolute;
@@ -939,39 +935,6 @@
   color: var(--color-text-main);
   letter-spacing: -0.005em;
   margin: 0 0 0.6rem;
-}
-
-/* ---------- Interests ---------- */
-.interestsSection {
-  padding-top: 0.25rem;
-}
-
-.interestsTags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.interestTag {
-  padding: 0.25rem 0.65rem;
-  background: rgba(var(--color-primary-rgb), 0.15);
-  color: var(--color-primary);
-  border-radius: 100px;
-  font-family: var(--font-family-sans);
-  font-size: 0.72rem;
-  font-weight: 600;
-  transition: all 0.2s;
-  cursor: default;
-}
-
-.interestTag:hover {
-  background: rgba(var(--color-primary-rgb), 0.15);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .interestTag:hover {
-    transform: translateY(-1px);
-  }
 }
 
 /* ---------- Rules ---------- */
@@ -2388,7 +2351,6 @@
   }
 
 }
-
 
 /* ── Leave-community dialog: the mute dialog's frame with two actions ── */
 .leaveModalActions {

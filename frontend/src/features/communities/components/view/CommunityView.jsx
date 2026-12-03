@@ -592,17 +592,6 @@ function AboutCard({ comm }) {
         </div>
       </div>
 
-      {comm.interests && comm.interests.length > 0 && (
-        <div className={styles.interestsSection}>
-          <h4 className={styles.sectionLabel}>Interests</h4>
-          <div className={styles.interestsTags}>
-            {comm.interests.map((interest, i) => (
-              <span key={i} className={styles.interestTag}>{interest}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
       {displayRules && displayRules.length > 0 && (
         <div className={styles.rulesSection}>
           <h4 className={styles.sectionLabel}>Community rules</h4>

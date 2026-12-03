@@ -17,7 +17,6 @@ const initialData = {
   email: '',
   password: '',
   avatar: '',
-  interests: [],
 };
 
 // Generate a session key tied to this signup attempt. This prevents stale data

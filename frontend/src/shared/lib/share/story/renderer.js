@@ -395,72 +395,12 @@ function identityLayout(ctx, model, images) {
     : textTop + nameSize + (nameLines.length - 1) * nameLH + 10;
   let y = Math.max(avatarCy + avatarD / 2 + ring, textBottom) + 28;
 
-  if (model.tags.length) y = tagsBlock(ctx, model.tags, y, steps) + 28;
-
   // Footer row, then the card's edge padding.
   const cy = y + STAT_ROW / 2 - 6;
   steps.push(() => paintFooter(ctx, model.url, cy, { left: EDGE, right: W - EDGE }));
   y = cy + STAT_ROW / 2 + EDGE;
 
   return { height: y, paint: () => steps.forEach((step) => step()) };
-}
-
-/** Width a tag row may use. */
-const TAG_W = W - EDGE * 2;
-
-/** Tag pills, wrapped over at most three rows; what does not fit is "+N". */
-function tagsBlock(ctx, tags, startY, steps) {
-  const h = 60;
-  const gap = 12;
-  const padX = 24;
-  const maxRows = 3;
-  ctx.font = font(600, 28);
-
-  const widthOf = (label) => Math.min(TAG_W, ctx.measureText(label).width + padX * 2);
-  const placed = [];
-  let x = EDGE;
-  let row = 0;
-  for (let i = 0; i < tags.length; i += 1) {
-    const w = widthOf(tags[i]);
-    if (x + w > W - EDGE) {
-      row += 1;
-      x = EDGE;
-    }
-    if (row >= maxRows) break;
-    placed.push({ label: tags[i], x, row, w });
-    x += w + gap;
-  }
-
-  // Whatever was left out is counted on the last row, replacing pills from
-  // the end until the counter fits.
-  let hidden = tags.length - placed.length;
-  if (hidden > 0) {
-    for (;;) {
-      const last = placed[placed.length - 1];
-      const moreW = widthOf(`+${hidden}`);
-      const endX = last ? last.x + last.w + gap : EDGE;
-      if (!last || endX + moreW <= W - EDGE) {
-        placed.push({ label: `+${hidden}`, x: last ? endX : EDGE, row: last ? last.row : 0, w: moreW, more: true });
-        break;
-      }
-      placed.pop();
-      hidden += 1;
-    }
-  }
-
-  steps.push(() => {
-    ctx.font = font(600, 28);
-    ctx.textBaseline = 'middle';
-    placed.forEach((pill) => {
-      const py = startY + pill.row * (h + gap);
-      fillRoundRect(ctx, pill.x, py, pill.w, h, h / 2, pill.more ? SOFT : '#EFF6FF');
-      ctx.fillStyle = pill.more ? MUTED : '#1D4ED8';
-      ctx.fillText(ellipsize(ctx, pill.label, pill.w - padX * 2), pill.x + padX, py + h / 2 + 1);
-    });
-    ctx.textBaseline = 'alphabetic';
-  });
-  const rows = placed.length ? Math.max(...placed.map((p) => p.row)) + 1 : 0;
-  return startY + rows * h + Math.max(0, rows - 1) * gap;
 }
 
 // ── Activity ─────────────────────────────────────────────────────────────

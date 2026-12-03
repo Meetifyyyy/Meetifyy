@@ -263,7 +263,7 @@
   white-space: nowrap;
 }
 .im-chip svg { width: 15px; height: 15px; flex-shrink: 0; }
-/* Chips can carry user text (interests, areas): never wider than their row. */
+/* Chips can carry user text (areas): never wider than their row. */
 .im-chip { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .im-chip-blue { background: var(--im-blue-tint); color: var(--im-blue); }
 [data-theme='dark'] .im-chip-blue { color: #8DB0FF; }

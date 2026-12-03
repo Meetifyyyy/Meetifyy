@@ -6,43 +6,9 @@ import { CollegeRepresentativeBadge } from '@shared/components/badges/CollegeRep
 import FollowButton from '@shared/components/ui/FollowButton';
 import Skeleton from '@shared/components/skeletons/Skeleton';
 import { getCollegeName } from '@shared/utils/user';
-import { INTERESTS_BY_CATEGORY } from '@shared/constants/interestsData';
 import { useOpenDirectMessage } from '@shared/hooks/useOpenDirectMessage';
 import CoverImage from './CoverImage';
 import s from './UserSidebarCard.module.css';
-import { useAcademicSummary } from '@shared/academics/useAcademicSummary';
-
-// Build emoji lookup map
-const emojiMap = {};
-INTERESTS_BY_CATEGORY.forEach(category => {
-  category?.tags?.forEach(tag => {
-    emojiMap[tag.label] = tag.emoji;
-  });
-});
-
-function balanceTagsIntoTwoRows(tags) {
-  if (!tags || tags.length === 0) return [[], []];
-  if (tags.length === 1) return [tags, []];
-
-  const row1 = [];
-  const row2 = [];
-  let len1 = 0;
-  let len2 = 0;
-
-  tags.forEach(tag => {
-    const tagLen = (tag.label || '').length + 6;
-    if (len1 <= len2) {
-      row1.push(tag);
-      len1 += tagLen;
-    } else {
-      row2.push(tag);
-      len2 += tagLen;
-    }
-  });
-
-  return [row1, row2];
-}
-
 
 export function UserSidebarCardSkeleton() {
   return (
@@ -66,17 +32,6 @@ export function UserSidebarCardSkeleton() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <Skeleton type="text" width="95%" height="12px" style={{ margin: 0 }} />
           <Skeleton type="text" width="75%" height="12px" style={{ margin: 0 }} />
-        </div>
-
-        {/* Tags Skeleton */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          <div style={{ display: 'flex', gap: '0.4rem' }}>
-            <Skeleton type="rect" width="110px" height="24px" style={{ borderRadius: 'var(--radius-full)' }} />
-            <Skeleton type="rect" width="80px" height="24px" style={{ borderRadius: 'var(--radius-full)' }} />
-          </div>
-          <div style={{ display: 'flex', gap: '0.4rem' }}>
-            <Skeleton type="rect" width="150px" height="24px" style={{ borderRadius: 'var(--radius-full)' }} />
-          </div>
         </div>
 
         {/* Stats Skeleton */}
@@ -158,26 +113,7 @@ export default function UserSidebarCard({ username: propUsername, initialUser = 
     ?? effectiveUser.followingList?.length
     ?? 0;
 
-  const academicSummary = useAcademicSummary(effectiveUser);
-
-  // Build tags cleanly without orphan hyphens
-  const userTags = [];
   const universityName = getCollegeName(effectiveUser, '');
-  if (universityName) {
-    userTags.push({ icon: '🎓', label: universityName });
-  }
-
-  if (academicSummary) {
-    userTags.push({ icon: '🎓', label: academicSummary });
-  }
-
-  if (effectiveUser.interests && Array.isArray(effectiveUser.interests)) {
-    effectiveUser.interests.forEach(interest => {
-      const emoji = emojiMap[interest] || '✨';
-      userTags.push({ icon: emoji, label: interest });
-    });
-  }
-
   const handleProfileClick = () => {
     if (effectiveUser.username) {
       navigate(`/profile/${effectiveUser.username}`, { state: { from: location.pathname } });
@@ -241,35 +177,6 @@ export default function UserSidebarCard({ username: propUsername, initialUser = 
         {effectiveUser.bio ? (
           <p className={s.bio}>{effectiveUser.bio}</p>
         ) : null}
-
-        {/* Interest & Major tags balanced into 2 rows */}
-        {(() => {
-          const [row1Tags, row2Tags] = balanceTagsIntoTwoRows(userTags);
-          if (userTags.length === 0) return null;
-
-          return (
-            <div className={s.tagsScrollWrapper}>
-              <div className={s.tagsRow}>
-                {row1Tags.map((tag, idx) => (
-                  <div key={`tag-row1-${idx}`} className={s.tag}>
-                    <span>{tag.icon}</span>
-                    <span>{tag.label}</span>
-                  </div>
-                ))}
-              </div>
-              {row2Tags.length > 0 && (
-                <div className={s.tagsRow}>
-                  {row2Tags.map((tag, idx) => (
-                    <div key={`tag-row2-${idx}`} className={s.tag}>
-                      <span>{tag.icon}</span>
-                      <span>{tag.label}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })()}
 
         {/* Stats — hidden for a deleted account. Follower counts on a profile
             that no longer exists are noise at best, and rendering 0 / 0 reads

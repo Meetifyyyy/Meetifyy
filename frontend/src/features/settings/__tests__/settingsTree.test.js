@@ -97,19 +97,11 @@ describe('the Settings tree', () => {
     expect(SETTINGS_CATEGORIES).toEqual(categories.map((c) => c.slug));
   });
 
-  /**
-   * Interests is the one setting here people come back to, and it is not an
-   * account detail — it feeds the feed. It was nested under Account, two steps
-   * in behind settings that get touched once. Its place at the root is the
-   * point, so it is pinned rather than left to the generic invariants above,
-   * all of which a nested Interests would also satisfy.
-   */
-  it('opens Interests from the root rather than from inside Account', () => {
-    const interests = SETTINGS_TREE.find((e) => e.slug === 'interests');
-    expect(interests).toBeDefined();
-    expect(interests.panel).toBe('interests');
+  /** Interests (and the college/course tag switch inside it) were removed on
+   *  2026-12-02. Pinned so the panel cannot quietly come back. */
+  it('has no Interests panel anywhere', () => {
+    expect(SETTINGS_TREE.find((e) => e.slug === 'interests')).toBeUndefined();
     expect(PANEL_PARENT.interests).toBeUndefined();
-
     for (const category of categories) {
       const nested = [...category.items, ...(category.danger || [])];
       expect(nested.map((i) => i.panel)).not.toContain('interests');
