@@ -36,7 +36,6 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
   @override
   void initState() {
     super.initState();
-    _searchFocus.addListener(_onSearchFocusChanged);
     _scroll.addListener(_handleScroll);
   }
 
@@ -83,10 +82,6 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
     });
   }
 
-  void _onSearchFocusChanged() {
-    if (mounted) setState(() {});
-  }
-
   void _unfocusSearch() {
     if (_searchFocus.hasFocus) {
       _searchFocus.unfocus();
@@ -96,9 +91,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    _searchFocus
-      ..removeListener(_onSearchFocusChanged)
-      ..dispose();
+    _searchFocus.dispose();
     _search.dispose();
     _scroll
       ..removeListener(_handleScroll)
@@ -160,7 +153,6 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
     final showLoadMoreRow =
         state.loadingMore && _search.text.trim().isEmpty;
     final bottomClearance = padding.bottom + 88;
-    final focused = _searchFocus.hasFocus;
 
     return ColoredBox(
       color: colors.surfaceScreenCompact,
@@ -220,23 +212,16 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                           height: 40,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           decoration: BoxDecoration(
-                            color: focused ? colors.bgWhite : colors.bgSoft,
+                            color: colors.bgSoft,
                             borderRadius: BorderRadius.circular(9999),
-                            border: Border.all(
-                              color: focused
-                                  ? colors.primaryInk.withValues(alpha: 0.55)
-                                  : colors.borderLight,
-                              width: focused ? 1.5 : 1,
-                            ),
+                            border: Border.all(color: colors.borderLight),
                           ),
                           child: Row(
                             children: [
                               MeetifyyIcon(
                                 MeetifyyIcons.search,
                                 size: 17,
-                                color: focused
-                                    ? colors.textMuted
-                                    : colors.textLight,
+                                color: colors.textLight,
                               ),
                               const SizedBox(width: 8),
                               Expanded(

@@ -678,6 +678,8 @@ void main() {
 
     expect(tester.getSize(coverFinder).height, 86.0);
     expect(tester.widget<Opacity>(blurFinder).opacity, 1.0);
+    // Only blurred: no dark layer over the cover (owner, 2026-12-03).
+    expect(find.descendant(of: blurFinder, matching: find.byType(ColoredBox)), findsNothing);
     expect(tester.widget<Opacity>(avatarOpacityFinder).opacity, 0.0);
     expect(tester.widget<Opacity>(headerTitleFinder).opacity, 1.0);
     expect(tester.widget<Opacity>(cardIdentityFinder).opacity, 0.0);

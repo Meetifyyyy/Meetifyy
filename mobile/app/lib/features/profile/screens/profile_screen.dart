@@ -745,9 +745,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       sliver: const SliverToBoxAdapter(
                         child: Column(
                           children: [
-                            _ProfilePostSkeletonCard(),
+                            ProfilePostSkeleton(),
                             SizedBox(height: 8),
-                            _ProfilePostSkeletonCard(),
+                            ProfilePostSkeleton(),
                           ],
                         ),
                       ),
@@ -908,15 +908,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               height: coverHeight,
                                               child: blurredCover,
                                             ),
-                                            if (scrollBlur > 0.005)
-                                              ColoredBox(
-                                                color: Color.fromRGBO(
-                                                  0,
-                                                  0,
-                                                  0,
-                                                  0.24 * scrollBlur,
-                                                ),
-                                              ),
                                           ],
                                         ),
                                       ),
@@ -1201,6 +1192,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               weight: FontWeight.w700,
                                               height: 1.15,
                                               color: onCoverColor,
+                                            ).copyWith(
+                                              shadows: coverIsVisual ? coverTitleShadows : null,
                                             ),
                                           ),
                                           Text(
@@ -1211,6 +1204,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               size: 12.2,
                                               height: 1.15,
                                               color: onCoverSub,
+                                            ).copyWith(
+                                              shadows: coverIsVisual ? coverTitleShadows : null,
                                             ),
                                           ),
                                         ],
@@ -1420,52 +1415,6 @@ class _ProfileNoticeCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfilePostSkeletonCard extends StatelessWidget {
-  const _ProfilePostSkeletonCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.borderLight),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Skeleton.circle(size: 38),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Skeleton.text(width: constraints.maxWidth * 0.36, height: 13),
-                      const SizedBox(height: 6),
-                      Skeleton.text(width: constraints.maxWidth * 0.24, height: 10),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Skeleton.text(width: constraints.maxWidth * 0.92, height: 13),
-              const SizedBox(height: 8),
-              Skeleton.text(width: constraints.maxWidth * 0.65, height: 13),
-              const SizedBox(height: 14),
-              const Skeleton(height: 120, radius: 14),
-            ],
-          ),
         ),
       ),
     );

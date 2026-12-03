@@ -245,6 +245,12 @@ Widget _emptyCoverSurface(MeetifyyColors colors) => DecoratedBox(
       child: const SizedBox.expand(),
     );
 
+/// Keeps a collapsed header's white title readable on a bright cover. The
+/// cover itself is only blurred, never darkened.
+const List<Shadow> coverTitleShadows = [
+  Shadow(color: Color.fromRGBO(0, 0, 0, 0.45), blurRadius: 6),
+];
+
 /// Renders a user profile cover (`shared/components/ui/CoverImage.jsx`):
 /// - Local [previewBytes] during optimistic upload
 /// - Known CSS pattern or gradient painted natively at 60/120 fps

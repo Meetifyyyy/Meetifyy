@@ -421,16 +421,8 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                         height: 42,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: _searchFocus.hasFocus
-                              ? colors.bgWhite
-                              : colors.actionSecondaryBg,
+                          color: colors.actionSecondaryBg,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: _searchFocus.hasFocus
-                                ? colors.primaryInk.withValues(alpha: 0.55)
-                                : const Color(0x00000000),
-                            width: 1.5,
-                          ),
                         ),
                         child: Row(
                           children: [

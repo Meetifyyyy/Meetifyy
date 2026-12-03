@@ -129,6 +129,11 @@ const _dm2 = ConversationSummary(
       [
         {'id': 'u9', 'username': 'dev', 'displayName': 'Dev'},
         {'id': 'u8', 'username': 'esha', 'displayName': 'Esha'},
+        // Found by searching only: not followed, and one not verified yet.
+        if (o.uri.queryParameters['q'] != null) ...[
+          {'id': 'u6', 'username': 'newbie', 'displayName': 'New Bie', 'contactable': true},
+          {'id': 'u7', 'username': 'newton', 'displayName': 'New Ton', 'contactable': false},
+        ],
       ],
     );
   }
@@ -344,7 +349,35 @@ void main() {
 
           await tester.enterText(find.byType(EditableText), 'zzz');
           await tester.pump();
-          expect(find.text('No matching chats.'), findsOneWidget);
+          expect(find.text('Searching…'), findsOneWidget);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          expect(find.text('No matching people.'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'with nobody followed or messaged, a search finds anyone; an unverified person cannot be picked',
+        (tester) async {
+          await _open(
+            tester,
+            brightness,
+            (c) => showSharePostSheet(context: c, post: _post),
+          );
+          expect(find.text('New Bie'), findsNothing);
+          await tester.enterText(find.byType(EditableText), 'new');
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          expect(find.text('New Bie'), findsOneWidget);
+          expect(find.text('New Ton'), findsOneWidget);
+          expect(find.text(sharePickerNotVerified), findsOneWidget);
+
+          await tester.tap(find.text('New Ton'));
+          await tester.pump();
+          expect(find.byType(SharePickerSendButton), findsNothing);
+          await tester.tap(find.text('New Bie'));
+          await tester.pump();
+          expect(find.text('Send'), findsOneWidget);
         },
       );
 

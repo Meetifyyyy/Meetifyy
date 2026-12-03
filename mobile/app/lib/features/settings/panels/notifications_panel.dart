@@ -30,9 +30,6 @@ class NotificationsPanel extends ConsumerStatefulWidget {
 
 class _NotificationsPanelState extends ConsumerState<NotificationsPanel>
     with WidgetsBindingObserver {
-  bool _pushBusy = false;
-  bool _initialized = false;
-
   @override
   void initState() {
     super.initState();
@@ -56,26 +53,7 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel>
     }
   }
 
-  Future<void> _refreshPush() async {
-    await ref.read(pushControllerProvider.notifier).refreshStatus();
-    if (mounted) setState(() => _initialized = true);
-  }
-
-  Future<void> _toggleMasterPush(bool next) async {
-    if (_pushBusy) return;
-    setState(() => _pushBusy = true);
-    try {
-      final ctrl = ref.read(pushControllerProvider.notifier);
-      if (next) {
-        await ctrl.enablePush();
-      } else {
-        await ctrl.disablePush();
-      }
-    } finally {
-      await ref.read(pushControllerProvider.notifier).refreshStatus();
-      if (mounted) setState(() => _pushBusy = false);
-    }
-  }
+  Future<void> _refreshPush() => ref.read(pushControllerProvider.notifier).refreshStatus();
 
   @override
   Widget build(BuildContext context) {
@@ -90,16 +68,17 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel>
         push.preferences.enabled;
 
     Widget pushSection;
-    if (!_initialized && push.loading) {
+    // Only until the first answer: after that the panel opens with what the app
+    // already knows and updates behind it.
+    if (!push.available && push.unavailableReason == null) {
       pushSection = const _PushInfoRow(
         label: 'Push Notifications',
         description: 'Checking this device…',
       );
     } else if (!push.available) {
       final msg = switch (push.unavailableReason) {
-        PushUnavailableReason.notConfigured => 'Not available in this version of the app.',
         PushUnavailableReason.serverDisabled => "Push notifications aren't available yet.",
-        null => 'Not available in this version of the app.',
+        _ => 'Not available in this version of the app.',
       };
       pushSection = _PushInfoRow(
         label: 'Push Notifications',
@@ -154,8 +133,7 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel>
             label: 'Push Notifications',
             description: 'Alerts on this device when the app is closed',
             value: pushOn,
-            enabled: !_pushBusy,
-            onChanged: (next) => unawaited(_toggleMasterPush(next)),
+            onChanged: (next) => unawaited(next ? pushCtrl.enablePush() : pushCtrl.disablePush()),
           ),
           if (pushOn)
             for (final cat in _pushCategories) ...[

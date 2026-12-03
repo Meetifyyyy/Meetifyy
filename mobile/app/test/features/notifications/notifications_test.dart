@@ -1254,7 +1254,7 @@ void main() {
 
       await container
           .read(pushControllerProvider.notifier)
-          .forgetThisDevice(server: false);
+          .forgetThisDevice();
       expect(push.deleteTokenCount, 1);
       expect(push.clearDeliveredCount, 1);
     });

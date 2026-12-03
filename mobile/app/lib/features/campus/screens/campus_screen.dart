@@ -19,6 +19,7 @@ import '../../../shared/widgets/floating_glass_card.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../campus_events/campus_events.dart';
 import '../../communities/communities.dart';
+import '../../confessions/confessions.dart' show confessionsProvider;
 import '../application/affiliation_controller.dart';
 import '../application/campus_hub_controller.dart';
 import '../domain/campus_shuffle.dart';
@@ -164,9 +165,15 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
     _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(ref.read(campusHubProvider.notifier).ensureLoaded());
+        unawaited(_load());
       }
     });
+  }
+
+  Future<void> _load() async {
+    await ref.read(campusHubProvider.notifier).ensureLoaded();
+    // After the hub's own data, so it never competes with it.
+    if (mounted) await ref.read(confessionsProvider.notifier).prime();
   }
 
   Future<void> _openCreateMenu(bool isCampusRep) async {
@@ -250,8 +257,6 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
     final nameGrowth = MeetifyyFonts.scaledLine(scaler, size: 12, height: 1.2) - 12 * 1.2;
     final peopleHeight = _measuredPeopleHeight ?? cached?.$2 ?? (152.0 + nameGrowth);
 
-    final topBoxMotion = _scrollOffset;
-
     // The page sets the navigation bar's icons (it sits over the page); the
     // crimson header below claims the status bar with light icons.
     return SystemBarsRegion(
@@ -272,71 +277,26 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
           },
           child: Stack(
             children: [
-              // Layer 0: Seamless edge-free fuzzy crimson-red top aura that sits
-              // directly on PageGradient behind "You may know" and scrolls up
-              // cleanly with the list so it never collides with Layer 2's
-              // feathered pinned backdrop (zero horizontal interference bands).
+              // Layer 0: the solid red block behind "You may know". It scrolls
+              // up with the list until only the pinned bar's height is left.
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
-                child: AnimatedBuilder(
-                  animation: topBoxMotion,
-                  builder: (_, _) {
-                    final scroll = _scrollOffset.value;
-                    final auraHeight = headerHeight + peopleHeight + 40.0;
-                    // The red stays still (the pinned bar paints the same
-                    // glow over it, so the header's shade never shifts). A
-                    // page-coloured curtain with a soft top edge scrolls up
-                    // with the list instead, so the red still recedes.
-                    const feather = 90.0;
-                    final curtainTop = math.max(
-                      headerHeight - feather * 0.5,
-                      auraHeight - feather - scroll,
-                    );
-                    return IgnorePointer(
-                      child: SizedBox(
-                        height: auraHeight,
-                        child: Stack(
-                          clipBehavior: Clip.hardEdge,
-                          children: [
-                            Positioned.fill(
-                              child: RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: CampusTopGlowPainter(
-                                    isDark: colors.isDark,
-                                    glowHeight: auraHeight,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              top: curtainTop,
-                              left: 0,
-                              right: 0,
-                              height: auraHeight,
-                              child: RepaintBoundary(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      stops: [0.0, (feather / auraHeight).clamp(0.0, 1.0), 1.0],
-                                      colors: [
-                                        CampusPalette.page(colors).withValues(alpha: 0),
-                                        CampusPalette.page(colors),
-                                        CampusPalette.page(colors),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                height: headerHeight + peopleHeight,
+                child: IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _scrollOffset,
+                    builder: (_, child) => Transform.translate(
+                      offset: Offset(0, -math.min(_scrollOffset.value, peopleHeight)),
+                      child: child,
+                    ),
+                    child: RepaintBoundary(
+                      child: DecoratedBox(
+                        decoration: CampusPalette.headerDecoration(CampusPalette.header(colors)),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
 
@@ -445,20 +405,13 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                 ),
               ),
 
-              // Layer 2: Pinned college bar. At rest (scroll == 0) its backdrop
-              // is transparent so Layer 0 paints one unbroken fuzzy red aura; as
-              // the page scrolls, a softly feathered crimson-over-page scrim
-              // fades in so cards glide beneath the header with zero sharp edge.
+              // Layer 2: the pinned college bar, in the same solid red.
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
-                child: AnimatedBuilder(
-                  animation: topBoxMotion,
-                  // Own layer: the glow under it repaints while it fades
-                  // and shrinks; the title and + button don't.
-                  child: RepaintBoundary(
-                    child: _MeasureHeight(
+                child: RepaintBoundary(
+                  child: _MeasureHeight(
                     onHeight: _onHeaderHeight,
                     child: SystemBarsRegion(
                       dark: true,
@@ -466,63 +419,10 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                         collegeName: collegeName,
                         isCampusRep: isCampusRep,
                         createButtonKey: _createBtnKey,
-                        transparent: true,
                         onCreatePressed: () => unawaited(_openCreateMenu(isCampusRep)),
                       ),
                     ),
                   ),
-                  ),
-                  builder: (_, headerChild) {
-                    final scroll = _scrollOffset.value;
-                    // Smooth cosine crossfade into the pinned feathered scrim
-                    // over the first 64 px of scroll, with a generous 56 px
-                    // feather below the header so scrolled cards dissolve
-                    // softly with zero horizontal banding.
-                    final rawT = (scroll / 64.0).clamp(0.0, 1.0);
-                    final pinnedFade = 0.5 - 0.5 * math.cos(math.pi * rawT);
-                    final scrimBase = CampusPalette.page(colors);
-                    // The red tail below the pinned bar shrinks from 110 px to
-                    // 40 px (cosine-eased) as "You may know" scrolls away, so
-                    // with only the college name left the red stays short.
-                    final shrinkT = (scroll / math.max(1.0, peopleHeight)).clamp(0.0, 1.0);
-                    final shrinkEase = 0.5 - 0.5 * math.cos(math.pi * shrinkT);
-                    final tail = 110.0 - (110.0 - 40.0) * shrinkEase;
-                    final pinnedHeight = headerHeight + tail;
-                    return SizedBox(
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          if (pinnedFade > 0.005)
-                            Positioned(
-                              top: 0,
-                              left: 0,
-                              right: 0,
-                              height: pinnedHeight,
-                              child: IgnorePointer(
-                                // Faded through paint alpha, not an Opacity
-                                // layer (an offscreen pass every frame).
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    painter: CampusTopGlowPainter(
-                                      isDark: colors.isDark,
-                                      scrimColor: scrimBase,
-                                      scrimOpacity: 1.0,
-                                      scrimSolidEnd: headerHeight / pinnedHeight,
-                                      opacity: pinnedFade,
-                                      // The still red's exact copy, revealed
-                                      // through the bar's fade profile.
-                                      glowHeight: headerHeight + peopleHeight + 40.0,
-                                      maskGlowToScrim: true,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          headerChild!,
-                        ],
-                      ),
-                    );
-                  },
                 ),
               ),
             ],
@@ -634,7 +534,7 @@ class _PeopleRow extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Text(
                 'No suggestions available.',
-                style: MeetifyyFonts.interStyle(size: 14, color: colors.textMuted),
+                style: MeetifyyFonts.interStyle(size: 14, color: CampusPalette.onCrimsonMuted),
               ),
             ),
           )
@@ -666,7 +566,7 @@ class _PeopleRow extends StatelessWidget {
                     width: _face + 4,
                     child: Column(
                       children: [
-                        // Gradient ring, then a clear gap so the glow shows
+                        // Coloured ring, then a clear gap so the red shows
                         // between ring and face (story-ring style).
                         CustomPaint(
                           painter: _RingPainter(CampusPalette.ringOnCrimson(index), stroke: _ringStroke),
@@ -689,10 +589,7 @@ class _PeopleRow extends StatelessWidget {
                             size: 12,
                             weight: FontWeight.w600,
                             height: 1.2,
-                            // Black in light mode (the red fades to white
-                            // under the names); white in dark, where it fades
-                            // to black.
-                            color: colors.isDark ? const Color(0xFFFFFFFF) : CampusPalette.ink,
+                            color: CampusPalette.onCrimson,
                           ),
                         ),
                       ],
@@ -707,11 +604,11 @@ class _PeopleRow extends StatelessWidget {
   }
 }
 
-/// A gradient circle outline drawn inside its box (stroke centred inset).
+/// A circle outline drawn inside its box (stroke centred inset).
 class _RingPainter extends CustomPainter {
-  const _RingPainter(this.gradient, {required this.stroke});
+  const _RingPainter(this.color, {required this.stroke});
 
-  final Gradient gradient;
+  final Color color;
   final double stroke;
 
   @override
@@ -724,12 +621,12 @@ class _RingPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..isAntiAlias = true
-        ..shader = gradient.createShader(rect),
+        ..color = color,
     );
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) => old.gradient != gradient || old.stroke != stroke;
+  bool shouldRepaint(_RingPainter old) => old.color != color || old.stroke != stroke;
 }
 
 /// Four colour blocks, one per place on campus.
@@ -832,16 +729,15 @@ class _HubTile extends StatelessWidget {
       onTap: onTap,
       pressedScale: 0.97,
       semanticLabel: title,
-      // No child clip: the tint draws its own rounded shape and nothing in
-      // the tile overflows.
+      // No child clip: the tint is rounded itself and nothing in the tile
+      // overflows.
       child: FloatingGlassCard(
         clipChild: false,
-        child: CustomPaint(
-          painter: CampusTileTintPainter(color: color, isDark: colors.isDark),
-          child: Container(
+        child: Container(
           constraints: const BoxConstraints(minHeight: 126),
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
           decoration: BoxDecoration(
+            color: CampusPalette.tileTint(colors, color),
             borderRadius: BorderRadius.circular(Radii.postCard),
             border: Border.all(
               // Neutral hairline, as on the app's other cards.
@@ -868,7 +764,6 @@ class _HubTile extends StatelessWidget {
                 style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: colors.textMuted),
               ),
             ],
-          ),
           ),
         ),
       ),

@@ -14,12 +14,16 @@ class InvitablePerson {
     required this.username,
     required this.displayName,
     this.avatar,
+    this.contactable = true,
   });
 
   final String id;
   final String username;
   final String displayName;
   final String? avatar;
+
+  /// False for someone who has not verified their account.
+  final bool contactable;
 
   String get shownName => displayName.isNotEmpty ? displayName : username;
 }
@@ -92,6 +96,7 @@ class InvitablePeopleController extends Notifier<InvitablePeopleState> {
       final api = ref.read(apiProvider);
       final connectionsFuture = api.users.getConnections(
         query: query.trim(),
+        audience: 'message',
         limit: 50,
       );
       // A failed status load must not read as "nobody is in yet": it is
@@ -109,12 +114,14 @@ class InvitablePeopleController extends Notifier<InvitablePeopleState> {
       if (!ref.mounted || gen != _gen) return;
       final list = <InvitablePerson>[
         for (final u in connections)
-          if (u.id != me.id)
+          // Only a search shows someone who cannot be invited yet.
+          if (u.id != me.id && (u.contactable || query.trim().isNotEmpty))
             InvitablePerson(
               id: u.id,
               username: u.username,
               displayName: u.shownName,
               avatar: u.avatar,
+              contactable: u.contactable,
             ),
       ];
       state = InvitablePeopleState(

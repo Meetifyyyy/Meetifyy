@@ -5,7 +5,7 @@ import '../../../core/system_ui/system_bars.dart';
 import 'campus_style.dart';
 
 /// The Campus hub while it loads: the page's outline, one or two shapes per
-/// section (not a copy of every line, not blank blocks). The crimson glow
+/// section (not a copy of every line, not blank blocks). The crimson block
 /// with the title and + button, "You may know" with five faces, the four
 /// tiles (icon and one line), then "Up next" and one poster, and the
 /// Communities heading with two plain rows.
@@ -26,8 +26,8 @@ class CampusHubSkeleton extends StatelessWidget {
         children: [
           SystemBarsRegion(
             dark: true,
-            child: CustomPaint(
-              painter: CampusTopGlowPainter(isDark: colors.isDark),
+            child: DecoratedBox(
+              decoration: CampusPalette.headerDecoration(CampusPalette.header(colors)),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, padding.top + 10, 16, 20),
                 child: const Column(
@@ -61,14 +61,14 @@ class CampusHubSkeleton extends StatelessWidget {
                         ],
                       ),
                     ),
-                    SizedBox(height: 22),
+                    SizedBox(height: 32),
                   ],
                 ),
               ),
             ),
           ),
           const Padding(
-            padding: EdgeInsets.fromLTRB(12, 6, 12, 0),
+            padding: EdgeInsets.fromLTRB(12, 12, 12, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

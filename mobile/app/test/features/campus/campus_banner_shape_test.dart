@@ -11,9 +11,8 @@ import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 /// The Campus hub's top block: joined to the top and both sides of the
-/// screen, no "your campus" tag. Since the 2026-12 glow redesign it is a
-/// crimson glow that is strongest at the top edge and fades out downwards
-/// (no hard rounded bottom any more).
+/// screen, no "your campus" tag. One solid red with a rounded bottom, no
+/// gradient (owner, 2026-12-03).
 void main() {
   final shotDir = Platform.environment['CAMPUS_BANNER_SHOT_DIR'];
 
@@ -47,7 +46,7 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('joined to the top and sides, crimson at the top fading downwards (${brightness.name})', (tester) async {
+    testWidgets('joined to the top and sides, one solid red, rounded at the bottom (${brightness.name})', (tester) async {
       await pump(tester, brightness);
       expect(find.textContaining(RegExp('your campus', caseSensitive: false)), findsNothing);
       expect(find.text('Test College'), findsOneWidget);
@@ -66,20 +65,18 @@ void main() {
         image = await boundary.toImage();
         bytes = (await image.toByteData())!;
       });
-      // Red-dominant: the glow's crimson, not the page behind it.
-      bool isRed(Color c) => c.r - c.g > 0.35 && c.r - c.b > 0.35;
-      double redness(Color c) => c.r - (c.g + c.b) / 2;
       final w = image.width.toDouble();
       final h = image.height.toDouble();
-      // Crimson right to the top edge and both top corners.
-      expect(isRed(pixelAt(bytes, image.width, const Offset(0, 0))), isTrue);
-      expect(isRed(pixelAt(bytes, image.width, Offset(w - 1, 0))), isTrue);
-      expect(isRed(pixelAt(bytes, image.width, Offset(w / 2, 0))), isTrue);
-      // It fades downwards: the bottom edge is no redder than the top.
-      expect(
-        redness(pixelAt(bytes, image.width, Offset(w / 2, h - 1))),
-        lessThanOrEqualTo(redness(pixelAt(bytes, image.width, Offset(w / 2, 0)))),
-      );
+      final colors = MeetifyyThemeData.of(brightness).colors;
+      final red = CampusPalette.header(colors);
+      // The same red at the top corners and all the way down the left edge
+      // strip and the middle, right to the bottom.
+      for (final p in [Offset.zero, Offset(w - 1, 0), Offset(w / 2, 0), Offset(4, h / 2), Offset(w / 2, h - 2)]) {
+        expect(pixelAt(bytes, image.width, p), red, reason: '$p');
+      }
+      // The bottom corners are rounded: the page (nothing painted) shows.
+      expect(pixelAt(bytes, image.width, Offset(0, h - 1)).a, 0);
+      expect(pixelAt(bytes, image.width, Offset(w - 1, h - 1)).a, 0);
 
       if (shotDir != null) {
         final png = await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.png));

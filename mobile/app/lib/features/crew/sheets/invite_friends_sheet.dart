@@ -155,10 +155,10 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
           key: p.id,
           label: p.shownName,
           avatar: p.avatar,
-          stateLabel: _statusLabel(state.statuses[p.id]),
+          stateLabel: _statusLabel(state.statuses[p.id]) ?? (p.contactable ? null : sharePickerNotVerified),
           // Unknown statuses block picking: someone already in could be
           // picked again (InviteFriendsModal.jsx `statusUnknown`).
-          disabled: state.statusesUnknown || _statusLabel(state.statuses[p.id]) != null,
+          disabled: !p.contactable || state.statusesUnknown || _statusLabel(state.statuses[p.id]) != null,
         ),
     ];
 

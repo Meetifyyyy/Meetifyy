@@ -65,6 +65,10 @@ class SharePickerPerson {
   final bool disabled;
 }
 
+/// Under someone a search found who cannot be messaged or invited until they
+/// verify their account.
+const String sharePickerNotVerified = 'Not verified';
+
 /// Shows [builder] as the picker sheet: the same sheet as every other, with
 /// the share sheet's own corners, padding and handle spacing.
 ///
@@ -264,8 +268,8 @@ class SharePickerCloseButton extends StatelessWidget {
 const Color _placeholder = Color(0xFF757575);
 
 /// The pill search (`.search`): 42 px, bg-soft, a 18 px magnifier in the muted
-/// text colour and a 2 px primary ring at 35 % while it has focus.
-class SharePickerSearch extends StatefulWidget {
+/// text colour. It looks the same with and without focus (owner).
+class SharePickerSearch extends StatelessWidget {
   const SharePickerSearch({
     super.key,
     required this.controller,
@@ -280,61 +284,22 @@ class SharePickerSearch extends StatefulWidget {
   final String semanticLabel;
 
   @override
-  State<SharePickerSearch> createState() => _SharePickerSearchState();
-}
-
-class _SharePickerSearchState extends State<SharePickerSearch> {
-  @override
-  void initState() {
-    super.initState();
-    widget.focusNode.addListener(_onFocus);
-  }
-
-  @override
-  void didUpdateWidget(SharePickerSearch old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.focusNode, widget.focusNode)) {
-      old.focusNode.removeListener(_onFocus);
-      widget.focusNode.addListener(_onFocus);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.focusNode.removeListener(_onFocus);
-    super.dispose();
-  }
-
-  void _onFocus() {
-    if (mounted) setState(() {});
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final dialog = _SharePickerLayout.dialogOf(context);
-    final focused = widget.focusNode.hasFocus;
     return Padding(
       // The dialog's ✕ takes the end of the row (`margin-right: 44px`).
       padding: EdgeInsets.only(right: dialog ? 44 : 0, bottom: 14),
       child: Semantics(
         textField: true,
-        label: widget.semanticLabel,
+        label: semanticLabel,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.focusNode.requestFocus,
+          onTap: focusNode.requestFocus,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: colors.bgSoft,
               borderRadius: BorderRadius.circular(Radii.full),
-              boxShadow: focused
-                  ? [
-                      BoxShadow(
-                        color: colors.primaryInk.withValues(alpha: 0.35),
-                        spreadRadius: 2,
-                      ),
-                    ]
-                  : const <BoxShadow>[],
             ),
             child: SizedBox(
               height: 42,
@@ -354,7 +319,7 @@ class _SharePickerSearchState extends State<SharePickerSearch> {
                         alignment: Alignment.centerLeft,
                         children: [
                           ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: widget.controller,
+                            valueListenable: controller,
                             builder: (context, value, _) => value.text.isEmpty
                                 ? IgnorePointer(
                                     child: Text(
@@ -369,12 +334,12 @@ class _SharePickerSearchState extends State<SharePickerSearch> {
                                 : const SizedBox.shrink(),
                           ),
                           EditableText(
-                            controller: widget.controller,
-                            focusNode: widget.focusNode,
+                            controller: controller,
+                            focusNode: focusNode,
                             maxLines: 1,
                             textInputAction: TextInputAction.search,
-                            onChanged: widget.onChanged,
-                            onSubmitted: (_) => widget.focusNode.unfocus(),
+                            onChanged: onChanged,
+                            onSubmitted: (_) => focusNode.unfocus(),
                             style: MeetifyyFonts.interStyle(
                               size: 15.2,
                               color: colors.textMain,

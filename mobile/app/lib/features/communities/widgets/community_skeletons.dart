@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-/// Skeleton placeholder list for communities directory & search (`CommunityRowSkeleton.jsx`):
-/// solid pulsing `85.2 px` card with `22 px` (`Radii.communityCard`) corners.
+import 'community_row.dart';
+
+/// [CommunityRow]s while they load: the real card with its picture, a name
+/// and one description line.
 class CommunityRowSkeleton extends StatelessWidget {
   const CommunityRowSkeleton({super.key, this.count = 4, this.radius = Radii.communityCard});
 
@@ -10,6 +12,8 @@ class CommunityRowSkeleton extends StatelessWidget {
 
   /// As [CommunityRow.radius].
   final double radius;
+
+  static const _nameWidths = <double>[140, 104, 160, 120];
 
   @override
   Widget build(BuildContext context) {
@@ -19,18 +23,33 @@ class CommunityRowSkeleton extends StatelessWidget {
       children: [
         for (var i = 0; i < count; i++) ...[
           if (i > 0) const SizedBox(height: 8),
-          DecoratedBox(
+          Container(
+            height: CommunityRow.height,
+            padding: const EdgeInsets.all(9.6),
             decoration: BoxDecoration(
+              color: colors.bgWhite,
               borderRadius: BorderRadius.circular(radius),
               border: Border.all(color: colors.border, width: 0.5),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(radius),
-              child: Skeleton(
-                width: double.infinity,
-                height: 85.2,
-                radius: radius,
-              ),
+            child: Row(
+              children: [
+                Skeleton(width: 64, height: 64, radius: Radii.communityAvatar(64)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Skeleton(width: _nameWidths[i % _nameWidths.length], height: 16, radius: 6),
+                      const SizedBox(height: 9),
+                      const FractionallySizedBox(
+                        widthFactor: 0.85,
+                        child: Skeleton(height: 12, radius: 5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],

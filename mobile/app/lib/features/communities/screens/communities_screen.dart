@@ -456,9 +456,15 @@ class _YoursCommunitiesPaneState extends ConsumerState<_YoursCommunitiesPane>
                 widget.bottomClearance,
               ),
               children: [
-                if (showSkeleton)
-                  const CommunityRowSkeleton(count: 4)
-                else if (!online && sorted.isEmpty)
+                if (showSkeleton) ...const [
+                  // The loaded list's heading, so the cards do not move.
+                  _SectionHeading(
+                    title: 'Communities you’ve joined',
+                    subtitle:
+                        'Jump back into the groups you’re already part of.',
+                  ),
+                  CommunityRowSkeleton(count: 4),
+                ] else if (!online && sorted.isEmpty)
                   const OfflineState(
                     message:
                         'Your communities will load when you are back online.',

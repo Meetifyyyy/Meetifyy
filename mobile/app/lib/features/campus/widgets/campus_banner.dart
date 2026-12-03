@@ -54,10 +54,7 @@ class CampusBannerHeader extends StatelessWidget {
     required this.onCreatePressed,
     this.createButtonKey,
     this.child,
-    this.bottomRadius = 24,
     this.bottomPadding,
-    this.glowHeight,
-    this.transparent = false,
   });
 
   final String collegeName;
@@ -65,15 +62,7 @@ class CampusBannerHeader extends StatelessWidget {
   final VoidCallback onCreatePressed;
   final GlobalKey? createButtonKey;
   final Widget? child;
-  final double bottomRadius;
   final double? bottomPadding;
-
-  /// Optional explicit gradient height when painting the header's own glow.
-  final double? glowHeight;
-
-  /// When true, renders only the title/action content with no background so a
-  /// parent layer can paint a single continuous edge-free top aura.
-  final bool transparent;
 
   @override
   Widget build(BuildContext context) {
@@ -141,15 +130,10 @@ class CampusBannerHeader extends StatelessWidget {
         ],
       ),
     );
-    if (transparent) {
-      return SizedBox(width: double.infinity, child: content);
-    }
-    return CustomPaint(
-      painter: CampusTopGlowPainter(
-        isDark: colors.isDark,
-        glowHeight: glowHeight,
-      ),
-      child: SizedBox(width: double.infinity, child: content),
+    return Container(
+      width: double.infinity,
+      decoration: CampusPalette.headerDecoration(CampusPalette.header(colors)),
+      child: content,
     );
   }
 }
@@ -376,18 +360,14 @@ class _CampusCompactHeaderState extends State<CampusCompactHeader> {
                 ),
     );
 
-    final bgFill = customColor ??
-        (colors.isDark ? const Color(0xFF9F161C) : CampusPalette.crimson);
+    final bgFill = customColor ?? CampusPalette.header(colors);
 
     return SystemBarsRegion(
       dark: true,
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.fromLTRB(_side, topInset + 10, _side, 12),
-        decoration: BoxDecoration(
-          color: bgFill,
-          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
-        ),
+        decoration: CampusPalette.headerDecoration(bgFill),
         child: rowChild,
       ),
     );

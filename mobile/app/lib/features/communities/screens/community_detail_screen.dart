@@ -28,6 +28,7 @@ import '../sheets/community_admin_sheet.dart';
 import '../sheets/community_members_sheet.dart';
 import '../sheets/moderation_sheets.dart';
 import '../widgets/community_avatar.dart';
+import '../../../shared/covers/profile_covers.dart' show coverTitleShadows;
 import '../widgets/community_skeletons.dart';
 import 'community_about_page.dart';
 import '../../../shared/icons/menu_lines_icon.dart';
@@ -775,15 +776,6 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                                               height: coverHeight,
                                               child: blurredCover,
                                             ),
-                                            if (scrollBlur > 0.005)
-                                              ColoredBox(
-                                                color: Color.fromRGBO(
-                                                  0,
-                                                  0,
-                                                  0,
-                                                  0.24 * scrollBlur,
-                                                ),
-                                              ),
                                           ],
                                         ),
                                       ),
@@ -980,6 +972,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                                               weight: FontWeight.w700,
                                               height: 1.15,
                                               color: onCoverColor,
+                                            ).copyWith(
+                                              shadows: hasCoverImage ? coverTitleShadows : null,
                                             ),
                                           ),
                                           Text(
@@ -992,6 +986,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                                               size: 12.2,
                                               height: 1.15,
                                               color: onCoverSub,
+                                            ).copyWith(
+                                              shadows: hasCoverImage ? coverTitleShadows : null,
                                             ),
                                           ),
                                         ],

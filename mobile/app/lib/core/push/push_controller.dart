@@ -83,6 +83,27 @@ class PushController extends Notifier<PushState> {
   String? _lastRegisteredKey;
   String? _currentToken;
 
+  /// The server's push config once it said yes: it only changes with a
+  /// deployment, so it is asked for once per session.
+  bool _serverReady = false;
+
+  /// The refresh in flight, shared by everyone who asks meanwhile.
+  Future<PushState>? _refreshing;
+
+  /// Bumped by every change to [PushState.preferences] made here and by every
+  /// save that ends. An answer read before the latest one is stale and must
+  /// not move a switch back.
+  int _edits = 0;
+  int _saving = 0;
+
+  /// The latest tap on the master switch; only that one may move it back.
+  int _taps = 0;
+
+  Future<PushPermissionStatus>? _asking;
+
+  /// On and off run one after the other, in the order they were tapped.
+  Future<void> _switching = Future<void>.value();
+
   PushPlatform get _platform => ref.read(pushPlatformProvider);
   MeetifyyApi get _api => ref.read(apiProvider);
 
@@ -91,90 +112,100 @@ class PushController extends Notifier<PushState> {
     ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     _lastRegisteredKey = null;
     _currentToken = null;
+    _refreshing = null;
+    _serverReady = false;
+    _edits++;
+    _taps++;
     // The session runs this on sign-out (it cannot read this controller).
     final tasks = ref.read(signOutTasksProvider);
-    Future<void> forget() => forgetThisDevice(server: false);
-    tasks.register('push', forget);
-    ref.onDispose(() => tasks.unregister('push', forget));
+    tasks.register('push', forgetThisDevice);
+    ref.onDispose(() => tasks.unregister('push', forgetThisDevice));
     return const PushState();
   }
 
-  /// Reads native config + server push config + OS permission + server prefs.
-  Future<PushState> refreshStatus({bool loadPreferences = true}) async {
-    state = state.copyWith(loading: true, transientError: false);
-    final flags = ref.read(localFlagsProvider);
-    final dismissed =
-        (await flags.readString(pushOptInDismissedFlag)) == '1';
-    if (!ref.mounted) return state;
+  /// Reads native config + server push config + OS permission + server prefs,
+  /// all at once.
+  Future<PushState> refreshStatus({bool loadPreferences = true}) {
+    if (!loadPreferences) return _refresh(loadPreferences: false);
+    final running = _refreshing;
+    if (running != null) return running;
+    late final Future<PushState> next;
+    next = _refresh(loadPreferences: true).whenComplete(() {
+      if (identical(_refreshing, next)) _refreshing = null;
+    });
+    return _refreshing = next;
+  }
 
-    final configured = await _platform.isConfigured();
-    if (!ref.mounted) return state;
-    if (!configured) {
-      state = state.copyWith(
-        available: false,
-        unavailableReason: PushUnavailableReason.notConfigured,
-        permission: PushPermissionStatus.unsupported,
-        loading: false,
-        optInDismissed: dismissed,
-        transientError: false,
-      );
-      return state;
+  Future<PushState> _refresh({required bool loadPreferences}) async {
+    // Returned when disposed meanwhile: `state` cannot be read then.
+    final started = state = state.copyWith(loading: true, transientError: false);
+    final edits = _edits;
+    final (dismissedFlag, configured) = await (
+      ref.read(localFlagsProvider).readString(pushOptInDismissedFlag),
+      _platform.isConfigured(),
+    ).wait;
+    if (!ref.mounted) return started;
+    final dismissed = dismissedFlag == '1' || state.optInDismissed;
+
+    PushState unavailable(PushUnavailableReason reason, {bool transient = false}) =>
+        state = state.copyWith(
+          available: false,
+          unavailableReason: reason,
+          permission: PushPermissionStatus.unsupported,
+          loading: false,
+          optInDismissed: dismissed,
+          transientError: transient,
+        );
+
+    if (!configured) return unavailable(PushUnavailableReason.notConfigured);
+
+    final wantPreferences =
+        loadPreferences && ref.read(sessionStatusProvider) == SessionStatus.signedIn;
+    final (android, permission, prefs) = await (
+      _serverReady ? Future<bool?>.value(true) : _serverHasPush(),
+      _platform.getPermissionStatus(),
+      wantPreferences ? _readPreferences() : Future<PushPreferences?>.value(),
+    ).wait;
+    if (!ref.mounted) return started;
+    if (android != true) {
+      return unavailable(PushUnavailableReason.serverDisabled, transient: android == null);
     }
+    _serverReady = true;
 
-    PushConfig config;
-    try {
-      config = await _api.push.config();
-    } on ApiFailure {
-      if (!ref.mounted) return state;
-      state = state.copyWith(
-        available: false,
-        unavailableReason: PushUnavailableReason.serverDisabled,
-        permission: PushPermissionStatus.unsupported,
-        loading: false,
-        optInDismissed: dismissed,
-        transientError: true,
-      );
-      return state;
-    }
-    if (!ref.mounted) return state;
-
-    if (!config.android) {
-      state = state.copyWith(
-        available: false,
-        unavailableReason: PushUnavailableReason.serverDisabled,
-        permission: PushPermissionStatus.unsupported,
-        loading: false,
-        optInDismissed: dismissed,
-        transientError: false,
-      );
-      return state;
-    }
-
-    final permission = await _platform.getPermissionStatus();
-    if (!ref.mounted) return state;
-
-    var prefs = state.preferences;
-    var prefsFailed = false;
-    if (loadPreferences &&
-        ref.read(sessionStatusProvider) == SessionStatus.signedIn) {
-      try {
-        prefs = await _api.push.preferences();
-      } on ApiFailure {
-        prefsFailed = true;
-      }
-    }
-    if (!ref.mounted) return state;
-
-    state = state.copyWith(
+    final fresh = _saving == 0 && edits == _edits;
+    return state = state.copyWith(
       available: true,
       clearUnavailableReason: true,
       permission: permission,
-      preferences: prefs,
+      preferences: fresh ? prefs : null,
       loading: false,
       optInDismissed: dismissed,
-      transientError: prefsFailed,
+      transientError: wantPreferences && prefs == null,
     );
-    return state;
+  }
+
+  /// Null when the server could not be asked.
+  Future<bool?> _serverHasPush() async {
+    try {
+      return (await _api.push.config()).android;
+    } on ApiFailure {
+      return null;
+    }
+  }
+
+  Future<PushPreferences?> _readPreferences() async {
+    try {
+      return await _api.push.preferences();
+    } on ApiFailure {
+      return null;
+    }
+  }
+
+  /// Runs [step] after the on/off steps already asked for.
+  Future<T> _inTurn<T>(Future<T> Function() step) {
+    final result = _switching.then((_) => step());
+    _switching = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 
   /// Syncs notification channels + token registration when OS permission is
@@ -200,6 +231,8 @@ class PushController extends Notifier<PushState> {
           ? forcedToken.trim()
           : await _platform.getToken();
       if (!ref.mounted || token == null || token.isEmpty) return;
+      // Turned off, or another account signed in, while the token was fetched.
+      if (!state.preferences.enabled || !_isUser(userId)) return;
       _currentToken = token;
       final dedupeKey = '$userId|$token';
       if (_lastRegisteredKey == dedupeKey) return;
@@ -242,8 +275,9 @@ class PushController extends Notifier<PushState> {
     await enablePush(silent: true);
   }
 
-  /// Requests OS notification permission, enables server preference, ensures
-  /// channels, and registers the FCM token (`enablePush`).
+  /// Requests OS notification permission, then turns the switch on at once
+  /// and finishes behind it: channels, FCM token, server preference and device
+  /// registration (`enablePush`). False when any of it failed.
   Future<bool> enablePush({bool silent = false}) async {
     final userId = ref.read(sessionControllerProvider).user?.id;
     if (userId == null || userId.isEmpty) return false;
@@ -253,7 +287,9 @@ class PushController extends Notifier<PushState> {
 
     var perm = status.permission;
     if (perm == PushPermissionStatus.prompt) {
-      perm = await _platform.requestPermission();
+      // A second tap waits for the same system dialog.
+      perm = await (_asking ??=
+          _platform.requestPermission().whenComplete(() => _asking = null));
       if (!ref.mounted) return false;
       state = state.copyWith(permission: perm);
     }
@@ -265,71 +301,110 @@ class PushController extends Notifier<PushState> {
       return false;
     }
 
-    try {
-      await _platform.ensureChannels();
-      final token = await _platform.getToken();
-      if (!ref.mounted) return false;
-      if (token == null || token.isEmpty) {
-        if (!silent) {
-          ref.read(toastsProvider).error("Couldn't register this device for notifications.");
-        }
-        return false;
-      }
-      final updated =
-          await _api.push.updatePreferences(const {'enabled': true});
-      if (!ref.mounted) return false;
-      state = state.copyWith(preferences: updated);
-      _currentToken = token;
-      await _api.push.registerDevice(
-        token: token,
-        appVersion: ref.read(appVersionProvider),
-      );
-      if (!ref.mounted) return false;
-      _lastRegisteredKey = '$userId|$token';
-      return true;
-    } on ApiFailure {
-      if (ref.mounted && !silent) {
-        ref.read(toastsProvider).error('Could not turn on notifications.');
-      }
-      return false;
-    }
+    return _switchTo(
+      true,
+      () => _turnOn(userId),
+      onError: silent ? null : 'Could not turn on notifications.',
+    );
   }
 
-  /// Disables account push notifications and unregisters this device.
-  Future<void> disablePush() async {
-    final prev = state;
-    state = state.copyWith(
-      preferences: state.preferences.copyWith(enabled: false),
-    );
+  /// Turns the account's push notifications off at once, then saves it and
+  /// unregisters this device. The FCM token is kept (nothing is sent to an
+  /// unregistered device): deleting it made turning push back on wait for
+  /// Google to issue a new one. Signing out still deletes it.
+  Future<void> disablePush() => _switchTo(
+        false,
+        _turnOff,
+        onError: 'Could not update notification settings.',
+      );
+
+  /// Moves the switch now and runs [work] behind it. Moves it back only when
+  /// [work] fails and nobody has tapped since.
+  Future<bool> _switchTo(
+    bool on,
+    Future<PushPreferences?> Function() work, {
+    required String? onError,
+  }) async {
+    final before = state.preferences.enabled;
+    final tap = ++_taps;
+    final edit = ++_edits;
+    _saving++;
+    state = state.copyWith(preferences: state.preferences.copyWith(enabled: on));
+    PushPreferences? saved;
     try {
-      final updated =
-          await _api.push.updatePreferences(const {'enabled': false});
-      if (!ref.mounted) return;
-      state = state.copyWith(preferences: updated);
-      await forgetThisDevice(server: true);
+      saved = await _inTurn(work);
     } on ApiFailure {
-      if (!ref.mounted) return;
-      state = prev;
-      ref.read(toastsProvider).error('Could not update notification settings.');
+      saved = null;
+    } finally {
+      _saving--;
     }
+    if (!ref.mounted) return false;
+    final latest = edit == _edits;
+    _edits++;
+    if (saved != null) {
+      if (latest) state = state.copyWith(preferences: saved);
+      return true;
+    }
+    if (tap == _taps) {
+      state = state.copyWith(preferences: state.preferences.copyWith(enabled: before));
+      if (onError != null) ref.read(toastsProvider).error(onError);
+      // Part of it may have been saved: show what the server has.
+      unawaited(refreshStatus());
+    }
+    return false;
+  }
+
+  bool _isUser(String userId) => ref.read(sessionControllerProvider).user?.id == userId;
+
+  Future<PushPreferences?> _turnOn(String userId) async {
+    final (token, _) = await (_platform.getToken(), _platform.ensureChannels()).wait;
+    if (!ref.mounted || token == null || token.isEmpty || !_isUser(userId)) return null;
+    _currentToken = token;
+    final results = await Future.wait<Object>([
+      _api.push.updatePreferences(const {'enabled': true}),
+      _api.push.registerDevice(token: token, appVersion: ref.read(appVersionProvider)),
+    ]);
+    if (!ref.mounted || !_isUser(userId)) return null;
+    _lastRegisteredKey = '$userId|$token';
+    return results.first as PushPreferences;
+  }
+
+  Future<PushPreferences?> _turnOff() async {
+    final saved = await _api.push.updatePreferences(const {'enabled': false});
+    _lastRegisteredKey = null;
+    final token = _currentToken ?? await _platform.getToken();
+    if (token != null && token.isNotEmpty) {
+      try {
+        await _api.push.unregisterDevice(token);
+      } on ApiFailure {
+        // Best effort: the account's switch is off, so nothing is sent.
+      }
+    }
+    await _platform.clearDelivered();
+    return saved;
   }
 
   /// Updates an individual push category optimistically.
   Future<void> setCategory(String key, bool enabled) async {
-    final prev = state.preferences;
-    state = state.copyWith(
-      preferences: prev.copyWith(
-        categories: prev.categories.withKey(key, enabled),
-      ),
-    );
+    void show(bool value) => state = state.copyWith(
+          preferences: state.preferences.copyWith(
+            categories: state.preferences.categories.withKey(key, value),
+          ),
+        );
+    show(enabled);
+    final edit = ++_edits;
+    _saving++;
     try {
-      final updated = await _api.push.updatePreferences({key: enabled});
-      if (!ref.mounted) return;
-      state = state.copyWith(preferences: updated);
+      final saved = await _api.push.updatePreferences({key: enabled});
+      // A newer tap is already showing something this answer does not know.
+      if (ref.mounted && edit == _edits) state = state.copyWith(preferences: saved);
     } on ApiFailure {
       if (!ref.mounted) return;
-      state = state.copyWith(preferences: prev);
+      show(!enabled);
       ref.read(toastsProvider).error('Could not update notification settings.');
+    } finally {
+      _saving--;
+      _edits++;
     }
   }
 
@@ -340,24 +415,11 @@ class PushController extends Notifier<PushState> {
 
   Future<void> openSystemSettings() => _platform.openSettings();
 
-  /// Removes device registration locally and (when [server] is true) on the
-  /// backend before session revocation.
-  Future<void> forgetThisDevice({required bool server}) async {
-    var knownToken = _currentToken;
+  /// Forgets this device on sign-out. The server drops its registration with
+  /// the session.
+  Future<void> forgetThisDevice() async {
     _lastRegisteredKey = null;
     _currentToken = null;
-    if (server && (knownToken == null || knownToken.isEmpty)) {
-      if (await _platform.isConfigured()) {
-        knownToken = await _platform.getToken();
-      }
-    }
-    if (server && knownToken != null && knownToken.isNotEmpty) {
-      try {
-        await _api.push.unregisterDevice(knownToken);
-      } on ApiFailure {
-        // Best-effort unregistration.
-      }
-    }
     await _platform.deleteToken();
     await _platform.clearDelivered();
   }

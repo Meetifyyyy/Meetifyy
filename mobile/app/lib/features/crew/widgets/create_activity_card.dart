@@ -8,8 +8,8 @@ import '../../../shared/widgets/floating_glass_card.dart';
 import '../../campus/campus.dart';
 import '../../instant_match/instant_match.dart';
 
-/// A Home-harmonised Crew action tile: floating glass surface with a soft
-/// corner tint, 3D icon, title, and short subtitle.
+/// A Home-harmonised Crew action tile: floating glass surface with a flat
+/// tint, 3D icon, title, and short subtitle.
 class CrewTile extends StatelessWidget {
   const CrewTile({
     super.key,
@@ -35,16 +35,15 @@ class CrewTile extends StatelessWidget {
       onTap: onTap,
       pressedScale: 0.97,
       semanticLabel: semanticLabel ?? title,
-      // No child clip: the tint draws its own rounded shape and nothing in
-      // the tile overflows.
+      // No child clip: the tint is rounded itself and nothing in the tile
+      // overflows.
       child: FloatingGlassCard(
         clipChild: false,
-        child: CustomPaint(
-          painter: CampusTileTintPainter(color: color, isDark: colors.isDark),
-          child: Container(
+        child: Container(
           constraints: const BoxConstraints(minHeight: 126),
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
           decoration: BoxDecoration(
+            color: CampusPalette.tileTint(colors, color),
             borderRadius: BorderRadius.circular(Radii.postCard),
             border: Border.all(
               // Neutral hairline, as on the app's other cards.
@@ -72,7 +71,6 @@ class CrewTile extends StatelessWidget {
                 style: MeetifyyFonts.interStyle(size: 12.5, weight: FontWeight.w500, color: colors.textMuted),
               ),
             ],
-          ),
           ),
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/network/api_provider.dart';
+import '../../../core/session/session_controller.dart';
 import '../../../shared/share/share_picker.dart';
 import '../application/conversations_controller.dart';
 import '../application/open_direct_message.dart';
@@ -74,7 +75,16 @@ class _ShareSheetChatsSectionState
   final Map<String, ForwardRecipient> _selected = <String, ForwardRecipient>{};
   final Map<String, _Delivery> _delivery = <String, _Delivery>{};
 
+  /// People the viewer follows or chats with: the list before a search.
   List<ConnectionUser> _connections = const <ConnectionUser>[];
+
+  /// Everyone the server found for [_term], unverified people included.
+  List<ConnectionUser> _found = const <ConnectionUser>[];
+  String _term = '';
+  bool _finding = false;
+  bool _findFailed = false;
+  int _gen = 0;
+  Timer? _debounce;
   _Phase _phase = _Phase.idle;
   Timer? _closeTimer;
 
@@ -91,6 +101,7 @@ class _ShareSheetChatsSectionState
   @override
   void dispose() {
     _closeTimer?.cancel();
+    _debounce?.cancel();
     _focus.removeListener(_onFocus);
     _search.dispose();
     _focus.dispose();
@@ -108,10 +119,50 @@ class _ShareSheetChatsSectionState
       final list = await ref
           .read(apiProvider)
           .users
-          .getConnections(audience: 'share', limit: 30);
+          .getConnections(audience: 'message', limit: 100);
       if (mounted) setState(() => _connections = list);
     } on Object {
       // Conversations list alone still works.
+    }
+  }
+
+  void _onQuery(String value) {
+    _debounce?.cancel();
+    final term = value.trim();
+    if (term == _term) return;
+    _gen++;
+    setState(() {
+      _term = term;
+      _found = const <ConnectionUser>[];
+      _finding = term.isNotEmpty;
+      _findFailed = false;
+    });
+    if (term.isEmpty) return;
+    _debounce = Timer(const Duration(milliseconds: 250), () => unawaited(_find()));
+  }
+
+  Future<void> _find() async {
+    final gen = ++_gen;
+    setState(() {
+      _finding = true;
+      _findFailed = false;
+    });
+    try {
+      final list = await ref
+          .read(apiProvider)
+          .users
+          .getConnections(query: _term, audience: 'message', limit: 50);
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _found = list;
+        _finding = false;
+      });
+    } on Object {
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _finding = false;
+        _findFailed = true;
+      });
     }
   }
 
@@ -204,8 +255,11 @@ class _ShareSheetChatsSectionState
       );
     }
 
-    for (final u in _connections) {
-      if (seenPartnerIds.contains(u.id)) continue;
+    final me = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
+    for (final u in [..._connections, ..._found]) {
+      if (u.id == me || !seenPartnerIds.add(u.id)) continue;
+      // Only a search shows someone who cannot be messaged yet.
+      if (q.isEmpty && !u.contactable) continue;
       if (q.isNotEmpty &&
           !u.shownName.toLowerCase().contains(q) &&
           !u.username.toLowerCase().contains(q)) {
@@ -219,6 +273,7 @@ class _ShareSheetChatsSectionState
           label: u.shownName,
           avatar: u.avatar,
           isGroup: false,
+          contactable: u.contactable,
         ),
       );
     }
@@ -234,8 +289,9 @@ class _ShareSheetChatsSectionState
           stateLabel: switch (_delivery[t.key]) {
             _Delivery.sent => 'Sent',
             _Delivery.failed => 'Not sent',
-            _ => null,
+            _ => t.contactable ? null : sharePickerNotVerified,
           },
+          disabled: !t.contactable,
           stateFailed: _delivery[t.key] == _Delivery.failed,
         ),
     ];
@@ -263,7 +319,7 @@ class _ShareSheetChatsSectionState
           controller: _search,
           focusNode: _focus,
           semanticLabel: 'Search chats',
-          onChanged: (_) => setState(() {}),
+          onChanged: _onQuery,
         ),
         Expanded(
           child: SharePickerGrid(
@@ -274,7 +330,18 @@ class _ShareSheetChatsSectionState
               final target = byKey[p.key];
               if (target != null) _toggle(p, target);
             },
-            message: SharePickerMessage(q.isNotEmpty ? 'No matching chats.' : 'No chats yet.'),
+            message: _findFailed
+                ? SharePickerMessage(
+                    'Couldn’t load people.',
+                    action: SharePickerLink(label: 'Retry', onTap: () => unawaited(_find())),
+                  )
+                : SharePickerMessage(
+                    _finding
+                        ? 'Searching…'
+                        : q.isNotEmpty
+                            ? 'No matching people.'
+                            : 'Search to find people to share with.',
+                  ),
           ),
         ),
         if (footer != null) SharePickerFooter(child: footer),
@@ -291,6 +358,7 @@ class _ShareTarget {
     required this.label,
     required this.avatar,
     required this.isGroup,
+    this.contactable = true,
   });
 
   final String key;
@@ -299,4 +367,7 @@ class _ShareTarget {
   final String label;
   final String? avatar;
   final bool isGroup;
+
+  /// False for someone who has not verified their account.
+  final bool contactable;
 }

@@ -25,7 +25,7 @@ class ProfilePageSkeleton extends StatelessWidget {
     final padding = MediaQuery.paddingOf(context);
     final topInset = viewPadding.top;
     final bottomClearance = math.max(padding.bottom, viewPadding.bottom) + 24.0;
-    final coverH = (screenW / 3) + topInset;
+    final coverH = ((screenW / 3) + topInset).roundToDouble();
     final avatarSize = screenW <= 480 ? 80.0 : 96.0;
     final overlap = avatarSize / 2 + 4;
     final user = seedUser;
@@ -79,20 +79,23 @@ class ProfilePageSkeleton extends StatelessWidget {
                               ),
                             ),
                           ] else ...[
-                            const Skeleton.text(width: 160, height: 22),
+                            const SizedBox(height: 4),
+                            const Skeleton(width: 168, height: 22, radius: 8),
                             const SizedBox(height: 8),
-                            const Skeleton.text(width: 96, height: 14),
+                            const Skeleton(width: 96, height: 13, radius: 6),
                           ],
                           const SizedBox(height: 18),
-                          const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Skeleton.text(width: 56, height: 34),
-                              SizedBox(width: 28),
-                              Skeleton.text(width: 56, height: 34),
-                              SizedBox(width: 28),
-                              Skeleton.text(width: 56, height: 34),
-                            ],
+                          // Posts, Followers and Following, each one block in
+                          // its real column.
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 340),
+                            child: const Row(
+                              children: [
+                                Expanded(child: Center(child: Skeleton(width: 58, height: 42, radius: 12))),
+                                Expanded(child: Center(child: Skeleton(width: 58, height: 42, radius: 12))),
+                                Expanded(child: Center(child: Skeleton(width: 58, height: 42, radius: 12))),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 18),
                           const Row(
@@ -133,14 +136,14 @@ class ProfilePageSkeleton extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Column(
               children: [
-                _PostOutlineSkeleton(),
+                ProfilePostSkeleton(),
                 SizedBox(height: 8),
-                _PostOutlineSkeleton(),
+                ProfilePostSkeleton(),
               ],
             ),
           ),
@@ -150,8 +153,9 @@ class ProfilePageSkeleton extends StatelessWidget {
   }
 }
 
-class _PostOutlineSkeleton extends StatelessWidget {
-  const _PostOutlineSkeleton();
+/// A post on the profile while it loads: who posted, and the post as one block.
+class ProfilePostSkeleton extends StatelessWidget {
+  const ProfilePostSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -159,26 +163,23 @@ class _PostOutlineSkeleton extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.bgWhite,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(Radii.postCard),
         border: Border.all(color: colors.borderLight),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Skeleton.circle(size: 36),
-                  const SizedBox(width: 10),
-                  Skeleton.text(width: constraints.maxWidth * 0.42, height: 13),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Skeleton(height: 130, radius: 12),
-            ],
-          ),
+      child: const Padding(
+        padding: EdgeInsets.all(14),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Skeleton.circle(size: 40),
+                SizedBox(width: 10),
+                Skeleton(width: 128, height: 14, radius: 6),
+              ],
+            ),
+            SizedBox(height: 12),
+            Skeleton(height: 128, radius: 14),
+          ],
         ),
       ),
     );

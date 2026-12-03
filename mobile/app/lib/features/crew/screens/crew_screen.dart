@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,7 +39,6 @@ class CrewScreen extends ConsumerStatefulWidget {
 
 class _CrewScreenState extends ConsumerState<CrewScreen> {
   final ScrollController _scroll = ScrollController();
-  final ValueNotifier<double> _scrollOffset = ValueNotifier(0);
   final PullToRefreshController _pullController = PullToRefreshController();
   CrewTab _tab = CrewTab.all;
   CrewAllView _allView = CrewAllView.sections;
@@ -117,10 +115,6 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
-    final next = math.max(0.0, pos.pixels);
-    if ((next - _scrollOffset.value).abs() > 0.25) {
-      _scrollOffset.value = next;
-    }
     if (pos.maxScrollExtent - pos.pixels > 400) return;
     if (_tab == CrewTab.all && _allView == CrewAllView.forYou) {
       unawaited(ref.read(crewScopedFeedProvider('for_you').notifier).loadMore());
@@ -202,7 +196,6 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     _scroll
       ..removeListener(_onScroll)
       ..dispose();
-    _scrollOffset.dispose();
     super.dispose();
   }
 
@@ -217,7 +210,6 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final verified = user?.isVerified == true;
     final topBoxHeight = CrewTopBox.heightFor(context);
-    final headerMotion = Listenable.merge([_scrollOffset, _pullController.pullDistance]);
 
     return CrewAccent(
       child: ColoredBox(
@@ -230,43 +222,6 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
           onRefresh: _onRefresh,
           child: Stack(
             children: [
-              // Layer 0: Deep ambient fuzzy blue aura behind the list so the
-              // glow flows generously down behind the top cards without
-              // washing over card surfaces, scrolling smoothly upward with them.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: AnimatedBuilder(
-                  animation: headerMotion,
-                  builder: (_, _) {
-                    final pull = _pullController.pullDistance.value;
-                    final auraHeight = topBoxHeight + 80.0;
-                    // Still while scrolling (the pinned bar paints the same
-                    // glow over it, so the header's shade never shifts); it
-                    // only moves with a pull.
-                    return Transform.translate(
-                      offset: Offset(0, -pull),
-                      child: IgnorePointer(
-                        // Own layer: scrolling moves the cached glow, the
-                        // painter only re-runs when a pull resizes it.
-                        child: RepaintBoundary(
-                          child: SizedBox(
-                            height: auraHeight + pull,
-                            child: CustomPaint(
-                              painter: CampusTopGlowPainter(
-                                isDark: colors.isDark,
-                                tone: CampusTopGlowTone.blue,
-                                glowHeight: auraHeight + pull,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
               Positioned.fill(
                 child: ListView(
                   controller: _scroll,
@@ -302,45 +257,37 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
                 top: 0,
                 left: 0,
                 right: 0,
+                // Stays put while a pull brings the page down.
                 child: AnimatedBuilder(
-                  animation: headerMotion,
-                  builder: (_, _) {
-                    final scroll = _scrollOffset.value;
-                    final pull = _pullController.pullDistance.value;
-                    final rawT = (scroll / 56.0).clamp(0.0, 1.0);
-                    final scrimFade = 0.5 - 0.5 * math.cos(math.pi * rawT);
-                    return Transform.translate(
-                      offset: Offset(0, -pull),
-                      child: CrewTopBox(
-                        paintGlow: false,
-                        glowHeight: topBoxHeight + 80.0,
-                        scrimOpacity: scrimFade,
-                        featherTail: 72.0,
-                        top: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Crew',
-                                style: MeetifyyFonts.changaOneStyle(size: 32, height: 1.05, color: const Color(0xFFFFFFFF)),
-                              ),
-                            ),
-                            CrewBoxButton(
-                              icon: MeetifyyIcons.search,
-                              semanticLabel: 'Search activities',
-                              onTap: () => unawaited(context.openPage(Routes.crewSearch, effect: PageEffect.none)),
-                            ),
-                          ],
+                  animation: _pullController.pullDistance,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(0, -_pullController.pullDistance.value),
+                    child: child,
+                  ),
+                  child: CrewTopBox(
+                    top: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Crew',
+                            style: MeetifyyFonts.changaOneStyle(size: 32, height: 1.05, color: const Color(0xFFFFFFFF)),
+                          ),
                         ),
-                        bottom: CrewTabPills<CrewTab>(
-                          animate: !_tabFromRoute,
-                          items: tabs,
-                          selected: effectiveTab,
-                          label: (t) => t.label(collegeName: collegeName),
-                          onSelect: _selectTab,
+                        CrewBoxButton(
+                          icon: MeetifyyIcons.search,
+                          semanticLabel: 'Search activities',
+                          onTap: () => unawaited(context.openPage(Routes.crewSearch, effect: PageEffect.none)),
                         ),
-                      ),
-                    );
-                  },
+                      ],
+                    ),
+                    bottom: CrewTabPills<CrewTab>(
+                      animate: !_tabFromRoute,
+                      items: tabs,
+                      selected: effectiveTab,
+                      label: (t) => t.label(collegeName: collegeName),
+                      onSelect: _selectTab,
+                    ),
+                  ),
                 ),
               ),
             ],

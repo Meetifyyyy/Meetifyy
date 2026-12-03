@@ -262,7 +262,7 @@ void main() {
       );
 
       testWidgets(
-        'search: 42 px pill in bg-soft with an 18 px magnifier; focus draws the 2 px ring at 35 %',
+        'search: 42 px pill in bg-soft with an 18 px magnifier; focus changes nothing about it',
         (tester) async {
           usePhone(tester);
           final controller = TextEditingController();
@@ -297,7 +297,7 @@ void main() {
           );
           expect(pill.color, colors.bgSoft);
           expect(pill.borderRadius, BorderRadius.circular(Radii.full));
-          expect(pill.boxShadow, isEmpty);
+          expect(pill.boxShadow, isNull);
           expect(
             tester.widget<MeetifyyIcon>(find.byType(MeetifyyIcon)).size,
             18,
@@ -321,11 +321,8 @@ void main() {
               matching: find.byType(DecoratedBox),
             ),
           );
-          expect(focused.boxShadow!.single.spreadRadius, 2);
-          expect(
-            focused.boxShadow!.single.color,
-            colors.primaryInk.withValues(alpha: 0.35),
-          );
+          expect(focus.hasFocus, isTrue);
+          expect(focused, pill);
 
           await tester.enterText(find.byType(EditableText), 'ana');
           await tester.pump();

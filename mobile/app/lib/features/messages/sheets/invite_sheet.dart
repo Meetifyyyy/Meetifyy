@@ -115,7 +115,7 @@ class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
       _loadFailed = false;
     });
     try {
-      final list = await ref.read(apiProvider).users.getConnections(query: _term, limit: 50);
+      final list = await ref.read(apiProvider).users.getConnections(query: _term, audience: 'message', limit: 50);
       if (!mounted || gen != _gen) return;
       setState(() {
         _people = list;
@@ -251,7 +251,8 @@ class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
     final me = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final recipients = [
       for (final u in _people)
-        if (u.id != me && !existing.contains(u.id)) u,
+        // Only a search shows someone who cannot be invited yet.
+        if (u.id != me && !existing.contains(u.id) && (u.contactable || _term.isNotEmpty)) u,
     ];
     final busy = _phase == _Phase.sending;
     final pending = _selected.where((id) => _delivery[id] != _Delivery.sent && _delivery[id] != _Delivery.member).length;
@@ -273,8 +274,9 @@ class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
             _Delivery.sent => 'Invited',
             _Delivery.member => 'In group',
             _Delivery.failed => 'Not sent',
-            _ => null,
+            _ => u.contactable ? null : sharePickerNotVerified,
           },
+          disabled: !u.contactable,
           stateFailed: _delivery[u.id] == _Delivery.failed,
         ),
     ];
@@ -288,7 +290,7 @@ class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
     } else if (_loading) {
       message = const SharePickerMessage('Searching…');
     } else {
-      message = SharePickerMessage(_term.isNotEmpty ? 'No matching people.' : 'No one to invite yet.');
+      message = SharePickerMessage(_term.isNotEmpty ? 'No matching people.' : 'Search to find people to invite.');
     }
 
     final stopped = _stopped;

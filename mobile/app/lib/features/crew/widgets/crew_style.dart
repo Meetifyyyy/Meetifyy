@@ -11,6 +11,9 @@ abstract final class CrewPalette {
 
   /// Blue for icons and text on a dark page.
   static const Color blueOnDark = Color(0xFF3B82F6);
+
+  /// The solid blue of every Crew header.
+  static Color header(MeetifyyColors c) => c.isDark ? const Color(0xFF1D4ED8) : blue;
 }
 
 /// Spacing shared by every Crew screen.
@@ -61,41 +64,13 @@ class CrewBoxButton extends StatelessWidget {
   }
 }
 
-/// The Crew top header: edge-free fuzzy blue top gradient concentrated along
-/// the upper edge and dissolving cleanly into the page background, harmonised
-/// with Campus and Home (Changa One title row aligned with Messages/Campus,
-/// glass action buttons, and high-contrast frosted filter pills).
+/// The Crew top header: one solid blue block, rounded at the bottom like
+/// Campus's (Changa One title row, action buttons and filter pills).
 class CrewTopBox extends StatelessWidget {
-  const CrewTopBox({
-    super.key,
-    required this.top,
-    this.bottom,
-    this.scrimOpacity = 0.0,
-    this.featherTail = 0.0,
-    this.paintGlow = true,
-    this.glowHeight,
-  });
-
-  /// The still background glow's height (Crew's aura behind the list): the
-  /// pinned bar paints that same glow so its shade matches it exactly.
-  final double? glowHeight;
+  const CrewTopBox({super.key, required this.top, this.bottom});
 
   final Widget top;
   final Widget? bottom;
-
-  /// When > 0, fades in a cosine-feathered page-background scrim behind the
-  /// blue glow so cards scrolling beneath a pinned CrewTopBox dissolve softly
-  /// with zero horizontal clip line.
-  final double scrimOpacity;
-
-  /// Extra vertical mist/feather extending below the header padding (does not
-  /// affect layout height when used in a [Stack]).
-  final double featherTail;
-
-  /// Set false when a parent layer behind the scroll view owns the resting
-  /// ambient blue aura so the foreground bar only paints its feathered scrim
-  /// while scrolling.
-  final bool paintGlow;
 
   /// Exact vertical height of a standard CrewTopBox with [CrewTabPills].
   static double heightFor(BuildContext context, {bool withBottom = true}) {
@@ -109,12 +84,11 @@ class CrewTopBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final mediaPadding = MediaQuery.paddingOf(context);
-    final scrimBase = CampusPalette.page(colors);
 
     final body = Container(
       width: double.infinity,
+      decoration: CampusPalette.headerDecoration(CrewPalette.header(context.colors)),
       padding: EdgeInsets.only(top: mediaPadding.top + 10, bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,48 +111,13 @@ class CrewTopBox extends StatelessWidget {
       ),
     );
 
-    // dark: the blue glow sits under the status bar, so its icons are white.
-    return SystemBarsRegion(
-      dark: true,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (paintGlow || scrimOpacity > 0.005)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: -featherTail,
-              // Faded through paint alpha (no Opacity layer), in its own
-              // layer so the title and tabs above don't repaint with it.
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: CampusTopGlowPainter(
-                      isDark: colors.isDark,
-                      tone: CampusTopGlowTone.blue,
-                      scrimColor: scrimOpacity > 0.005 ? scrimBase : null,
-                      scrimOpacity: paintGlow ? scrimOpacity : 1.0,
-                      opacity: paintGlow ? 1.0 : scrimOpacity,
-                      glowHeight: paintGlow ? null : glowHeight,
-                      maskGlowToScrim: !paintGlow,
-                      // Solid behind the whole bar (title and tabs), feathering
-                      // only in the tail below it.
-                      scrimFeather: featherTail > 0 ? featherTail : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          RepaintBoundary(child: body),
-        ],
-      ),
-    );
+    // dark: the blue sits under the status bar, so its icons are white.
+    return SystemBarsRegion(dark: true, child: RepaintBoundary(child: body));
   }
 }
 
-/// Theme-aware frosted filter pills inside the Crew header, crisp over the
-/// fuzzy blue top glow in both light and dark modes.
+/// The filter pills inside the Crew header: the selected one is white, so it
+/// stands out on the solid blue.
 class CrewTabPills<T> extends StatelessWidget {
   const CrewTabPills({
     super.key,
@@ -222,10 +161,10 @@ class CrewTabPills<T> extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 // Unselected: Campus's dark translucent button background.
-                color: active ? colors.primary : CampusPalette.darkButton,
+                color: active ? const Color(0xFFFFFFFF) : CampusPalette.darkButton,
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: active ? colors.primary : CampusPalette.darkButtonBorder(colors),
+                  color: active ? const Color(0xFFFFFFFF) : CampusPalette.darkButtonBorder(colors),
                 ),
               ),
               child: Text(
@@ -234,7 +173,7 @@ class CrewTabPills<T> extends StatelessWidget {
                   size: 13.2,
                   weight: active ? FontWeight.w700 : FontWeight.w600,
                   height: 1.2,
-                  color: active ? const Color(0xFFFFFFFF) : CampusPalette.onDarkButton,
+                  color: active ? CrewPalette.header(colors) : CampusPalette.onDarkButton,
                 ),
               ),
             ),

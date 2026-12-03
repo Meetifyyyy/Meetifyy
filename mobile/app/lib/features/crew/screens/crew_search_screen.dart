@@ -152,7 +152,6 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           CrewTopBox(
-            featherTail: 92.0,
             top: Row(
               children: [
                 CrewBoxButton(icon: MeetifyyIcons.chevronLeft, semanticLabel: 'Back to Crew', onTap: _goBack),
