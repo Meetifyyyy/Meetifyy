@@ -3,6 +3,7 @@ import { mergePollCounts } from '@features/feed/utils/pollView';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGlobalSocketStore } from '../stores/useGlobalSocketStore';
 import { applyRemoteLike } from '../utils/likeSync';
+import { goneContent } from '@shared/api/apiClient';
 import { postLikeKey, writePostLike } from '@features/feed/hooks/useLikePost';
 import { commentLikeKey, writeCommentLike } from '@features/feed/hooks/useLikeComment';
 import { useAuth } from '../context/AuthContext';
@@ -466,6 +467,7 @@ export function useGlobalSocketSync() {
         // puts an open community page into a loading state.
         case 'community.created':
         case 'community.deleted': {
+          if (event.type === 'community.deleted') goneContent.add(event.data?.communityId);
           queryClient.invalidateQueries({ queryKey: ['communities'] });
           queryClient.invalidateQueries({ queryKey: ['campus-communities'] });
           break;
@@ -522,6 +524,7 @@ export function useGlobalSocketSync() {
           // device that already removed it optimistically.
           const commId = event.data?.communityId || event.communityId;
           const deletedId = event.data?.postId || event.postId;
+          goneContent.add(deletedId);
           if (deletedId) {
             const removePost = (old) => {
               if (!old) return old;
@@ -562,7 +565,7 @@ export function useGlobalSocketSync() {
           // promote a reply to a false root in the tree.
           const cPostId = event.data?.postId;
           const newComment = event.data?.comment;
-          if (cPostId && newComment?.id && newComment.authorId !== currentUser.id) {
+          if (cPostId && newComment?.id && newComment.authorId !== currentUser.id && !goneContent.has(newComment.id)) {
             queryClient.setQueryData(['post', cPostId], (old) => {
               if (!old) return old;
               const existing = old.comments || [];
@@ -588,6 +591,7 @@ export function useGlobalSocketSync() {
           // devices/tabs today; safe no-op everywhere else.
           const cPostId = event.data?.postId;
           const commentId = event.data?.commentId;
+          goneContent.add(commentId);
           if (cPostId && commentId) {
             queryClient.setQueryData(['post', cPostId], (old) => {
               if (!old || !Array.isArray(old.comments)) return old;

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postsApi } from '@shared/api/apiClient';
+import { goneContent, postsApi } from '@shared/api/apiClient';
 import { showToast } from '@shared/utils/toast';
 import { isPostListQuery } from '../utils/postCache';
 import { useGuardedMutation } from '@shared/hooks/useGuardedMutation';
@@ -115,10 +115,11 @@ export function useDeletePost() {
 
     onError: (err, { postId }, context) => {
       context?.snapshot?.forEach(([queryKey, data]) => {
-        if (data !== undefined) queryClient.setQueryData(queryKey, data);
+        // Pruned: another post may have been deleted since the snapshot.
+        if (data !== undefined) queryClient.setQueryData(queryKey, goneContent.prune(data));
       });
       if (context?.previousPost) {
-        queryClient.setQueryData(['post', postId], context.previousPost);
+        queryClient.setQueryData(['post', postId], goneContent.prune(context.previousPost));
       }
 
       // The restore above puts the post back with its flag cleared, but only

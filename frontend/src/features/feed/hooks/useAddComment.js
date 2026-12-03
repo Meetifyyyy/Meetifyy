@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { showToast } from '@shared/utils/toast';
-import { postsApi } from '@shared/api/apiClient';
+import { goneContent, postsApi } from '@shared/api/apiClient';
 import { isPostListQuery } from '../utils/postCache';
 import { createSubmissionKey } from '@shared/lib/idempotencyKey';
 import { useGuardedMutation } from '@shared/hooks/useGuardedMutation';
@@ -116,7 +116,7 @@ export function useAddComment() {
 
     onError: (err, _variables, context) => {
       if (context?.previousPost) {
-        queryClient.setQueryData(context.queryKey, context.previousPost);
+        queryClient.setQueryData(context.queryKey, goneContent.prune(context.previousPost));
       }
       queryClient.setQueriesData({ predicate: isPostListQuery }, bumpCommentCount(context?.postId, -1));
       // A request that never got a response says the draft is kept; the resend

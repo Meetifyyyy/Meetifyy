@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, InfiniteQueryObserver } from '@tanstack/query-core';
 
 const getFeed = vi.fn();
-vi.mock('@shared/api/apiClient', () => ({ postsApi: { getFeed: (...a) => getFeed(...a) } }));
+vi.mock('@shared/api/apiClient', async () => ({
+  goneContent: (await import('@core/api/goneContent')).createGoneContent(),
+  postsApi: { getFeed: (...a) => getFeed(...a) },
+}));
 
 const {
   feedQueryOptions,

@@ -126,6 +126,8 @@ const transport = createTransport({
 });
 
 export const apiClient = transport.apiClient;
+/** What was deleted in this session (core/api/goneContent). */
+export const goneContent = transport.gone;
 export const getBackendUrl = transport.getBackendUrl;
 
 /**

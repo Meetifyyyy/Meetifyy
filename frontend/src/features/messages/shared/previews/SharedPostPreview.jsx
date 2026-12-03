@@ -8,6 +8,7 @@ import { BarChart2, FileX, Play } from '@shared/components/icons';
 import styles from './SharedPostPreview.module.css';
 import PreviewImage from './PreviewImage';
 import { usePostLookup } from '@shared/hooks/usePostLookup';
+import { useIsGone } from '@shared/hooks/useIsGone';
 import { useUsersMap } from '@shared/hooks/useUsersMap';
 import { getMediaUrl } from '@shared/api/apiClient';
 
@@ -19,13 +20,15 @@ export function SharedPostPreview({ post, isLoading = false, isMe = false }) {
   const usersMap = useUsersMap();
   const getUserById = (id) => usersMap[id] || null;
   const [naturalAspects, setNaturalAspects] = useState({});
+  const isGone = useIsGone(post?.id);
 
   if (isLoading) {
     return <PostPreviewSkeleton />;
   }
 
   const livePost = post ? getPostById(post.id) : null;
-  const isPostUnavailable = !post || (livePost && livePost.deleted);
+  const isPostUnavailable =
+    !post || post.isDeleted || isGone || (livePost && livePost.deleted);
 
   if (isPostUnavailable) {
     return (

@@ -13,7 +13,8 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-vi.mock('@shared/api/apiClient', () => ({
+vi.mock('@shared/api/apiClient', async () => ({
+  goneContent: (await import('@core/api/goneContent')).createGoneContent(),
   // Avatar asks for the small-size thumbnail variant; none here.
   deriveThumbnailKey: () => null,
   getMediaUrl: (u) => (u ? `http://media/${u}` : null),

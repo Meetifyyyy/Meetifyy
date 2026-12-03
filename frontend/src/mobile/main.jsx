@@ -60,6 +60,7 @@ import { installQuerySnapshots } from './querySnapshots';
 import { scheduleStorageMaintenance } from '../shared/lib/storageMaintenance';
 import { installNetworkStatus } from '../shared/lib/networkStatus';
 import { bindOutbox } from '../features/messages/shared/utils/outboxClient';
+import { dropDeletedContent } from '@shared/lib/dropDeletedContent';
 import { mutationDefaults } from '../shared/lib/mutationDefaults';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -187,6 +188,7 @@ const queryClient = new QueryClient({
     },
   },
 });
+dropDeletedContent(queryClient);
 
 // The outbox updates a bubble through this cache. Bound here, not on the first
 // socket connect, so a message delivered over REST while the socket is down

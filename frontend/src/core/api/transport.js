@@ -1,3 +1,4 @@
+import { createGoneContent } from './goneContent';
 import { SAFE_METHODS, isBearerPath, isPublicPath } from './paths';
 import { resolveForbiddenCode } from './verificationRequired';
 
@@ -1036,23 +1037,27 @@ export function createTransport({
    */
   const getAccessToken = () => getToken();
 
+  const gone = createGoneContent();
+
   const apiClient = {
-    get: (path, { signal, timeoutMs } = {}) => request('GET', path, undefined, signal, timeoutMs),
+    get: (path, { signal, timeoutMs } = {}) =>
+      request('GET', path, undefined, signal, timeoutMs).then(gone.prune),
     // `idempotencyKey`: one key for every attempt at the same submission, so a
     // retry after a lost response returns the first result (see `request`).
     post: (path, body, { signal, timeoutMs, bearer, idempotencyKey } = {}) =>
-      request('POST', path, body, signal, timeoutMs, bearer, idempotencyKey),
+      request('POST', path, body, signal, timeoutMs, bearer, idempotencyKey).then(gone.prune),
     patch: (path, body, { signal, timeoutMs, bearer, idempotencyKey } = {}) =>
-      request('PATCH', path, body, signal, timeoutMs, bearer, idempotencyKey),
+      request('PATCH', path, body, signal, timeoutMs, bearer, idempotencyKey).then(gone.prune),
     put: (path, body, { signal, timeoutMs, idempotencyKey } = {}) =>
-      request('PUT', path, body, signal, timeoutMs, undefined, idempotencyKey),
+      request('PUT', path, body, signal, timeoutMs, undefined, idempotencyKey).then(gone.prune),
     // `body` is optional and rare: removing a college email re-confirms the
     // account password, which is sent in the body rather than the URL.
     delete: (path, { signal, timeoutMs, body, idempotencyKey } = {}) =>
-      request('DELETE', path, body, signal, timeoutMs, undefined, idempotencyKey),
+      gone.track(path, () => request('DELETE', path, body, signal, timeoutMs, undefined, idempotencyKey)),
   };
   return {
     apiClient,
+    gone,
     request,
     getToken,
     getAccessToken,

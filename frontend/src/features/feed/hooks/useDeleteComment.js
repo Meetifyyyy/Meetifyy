@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postsApi } from '@shared/api/apiClient';
+import { goneContent, postsApi } from '@shared/api/apiClient';
 import { showToast } from '@shared/utils/toast';
 import { useGuardedMutation } from '@shared/hooks/useGuardedMutation';
 
@@ -105,7 +105,8 @@ export function useDeleteComment() {
     onError: (_err, _variables, context) => {
       // Roll back the optimistic update
       if (context?.previousPost) {
-        queryClient.setQueryData(context.queryKey, context.previousPost);
+        // Pruned: another comment may have been deleted since the snapshot.
+        queryClient.setQueryData(context.queryKey, goneContent.prune(context.previousPost));
       }
       // Restore feed counts too
       queryClient.invalidateQueries({ queryKey: ['feed'] });

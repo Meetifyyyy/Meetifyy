@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { postsApi } from '@shared/api/apiClient';
+import { goneContent, postsApi } from '@shared/api/apiClient';
 import { useSmartBack } from '@shared/hooks/useSmartBack';
 import { useUsersMap } from '@shared/hooks/useUsersMap';
 import PostView from '../components/post/PostView';
@@ -30,7 +30,8 @@ export default function PostDetailRoute() {
   // still runs in the background. A cold open (permalink/refresh) has no seed
   // and simply falls through to the normal loading path, handled inside
   // PostView (structural shell first, skeleton for the dynamic content).
-  const routePost = location.state?.post;
+  // Never from a post deleted since: going Back to one would show it again.
+  const routePost = goneContent.has(id) ? undefined : location.state?.post;
   const focusComment = location.state?.focusComment;
   const hasSeed = !!(routePost && routePost.author);
 

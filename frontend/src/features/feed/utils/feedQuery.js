@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import { postsApi } from '@shared/api/apiClient';
+import { goneContent, postsApi } from '@shared/api/apiClient';
 
 /**
  * The home feed's query, in one place.
@@ -111,7 +111,7 @@ export function refreshStaleFeedHead(queryClient, queryKey, { scrollY = 0, force
     // trimmed, rather than leave a one-page feed behind a failed request.
     const after = queryClient.getQueryState(queryKey);
     if (trimmed && after && after.dataUpdatedAt === previousUpdatedAt) {
-      queryClient.setQueryData(queryKey, previous, { updatedAt: previousUpdatedAt });
+      queryClient.setQueryData(queryKey, goneContent.prune(previous), { updatedAt: previousUpdatedAt });
     }
   });
 }

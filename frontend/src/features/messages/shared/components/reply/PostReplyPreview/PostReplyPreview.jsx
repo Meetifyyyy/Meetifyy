@@ -6,6 +6,7 @@ import Avatar from '@shared/components/avatar/Avatar';
 import { Play, Copy, BarChart2, FileX } from '@shared/components/icons';
 import { usePostLookup } from '@shared/hooks/usePostLookup';
 import { postsApi, getMediaUrl } from '@shared/api/apiClient';
+import { useIsGone } from '@shared/hooks/useIsGone';
 import styles from './PostReplyPreview.module.css';
 
 /**
@@ -67,6 +68,8 @@ export function PostReplyPreview({
     (replyTo?.shareType === 'post' ? replyTo.shareId : null) ||
     null;
 
+  const isGone = useIsGone(postId);
+
   // Check React Query cache
   const cachedPost = postId ? getPostById(postId) : null;
 
@@ -95,6 +98,7 @@ export function PostReplyPreview({
   const isUnavailable =
     replyTo.isUnsent === true ||
     post?.deleted === true ||
+    isGone ||
     (isError && !directPost && !replyTo.shareTitle);
 
   const handleJumpToOriginal = (e) => {

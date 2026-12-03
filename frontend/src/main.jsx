@@ -3,6 +3,7 @@ import { clearExpiredStaleChunkMarker } from '@shared/lib/staleChunkRecovery';
 import { scheduleStorageMaintenance } from '@shared/lib/storageMaintenance';
 import { installNetworkStatus } from '@shared/lib/networkStatus';
 import { bindOutbox } from './features/messages/shared/utils/outboxClient';
+import { dropDeletedContent } from '@shared/lib/dropDeletedContent';
 import { mutationDefaults } from '@shared/lib/mutationDefaults';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -83,6 +84,7 @@ const queryClient = new QueryClient({
     },
   },
 });
+dropDeletedContent(queryClient);
 
 // The outbox updates a bubble through this cache. Bound here, not on the first
 // socket connect, so a message delivered over REST while the socket is down
