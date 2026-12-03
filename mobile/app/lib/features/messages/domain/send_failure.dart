@@ -8,22 +8,29 @@ enum SendFailureReason {
   notMember,
   unavailable,
   verification,
+  notAccepting,
   refused,
   unknown;
 
-  String get label => switch (this) {
-        SendFailureReason.network => 'Not sent · Check your connection',
+  /// Why, in words: what pressing "Not sent" says.
+  String get explanation => switch (this) {
+        SendFailureReason.network =>
+          'Check your connection and try again.',
         SendFailureReason.rateLimited =>
-          'Not sent · Too many messages, try again shortly',
-        SendFailureReason.auth => 'Not sent · Sign in again to send',
+          'You’ve sent too many messages. Try again shortly.',
+        SendFailureReason.auth =>
+          'Sign in again to send messages.',
         SendFailureReason.notMember =>
-          "Not sent · You're no longer in this group",
+          'You’re no longer in this group.',
         SendFailureReason.unavailable =>
-          'Not sent · This account is no longer available',
+          'This account is no longer available.',
         SendFailureReason.verification =>
-          'Not sent · Verify your account to send messages',
-        SendFailureReason.refused => "Not sent · You can't send messages here",
-        SendFailureReason.unknown => 'Not sent',
+          'Verify your account to send messages.',
+        SendFailureReason.notAccepting =>
+          "This person can't be added to groups.",
+        SendFailureReason.refused =>
+          'You can’t send messages here.',
+        SendFailureReason.unknown => 'Something went wrong. Try again.',
       };
 
   bool get retryable => switch (this) {
@@ -35,6 +42,7 @@ enum SendFailureReason {
         SendFailureReason.notMember ||
         SendFailureReason.unavailable ||
         SendFailureReason.verification ||
+        SendFailureReason.notAccepting ||
         SendFailureReason.refused =>
           false,
       };
@@ -49,7 +57,6 @@ class ClassifiedSendFailure {
   final bool rejected;
   final SendFailureReason reason;
 
-  String get label => reason.label;
   bool get retryable => reason.retryable;
 }
 
@@ -106,6 +113,7 @@ SendFailureReason sendFailureReasonFromKey(String? key) => switch (key) {
       'not-member' || 'notMember' => SendFailureReason.notMember,
       'unavailable' => SendFailureReason.unavailable,
       'verification' => SendFailureReason.verification,
+      'not-accepting' => SendFailureReason.notAccepting,
       'refused' => SendFailureReason.refused,
       _ => SendFailureReason.unknown,
     };
@@ -117,6 +125,7 @@ String sendFailureKey(SendFailureReason reason) => switch (reason) {
       SendFailureReason.notMember => 'not-member',
       SendFailureReason.unavailable => 'unavailable',
       SendFailureReason.verification => 'verification',
+      SendFailureReason.notAccepting => 'not-accepting',
       SendFailureReason.refused => 'refused',
       SendFailureReason.unknown => 'unknown',
     };
@@ -125,6 +134,7 @@ SendFailureReason _reasonFromCodeAndStatus({String? code, int? status}) {
   final c = (code ?? '').toUpperCase();
   if (c == 'NOT_A_MEMBER') return SendFailureReason.notMember;
   if (c == 'RECIPIENT_UNAVAILABLE') return SendFailureReason.unavailable;
+  if (c == 'CONTACT_NOT_ACCEPTED') return SendFailureReason.notAccepting;
   if (c == 'VERIFICATION_REQUIRED') return SendFailureReason.verification;
   if (c == 'RATE_LIMITED') return SendFailureReason.rateLimited;
   if (status == 401) return SendFailureReason.auth;

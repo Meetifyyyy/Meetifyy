@@ -117,17 +117,28 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
         if (mounted) setState(() => _failed = true);
         return;
       }
-      await ref
+      final results = await ref
           .read(apiProvider)
           .activities
           .invite(targetId, _selected.toList(growable: false));
       if (!mounted) return;
       if (widget.activityId != null) {
-        ref.read(toastsProvider).success(
-              _selected.length == 1
-                  ? 'Invitation sent'
-                  : '${_selected.length} invitations sent',
-            );
+        // Refused since the list was loaded: say so instead of "sent".
+        final skipped = [for (final r in results) if (r.status != 'INVITED') r];
+        final sent = results.length - skipped.length;
+        if (skipped.isNotEmpty && sent == 0) {
+          ref.read(toastsProvider).notice(
+                skipped.first.message ?? "Couldn't send the invitation",
+              );
+        } else if (skipped.isNotEmpty) {
+          ref.read(toastsProvider).success(
+                '$sent invite${sent == 1 ? '' : 's'} sent, ${skipped.length} skipped',
+              );
+        } else {
+          ref.read(toastsProvider).success(
+                sent == 1 ? 'Invitation sent' : '$sent invitations sent',
+              );
+        }
       }
       DragSheet.of(context).close(true);
     } on Object {
@@ -155,10 +166,10 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
           key: p.id,
           label: p.shownName,
           avatar: p.avatar,
-          stateLabel: _statusLabel(state.statuses[p.id]) ?? (p.contactable ? null : sharePickerNotVerified),
+          stateLabel: _statusLabel(state.statuses[p.id]) ?? p.closedLabel,
           // Unknown statuses block picking: someone already in could be
           // picked again (InviteFriendsModal.jsx `statusUnknown`).
-          disabled: !p.contactable || state.statusesUnknown || _statusLabel(state.statuses[p.id]) != null,
+          disabled: p.closedLabel != null || state.statusesUnknown || _statusLabel(state.statuses[p.id]) != null,
         ),
     ];
 

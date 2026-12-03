@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
+import 'package:meetifyy_api/meetifyy_api.dart' show ConnectionUser;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../widgets/user_avatar.dart';
@@ -68,6 +69,12 @@ class SharePickerPerson {
 /// Under someone a search found who cannot be messaged or invited until they
 /// verify their account.
 const String sharePickerNotVerified = 'Not verified';
+
+/// Under someone who cannot be picked for [action] (`group`, `activity`), and null under everyone else.
+String? sharePickerClosedLabel(ConnectionUser user, String action) {
+  if (!user.contactable) return sharePickerNotVerified;
+  return user.accepts(action) ? null : 'Unavailable';
+}
 
 /// Shows [builder] as the picker sheet: the same sheet as every other, with
 /// the share sheet's own corners, padding and handle spacing.
@@ -645,18 +652,15 @@ class SharePickerSendButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final button = Opacity(
       opacity: onTap == null ? 0.7 : 1,
       child: Pressable(
         onTap: onTap,
         semanticLabel: label,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.primary,
-            borderRadius: BorderRadius.circular(14),
-          ),
+        child: GlassSurface(
+          tone: GlassTone.primary,
+          drop: const <BoxShadow>[],
           child: SizedBox(
             height: 50,
             width: double.infinity,

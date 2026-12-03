@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +22,10 @@ import 'package:meetifyy/core/storage/cache_maintenance.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/core/version/version_gate.dart';
 import 'package:meetifyy/features/settings/domain/settings_tree.dart';
+import 'package:meetifyy/features/settings/application/settings_controller.dart';
+import 'package:meetifyy/features/settings/panels/contact_panel.dart';
 import 'package:meetifyy/features/settings/settings.dart';
+import 'package:meetifyy/shared/widgets/app_select.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -462,7 +467,7 @@ void main() {
       await tester.tap(find.text('Storage & Privacy'));
       await tester.pumpAndSettle();
       expect(find.text('How Meetifyy Uses Storage'), findsOneWidget);
-      expect(find.text('Essential storage only. No tracking.'), findsOneWidget);
+      expect(find.text('Essential storage only. No advertising tracking.'), findsOneWidget);
       await tester.ensureVisible(find.text('Got it'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Got it'));
@@ -543,6 +548,93 @@ void main() {
       expect(
         adapter.log.where((e) => e.$1 == 'PATCH' && e.$2 == '/api/users/me/settings').length,
         2,
+      );
+    });
+
+    testWidgets('Who can contact me: quick taps end on the last choice, a failed save goes back',
+        (tester) async {
+      var failPatch = false;
+      final adapter = _defaultAdapter(
+        override: (opts) {
+          if (opts.path != '/api/users/me/settings') return null;
+          if (opts.method == 'GET') return _json({'whoCanAddToGroups': 'following'});
+          return failPatch ? _json({'message': 'no'}, status: 500) : _json({});
+        },
+      );
+      await _pumpSettings(tester, initialLocation: '/settings/contact', adapter: adapter);
+      List<Object?> saves() => [
+            for (final e in adapter.log)
+              if (e.$1 == 'PATCH') e.$3,
+          ];
+      Finder field(String name) => find.byWidgetPredicate(
+            (w) => w is AppSelect && w.semanticLabel == name,
+          );
+      String shown(String name) => tester.widget<AppSelect>(field(name)).value;
+      Future<void> pick(String name, String option) async {
+        await tester.tap(field(name));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(option).last);
+        await tester.pumpAndSettle();
+      }
+
+      expect(shown('Add me to groups'), 'following');
+      expect(shown('Mention me'), 'everyone');
+
+      final ctrl = ProviderScope.containerOf(tester.element(find.byType(ContactPanel)))
+          .read(settingsControllerProvider.notifier);
+      unawaited(ctrl.chooseContact('whoCanAddToGroups', 'everyone'));
+      unawaited(ctrl.chooseContact('whoCanAddToGroups', 'following'));
+      unawaited(ctrl.chooseContact('whoCanAddToGroups', 'nobody'));
+      await tester.pumpAndSettle();
+      expect(saves(), [
+        {'whoCanAddToGroups': 'everyone'},
+        {'whoCanAddToGroups': 'nobody'},
+      ]);
+      expect(shown('Add me to groups'), 'nobody');
+      expect(find.text('No one'), findsOneWidget);
+
+      failPatch = true;
+      await pick('Add me to groups', 'Everyone');
+      expect(shown('Add me to groups'), 'nobody');
+      expect(find.text("Couldn't save your choice. Try again."), findsOneWidget);
+    });
+
+    testWidgets('Who can contact me works from a keyboard', (tester) async {
+      final adapter = _defaultAdapter();
+      await _pumpSettings(tester, initialLocation: '/settings/contact', adapter: adapter);
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      await press(LogicalKeyboardKey.tab);
+      await press(LogicalKeyboardKey.enter);
+      expect(find.text('People I follow'), findsOneWidget);
+      await press(LogicalKeyboardKey.arrowDown);
+      await press(LogicalKeyboardKey.enter);
+      expect(
+        [for (final e in adapter.log) if (e.$1 == 'PATCH') e.$3],
+        [{'whoCanAddToGroups': 'following'}],
+      );
+      // Closed, with the focus back on the same field.
+      await press(LogicalKeyboardKey.enter);
+      expect(find.text('No one'), findsOneWidget);
+      await press(LogicalKeyboardKey.escape);
+      expect(find.text('No one'), findsNothing);
+    });
+
+    testWidgets('Who can contact me fits a narrow screen with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pumpSettings(
+        tester,
+        initialLocation: '/settings/contact',
+        adapter: _defaultAdapter(),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getTopLeft(find.byType(AppSelect).first).dy,
+        greaterThan(tester.getBottomLeft(find.text('Who can add or invite you')).dy),
       );
     });
 

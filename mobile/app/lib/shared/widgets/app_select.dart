@@ -35,8 +35,10 @@ class AppSelectStyle {
     required this.accent,
     this.focusedFill,
     this.height = 52,
+    this.fontSize = 16,
     this.borderRadius = Radii.md,
     this.borderless = false,
+    this.plain = false,
   });
 
   factory AppSelectStyle.standard(MeetifyyColors colors) {
@@ -61,6 +63,34 @@ class AppSelectStyle {
     );
   }
 
+  /// The same field without outlines, small enough to sit beside its label in
+  /// a row.
+  AppSelectStyle compact(MeetifyyColors colors) => AppSelectStyle(
+        // A step lighter than the dark card, which has the standard fill.
+        fill: colors.isDark ? const Color(0xFF343437) : fill,
+        fillPressed: fillPressed,
+        border: const Color(0x00000000),
+        focusedBorder: focusedBorder,
+        invalidFill: invalidFill,
+        invalidBorder: invalidBorder,
+        text: text,
+        placeholder: placeholder,
+        menuBg: menuBg,
+        menuBorder: const Color(0x00000000),
+        rowActive: rowActive,
+        searchBg: searchBg,
+        focusRing: focusRing,
+        invalidRing: invalidRing,
+        errorText: errorText,
+        accent: accent,
+        focusedFill: focusedFill,
+        borderRadius: borderRadius,
+        borderless: borderless,
+        height: 44,
+        fontSize: 14,
+        plain: true,
+      );
+
   final Color fill;
   final Color fillPressed;
   final Color border;
@@ -79,8 +109,13 @@ class AppSelectStyle {
   final Color accent;
   final Color? focusedFill;
   final double height;
+  final double fontSize;
   final double borderRadius;
   final bool borderless;
+
+  /// No outline on the box or its menu, open or closed; only a ring for
+  /// someone moving by keyboard.
+  final bool plain;
 }
 
 abstract final class AuthFillDefaults {
@@ -184,6 +219,10 @@ class AppSelect extends StatefulWidget {
   State<AppSelect> createState() => _AppSelectState();
 }
 
+/// Whether the last input was a key press, not a touch.
+bool get _usingKeyboard =>
+    FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
 class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMixin {
   final LayerLink _link = LayerLink();
   final GlobalKey _triggerKey = GlobalKey();
@@ -194,6 +233,10 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
   OverlayEntry? _entry;
   LocalHistoryEntry? _historyEntry;
   bool _open = false;
+
+  /// The trigger, for someone using a keyboard.
+  final FocusNode _triggerFocus = FocusNode(debugLabel: 'AppSelect');
+  bool _keyFocused = false;
 
   bool get _isSearchable => widget.searchable ?? widget.options.length > 6;
 
@@ -220,6 +263,7 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
   void dispose() {
     _detachHistory();
     _removeOverlayImmediate();
+    _triggerFocus.dispose();
     _anim.dispose();
     super.dispose();
   }
@@ -242,6 +286,7 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
     _open = false;
     if (!fromHistory) _detachHistory();
     if (mounted) setState(() {});
+    if (mounted && _usingKeyboard) _triggerFocus.requestFocus();
     final reduce = mounted ? (MediaQuery.maybeDisableAnimationsOf(context) ?? false) : true;
     if (!reduce && _entry != null) {
       await _anim.reverse();
@@ -366,7 +411,7 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
       fill = style.invalidFill;
       boxBorder = Border.all(color: style.invalidBorder);
       ring = _open ? [cssShadow(0, 0, 0, style.invalidRing, spread: 1.5)] : const [];
-    } else if (_open) {
+    } else if (_keyFocused || (_open && !style.plain)) {
       fill = style.focusedFill ?? colors.bgWhite;
       boxBorder = Border.all(color: style.focusedBorder);
       ring = [cssShadow(0, 0, 0, style.focusRing, spread: 1.5)];
@@ -383,7 +428,16 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
         enabled: widget.enabled,
         label: widget.semanticLabel ?? widget.label ?? widget.placeholder,
         value: selected?.label,
-        child: GestureDetector(
+        child: FocusableActionDetector(
+          enabled: widget.enabled,
+          focusNode: _triggerFocus,
+          onShowFocusHighlight: (shown) => setState(() => _keyFocused = shown),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) => _open ? unawaited(_closeMenu()) : _openMenu(),
+            ),
+          },
+          child: GestureDetector(
           key: _triggerKey,
           behavior: HitTestBehavior.opaque,
           onTap: widget.enabled ? (_open ? () => unawaited(_closeMenu()) : _openMenu) : null,
@@ -403,13 +457,16 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      display,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeetifyyFonts.interStyle(
-                        size: 16,
-                        color: isPlaceholder ? style.placeholder : style.text,
+                    // Already read out as the field's value.
+                    child: ExcludeSemantics(
+                      child: Text(
+                        display,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeetifyyFonts.interStyle(
+                          size: style.fontSize,
+                          color: isPlaceholder ? style.placeholder : style.text,
+                        ),
                       ),
                     ),
                   ),
@@ -430,6 +487,7 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -526,6 +584,10 @@ class _SelectOverlay extends StatefulWidget {
 class _SelectOverlayState extends State<_SelectOverlay> {
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'AppSelect menu');
+
+  /// The option the keyboard is on.
+  String? _focused;
   final GlobalKey<EditableTextState> _searchEditableKey = GlobalKey<EditableTextState>();
 
   @override
@@ -534,12 +596,18 @@ class _SelectOverlayState extends State<_SelectOverlay> {
     _search.addListener(() {
       if (mounted) setState(() {});
     });
+    if (_usingKeyboard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scope.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
     _search.dispose();
     _searchFocus.dispose();
+    _scope.dispose();
     super.dispose();
   }
 
@@ -654,7 +722,27 @@ class _SelectOverlayState extends State<_SelectOverlay> {
                     itemBuilder: (context, idx) {
                       final option = filtered[idx];
                       final active = option.value == widget.selectedValue;
-                      return GestureDetector(
+                      return Semantics(
+                        button: true,
+                        selected: active,
+                        child: FocusableActionDetector(
+                        autofocus: !widget.searchable &&
+                            _usingKeyboard &&
+                            (active || (idx == 0 && widget.selectedValue.isEmpty)),
+                        onShowFocusHighlight: (shown) => setState(
+                          () => _focused = shown
+                              ? option.value
+                              : (_focused == option.value ? null : _focused),
+                        ),
+                        actions: {
+                          ActivateIntent: CallbackAction<ActivateIntent>(
+                            onInvoke: (_) => widget.onSelect(option.value),
+                          ),
+                          DismissIntent: CallbackAction<DismissIntent>(
+                            onInvoke: (_) => widget.onDismiss(),
+                          ),
+                        },
+                        child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => widget.onSelect(option.value),
                         child: Container(
@@ -663,6 +751,12 @@ class _SelectOverlayState extends State<_SelectOverlay> {
                             color: active ? widget.style.rowActive : const Color(0x00000000),
                             borderRadius: BorderRadius.circular(10),
                           ),
+                          foregroundDecoration: _focused == option.value
+                              ? BoxDecoration(
+                                  border: Border.all(color: widget.style.focusedBorder),
+                                  borderRadius: BorderRadius.circular(10),
+                                )
+                              : null,
                           child: Row(
                             children: [
                               Expanded(
@@ -686,6 +780,8 @@ class _SelectOverlayState extends State<_SelectOverlay> {
                             ],
                           ),
                         ),
+                        ),
+                        ),
                       );
                     },
                   ),
@@ -696,7 +792,9 @@ class _SelectOverlayState extends State<_SelectOverlay> {
       ),
     );
 
-    return Stack(
+    return FocusScope(
+      node: _scope,
+      child: Stack(
       children: [
         Positioned.fill(
           child: GestureDetector(
@@ -714,6 +812,7 @@ class _SelectOverlayState extends State<_SelectOverlay> {
           child: menu,
         ),
       ],
+      ),
     );
   }
 }

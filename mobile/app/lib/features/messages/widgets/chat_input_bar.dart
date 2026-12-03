@@ -62,6 +62,8 @@ class ChatInputBar extends ConsumerStatefulWidget {
     this.isBlockedByMe = false,
     this.blockedUserId,
     this.blockedUserName,
+    this.onAcceptRequest,
+    this.onDeleteRequest,
     this.replyingTo,
     this.viewerId,
     this.groupMembers = const <GroupMemberDetail>[],
@@ -79,6 +81,10 @@ class ChatInputBar extends ConsumerStatefulWidget {
   final bool isBlockedByMe;
   final String? blockedUserId;
   final String? blockedUserName;
+
+  /// Set for a message request: the composer's place offers these two.
+  final VoidCallback? onAcceptRequest;
+  final VoidCallback? onDeleteRequest;
   final MessageReplyTo? replyingTo;
   final String? viewerId;
   final List<GroupMemberDetail> groupMembers;
@@ -446,8 +452,10 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     }
     _lastKeyboardInset = kbInset;
 
-    if (!widget.canSend && widget.disabledReason != null) {
-      final isVerification = widget.disabledReason!
+    final isRequest = widget.onDeleteRequest != null;
+    if (isRequest || (!widget.canSend && widget.disabledReason != null)) {
+      final reason = widget.disabledReason ?? 'Accept to reply';
+      final isVerification = reason
           .toLowerCase()
           .contains('verify your account');
       final hasUnblock =
@@ -471,7 +479,9 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
             ),
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+              padding: isRequest
+                  ? const EdgeInsets.fromLTRB(18, 4, 5, 4)
+                  : const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
               decoration: BoxDecoration(
                 color: pillFill,
                 borderRadius: BorderRadius.circular(23),
@@ -482,9 +492,10 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Flexible(
+                    fit: isRequest ? FlexFit.tight : FlexFit.loose,
                     child: Text(
-                      widget.disabledReason!,
-                      textAlign: TextAlign.center,
+                      reason,
+                      textAlign: isRequest ? TextAlign.start : TextAlign.center,
                       style: MeetifyyFonts.interStyle(
                         size: 14,
                         weight: FontWeight.w500,
@@ -493,7 +504,22 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                       ),
                     ),
                   ),
-                  if (hasUnblock) ...[
+                  if (isRequest) ...[
+                    const SizedBox(width: 8),
+                    _RequestAnswer(
+                      label: 'Delete',
+                      tone: GlassTone.neutral,
+                      onTap: widget.onDeleteRequest!,
+                    ),
+                    if (widget.canSend) ...[
+                      const SizedBox(width: 6),
+                      _RequestAnswer(
+                        label: 'Accept',
+                        tone: GlassTone.primary,
+                        onTap: widget.onAcceptRequest!,
+                      ),
+                    ],
+                  ] else if (hasUnblock) ...[
                     const SizedBox(width: 10),
                     Pressable(
                       onTap: () => unawaited(_unblockUser()),
@@ -1060,6 +1086,46 @@ class _PrimaryGlassCircle extends StatelessWidget {
             icon,
             size: iconSize,
             color: const Color(0xFFFFFFFF),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the two answers to a message request, inside the composer's pill.
+class _RequestAnswer extends StatelessWidget {
+  const _RequestAnswer({
+    required this.label,
+    required this.tone,
+    required this.onTap,
+  });
+
+  final String label;
+  final GlassTone tone;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TouchTarget(
+      child: Pressable(
+        onTap: onTap,
+        semanticLabel: label,
+        child: GlassSurface(
+          tone: tone,
+          drop: const <BoxShadow>[],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+            child: Text(
+              label,
+              style: MeetifyyFonts.interStyle(
+                size: 13.5,
+                weight: FontWeight.w600,
+                color: tone == GlassTone.neutral
+                    ? context.colors.textMain
+                    : const Color(0xFFFFFFFF),
+              ),
+            ),
           ),
         ),
       ),

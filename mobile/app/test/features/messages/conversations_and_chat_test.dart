@@ -22,6 +22,7 @@ import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/core/storage/messages_store.dart';
+import 'package:meetifyy/features/instant_match/widgets/instant_match_fab.dart';
 import 'package:meetifyy/features/messages/application/voice_note_controller.dart';
 import 'package:meetifyy/features/messages/messages.dart';
 import 'package:meetifyy/features/messages/screens/chat_details_screen.dart';
@@ -40,6 +41,7 @@ import 'package:meetifyy/features/messages/widgets/swipe_to_reply.dart';
 import 'package:meetifyy/features/messages/widgets/voice_message_player.dart';
 import 'package:meetifyy/features/posts/posts.dart';
 import 'package:meetifyy/shared/richtext/rich_text_view.dart';
+import 'package:meetifyy/shared/widgets/floating_glass_button.dart';
 import 'package:meetifyy/shared/widgets/floating_glass_card.dart';
 import 'package:meetifyy/shared/widgets/user_avatar.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -568,7 +570,10 @@ Map<String, List<Map<String, Object?>>> _fixtureHistories() {
 }
 
 Future<({ProviderContainer container, GoRouter router, _MessagesMockAdapter adapter})>
-    _pumpMessagesApp(WidgetTester tester) async {
+    _pumpMessagesApp(
+  WidgetTester tester, {
+  List<Map<String, Object?>> requests = const <Map<String, Object?>>[],
+}) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
@@ -586,7 +591,7 @@ Future<({ProviderContainer container, GoRouter router, _MessagesMockAdapter adap
 
   final store = _MemorySessionStore();
   final adapter = _MessagesMockAdapter(
-    conversations: _fixtureConversations(),
+    conversations: [..._fixtureConversations(), ...requests],
     histories: _fixtureHistories(),
     groupDetails: {
       'c_grp1': {
@@ -761,6 +766,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Unpin'), findsOneWidget);
     expect(find.text('Mute alerts'), findsOneWidget);
+  });
+
+  testWidgets(
+      'A stranger waits in Requests, outside the inbox and its badge, until accepted; a blocked one is not listed',
+      (tester) async {
+    Map<String, Object?> request(String id, String name, {bool blocked = false}) => {
+          'id': id,
+          'publicId': id,
+          'internalId': 'int-$id',
+          'type': 'DM',
+          'isRequest': true,
+          'isBlockedByMe': blocked,
+          'unreadCount': 1,
+          'lastMsg': 'Hello there',
+          'updatedAt': '2026-11-23T08:05:00.000Z',
+          'targetUser': {'id': 'u-$id', 'username': id, 'displayName': name},
+        };
+    final env = await _pumpMessagesApp(
+      tester,
+      requests: [
+        request('req-zoya', 'Zoya Ali'),
+        request('req-omar', 'Omar Das'),
+        request('req-blocked', 'Blocked One', blocked: true),
+      ],
+    );
+    env.router.go('/messages');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ConversationTile), findsNWidgets(2));
+    expect(find.text('Zoya Ali'), findsNothing);
+    expect(tester.widget<BottomNav>(find.byType(BottomNav).last).unreadMessages, 3);
+
+    final searchBox = tester.getRect(find.byType(EditableText).last);
+    final title = tester.getRect(find.text('Messages').first);
+    await tester.tap(find.text('Requests'));
+    await tester.pumpAndSettle();
+    // Both pages have the same header.
+    expect(tester.getRect(find.byType(EditableText).last), searchBox);
+    expect(tester.getRect(find.text('Requests').last).top, title.top);
+    expect(tester.getRect(find.text('Requests').last).height, title.height);
+    expect(find.text('Zoya Ali'), findsOneWidget);
+    expect(find.text('Omar Das'), findsOneWidget);
+    expect(find.text('Blocked One'), findsNothing);
+    expect(find.text('Alice Verma'), findsNothing);
+
+    // The composer waits for an answer.
+    await tester.tap(find.text('Zoya Ali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accept to reply'), findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(env.adapter.calls, contains('POST /api/messages/req-zoya/accept'));
+    expect(find.text('Accept to reply'), findsNothing);
+    expect(find.byType(EditableText), findsOneWidget);
+
+    // Back on the list it is gone; deleting the other empties it.
+    env.router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Zoya Ali'), findsNothing);
+    await tester.tap(find.text('Omar Das'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('No requests'), findsOneWidget);
+
+    env.router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Zoya Ali'), findsOneWidget);
   });
 
   testWidgets(
@@ -1266,6 +1340,18 @@ void main() {
     final navRect = tester.getRect(find.byType(BottomNav).last);
     final screenRect = tester.getRect(find.byType(ConversationsScreen));
     expect(fabRect.right, greaterThan(screenRect.center.dx));
+
+    // The same button in the same place as Home's Instant Match.
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(
+        find.descendant(of: find.byType(InstantMatchFab), matching: find.byType(FloatingGlassButton)),
+      ),
+      fabRect,
+    );
+    env.router.go('/messages');
+    await tester.pumpAndSettle();
     expect(fabRect.bottom, lessThanOrEqualTo(navRect.top));
 
     // Focus search box, then tap outside -> focus is cleared.

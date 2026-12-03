@@ -24,6 +24,7 @@ abstract final class Routes {
   static const home = '/home';
   static const campus = '/campus';
   static const messages = '/messages';
+  static const messageRequests = '/messages/requests';
   static const crew = '/crew';
 
   /// The Profile tab: the signed-in user's own profile.

@@ -332,7 +332,7 @@ void main() {
       );
 
       testWidgets(
-        'send button: 50 px, 14 px corners, primary, 16 px semibold white; 70 % when disabled',
+        'send button: 50 px, blue glass, 16 px semibold white; 70 % when disabled',
         (tester) async {
           usePhone(tester);
           var taps = 0;
@@ -353,15 +353,14 @@ void main() {
             tester.getSize(find.byType(SharePickerSendButton)),
             const Size(369, 50),
           );
-          final box = _decorationOf(
-            tester,
+          final glass = tester.widget<GlassSurface>(
             find.descendant(
               of: find.byType(SharePickerSendButton),
-              matching: find.byType(DecoratedBox),
+              matching: find.byType(GlassSurface),
             ),
           );
-          expect(box.color, colors.primary);
-          expect(box.borderRadius, BorderRadius.circular(14));
+          expect(glass.tone, GlassTone.primary);
+          expect(glass.drop, isEmpty);
           final label = tester.widget<Text>(find.text('Send to 2'));
           expect(label.style!.fontSize, 16);
           expect(label.style!.fontWeight, FontWeight.w600);

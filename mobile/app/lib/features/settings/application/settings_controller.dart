@@ -42,6 +42,13 @@ class SettingsController extends Notifier<SettingsState> {
   final Map<String, int> _toggleSeq = <String, int>{};
   final Map<String, bool> _toggleConfirmed = <String, bool>{};
 
+  /// "Who can contact me" choices made since the settings were last read: they
+  /// outrank any answer whose request may have gone out before them.
+  final Map<String, String> _chosen = <String, String>{};
+  Map<String, String> _waiting = <String, String>{};
+  bool _savingChoices = false;
+  int _session = 0;
+
   MeetifyyApi get _api => ref.read(apiProvider);
 
   @override
@@ -52,6 +59,10 @@ class SettingsController extends Notifier<SettingsState> {
     final user = ref.read(sessionControllerProvider).user;
     _toggleSeq.clear();
     _toggleConfirmed.clear();
+    _chosen.clear();
+    _waiting = <String, String>{};
+    _savingChoices = false;
+    _session++;
     final initial = user?.settingsMap != null
         ? UserSettings.fromJson(user!.settingsMap)
         : const UserSettings();
@@ -62,6 +73,7 @@ class SettingsController extends Notifier<SettingsState> {
   Future<void> syncOnOpen() async {
     if (ref.read(sessionStatusProvider) != SessionStatus.signedIn) return;
     if (state.loading) return;
+    if (!_savingChoices) _chosen.clear();
     state = state.copyWith(loading: true);
     try {
       final results = await Future.wait<Object?>([
@@ -70,7 +82,7 @@ class SettingsController extends Notifier<SettingsState> {
       ]);
       if (!ref.mounted) return;
       final synced = results[0] as SessionProfile?;
-      final settings = results[1] as UserSettings?;
+      final settings = (results[1] as UserSettings?)?.copyWith(contactChoices: _chosen);
       if (synced != null) {
         final merged = settings != null
             ? synced.user.copyWithJson({'settings': settings.toJson()})
@@ -112,8 +124,9 @@ class SettingsController extends Notifier<SettingsState> {
     );
 
     try {
-      final updated = await _api.users.updateSettings({key: next});
+      final saved = await _api.users.updateSettings({key: next});
       if (!ref.mounted) return true;
+      final updated = saved.copyWith(contactChoices: _chosen);
       _toggleConfirmed[key] = next;
       if (_toggleSeq[key] == seq) {
         state = state.copyWith(settings: updated, loaded: true);
@@ -148,6 +161,51 @@ class SettingsController extends Notifier<SettingsState> {
       }
       return false;
     }
+  }
+
+  /// Shows [value] for a [contactSettingKeys] setting at once and saves it in
+  /// the background. One request at a time, carrying whatever was chosen last:
+  /// two sent together can arrive in either order (`contactChoices.js`).
+  Future<void> chooseContact(String key, String value) async {
+    final session = _session;
+    _chosen[key] = value;
+    _waiting[key] = value;
+    final before = state.settings;
+    _showContact({key: value});
+    if (_savingChoices) return;
+    _savingChoices = true;
+    final saved = {for (final k in contactSettingKeys) k: before.contactChoice(k)};
+    while (_waiting.isNotEmpty) {
+      final batch = _waiting;
+      _waiting = <String, String>{};
+      try {
+        await _api.users.updateSettings(batch);
+        if (!ref.mounted || session != _session) return;
+        saved.addAll(batch);
+      } on Object {
+        if (!ref.mounted || session != _session) return;
+        // A newer choice for the same setting is about to be tried: leave it.
+        final back = {
+          for (final k in batch.keys)
+            if (!_waiting.containsKey(k)) k: saved[k]!,
+        };
+        if (back.isEmpty) continue;
+        back.keys.forEach(_chosen.remove);
+        _showContact(back);
+        ref.read(toastsProvider).error("Couldn't save your choice. Try again.");
+      }
+    }
+    _savingChoices = false;
+  }
+
+  void _showContact(Map<String, String> choices) {
+    final settings = state.settings.copyWith(contactChoices: choices);
+    state = state.copyWith(settings: settings);
+    unawaited(
+      ref.read(sessionControllerProvider.notifier).patchProfile({
+        'settings': settings.toJson(),
+      }),
+    );
   }
 
   /// `PATCH /api/users/me` with profile fields, updating local session state.

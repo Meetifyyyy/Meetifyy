@@ -21,7 +21,7 @@ Future<bool> showConfirmSheet({
   required BuildContext context,
   required String title,
   String? description,
-  String cancelText = 'Cancel',
+  String? cancelText = 'Cancel',
   String confirmText = 'Confirm',
   bool destructive = false,
   IconPathData? icon,
@@ -78,7 +78,8 @@ class ConfirmSheetBody extends StatelessWidget {
 
   final String title;
   final String? description;
-  final String cancelText;
+  /// Null for something only to read, with one button.
+  final String? cancelText;
   final String confirmText;
   final bool destructive;
   final IconPathData? icon;
@@ -88,6 +89,7 @@ class ConfirmSheetBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final cancelText = this.cancelText;
     final description = this.description;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -135,10 +137,12 @@ class ConfirmSheetBody extends StatelessWidget {
             final row = Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: ActionButton(label: cancelText, tone: ActionButtonTone.secondary, onPressed: onCancel),
-                ),
-                const SizedBox(width: 12),
+                if (cancelText != null) ...[
+                  Expanded(
+                    child: ActionButton(label: cancelText, tone: ActionButtonTone.secondary, onPressed: onCancel),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: ActionButton(
                     label: confirmText,
@@ -149,7 +153,7 @@ class ConfirmSheetBody extends StatelessWidget {
               ],
             );
             final scaled = MediaQuery.textScalerOf(context).scale(14.72);
-            final mayWrap = scaled > 15.5 || cancelText.length > 14 || confirmText.length > 14;
+            final mayWrap = scaled > 15.5 || (cancelText ?? '').length > 14 || confirmText.length > 14;
             if (mayWrap) return IntrinsicHeight(child: row);
             return SizedBox(height: ActionButton.minHeight, child: row);
           },

@@ -397,15 +397,13 @@ void main() {
           await tester.tap(find.text('Bina'));
           await tester.pump();
           expect(find.text('Send to 2'), findsOneWidget);
-          final box = tester.widget<DecoratedBox>(
-            find
-                .descendant(
-                  of: find.byType(SharePickerSendButton),
-                  matching: find.byType(DecoratedBox),
-                )
-                .first,
+          final glass = tester.widget<GlassSurface>(
+            find.descendant(
+              of: find.byType(SharePickerSendButton),
+              matching: find.byType(GlassSurface),
+            ),
           );
-          expect((box.decoration as BoxDecoration).color, colors.primary);
+          expect(glass.tone, GlassTone.primary);
 
           await tester.tap(find.text('Send to 2'));
           await tester.pump();

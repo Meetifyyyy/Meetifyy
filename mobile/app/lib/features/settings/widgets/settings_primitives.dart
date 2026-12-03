@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart'
     show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../../shared/widgets/app_select.dart';
+
 /// Shared visual primitives matching `SettingsRoute.module.css` & `typography.css`:
 /// - Sentence-case `.type-label` section & input labels (never uppercased)
 /// - 6px phone card margins, 12px row gutter, full-width 1px dividers
@@ -348,7 +350,6 @@ class SettingsToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
@@ -361,31 +362,7 @@ class SettingsToggleRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: MeetifyyFonts.interStyle(
-                      size: 14.5,
-                      weight: TypeScale.medium,
-                      color: colors.textMain,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    description,
-                    style: MeetifyyFonts.interStyle(
-                      size: 12.5,
-                      height: 1.35,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            Expanded(child: _SettingText(label: label, description: description)),
             const SizedBox(width: 14),
             SettingsSwitch(
               value: value,
@@ -395,6 +372,95 @@ class SettingsToggleRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SettingText extends StatelessWidget {
+  const _SettingText({required this.label, required this.description});
+
+  final String label;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: MeetifyyFonts.interStyle(
+            size: 14.5,
+            weight: TypeScale.medium,
+            color: colors.textMain,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          description,
+          style: MeetifyyFonts.interStyle(
+            size: 12.5,
+            height: 1.35,
+            color: colors.textMuted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A setting with a choice instead of a switch. The choice sits beside the
+/// text, and under it where the two do not fit (a narrow screen, large text).
+class SettingsChoiceRow extends StatelessWidget {
+  const SettingsChoiceRow({
+    super.key,
+    required this.label,
+    required this.description,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String description;
+  final String value;
+  final List<AppSelectOption> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _SettingText(label: label, description: description);
+    final select = AppSelect(
+      value: value,
+      options: options,
+      onChanged: onChanged,
+      placeholder: '',
+      semanticLabel: label,
+      searchable: false,
+      style: AppSelectStyle.standard(context.colors).compact(context.colors),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: settingsGutter, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scaled = MediaQuery.textScalerOf(context).scale(100) / 100;
+          if (box.maxWidth < 296 * scaled) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [text, const SizedBox(height: 8), select],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: text),
+              const SizedBox(width: 12),
+              SizedBox(width: 160 * scaled, child: select),
+            ],
+          );
+        },
       ),
     );
   }

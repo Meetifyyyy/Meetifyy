@@ -8,6 +8,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../shared/widgets/floating_glass_button.dart';
 import '../application/instant_match_controller.dart';
 import 'art/im_icons.dart';
 import 'countdown.dart';
@@ -205,29 +206,19 @@ class _InstantMatchFabState extends ConsumerState<InstantMatchFab> with SingleTi
                     ),
                   // The glass button of the app (primary tone, a circle), as the
                   // post actions' share button is drawn (owner, 2026-11-25).
-                  DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(color: Color.fromRGBO(37, 99, 235, 0.30), blurRadius: 16, offset: Offset(0, 6)),
-                      ],
-                    ),
-                    child: Opacity(
-                      opacity: isInitializing ? 0.65 : 1,
-                      child: SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: GlassSurface(
-                          tone: isEnded ? GlassTone.neutral : GlassTone.primary,
-                          shape: GlassShape.circle,
-                          child: Center(
-                            child: isMatched
-                                ? const MeetifyyIcon(MeetifyyIcons.messageCircle, size: 24, color: Color(0xFFFFFFFF))
-                                : MatchMark(size: 24, color: isEnded ? colors.textMuted : const Color(0xFFFFFFFF)),
+                  FloatingGlassButton(
+                    tone: isEnded ? GlassTone.neutral : GlassTone.primary,
+                    opacity: isInitializing ? 0.65 : 1,
+                    child: isMatched
+                        ? const MeetifyyIcon(
+                            MeetifyyIcons.messageCircle,
+                            size: FloatingGlassButton.iconSize,
+                            color: Color(0xFFFFFFFF),
+                          )
+                        : MatchMark(
+                            size: FloatingGlassButton.iconSize,
+                            color: isEnded ? colors.textMuted : const Color(0xFFFFFFFF),
                           ),
-                        ),
-                      ),
-                    ),
                   ),
                   if (isMatched && im.unreadCount > 0)
                     Positioned(

@@ -25,15 +25,19 @@ const int conversationListPageSize = 50;
 /// Maximum pinned conversations allowed (`DMContextMenu.jsx`).
 const int maxPinnedConversations = 3;
 
+/// How many of [list] are in the inbox. Message requests come on top of a page.
+int inboxCount(List<ConversationSummary> list) => list.where((c) => !c.isRequest).length;
+
 /// Computes unread totals for loaded conversations (`useUnreadCounts.js` `sumUnread`),
-/// ignoring muted chats and groups the viewer is no longer a member of.
+/// ignoring muted chats, message requests not accepted yet, and groups the
+/// viewer is no longer a member of.
 ({int dm, int group, int total}) sumLoadedUnread(
   List<ConversationSummary> conversations,
 ) {
   var dm = 0;
   var group = 0;
   for (final c in conversations) {
-    if (c.muted) continue;
+    if (c.muted || c.isRequest) continue;
     if (!c.isMember ||
         c.myMembershipStatus == 'KICKED' ||
         c.myMembershipStatus == 'LEFT') {
@@ -169,7 +173,7 @@ final unreadMessagesCountProvider = Provider<int>((ref) {
       (s) => (items: s.items, unreadSummary: s.unreadSummary),
     ),
   );
-  final partial = summarySlice.items.length >= conversationListPageSize;
+  final partial = inboxCount(summarySlice.items) >= conversationListPageSize;
   return combineUnreadTotals(
     summarySlice.items,
     partial ? summarySlice.unreadSummary : null,
@@ -369,7 +373,7 @@ class ConversationsController extends Notifier<ConversationsState> {
     try {
       await ref.read(appIdleProvider.future);
       if (_disposed || !ref.mounted) return;
-      if (state.items.length >= conversationListPageSize ||
+      if (inboxCount(state.items) >= conversationListPageSize ||
           state.items.isEmpty) {
         await refreshUnreadSummary();
       }
@@ -437,12 +441,12 @@ class ConversationsController extends Notifier<ConversationsState> {
         items: sorted,
         loading: false,
         refreshing: false,
-        hasMore: fetched.length >= conversationListPageSize,
+        hasMore: inboxCount(fetched) >= conversationListPageSize,
         hydratedFromCache: false,
       );
       unawaited(_localStore.saveConversations(userId, sorted));
       _joinAllRooms(sorted);
-      if (sorted.length >= conversationListPageSize) {
+      if (inboxCount(sorted) >= conversationListPageSize) {
         unawaited(refreshUnreadSummary());
       }
     } on ApiFailure catch (err) {
@@ -473,7 +477,7 @@ class ConversationsController extends Notifier<ConversationsState> {
     try {
       final fetched = await _api.messages.getConversations(
         limit: conversationListPageSize,
-        offset: state.items.length,
+        offset: inboxCount(state.items),
       );
       if (_disposed || !ref.mounted || _viewerId != userId) return;
       final merged = <ConversationSummary>[...state.items];
@@ -830,11 +834,13 @@ class ConversationsController extends Notifier<ConversationsState> {
     final idx = _findIndexByAnyId(ids);
     final hasMuted = raw['muted'] is bool;
     final hasPinned = raw['pinned'] is bool;
-    if (!hasMuted && !hasPinned) return;
+    final hasRequest = raw['isRequest'] is bool;
+    if (!hasMuted && !hasPinned && !hasRequest) return;
     if (idx >= 0) {
       final current = state.items[idx];
       final list = List<ConversationSummary>.of(state.items);
       list[idx] = current.copyWith(
+        isRequest: hasRequest ? raw['isRequest']! as bool : current.isRequest,
         muted: hasMuted ? raw['muted']! as bool : current.muted,
         pinned: hasPinned ? raw['pinned']! as bool : current.pinned,
         pinnedAt: hasPinned ? JsonReader.stringOrNull(raw, 'pinnedAt') : current.pinnedAt,
@@ -1272,6 +1278,34 @@ class ConversationsController extends Notifier<ConversationsState> {
               err.message.isNotEmpty ? err.message : 'Could not clear chat',
             );
       }
+      return false;
+    }
+  }
+
+  /// Moves a message request to the inbox, at once on screen.
+  Future<bool> acceptRequest(String conversationId) async {
+    if (ref.read(offlineGuardProvider).refuseOffline()) return false;
+    void write({required bool isRequest}) {
+      final idx = _findIndexByAnyId([conversationId]);
+      if (idx < 0) return;
+      final list = List<ConversationSummary>.of(state.items);
+      list[idx] = list[idx].copyWith(isRequest: isRequest);
+      state = state.copyWith(items: list);
+    }
+
+    write(isRequest: false);
+    try {
+      await _api.messages.acceptRequest(conversationId);
+      return true;
+    } on ApiFailure catch (err) {
+      if (_disposed || !ref.mounted) return false;
+      write(isRequest: true);
+      // A 403 says why, in words meant to be shown.
+      ref.read(toastsProvider).error(
+            err is HttpFailure && err.status == 403 && err.message.isNotEmpty
+                ? err.message
+                : "Couldn't accept request",
+          );
       return false;
     }
   }

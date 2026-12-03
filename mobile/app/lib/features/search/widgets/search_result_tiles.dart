@@ -318,7 +318,7 @@ String _formatActivityRange(SearchActivityResult a) {
   final ed = fmtDate(endD);
   final et = fmtTime(endD);
   if (sd == ed) return '$sd • $st – $et';
-  return '$sd • $st → $ed • $et';
+  return '$sd • $st - $ed • $et';
 }
 
 /// Activity result card matching `CrewCard.jsx` inside `.resultItem`.

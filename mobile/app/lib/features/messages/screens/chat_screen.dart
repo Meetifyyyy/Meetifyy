@@ -17,6 +17,7 @@ import '../../../core/session/session_controller.dart';
 import '../../../core/session/verification_state.dart';
 import '../../../shared/media/viewer/media_viewer_sheet.dart';
 import '../application/chat_controller.dart';
+import '../application/conversations_controller.dart';
 import '../application/group_details_controller.dart';
 import '../application/typing_controller.dart';
 import '../application/voice_note_controller.dart';
@@ -618,6 +619,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     isBlockedByMe: conv?.isBlockedByMe ?? false,
                     blockedUserId: conv?.targetUser?.id,
                     blockedUserName: conv?.displayTitle,
+                    // A block or a deleted account says so instead, as in any
+                    // other chat.
+                    request: conv != null &&
+                            conv.isWaitingRequest &&
+                            !conv.targetUserUnavailable
+                        ? (
+                            onAccept: () => unawaited(
+                              ref.read(conversationsProvider.notifier).acceptRequest(conv.canonicalId),
+                            ),
+                            onDelete: () {
+                              final list = ref.read(conversationsProvider.notifier);
+                              _popSubView();
+                              unawaited(list.deleteConversation(conv.canonicalId));
+                            },
+                          )
+                        : null,
                     viewerId: viewerId,
                     groupMembers: groupMembers,
                   ),
@@ -877,6 +894,7 @@ class _ChatInputSlot extends ConsumerWidget {
     required this.isBlockedByMe,
     required this.blockedUserId,
     required this.blockedUserName,
+    required this.request,
     required this.viewerId,
     required this.groupMembers,
   });
@@ -890,6 +908,7 @@ class _ChatInputSlot extends ConsumerWidget {
   final bool isBlockedByMe;
   final String? blockedUserId;
   final String? blockedUserName;
+  final ({VoidCallback onAccept, VoidCallback onDelete})? request;
   final String? viewerId;
   final List<GroupMemberDetail> groupMembers;
 
@@ -909,6 +928,8 @@ class _ChatInputSlot extends ConsumerWidget {
       isBlockedByMe: isBlockedByMe,
       blockedUserId: blockedUserId,
       blockedUserName: blockedUserName,
+      onAcceptRequest: request?.onAccept,
+      onDeleteRequest: request?.onDelete,
       replyingTo: replyingTo,
       viewerId: viewerId,
       groupMembers: groupMembers,

@@ -10,8 +10,8 @@ import '../glass/glass_surface.dart';
 /// The three looks of `.action-btn` (global.css), each drawn on the app's
 /// glass (GlassPill.module.css) at the owner's request (D-070).
 enum ActionButtonTone {
-  /// `--primary`: the brand glass (blue to violet), white label, a soft
-  /// coloured glow.
+  /// `--primary`: the brand glass (blue to violet), white label, no
+  /// shadow under it.
   primary,
 
   /// `--secondary`: the neutral glass (white; the raised surface in dark).
@@ -86,8 +86,8 @@ class ActionButton extends StatelessWidget {
       duration: const Duration(milliseconds: 100),
       child: GlassSurface(
         tone: glass,
-        // Disabled: no shadow, as `.action-btn:disabled`.
-        drop: enabled ? null : const <BoxShadow>[],
+        // No shadow under a coloured button, or under a disabled one.
+        drop: enabled && tone == ActionButtonTone.secondary ? null : const <BoxShadow>[],
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: minHeight),
           child: Padding(

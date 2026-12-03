@@ -2,6 +2,14 @@ import 'package:meta/meta.dart';
 
 import '../transport/json_reader.dart';
 
+/// "Who can contact me": the settings, in the order they are shown, each
+/// `everyone`, `following` (people this user follows) or `nobody`.
+const List<String> contactSettingKeys = [
+  'whoCanAddToGroups',
+  'whoCanInviteToActivities',
+  'whoCanMention',
+];
+
 /// User privacy, presence and notification preferences
 /// (`GET` / `PATCH /api/users/me/settings`).
 @immutable
@@ -17,6 +25,7 @@ class UserSettings {
     this.whoCanSeeOnline = 'everyone',
     this.whoCanSeeLastSeen = 'everyone',
     this.readReceipts = true,
+    this.contactChoices = const <String, String>{},
   });
 
   factory UserSettings.fromJson(Object? data) {
@@ -32,6 +41,10 @@ class UserSettings {
       whoCanSeeOnline: JsonReader.stringOrNull(map, 'whoCanSeeOnline') ?? 'everyone',
       whoCanSeeLastSeen: JsonReader.stringOrNull(map, 'whoCanSeeLastSeen') ?? 'everyone',
       readReceipts: JsonReader.boolOr(map, 'readReceipts', true),
+      contactChoices: {
+        for (final key in contactSettingKeys)
+          key: ?JsonReader.stringOrNull(map, key),
+      },
     );
   }
 
@@ -46,6 +59,11 @@ class UserSettings {
   final String whoCanSeeLastSeen;
   final bool readReceipts;
 
+  /// By [contactSettingKeys]. Empty from a server that does not have them.
+  final Map<String, String> contactChoices;
+
+  String contactChoice(String key) => contactChoices[key] ?? 'everyone';
+
   Map<String, Object?> toJson() => {
         if (id.isNotEmpty) 'id': id,
         if (userId.isNotEmpty) 'userId': userId,
@@ -57,6 +75,7 @@ class UserSettings {
         'whoCanSeeOnline': whoCanSeeOnline,
         'whoCanSeeLastSeen': whoCanSeeLastSeen,
         'readReceipts': readReceipts,
+        ...contactChoices,
       };
 
   UserSettings copyWith({
@@ -68,6 +87,7 @@ class UserSettings {
     String? whoCanSeeOnline,
     String? whoCanSeeLastSeen,
     bool? readReceipts,
+    Map<String, String>? contactChoices,
   }) =>
       UserSettings(
         id: id,
@@ -80,6 +100,9 @@ class UserSettings {
         whoCanSeeOnline: whoCanSeeOnline ?? this.whoCanSeeOnline,
         whoCanSeeLastSeen: whoCanSeeLastSeen ?? this.whoCanSeeLastSeen,
         readReceipts: readReceipts ?? this.readReceipts,
+        contactChoices: contactChoices == null
+            ? this.contactChoices
+            : {...this.contactChoices, ...contactChoices},
       );
 
   bool? flagByKey(String key) => switch (key) {
@@ -110,7 +133,8 @@ class UserSettings {
       other.showLastSeen == showLastSeen &&
       other.whoCanSeeOnline == whoCanSeeOnline &&
       other.whoCanSeeLastSeen == whoCanSeeLastSeen &&
-      other.readReceipts == readReceipts;
+      other.readReceipts == readReceipts &&
+      contactSettingKeys.every((k) => other.contactChoice(k) == contactChoice(k));
 
   @override
   int get hashCode => Object.hash(
@@ -122,6 +146,7 @@ class UserSettings {
         whoCanSeeOnline,
         whoCanSeeLastSeen,
         readReceipts,
+        Object.hashAll(contactSettingKeys.map(contactChoice)),
       );
 }
 

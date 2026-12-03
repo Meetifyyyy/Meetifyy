@@ -355,6 +355,10 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
         : visibleUsers.where((u) => u.contactable).take(_recentLimit).toList();
     const maxPicks = maxGroupMembers - 1;
     final atLimit = _selected.length >= maxPicks;
+    // Someone who can be messaged but not added to a group.
+    final notForGroup = _selected.length > 1
+        ? _selected.where((u) => !u.accepts('group')).firstOrNull
+        : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -527,11 +531,13 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (atLimit)
+                        if (atLimit || notForGroup != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Text(
-                              'A group can have up to $maxGroupMembers members, you included.',
+                              notForGroup != null
+                                  ? '${notForGroup.shownName} can’t be added to groups.'
+                                  : 'A group can have up to $maxGroupMembers members, you included.',
                               textAlign: TextAlign.center,
                               style: MeetifyyFonts.interStyle(
                                 size: 13,
@@ -546,7 +552,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
                             label: _selected.length == 1
                                 ? 'Chat with ${_firstName(_selected.first)}'
                                 : 'Create group · ${_selected.length}',
-                            onPressed: () => unawaited(_handlePrimary()),
+                            onPressed: notForGroup != null ? null : () => unawaited(_handlePrimary()),
                           ),
                         ),
                       ],

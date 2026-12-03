@@ -7,16 +7,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../../../shared/widgets/floating_glass_button.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../application/conversations_controller.dart';
 import '../domain/conversation_url.dart';
 import '../sheets/new_message_sheet.dart';
 import '../widgets/conversation_tile.dart';
+import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 
 /// Primary `/messages` inbox tab (`MessagesRoute.jsx` + `ConversationList.module.css`).
 class ConversationsScreen extends ConsumerStatefulWidget {
-  const ConversationsScreen({super.key});
+  const ConversationsScreen({super.key, this.requests = false});
+
+  /// The Requests page: strangers' chats waiting to be accepted.
+  final bool requests;
 
   @override
   ConsumerState<ConversationsScreen> createState() =>
@@ -40,7 +45,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
   }
 
   void _handleScroll() {
-    if (!_scroll.hasClients) return;
+    if (widget.requests || !_scroll.hasClients) return;
     final pos = _scroll.position;
     if (pos.maxScrollExtent > 0 && pos.pixels >= pos.maxScrollExtent - 320) {
       unawaited(ref.read(conversationsProvider.notifier).loadMore());
@@ -99,7 +104,11 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
     super.dispose();
   }
 
-  List<ConversationSummary> _filtered(List<ConversationSummary> items) {
+  bool _belongsHere(ConversationSummary c) =>
+      widget.requests ? c.isWaitingRequest : !c.isRequest;
+
+  List<ConversationSummary> _filtered(List<ConversationSummary> all) {
+    final items = all.where(_belongsHere).toList(growable: false);
     final q = _search.text.trim().toLowerCase();
     if (q.isEmpty) return items;
     final localMatches = [
@@ -113,7 +122,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
     final seen = <String>{for (final c in localMatches) c.canonicalId};
     final merged = List<ConversationSummary>.of(localMatches);
     for (final c in remote) {
-      if (seen.add(c.canonicalId)) {
+      if (_belongsHere(c) && seen.add(c.canonicalId)) {
         merged.add(c);
       }
     }
@@ -147,6 +156,10 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
     );
     final notifier = ref.read(conversationsProvider.notifier);
     final items = _filtered(state.items);
+    final newRequests = state.items
+        .where((c) => c.isWaitingRequest && c.unreadCount > 0)
+        .length;
+    final searching = _search.text.trim().isNotEmpty;
     final indexById = <String, int>{
       for (var i = 0; i < items.length; i++) items[i].canonicalId: i,
     };
@@ -183,16 +196,43 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                     ),
                     child: SizedBox(
                       height: 44,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Messages',
-                          style: MeetifyyFonts.changaOneStyle(
-                            size: 32,
-                            height: 1.05,
-                            color: colors.textMain,
+                      child: Row(
+                        children: [
+                          if (widget.requests)
+                            TouchTarget(
+                              child: Pressable(
+                                onTap: () =>
+                                    unawaited(Navigator.maybePop(context)),
+                                semanticLabel: 'Back to messages',
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 10),
+                                  child: SizedBox.square(
+                                    dimension: 36,
+                                    child: GlassSurface(
+                                      shape: GlassShape.circle,
+                                      child: Center(
+                                        child: MeetifyyIcon(
+                                          MeetifyyIcons.chevronLeft,
+                                          size: 20,
+                                          color: colors.textMain,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Flexible(
+                            child: Text(
+                              widget.requests ? 'Requests' : 'Messages',
+                              style: MeetifyyFonts.changaOneStyle(
+                                size: 32,
+                                height: 1.05,
+                                color: colors.textMain,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -284,6 +324,23 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                       controller: _scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
+                        if (!widget.requests &&
+                            !searching &&
+                            !(state.loading && state.items.isEmpty))
+                          SliverToBoxAdapter(
+                            child: _RequestsRow(
+                              newCount: newRequests,
+                              onTap: () {
+                                _unfocusSearch();
+                                unawaited(
+                                  context.openPage<void>(
+                                    Routes.messageRequests,
+                                    effect: PageEffect.slide,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                         if (state.loading && state.items.isEmpty)
                           SliverPadding(
                             padding: EdgeInsets.only(bottom: bottomClearance),
@@ -312,14 +369,20 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
                               padding: EdgeInsets.only(bottom: bottomClearance),
                               child: Center(
                                 child: EmptyState(
-                                  icon: MeetifyyIcons.messageCircle,
-                                  title: _search.text.trim().isNotEmpty
+                                  icon: widget.requests
+                                      ? MeetifyyIcons.inbox
+                                      : MeetifyyIcons.messageCircle,
+                                  title: searching
                                       ? 'No matching chats'
+                                      : widget.requests
+                                      ? 'No requests'
                                       : 'No conversations yet',
-                                  message: _search.text.trim().isNotEmpty
+                                  message: searching
                                       ? 'Try searching with a different name or username.'
+                                      : widget.requests
+                                      ? 'Messages from people you don’t follow wait here until you accept them.'
                                       : 'Start a chat with classmates or create a group.',
-                                  action: _search.text.trim().isEmpty
+                                  action: !searching && !widget.requests
                                       ? ActionButton(
                                           label: 'Start a conversation',
                                           icon: MeetifyyIcons.messageSquarePlus,
@@ -381,34 +444,83 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
               ),
             ),
           ),
-          Positioned(
-            right: 16 + padding.right,
-            bottom: padding.bottom + 16,
+          if (!widget.requests) Positioned(
+            right: FloatingGlassButton.right + padding.right,
+            bottom: padding.bottom + FloatingGlassButton.bottom,
             child: Pressable(
               onTap: () {
                 _unfocusSearch();
                 unawaited(showNewMessageSheet(context));
               },
               semanticLabel: 'New message',
-              pressedScale: 0.94,
-              child: const SizedBox.square(
-                dimension: 52,
-                child: GlassSurface(
-                  tone: GlassTone.primary,
-                  shape: GlassShape.circle,
-                  child: Center(
-                    child: MeetifyyIcon(
-                      MeetifyyIcons.plus,
-                      size: 26,
-                      strokeWidth: 2.4,
-                      color: Color(0xFFFFFFFF),
-                    ),
-                  ),
+              pressedScale: 0.92,
+              child: const FloatingGlassButton(
+                child: MeetifyyIcon(
+                  MeetifyyIcons.plus,
+                  size: FloatingGlassButton.iconSize,
+                  strokeWidth: 2.4,
+                  color: Color(0xFFFFFFFF),
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The way into Requests, above the inbox.
+class _RequestsRow extends StatelessWidget {
+  const _RequestsRow({required this.newCount, required this.onTap});
+
+  final int newCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: newCount > 0 ? 'Requests, $newCount new' : 'Requests',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            MeetifyyIcon(MeetifyyIcons.inbox, size: 20, color: colors.textMuted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Requests',
+                style: MeetifyyFonts.interStyle(
+                  size: 14.5,
+                  weight: FontWeight.w600,
+                  color: colors.textMain,
+                ),
+              ),
+            ),
+            if (newCount > 0)
+              Container(
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '$newCount',
+                  style: MeetifyyFonts.interStyle(
+                    size: 11,
+                    weight: FontWeight.w700,
+                    color: const Color(0xFFFFFFFF),
+                  ),
+                ),
+              ),
+            const SizedBox(width: 6),
+            MeetifyyIcon(MeetifyyIcons.chevronRight, size: 16, color: colors.textLight),
+          ],
+        ),
       ),
     );
   }

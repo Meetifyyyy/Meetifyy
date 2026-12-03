@@ -252,7 +252,7 @@ class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
     final recipients = [
       for (final u in _people)
         // Only a search shows someone who cannot be invited yet.
-        if (u.id != me && !existing.contains(u.id) && (u.contactable || _term.isNotEmpty)) u,
+        if (u.id != me && !existing.contains(u.id) && (u.accepts('group') || _term.isNotEmpty)) u,
     ];
     final busy = _phase == _Phase.sending;
     final pending = _selected.where((id) => _delivery[id] != _Delivery.sent && _delivery[id] != _Delivery.member).length;
@@ -274,9 +274,9 @@ class _InviteSheetBodyState extends ConsumerState<_InviteSheetBody> {
             _Delivery.sent => 'Invited',
             _Delivery.member => 'In group',
             _Delivery.failed => 'Not sent',
-            _ => u.contactable ? null : sharePickerNotVerified,
+            _ => sharePickerClosedLabel(u, 'group'),
           },
-          disabled: !u.contactable,
+          disabled: !u.accepts('group'),
           stateFailed: _delivery[u.id] == _Delivery.failed,
         ),
     ];

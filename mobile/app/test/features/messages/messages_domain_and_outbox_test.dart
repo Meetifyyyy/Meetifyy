@@ -214,6 +214,10 @@ void main() {
       final ackRejected = classifySendFailure({'code': 'REJECTED', 'errorCode': 'RECIPIENT_UNAVAILABLE'});
       expect(ackRejected.rejected, isTrue);
       expect(ackRejected.reason, SendFailureReason.unavailable);
+
+      final closed = classifySendFailure({'code': 'REJECTED', 'errorCode': 'CONTACT_NOT_ACCEPTED'});
+      expect(closed.reason, SendFailureReason.notAccepting);
+      expect(closed.retryable, isFalse);
     });
 
     test('membership timestamp ordering prevents stale overwrites', () {

@@ -6,6 +6,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/network/api_provider.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../shared/share/share_picker.dart' show sharePickerClosedLabel;
 
 @immutable
 class InvitablePerson {
@@ -14,7 +15,7 @@ class InvitablePerson {
     required this.username,
     required this.displayName,
     this.avatar,
-    this.contactable = true,
+    this.closedLabel,
   });
 
   final String id;
@@ -22,8 +23,8 @@ class InvitablePerson {
   final String displayName;
   final String? avatar;
 
-  /// False for someone who has not verified their account.
-  final bool contactable;
+  /// Why this person cannot be invited; null for everyone who can.
+  final String? closedLabel;
 
   String get shownName => displayName.isNotEmpty ? displayName : username;
 }
@@ -115,13 +116,13 @@ class InvitablePeopleController extends Notifier<InvitablePeopleState> {
       final list = <InvitablePerson>[
         for (final u in connections)
           // Only a search shows someone who cannot be invited yet.
-          if (u.id != me.id && (u.contactable || query.trim().isNotEmpty))
+          if (u.id != me.id && (u.accepts('activity') || query.trim().isNotEmpty))
             InvitablePerson(
               id: u.id,
               username: u.username,
               displayName: u.shownName,
               avatar: u.avatar,
-              contactable: u.contactable,
+              closedLabel: sharePickerClosedLabel(u, 'activity'),
             ),
       ];
       state = InvitablePeopleState(

@@ -21,6 +21,7 @@ import '../domain/settings_tree.dart';
 import '../panels/academic_panel.dart';
 import '../panels/blocked_contacts_panel.dart';
 import '../panels/change_password_panel.dart';
+import '../panels/contact_panel.dart';
 import '../panels/devices_panel.dart';
 import '../panels/edit_profile_panel.dart';
 import '../panels/email_panel.dart';
@@ -325,6 +326,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
           ),
         'verification' => const VerificationPanel(),
+        'contact' => const ContactPanel(),
         'blocked-contacts' => const BlockedContactsPanel(),
         'security' => ChangePasswordPanel(
             onDirtyChanged: (v) {
@@ -523,6 +525,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       children: [
         SettingsCardGroup(
           children: [
+            SettingsListRow(
+              icon: MeetifyyIcons.messageCircle,
+              label: 'Who can contact me',
+              onTap: () => unawaited(_openTarget('/settings/contact')),
+            ),
+            const SettingsRowDivider(),
             SettingsListRow(
               icon: MeetifyyIcons.ban,
               label: 'Blocked Contacts',

@@ -275,7 +275,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble>
           ),
           if (bottomStatusVisible)
             Padding(
-              padding: const EdgeInsets.only(top: 3, right: 6),
+              padding: msg.isFailed
+                  ? const EdgeInsets.only(top: 5, right: 4, bottom: 3)
+                  : const EdgeInsets.only(top: 3, right: 6),
               child: _MessageStatusLine(
                 message: msg,
                 onRetry: widget.onRetry,
@@ -1480,34 +1482,41 @@ class _MessageStatusLine extends StatelessWidget {
 
     if (message.isFailed) {
       final reason = sendFailureReasonFromKey(message.failReason);
-      final canTapRetry = reason.retryable && !message.isUploadFailed;
-      final row = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MeetifyyIcon(
-            MeetifyyIcons.alertCircle,
-            size: 13,
-            color: colors.danger,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            canTapRetry ? '${reason.label} · Tap to retry' : reason.label,
-            style: MeetifyyFonts.interStyle(
-              size: 11,
-              weight: FontWeight.w600,
+      // A failed upload has its own retry, on the media.
+      final retry = reason.retryable && !message.isUploadFailed ? onRetry : null;
+      return Pressable(
+        onTap: () async {
+          final confirmed = await showConfirmSheet(
+            context: context,
+            centered: true,
+            title: 'Not sent',
+            description: reason.explanation,
+            cancelText: retry == null ? null : 'Cancel',
+            confirmText: retry == null ? 'OK' : 'Try again',
+          );
+          if (confirmed) retry?.call();
+        },
+        semanticLabel: 'Not sent. Why?',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MeetifyyIcon(
+              MeetifyyIcons.alertCircle,
+              size: 13,
               color: colors.danger,
             ),
-          ),
-        ],
+            const SizedBox(width: 4),
+            Text(
+              'Not sent',
+              style: MeetifyyFonts.interStyle(
+                size: 11,
+                weight: FontWeight.w600,
+                color: colors.danger,
+              ),
+            ),
+          ],
+        ),
       );
-      if (canTapRetry && onRetry != null) {
-        return Pressable(
-          onTap: onRetry,
-          semanticLabel: 'Retry failed message',
-          child: row,
-        );
-      }
-      return row;
     }
 
     final statusKey = (message.isSending || message.queued)

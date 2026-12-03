@@ -379,6 +379,7 @@ class ConversationSummary {
     this.pinned = false,
     this.pinnedAt,
     this.muted = false,
+    this.isRequest = false,
     this.blocked = false,
     this.isBlockedByMe = false,
     this.isBlockedByThem = false,
@@ -466,6 +467,7 @@ class ConversationSummary {
       pinned: JsonReader.boolOr(map, 'pinned', false),
       pinnedAt: _nonEmptyString(map, 'pinnedAt'),
       muted: JsonReader.boolOr(map, 'muted', false),
+      isRequest: JsonReader.boolOr(map, 'isRequest', false),
       blocked: JsonReader.boolOr(map, 'blocked', false),
       isBlockedByMe: JsonReader.boolOr(map, 'isBlockedByMe', false),
       isBlockedByThem: JsonReader.boolOr(map, 'isBlockedByThem', false),
@@ -539,6 +541,13 @@ class ConversationSummary {
   final bool pinned;
   final String? pinnedAt;
   final bool muted;
+
+  /// A stranger started this chat and the viewer has not accepted it yet.
+  final bool isRequest;
+
+  /// Whether it is in the Requests list: one whose sender is blocked is not.
+  bool get isWaitingRequest =>
+      isRequest && !blocked && !isBlockedByMe && !isBlockedByThem;
   final bool blocked;
   final bool isBlockedByMe;
   final bool isBlockedByThem;
@@ -607,6 +616,7 @@ class ConversationSummary {
     String? pinnedAt,
     bool clearPinnedAt = false,
     bool? muted,
+    bool? isRequest,
     bool? blocked,
     bool? isBlockedByMe,
     bool? isBlockedByThem,
@@ -650,6 +660,7 @@ class ConversationSummary {
         pinned: pinned ?? this.pinned,
         pinnedAt: clearPinnedAt ? null : (pinnedAt ?? this.pinnedAt),
         muted: muted ?? this.muted,
+        isRequest: isRequest ?? this.isRequest,
         blocked: blocked ?? this.blocked,
         isBlockedByMe: isBlockedByMe ?? this.isBlockedByMe,
         isBlockedByThem: isBlockedByThem ?? this.isBlockedByThem,
@@ -696,6 +707,7 @@ class ConversationSummary {
         'pinned': pinned,
         if (pinnedAt != null) 'pinnedAt': pinnedAt,
         'muted': muted,
+        'isRequest': isRequest,
         'blocked': blocked,
         'isBlockedByMe': isBlockedByMe,
         'isBlockedByThem': isBlockedByThem,
@@ -736,6 +748,7 @@ class ConversationSummary {
       other.pinned == pinned &&
       other.pinnedAt == pinnedAt &&
       other.muted == muted &&
+      other.isRequest == isRequest &&
       other.blocked == blocked &&
       other.isBlockedByMe == isBlockedByMe &&
       other.isBlockedByThem == isBlockedByThem &&
@@ -759,6 +772,7 @@ class ConversationSummary {
         memberCount,
         pinned,
         muted,
+        isRequest,
         blocked,
         unreadCount,
         lastMessage,
@@ -2134,6 +2148,7 @@ class ConnectionUser {
     this.collegeName,
     this.avatar,
     this.contactable = true,
+    this.closedTo = const <String>{},
   });
 
   factory ConnectionUser.fromJson(Object? value) {
@@ -2153,6 +2168,10 @@ class ConnectionUser {
           _nonEmptyString(college ?? const {}, 'name'),
       avatar: _nonEmptyString(map, 'avatar') ?? _nonEmptyString(map, 'avatarUrl'),
       contactable: JsonReader.boolOr(map, 'contactable', true),
+      closedTo: {
+        for (final action in JsonReader.listOrEmpty(map['closedTo']))
+          if (action is String) action,
+      },
     );
   }
 
@@ -2163,7 +2182,14 @@ class ConnectionUser {
   final String? collegeId;
   final String? collegeName;
   final String? avatar;
+  /// False for someone who has not verified their account.
   final bool contactable;
+
+  /// What this person does not accept from the viewer: `group`, `activity`.
+  final Set<String> closedTo;
+
+  /// Whether they can be picked for [action].
+  bool accepts(String action) => contactable && !closedTo.contains(action);
 
   String get shownName => displayName.isNotEmpty ? displayName : username;
 

@@ -37,9 +37,18 @@ class MessagesApi {
         query: {
           'limit': '$limit',
           'offset': '$offset',
-          if (eligibleOnly) 'eligibleOnly': 'true',
+          // Message requests come with the first page, flagged `isRequest`, and
+          // take no room from the inbox's own page.
+          if (eligibleOnly) 'eligibleOnly': 'true' else 'requests': 'separate',
           if (search.trim().isNotEmpty) 'search': search.trim(),
         },
+      );
+
+  /// `POST /api/messages/:conversationId/accept`: moves a message request to
+  /// the inbox.
+  Future<void> acceptRequest(String conversationId) => _client.post(
+        '/api/messages/${_seg(conversationId)}/accept',
+        ApiClient.ignoreBody,
       );
 
   /// `GET /api/messages/unread-summary`.

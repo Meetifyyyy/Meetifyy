@@ -247,6 +247,17 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
           ),
         ),
       ),
+      // Before `/messages/:first`, which would otherwise take the path.
+      GoRoute(
+        path: Routes.messageRequests,
+        pageBuilder: (context, state) => MeetifyyPage.of(
+          state,
+          PageChrome(
+            location: state.uri.path,
+            child: const ConversationsScreen(requests: true),
+          ),
+        ),
+      ),
       GoRoute(
         path: '/messages/:first',
         pageBuilder: (context, state) => MeetifyyPage.of(
