@@ -922,23 +922,27 @@ class _MessageListSkeleton extends StatelessWidget {
         14,
         bottomClearance + 16,
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < _rows.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            Align(
-              alignment:
-                  _rows[i].isMe ? Alignment.centerRight : Alignment.centerLeft,
-              child: Skeleton(
-                width: _rows[i].width,
-                height: i.isEven ? 38 : 48,
-                radius: 20,
+      // Rows that do not fit above an open keyboard run off the top.
+      child: SingleChildScrollView(
+        reverse: true,
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < _rows.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              Align(
+                alignment:
+                    _rows[i].isMe ? Alignment.centerRight : Alignment.centerLeft,
+                child: Skeleton(
+                  width: _rows[i].width,
+                  height: i.isEven ? 38 : 48,
+                  radius: 20,
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

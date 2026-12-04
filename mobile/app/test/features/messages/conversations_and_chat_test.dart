@@ -1474,6 +1474,9 @@ void main() {
 
     // Pick 1 person -> "Chat with Alice". The chat list stays built under the
     // sheet's shade (no frozen backdrop since 2026-11-25): the sheet's is last.
+    // The chat opens with the keyboard still up from the search.
+    usePhone(tester, top: 30, bottom: 48, keyboard: 330);
+    await tester.pump();
     await tester.tap(find.text('Alice Verma').last);
     await tester.pumpAndSettle();
     expect(find.text('Chat with Alice'), findsOneWidget);
