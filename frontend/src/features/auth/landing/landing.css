@@ -11,7 +11,7 @@
   font-family: 'Bricolage Grotesque';
   font-style: normal;
   font-weight: 400 800;
-  font-stretch: 75% 100%;
+  font-stretch: 86% 100%;
   font-display: swap;
   src: url(/fonts/bricolage-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -128,10 +128,15 @@
    The app paints a blue radial gradient on <html> and <body>, and <html>'s
    colour is what shows in the window's scrollbar gutter. On the landing page
    both take the page's own cream instead, so no blue shows behind or beside
-   it. Only the landing page sets this class; the info pages keep theirs. */
+   it. The legal, About and Help pages take plain white the same way. */
 html.landing-poster-surface[data-theme],
 html.landing-poster-surface body {
   background: var(--lp-cream) !important;
+}
+
+html.doc-surface[data-theme],
+html.doc-surface body {
+  background: #ffffff !important;
 }
 
 /* --- Thin Scrollbar --- */

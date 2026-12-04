@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { IS_MOBILE_BUILD } from '@config';
+import { hasStaticPage, replaceStaticPage } from '@shared/lib/staticPage';
 import { useSmartBack } from '@shared/hooks/useSmartBack';
 import LandingNavbar from '../../auth/landing/components/LandingNavbar';
 import LandingFooter from '../../auth/landing/components/LandingFooter';
@@ -50,12 +51,14 @@ export default function StaticDocLayout({
    * for blocking a frame.
    */
   useLayoutEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (!hasStaticPage()) window.scrollTo({ top: 0, behavior: 'instant' });
 
     const htmlEl = document.documentElement;
     const bodyEl = document.body;
     const rootEl = document.getElementById('root');
 
+    // Plain white behind the page, not the app's blue gradient.
+    htmlEl.classList.add('doc-surface');
     htmlEl.style.overflow = 'auto';
     bodyEl.style.height = 'auto';
     bodyEl.style.overflow = 'visible';
@@ -63,8 +66,10 @@ export default function StaticDocLayout({
       rootEl.style.height = 'auto';
       rootEl.style.overflow = 'visible';
     }
+    replaceStaticPage();
 
     return () => {
+      htmlEl.classList.remove('doc-surface');
       // Cleared, not restored: a value captured while a scroll lock or another
       // page's override was applied would be written back and leave the app
       // unable to scroll until a reload.

@@ -1,24 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import StaticDocLayout from './StaticDocLayout';
 import { useForceLightTheme } from '@shared/hooks/useForceLightTheme';
 import styles from './StaticDocLayout.module.css';
 import { LEGAL_DOCUMENTS } from './legalDocuments';
+import { documentCache, fetchLegalDocument, historyCache } from './legalData';
 import { legalApi } from '@shared/api/apiClient';
 import {
   hardenExternalLinks,
   makeInternalLinkHandler,
   wrapTablesForScroll,
 } from '@shared/utils/legalHtmlLinks';
-
-/**
- * Last API answers, kept for the life of the tab so a back press onto a legal
- * page paints the finished document on its first frame. `load()` still
- * refreshes on every mount.
- */
-const documentCache = new Map();
-const historyCache = new Map();
 
 /**
  * A date for display. A bare "2026-08-27" (the static fallback) is read as a
@@ -50,6 +43,27 @@ function staticDocument(documentType) {
   return doc ? { ...doc, source: 'static' } : null;
 }
 
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
+
+/**
+ * The document's section headings, read from its HTML so the "On this page"
+ * list is there in the first frame and can never disagree with the text.
+ */
+function sectionsOf(html) {
+  const seen = new Set();
+  return [...(html ?? '').matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((match, index) => {
+    const text = match[1]
+      .replace(/<[^>]+>/g, '')
+      .replace(/&(#39|[a-z]+);/g, (whole, name) => ENTITIES[name] ?? whole)
+      .trim();
+    const base = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `section-${index + 1}`;
+    let id = base;
+    for (let n = 2; seen.has(id); n += 1) id = `${base}-${n}`;
+    seen.add(id);
+    return { id, text };
+  });
+}
+
 /**
  * A public legal page.
  *
@@ -79,7 +93,6 @@ export default function LegalDocumentPage({
   );
   const [history, setHistory] = useState(() => historyCache.get(documentType) ?? []);
   const [older, setOlder] = useState({ state: 'idle', doc: null });
-  const loadIdRef = useRef(0);
   const contentRef = useRef(null);
   const navigate = useNavigate();
 
@@ -88,30 +101,27 @@ export default function LegalDocumentPage({
     [navigate],
   );
 
-  const load = useCallback(async () => {
-    const id = ++loadIdRef.current;
-    const [current, versions] = await Promise.allSettled([
-      legalApi.getDocument(documentType),
-      legalApi.listVersions(documentType),
-    ]);
-    if (id !== loadIdRef.current) return;
-    if (current.status === 'fulfilled' && current.value?.content) {
-      const next = { ...current.value, source: 'api' };
-      documentCache.set(documentType, next);
-      setDoc(next);
-    }
-    // On failure the bundled copy (or the last good answer) stays on screen.
-    if (versions.status === 'fulfilled' && Array.isArray(versions.value)) {
-      historyCache.set(documentType, versions.value);
-      setHistory(versions.value);
-    }
-  }, [documentType]);
-
-  useEffect(() => {
+  // Another document on the same page: its text is there in the same frame.
+  const [shownType, setShownType] = useState(documentType);
+  if (shownType !== documentType) {
+    setShownType(documentType);
     setDoc(documentCache.get(documentType) ?? staticDocument(documentType));
     setHistory(historyCache.get(documentType) ?? []);
-    load();
-  }, [documentType, load]);
+    setOlder({ state: 'idle', doc: null });
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    // On failure the bundled copy (or the last good answer) stays on screen.
+    fetchLegalDocument(documentType).then(() => {
+      if (cancelled) return;
+      if (documentCache.has(documentType)) setDoc(documentCache.get(documentType));
+      if (historyCache.has(documentType)) setHistory(historyCache.get(documentType));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentType]);
 
   // The live version's number, once the server has said what it is. The
   // bundled fallback is not a version anyone published, so it never counts.
@@ -164,32 +174,18 @@ export default function LegalDocumentPage({
 
   const shown = viewingOlder ? older.doc : doc;
 
-  // The document's own section headings, read from the rendered body so the
-  // "On this page" list can never disagree with the text. Each heading gets an
-  // id here because the stored HTML is sanitized and carries none.
-  const [sections, setSections] = useState([]);
+  const sections = useMemo(() => sectionsOf(shown?.content), [shown?.content]);
   const [activeSection, setActiveSection] = useState(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     hardenExternalLinks(contentRef.current);
     wrapTablesForScroll(contentRef.current);
+    // The stored HTML is sanitized and carries no ids.
     const headings = contentRef.current
       ? [...contentRef.current.querySelectorAll('h2')]
       : [];
-    const seen = new Set();
-    const next = headings.map((heading, index) => {
-      const text = heading.textContent.trim();
-      const base =
-        text
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || `section-${index + 1}`;
-      let id = base;
-      for (let n = 2; seen.has(id); n += 1) id = `${base}-${n}`;
-      seen.add(id);
-      heading.id = id;
-      return { id, text };
+    headings.forEach((heading, index) => {
+      if (sections[index]) heading.id = sections[index].id;
     });
-    setSections(next);
     setActiveSection(null);
 
     // A link straight to a section (the Play Console account-deletion URL is
@@ -198,7 +194,7 @@ export default function LegalDocumentPage({
     // once web fonts have loaded: they reflow the text above and would
     // otherwise leave the section a few hundred pixels off.
     const hashId = decodeURIComponent(window.location.hash.slice(1));
-    if (hashId && next.some((section) => section.id === hashId)) {
+    if (hashId && sections.some((section) => section.id === hashId)) {
       const jump = () => document.getElementById(hashId)?.scrollIntoView({ block: 'start' });
       jump();
       document.fonts?.ready.then(() => requestAnimationFrame(jump));
@@ -220,7 +216,7 @@ export default function LegalDocumentPage({
     );
     headings.forEach((heading) => observer.observe(heading));
     return () => observer.disconnect();
-  }, [shown?.content]);
+  }, [shown?.content, sections]);
 
   const goToSection = useCallback((event, id) => {
     const target = document.getElementById(id);

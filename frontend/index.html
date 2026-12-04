@@ -98,6 +98,12 @@
       var lightOnly = ['/terms-and-conditions', '/privacy-policy', '/cookie-policy', '/community-guidelines', '/help-and-support', '/about'];
       var path = window.location.pathname.replace(/\/+$/, '') || '/';
       try {
+        // A signed-out visitor sees the page this document already contains
+        // (scripts/prerender-pages.mjs). Links to a section or an older
+        // version wait for the app.
+        if (!localStorage.getItem('currentUser') && !location.hash && !/[?&](version|request)=/.test(location.search)) {
+          document.documentElement.setAttribute('data-visitor', '');
+        }
         if (lightOnly.indexOf(path) !== -1) throw 0;
         if (path === '/' && !localStorage.getItem('currentUser')) throw 0;
         var chose = localStorage.getItem('theme_preference_set') === 'true';
@@ -544,6 +550,13 @@
       };
 
       if (!shell) return;
+
+      // The page itself is already on screen: nothing to cover.
+      if (document.getElementById('static-page') && document.documentElement.hasAttribute('data-visitor')) {
+        shell.remove();
+        shell = null;
+        return;
+      }
 
       // ── Scroll lock ─────────────────────────────────────────────────────────
       // Prevent all forms of scrolling while the launch shell is on screen.

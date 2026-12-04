@@ -4894,7 +4894,7 @@
   box-shadow: none;
 }
 
-.fieldInner .toggle {
+.fieldInner button:where([aria-label$='password']) {
   color: var(--auth-placeholder);
 }
 

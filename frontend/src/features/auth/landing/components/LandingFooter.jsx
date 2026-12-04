@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { warmInfoPage } from '@features/info/infoRoutes';
 import { useCookieConsent } from '@shared/context/CookieConsentContext';
 import '../landing.css';
 import styles from './LandingFooter.module.css';
@@ -15,14 +16,18 @@ export default function LandingFooter() {
    * discoverable only from the sitemap.
    *
    * `<Link>` renders a real anchor and still navigates client-side, so nothing
-   * about the in-app behaviour changes. The scroll-to-top that `handleNav` used
-   * to do explicitly is kept here rather than dropped, because ScrollRestoration
-   * preserves position by default and these are long documents.
+   * about the in-app behaviour changes. The page they open starts at its top.
    */
   const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
+  // The page is loaded as soon as its link is pointed at, touched or focused.
+  const warm = (event) => {
+    const link = event.target instanceof Element && event.target.closest('a[href^="/"]');
+    if (link) warmInfoPage(link.getAttribute('href'));
+  };
+
   return (
-    <footer id="about" className={styles.footer} role="contentinfo">
+    <footer id="about" className={styles.footer} role="contentinfo" onPointerOver={warm} onTouchStart={warm} onFocus={warm}>
       <div className={styles.inner}>
         <div className={styles.top}>
           <div className={styles.signoffCopy}>
@@ -44,8 +49,8 @@ export default function LandingFooter() {
               {/* h2: the only headings in the contentinfo landmark. */}
               <h2 className={styles.colTitle}>Company</h2>
               <ul className={styles.list}>
-                <li><Link to="/about" onClick={toTop} className={styles.link}>About us</Link></li>
-                <li><Link to="/help-and-support" onClick={toTop} className={styles.link}>Help &amp; support</Link></li>
+                <li><Link to="/about" className={styles.link}>About us</Link></li>
+                <li><Link to="/help-and-support" className={styles.link}>Help &amp; support</Link></li>
                 <li>
                   <a href="https://www.instagram.com/meetifyy.app" target="_blank" rel="noopener noreferrer" className={styles.link}>
                     Instagram
@@ -62,10 +67,10 @@ export default function LandingFooter() {
             <div>
               <h2 className={styles.colTitle}>Legal</h2>
               <ul className={styles.list}>
-                <li><Link to="/privacy-policy" onClick={toTop} className={styles.link}>Privacy policy</Link></li>
-                <li><Link to="/terms-and-conditions" onClick={toTop} className={styles.link}>Terms of service</Link></li>
-                <li><Link to="/community-guidelines" onClick={toTop} className={styles.link}>Community guidelines</Link></li>
-                <li><Link to="/cookie-policy" onClick={toTop} className={styles.link}>Cookie policy</Link></li>
+                <li><Link to="/privacy-policy" className={styles.link}>Privacy policy</Link></li>
+                <li><Link to="/terms-and-conditions" className={styles.link}>Terms of service</Link></li>
+                <li><Link to="/community-guidelines" className={styles.link}>Community guidelines</Link></li>
+                <li><Link to="/cookie-policy" className={styles.link}>Cookie policy</Link></li>
                 <li>
                   <button type="button" onClick={openPreferences} className={styles.link}>
                     Cookie preferences

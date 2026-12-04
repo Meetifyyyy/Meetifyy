@@ -30,6 +30,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { isProductionAppEnv } from '../src/config/deploymentEnv.js';
+import { pagePrerenderer } from './prerender-pages.mjs';
 import {
   PRODUCTION_HOSTS,
   PUBLIC_ROUTES,
@@ -197,7 +198,7 @@ function assertNoPrivateHosts(html, label) {
   }
 }
 
-function main() {
+async function main() {
   const shellPath = resolve(distDir, 'index.html');
   const shell = readFileSync(shellPath, 'utf8');
 
@@ -224,10 +225,12 @@ function main() {
     );
   }
 
+  const withPage = await pagePrerenderer(process.argv[2]);
+
   let written = 0;
   for (const route of PUBLIC_ROUTES) {
     const seo = buildPageSeo({ pathname: route.path, siteUrl, isProduction });
-    const html = withHead(shell, renderHead(seo));
+    const html = withPage(route.path, withHead(shell, renderHead(seo)));
     const outPath = outputPathFor(route.path);
     if (isProduction) assertNoPrivateHosts(html, `${route.path} (${outPath})`);
     mkdirSync(dirname(outPath), { recursive: true });
@@ -260,4 +263,4 @@ function main() {
   );
 }
 
-main();
+await main();

@@ -238,6 +238,8 @@ export default defineConfig(({ mode }) => {
   css: sharedCss,
   build: {
     sourcemap: sentryMaps.sourcemap,
+    // Read and removed by scripts/prerender-pages.mjs.
+    manifest: true,
     rollupOptions: {
       onwarn: sharedOnWarn,
       output: {

@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { AboutPage, HelpSupportPage, LegalPage } from './features/info/infoRoutes';
+import { dropStaticPage, hasStaticPage } from '@shared/lib/staticPage';
 import OnlineOnlyPage from '@shared/components/OnlineOnlyPage';
 import { AuthShell, LoginPage, SignupPage, preloadAuthScreens } from './features/auth/routes/authRoutes';
 import SignOutOverlay from '@shared/components/SignOutOverlay/SignOutOverlay';
@@ -151,14 +153,9 @@ if (typeof window !== 'undefined') {
   else setTimeout(warm, 4000);
 }
 const SavedPage = lazyRoute(() => import('./features/feed/pages/SavedPage'));
-const AboutPage = lazyRoute(() => import('./features/info/pages/AboutPage'));
 // The legal pages are website-only. In the installed app each of their routes
 // opens the page on the website instead (OpenLegalOnWebsite), and these are
 // gated on the folding constant so the documents are not bundled into the APK.
-const CommunityGuidelinesPage = IS_MOBILE_BUILD ? null : lazyRoute(() => import('./features/info/pages/CommunityGuidelinesPage'));
-const CookiePolicyPage = IS_MOBILE_BUILD ? null : lazyRoute(() => import('./features/info/pages/CookiePolicyPage'));
-const PrivacyPolicyPage = IS_MOBILE_BUILD ? null : lazyRoute(() => import('./features/info/pages/PrivacyPolicyPage'));
-const TermsPage = IS_MOBILE_BUILD ? null : lazyRoute(() => import('./features/info/pages/TermsPage'));
 const OpenLegalOnWebsite = IS_MOBILE_BUILD ? lazyRoute(() => import('./features/info/pages/OpenLegalOnWebsite')) : null;
 
 /**
@@ -174,14 +171,9 @@ const PUBLIC_PAGE_BOUNDARY = { fullScreen: true };
  * the app. Each route keeps a literal `path:` key, which seoRoutes.test.js reads
  * out of this file to check every path is routed on Vercel.
  */
-const legalElement = (path, Page) => (IS_MOBILE_BUILD
+const legalElement = (path, Page, documentType) => (IS_MOBILE_BUILD
   ? <OpenLegalOnWebsite path={path} />
-  : <StaticRoute>{withBoundary(<Page />, null, PUBLIC_PAGE_BOUNDARY)}</StaticRoute>);
-// Help & Support is website-only too: the website is its single source of
-// truth. The app's Settings > Help & Support covers reporting, ideas, your
-// requests and the Safety centre; "Browse all help" and help search open this
-// page in the system browser, through the same hand-off as the legal pages.
-const HelpSupportPage = IS_MOBILE_BUILD ? null : lazyRoute(() => import('./features/info/help/HelpSupportPage'));
+  : <StaticRoute>{withBoundary(<Page documentType={documentType} />, null, PUBLIC_PAGE_BOUNDARY)}</StaticRoute>);
 
 /**
  * Wraps a route element with a scoped error boundary and suspense fallback.
@@ -366,6 +358,23 @@ function PublicRoute({ children }) {
 }
 
 /**
+ * Scroll restoration, which starts by going to the top: a visitor already
+ * reading the page the HTML came with stays where they are. Going to any other
+ * page takes that one away.
+ */
+function PageScroll() {
+  const { pathname } = useLocation();
+  const [start] = useState(() => ({ pathname, y: hasStaticPage() ? window.scrollY : 0 }));
+  useLayoutEffect(() => {
+    if (start.y) window.scrollTo({ top: start.y, behavior: 'instant' });
+  }, [start]);
+  useLayoutEffect(() => {
+    if (pathname !== start.pathname) dropStaticPage();
+  }, [pathname, start]);
+  return <ScrollRestoration />;
+}
+
+/**
  * Routes that render the same thing signed in or out — the legal pages, About,
  * Help, and the password reset.
  *
@@ -473,7 +482,7 @@ export default function App({ homeElement, rootExtras = null, feedRoute = null }
           <SmartBackTracker />
           <PageMetadata />
           <OverlayHistoryBridge />
-          <ScrollRestoration />
+          <PageScroll />
           <SocketManager />
           <OfflineNotice />
           <PushSync />
@@ -536,11 +545,11 @@ export default function App({ homeElement, rootExtras = null, feedRoute = null }
         },
         {
           path: '/privacy-policy',
-          element: legalElement('/privacy-policy', PrivacyPolicyPage),
+          element: legalElement('/privacy-policy', LegalPage, 'PRIVACY_POLICY'),
         },
         {
           path: '/terms-and-conditions',
-          element: legalElement('/terms-and-conditions', TermsPage),
+          element: legalElement('/terms-and-conditions', LegalPage, 'TERMS_OF_SERVICE'),
         },
         {
           path: '/terms',
@@ -548,11 +557,11 @@ export default function App({ homeElement, rootExtras = null, feedRoute = null }
         },
         {
           path: '/community-guidelines',
-          element: legalElement('/community-guidelines', CommunityGuidelinesPage),
+          element: legalElement('/community-guidelines', LegalPage, 'COMMUNITY_GUIDELINES'),
         },
         {
           path: '/cookie-policy',
-          element: legalElement('/cookie-policy', CookiePolicyPage),
+          element: legalElement('/cookie-policy', LegalPage, 'COOKIE_POLICY'),
         },
         {
           path: '/help-and-support',
