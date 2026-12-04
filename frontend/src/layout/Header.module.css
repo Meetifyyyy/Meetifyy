@@ -673,11 +673,11 @@
   box-shadow: var(--shadow-lg);
   z-index: 1000;
   transform: translateX(-100%);
-  /* Leaving: accelerate off the screen. 250ms; keep DRAWER_EXIT_MS in
+  /* Leaving: gently off the screen. 380ms; keep DRAWER_EXIT_MS in
      Header.jsx in step. `visibility` flips at the end so the panel stays
      painted for the whole exit. */
-  transition: transform 0.25s cubic-bezier(0.4, 0, 1, 1),
-              visibility 0s linear 0.25s;
+  transition: transform 0.38s cubic-bezier(0.4, 0, 0.4, 1),
+              visibility 0s linear 0.38s;
   display: flex;
   flex-direction: column;
   visibility: hidden;
@@ -692,7 +692,7 @@
   touch-action: pan-y;
 }
 
-/* Entering: 340ms (DRAWER_ENTER_MS in Header.jsx). The old curve,
+/* Entering: 460ms (DRAWER_ENTER_MS in Header.jsx). The old curve,
    cubic-bezier(0.32, 0.72, 0, 1), had covered 85% of the 300px by 90ms (about
    five frames) and spent the remaining 200ms creeping the last 40px, which
    reads as a snap rather than a slide. This one starts gently and covers about
@@ -700,7 +700,7 @@
 .mobileDrawer.drawerOpen {
   transform: translateX(0);
   visibility: visible;
-  transition: transform 0.34s cubic-bezier(0.2, 0, 0, 1),
+  transition: transform 0.46s cubic-bezier(0.2, 0, 0, 1),
               visibility 0s linear 0s;
 }
 
@@ -717,8 +717,8 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s linear,
-              visibility 0s linear 0.25s;
+  transition: opacity 0.38s linear,
+              visibility 0s linear 0.38s;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -731,7 +731,7 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 0.34s cubic-bezier(0.2, 0, 0, 1),
+  transition: opacity 0.46s cubic-bezier(0.2, 0, 0, 1),
               visibility 0s linear 0s;
 }
 

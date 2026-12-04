@@ -28,12 +28,12 @@ import { ownFollowCounts } from '@shared/utils/followCounts';
 import { GLASS_CIRCLE } from '@shared/components/ui/GlassPill';
 
 /** Match the .mobileDrawer transform transitions in Header.module.css. */
-const DRAWER_ENTER_MS = 340;
-const DRAWER_EXIT_MS = 250;
+const DRAWER_ENTER_MS = 460;
+const DRAWER_EXIT_MS = 380;
 
 export default function Header({ variant = 'dashboard', wide = false }) {
   const { loading, logout, currentUser } = useAuth();
-  const { theme, choice, toggleTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const menu = useMenu();
   const profileAction = useProfileActionNeeded();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -359,15 +359,11 @@ export default function Header({ variant = 'dashboard', wide = false }) {
               toggleTheme({ originElement: btn });
             }}
             aria-label="Toggle theme"
-            title={choice === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           >
             {/* Both icons stay mounted and turn through each other with CSS
-                transitions, following the latest press (`choice`), not the
-                page's theme. A transition can be turned round mid-way, so
-                rapid presses swing the icon back and forth smoothly; the old
-                remount replayed its animation from the start on every switch
-                and lagged a press whenever the page's circle reversed. */}
-            <span className={styles.themeToggleIcon} data-choice={choice}>
+                transitions. */}
+            <span className={styles.themeToggleIcon} data-choice={theme}>
               <span className={styles.themeIconMoon}><Moon size={20} /></span>
               <span className={styles.themeIconSun}><Sun size={20} /></span>
             </span>

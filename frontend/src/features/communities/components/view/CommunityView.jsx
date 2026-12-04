@@ -964,6 +964,17 @@ export default function CommunityView({ communityId, onBack, onPostClick, onComm
   if (isLoading) {
     return (
       <div className={styles.wrapper}>
+        {/* The page's own buttons: leaving never waits for the community. */}
+        <div className={styles.mobileHeader}>
+          <button type="button" className={`${styles.backBtn} ${styles.mobileBackBtn}`} onClick={onBack} aria-label="Go back">
+            <ChevronLeft size={20} />
+          </button>
+          {!IS_MOBILE_BUILD && (
+            <span className={styles.backBtn} aria-hidden="true">
+              <MoreVertical size={20} />
+            </span>
+          )}
+        </div>
         <div className={styles.heroSection}>
           <div className={styles.heroCover}>
             <Skeleton type="rect" width="100%" height="100%" style={{ borderRadius: 0 }} />

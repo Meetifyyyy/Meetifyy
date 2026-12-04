@@ -1,9 +1,9 @@
 /**
- * State for the notification island. Framework-free so its lifecycle can be
+ * State for the notification banner. Framework-free so its lifecycle can be
  * tested without rendering, and so producers (socket handlers) can call it
  * from anywhere.
  *
- * The island shows up to MAX_VISIBLE notifications at once as rows, newest on
+ * The banner shows up to MAX_VISIBLE notifications at once as rows, newest on
  * top. Anything beyond that waits in a FIFO queue; when a visible row leaves,
  * the oldest waiting one slides in at the top. Because the queue is FIFO and
  * a queued item is always newer than every visible one, "newest on top" holds
@@ -20,23 +20,23 @@
  * Holds: while something is interacting with the rows (a finger is down, a
  * row is being swiped as a separate card) the visible set is frozen: nothing
  * is promoted from the queue, so no row moves under the finger. Updates in
- * place still apply. A hold never blocks an empty island from showing.
+ * place still apply. A hold never blocks an empty banner from showing.
  *
- * When the last row's time runs out and nothing is waiting, the island is
+ * When the last row's time runs out and nothing is waiting, the banner is
  * marked `closing` with that row still in it, so it can collapse showing real
- * content; the island calls islandFinish() once it has gone.
+ * content; the banner calls bannerFinish() once it has gone.
  */
 
-export const ISLAND_DURATIONS = {
+export const BANNER_DURATIONS = {
   normal: 3500,
   message: 4500,
   important: 6000,
 };
 
 export const MAX_VISIBLE = 3;
-// A flood (reconnect replay, a busy group) must not keep the island up for
+// A flood (reconnect replay, a busy group) must not keep the banner up for
 // minutes. Past this, the oldest waiting notification is dropped; it is still
-// in the notifications list, the island is only the instant surface.
+// in the notifications list, the banner is only the instant surface.
 export const MAX_QUEUED = 12;
 const SEEN_LIMIT = 100;
 const MIN_RESUME_MS = 1200;
@@ -44,7 +44,7 @@ const MIN_RESUME_MS = 1200;
 let items = [];
 let queue = [];
 let closing = false;
-let shown = false; // island has finished expanding; clocks may run
+let shown = false; // banner has finished expanding; clocks may run
 let seenIds = [];
 let snapshot = { items, closing };
 const listeners = new Set();
@@ -115,7 +115,7 @@ function promote() {
   return moved;
 }
 
-/** Remove one item; the last visible row is kept and the island marked closing. */
+/** Remove one item; the last visible row is kept and the banner marked closing. */
 function remove(key) {
   if (queue.some((i) => i.key === key)) {
     queue = queue.filter((i) => i.key !== key);
@@ -144,7 +144,7 @@ function removeMany(keys) {
 }
 
 /** Show a notification (or merge it into its conversation's row). Returns its key. */
-export function islandNotify(input) {
+export function bannerNotify(input) {
   if (!input || !input.content) return null;
   if (input.id && seenIds.includes(input.id)) return null;
   rememberId(input.id);
@@ -192,12 +192,12 @@ export function islandNotify(input) {
 
   const priority = input.priority || 'normal';
   const item = {
-    key: `island-${nextSeq++}`,
+    key: `banner-${nextSeq++}`,
     id: input.id || null,
     groupKey: input.groupKey || null,
     priority,
     sticky: Boolean(input.sticky),
-    duration: input.duration || ISLAND_DURATIONS[priority] || ISLAND_DURATIONS.normal,
+    duration: input.duration || BANNER_DURATIONS[priority] || BANNER_DURATIONS.normal,
     relevantPath: input.relevantPath || null,
     content: input.content,
     onOpen: input.onOpen || null,
@@ -212,15 +212,15 @@ export function islandNotify(input) {
   return item.key;
 }
 
-/** Island reports it has finished expanding: clocks start. */
-export function islandMarkShown() {
+/** Banner reports it has finished expanding: clocks start. */
+export function bannerMarkShown() {
   if (shown) return;
   shown = true;
   startAll();
 }
 
 /** Close one row (or waiting item) by key or group key. */
-export function islandDismiss(keyOrGroup) {
+export function bannerDismiss(keyOrGroup) {
   const match = [...items, ...queue]
     .filter((i) => i.key === keyOrGroup || i.groupKey === keyOrGroup)
     .map((i) => i.key);
@@ -228,7 +228,7 @@ export function islandDismiss(keyOrGroup) {
 }
 
 /** Drop every row the given route makes irrelevant (e.g. the chat it opens). */
-export function islandDismissForPath(pathname) {
+export function bannerDismissForPath(pathname) {
   if (!pathname) return;
   const match = [...items, ...queue]
     .filter((i) => i.relevantPath && pathname.startsWith(i.relevantPath))
@@ -237,7 +237,7 @@ export function islandDismissForPath(pathname) {
 }
 
 /** Remove a row with no collapse (it was swiped away). */
-export function islandDismissNow(key) {
+export function bannerDismissNow(key) {
   if (queue.some((i) => i.key === key)) {
     queue = queue.filter((i) => i.key !== key);
     return;
@@ -246,7 +246,7 @@ export function islandDismissNow(key) {
   dropTimer(key);
   items = items.filter((i) => i.key !== key);
   if (items.length === 0) {
-    // The island has gone; whatever comes next drops in afresh, and its
+    // The banner has gone; whatever comes next drops in afresh, and its
     // clock waits for that.
     closing = false;
     shown = false;
@@ -255,14 +255,14 @@ export function islandDismissNow(key) {
   emit();
 }
 
-/** Island finished collapsing and leaving. */
-export function islandFinish() {
+/** Banner finished collapsing and leaving. */
+export function bannerFinish() {
   if (!closing) return;
   items.forEach((i) => dropTimer(i.key));
   items = [];
   closing = false;
   shown = false;
-  // Pauses and holds tied to the island (hover, press, a swipe) end with it;
+  // Pauses and holds tied to the banner (hover, press, a swipe) end with it;
   // the app being in the background does not.
   pauseReasons.forEach((r) => { if (r !== 'hidden') pauseReasons.delete(r); });
   holdReasons.clear();
@@ -270,44 +270,44 @@ export function islandFinish() {
   emit();
 }
 
-export function islandPause(reason) {
+export function bannerPause(reason) {
   if (pauseReasons.has(reason)) return;
   pauseReasons.add(reason);
   items.forEach((i) => stopTimer(i.key));
 }
 
-export function islandResume(reason) {
+export function bannerResume(reason) {
   if (!pauseReasons.delete(reason) || pauseReasons.size > 0) return;
   timers.forEach((t) => { t.remaining = Math.max(t.remaining, MIN_RESUME_MS); });
   startAll();
 }
 
 /** Freeze the visible set (nothing promoted) while the rows are being handled. */
-export function islandHold(reason) {
+export function bannerHold(reason) {
   holdReasons.add(reason);
 }
 
-export function islandRelease(reason) {
+export function bannerRelease(reason) {
   if (!holdReasons.delete(reason) || holdReasons.size > 0) return;
   if (promote()) emit();
 }
 
-export function islandSubscribe(listener) {
+export function bannerSubscribe(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function islandSnapshot() {
+export function bannerSnapshot() {
   return snapshot;
 }
 
 /** How many notifications are waiting for a row. */
-export function islandQueuedCount() {
+export function bannerQueuedCount() {
   return queue.length;
 }
 
 /** Tests only. */
-export function __resetIsland() {
+export function __resetBanner() {
   timers.forEach((t) => { if (t.handle) clearTimeout(t.handle); });
   timers.clear();
   items = [];
@@ -325,7 +325,7 @@ export function __resetIsland() {
 // arrived just before the user switched away should still be there to read.
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') islandPause('hidden');
-    else islandResume('hidden');
+    if (document.visibilityState === 'hidden') bannerPause('hidden');
+    else bannerResume('hidden');
   });
 }

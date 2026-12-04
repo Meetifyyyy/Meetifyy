@@ -625,7 +625,7 @@ queue:join (a NEW search, not a criteria change or a re-queue)
             followers (≤500) + college (≤200, seen in 14 days, most recent first)
             minus: blocked either way, ineligible, already searching or in a match, switch off
             per recipient (one Lua step): pair/college slot + "any alert" slot
-            -> socket instant_match:alert   (foreground: the app shows an island)
+            -> socket instant_match:alert   (foreground: the app shows its banner)
             -> push job push-im-alert       (background: re-checked at send time)
 ```
 
@@ -649,8 +649,8 @@ queue:join (a NEW search, not a criteria change or a re-queue)
   ride the push preferences API as the categories `instantMatchFollowing` and
   `instantMatchCollege`. The Android channel is `activity`.
 - **Foreground vs background:** the app ignores FCM while it is open
-  (`MeetifyyFirebaseMessagingService`), so a recipient sees either the island
-  or the tray notification, never both. The island is skipped while Instant
+  (`MeetifyyFirebaseMessagingService`), so a recipient sees either the banner
+  or the tray notification, never both. The banner is skipped while Instant
   Match is open, or while the recipient is searching or answering a match.
 - Tapping either one opens the Instant Match sheet (push intent
   `{ t: 'instantMatch' }`). Builds that do not know the intent simply open the

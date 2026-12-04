@@ -1,3 +1,7 @@
+import { ChevronLeft, MoreVertical } from '@shared/components/icons';
+import GlassPill from '@shared/components/ui/GlassPill';
+import { useSmartBack } from '@shared/hooks/useSmartBack';
+import { IS_MOBILE_BUILD } from '@config';
 import Skeleton from '@shared/components/skeletons/Skeleton';
 import Avatar from '@shared/components/avatar/Avatar';
 import CoverImage from '@shared/components/ui/CoverImage';
@@ -29,6 +33,7 @@ function PostOutline() {
 }
 
 export default function ProfilePageSkeleton({ user = null }) {
+  const goBack = useSmartBack();
   const name = user ? (user.displayName || user.name || user.username) : null;
 
   return (
@@ -41,6 +46,18 @@ export default function ProfilePageSkeleton({ user = null }) {
                 <CoverImage cover={user.cover} className={s.coverPhoto} />
               ) : (
                 <Skeleton type="rect" className={s.coverPhoto} style={{ display: 'block', height: 'auto', borderRadius: undefined }} />
+              )}
+              {/* The page's own buttons, in their places: leaving never waits
+                  for the profile. */}
+              <GlassPill as="button" type="button" shape="circle" tone="translucent" className={s.mobileBackBtn} onClick={() => goBack('/home')} aria-label="Go back">
+                <ChevronLeft size={20} />
+              </GlassPill>
+              {!IS_MOBILE_BUILD && (
+                <div className={s.menuWrap}>
+                  <GlassPill as="span" shape="circle" tone="translucent" className={s.mobileMenuBtn} aria-hidden="true">
+                    <MoreVertical size={20} />
+                  </GlassPill>
+                </div>
               )}
             </div>
             <div className={s.profileInfo}>

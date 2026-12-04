@@ -3,8 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { useGlobalSocketStore } from '../stores/useGlobalSocketStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import NotificationIsland from '../notifications/island/LazyNotificationIsland';
-import { islandNotify, islandDismissForPath } from '../notifications/island/islandStore';
+import NotificationBanner from '../notifications/banner/LazyNotificationBanner';
+import { bannerNotify, bannerDismissForPath } from '../notifications/banner/bannerStore';
 import { parseConversationRoute } from '../utils/conversationUrl';
 import { messagesApi, getMediaUrl } from '../api/apiClient';
 import { getDefaultActivityCover } from '../utils/activityCover';
@@ -44,7 +44,7 @@ export default function SocketManager() {
 
   // Opening the chat or page a notification is about makes it moot.
   useEffect(() => {
-    islandDismissForPath(pathname);
+    bannerDismissForPath(pathname);
   }, [pathname]);
 
   useGlobalSocketSync();
@@ -316,7 +316,7 @@ export default function SocketManager() {
         const messageConvId = notifType === 'message'
           ? (notification.metadata?.conversationId || notification.entityId || null)
           : null;
-        islandNotify({
+        bannerNotify({
           id: notification.id ? `notification:${notification.id}` : null,
           groupKey: messageConvId ? `conversation:${messageConvId}` : null,
           priority: isActivityInvite ? 'important' : (messageConvId ? 'message' : 'normal'),
@@ -850,7 +850,7 @@ export default function SocketManager() {
       // same socket event.
       if (isInstantChat(message)) {
         if (!isSenderSelf && message.alert !== false && !isInstantMatchChatOpen()) {
-          islandNotify({
+          bannerNotify({
             id: message.id ? `message:${message.id}` : null,
             groupKey: `instant:${convId}`,
             priority: 'message',
@@ -956,7 +956,7 @@ export default function SocketManager() {
           const groupAvatar = targetConv?.avatar || '';
           const textSnippet = messagePreviewText(message) || 'New message';
 
-          islandNotify({
+          bannerNotify({
             id: message.id ? `message:${message.id}` : null,
             // Same key as the notification-path message alert, so the two
             // can never show the same chat twice.
@@ -1184,5 +1184,5 @@ export default function SocketManager() {
     };
   }, [socket, queryClient, navigate, session?.user?.id]);
 
-  return <NotificationIsland />;
+  return <NotificationBanner />;
 }

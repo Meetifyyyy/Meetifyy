@@ -1,13 +1,10 @@
-import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 
 import { resolveInitialTheme, shouldFollowSystem } from '@core/theme/resolveTheme';
 import { getThemeTransitionDriver } from '@shared/theme/themeTransition';
 
 const ThemeContext = createContext();
-
-/** Presses closer together than this count as one (see toggleTheme). */
-const MIN_PRESS_GAP_MS = 150;
 
 /**
  * Dynamically resolves the origin coordinate (x, y) for the radial theme reveal.
@@ -155,33 +152,12 @@ export function ThemeProvider({ children }) {
         preferenceSet = localStorage.getItem('theme_preference_set') === 'true';
       } catch (_) {}
       if (!shouldFollowSystem({ preferenceSet })) return;
-      wantedRef.current = event.matches ? 'dark' : 'light';
-      setChoice(wantedRef.current);
-      setTheme(wantedRef.current);
+      setTheme(event.matches ? 'dark' : 'light');
     };
 
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
-
-  /**
-   * The theme the user has asked for most recently.
-   *
-   * Not the `theme` state: a switch that is reversing still shows the theme it
-   * was heading to until its circle has closed, and a third press must turn it
-   * round again rather than read that and ask for the same thing twice. Kept in
-   * step with the state whenever the theme changes for any other reason (the
-   * device's setting, while the user has not chosen).
-   */
-  const wantedRef = useRef(theme);
-
-  /**
-   * The same, as state, for the toggle's own icon. The page's theme can lag a
-   * press (it changes when the circle allows it, and not at all when a second
-   * press turns the circle back), but the control must answer every press at
-   * once or rapid presses look ignored.
-   */
-  const [choice, setChoice] = useState(theme);
 
   useEffect(() => {
     try {
@@ -203,49 +179,30 @@ export function ThemeProvider({ children }) {
     } catch (_) {}
   }, [theme]);
 
-  /** When the last press was taken (see toggleTheme). */
-  const lastPressRef = useRef(-Infinity);
-
   const toggleTheme = (options) => {
     /*
-     * Presses closer together than this are one press. A tap that registers
-     * twice (a bounce, a touch that also fires a click) or a frantic double
-     * hit would otherwise turn the circle round within a frame or two, which
-     * reads as a flicker rather than a decision. Deliberate rapid presses are
-     * well over this apart and are all honoured.
-     */
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastPressRef.current < MIN_PRESS_GAP_MS) return;
-    lastPressRef.current = now;
-
-    try {
-      localStorage.setItem('theme_preference_set', 'true');
-    } catch (_) {}
-    const next = wantedRef.current === 'light' ? 'dark' : 'light';
-    wantedRef.current = next;
-    setChoice(next);
-
-    /*
      * Puts a theme on the page, synchronously. The transition driver calls it
-     * only at a moment the change cannot be seen (behind a snapshot, or under a
-     * closed circle), so the attribute, React's state and storage all move in
-     * that one moment.
+     * only at a moment the change cannot be seen (behind a snapshot), so the
+     * attribute, React's state and storage all move in that one moment. It is
+     * never called for a press the driver ignored (a switch is running).
      */
     const apply = (value) => {
       const root = document.documentElement;
       if (root.getAttribute('data-theme') !== value) root.setAttribute('data-theme', value);
       try {
+        localStorage.setItem('theme_preference_set', 'true');
         localStorage.setItem('theme', value);
       } catch (_) {}
       flushSync(() => setTheme(value));
     };
 
     // Measured at the moment of the click, from the control that was pressed.
+    const next = theme === 'light' ? 'dark' : 'light';
     getThemeTransitionDriver().switchTo(next, { origin: getThemeOrigin(options), apply });
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, choice, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );

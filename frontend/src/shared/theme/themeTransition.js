@@ -16,19 +16,16 @@
  *    platform/capacitor/themeReveal.js), which also lets it switch the bars'
  *    icons as the circle reaches them.
  *
- * A driver owns one switch from start to finish, including what happens when
- * the toggle is pressed again mid-switch: the circle REVERSES from where it is
- * rather than snapping to the end and starting a new one. The screen never
- * jumps, nothing is captured again, and the theme the user ends on is always
- * the one they last asked for.
+ * A driver owns one switch from start to finish. A press while one is running
+ * is ignored: a switch always finishes before the next can start.
  *
  * Contract:
  *   driver.switchTo(theme, { origin: {x, y}, apply })
- *     `theme`  the theme the user now wants ('light' | 'dark')
+ *     `theme`  the theme to switch to ('light' | 'dark')
  *     `origin` the circle's centre, CSS px in the viewport
  *     `apply(theme)` puts a theme on the page (attribute, React state, storage)
  *       synchronously. Drivers call it only at moments the change cannot be
- *       seen: hidden behind a snapshot, or under a fully closed circle.
+ *       seen: hidden behind a snapshot.
  *
  * The app installs its driver at startup (`setThemeTransitionDriver`); every
  * other runtime uses the View Transition one.
@@ -90,14 +87,8 @@ const whenIdle = (fn) => {
 export function createViewTransitionDriver() {
   const root = () => document.documentElement;
 
-  /**
-   * The switch in progress:
-   *   { from, to, transition, animation, wanted }
-   * `wanted` is the theme the user wants now; it differs from `to` while the
-   * circle is closing again.
-   */
-  let current = null;
-  let token = 0;
+  /** A switch is running; presses are ignored until it has finished. */
+  let busy = false;
 
   const clipFrames = (origin) => {
     const { width, height } = viewportSize();
@@ -111,109 +102,55 @@ export function createViewTransitionDriver() {
     return [`circle(0px at ${at})`, `circle(160% at ${at})`];
   };
 
-  const settle = (id) => {
-    whenIdle(() => {
-      // A newer switch owns the class now.
-      if (id !== token || current) return;
-      root().classList.remove('theme-transitioning');
-    });
-  };
-
-  const start = (theme, { origin, apply }) => {
-    const from = root().getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const id = ++token;
-    const previous = current;
-    const state = { from, to: theme, wanted: theme, transition: null, animation: null };
-    current = state;
-
-    const transition = document.startViewTransition(() => {
-      // Inside the callback: shares the theme change's restyle (see above).
-      root().classList.add('theme-transitioning');
-      apply(theme);
-    });
-    state.transition = transition;
-    // Starting a transition ends the previous one at its final frame. Its
-    // forwards-filled reveal must go with it: left on <html>, it re-applies
-    // its end value to the NEXT transition's pseudo-element, which then shows
-    // as already complete.
-    previous?.animation?.cancel();
-
-    transition.ready
-      .then(() => {
-        if (current !== state) return;
-        // Pressed again before the circle had even started: there is nothing
-        // to undo on screen, so put the old theme back behind the snapshot.
-        if (state.wanted !== state.to) {
-          apply(state.wanted);
-          transition.skipTransition();
-          return;
-        }
-        // Linear, and deliberately so: the radius overshoots the screen, so
-        // the visible part is the early part of the timeline, and any eased
-        // curve spends it at its fastest - the circle appeared to snap.
-        state.animation = root().animate(
-          { clipPath: clipFrames(origin) },
-          {
-            duration: THEME_REVEAL_MS,
-            easing: 'linear',
-            // Held at full size until the snapshot is torn down; released
-            // early, the new snapshot blanks for a frame and the old theme
-            // flashes through.
-            fill: 'forwards',
-            pseudoElement: '::view-transition-new(root)',
-          },
-        );
-        state.animation.finished.then(() => {
-          if (current !== state) return;
-          // Closed back to nothing: the old theme was put back while the
-          // circle shrank, so ending the transition shows exactly what is on
-          // screen already.
-          if (state.animation.playbackRate < 0) {
-            apply(state.wanted);
-            transition.skipTransition();
-          }
-        }, () => {});
-      })
-      // `ready` rejects when the transition is skipped before it starts.
-      .catch(() => {});
-
-    transition.finished
-      .catch(() => {})
-      .finally(() => {
-        if (current !== state) return;
-        current = null;
-        state.animation?.cancel();
-        settle(id);
-      });
-  };
-
   return {
-    switchTo(theme, options) {
-      const { apply } = options;
+    switchTo(theme, { origin, apply }) {
+      if (busy) return;
       if (!document.startViewTransition || prefersReducedMotion()) {
         apply(theme);
         return;
       }
+      busy = true;
+      let animation = null;
 
-      const state = current;
-      if (state) {
-        state.wanted = theme;
-        const anim = state.animation;
-        if (anim && anim.playState === 'running') {
-          // Mid-reveal: the circle turns round and heads back the other way
-          // from wherever it is. Pressing again turns it round once more.
-          const backwards = theme !== state.to;
-          if ((anim.playbackRate < 0) !== backwards) anim.reverse();
-          return;
-        }
-        if (!anim) {
-          // Still capturing; `ready` reads `wanted` and acts on it.
-          return;
-        }
-        // The reveal has finished and only the teardown is left: an ordinary
-        // new switch, which ends that transition at its final frame (no jump).
-      }
-      start(theme, options);
+      const transition = document.startViewTransition(() => {
+        // Inside the callback: shares the theme change's restyle (see above).
+        root().classList.add('theme-transitioning');
+        apply(theme);
+      });
+
+      transition.ready
+        .then(() => {
+          // Linear, and deliberately so: the radius overshoots the screen, so
+          // the visible part is the early part of the timeline, and any eased
+          // curve spends it at its fastest - the circle appeared to snap.
+          animation = root().animate(
+            { clipPath: clipFrames(origin) },
+            {
+              duration: THEME_REVEAL_MS,
+              easing: 'linear',
+              // Held at full size until the snapshot is torn down; released
+              // early, the new snapshot blanks for a frame and the old theme
+              // flashes through.
+              fill: 'forwards',
+              pseudoElement: '::view-transition-new(root)',
+            },
+          );
+        })
+        // `ready` rejects when the transition is skipped before it starts.
+        .catch(() => {});
+
+      transition.finished
+        .catch(() => {})
+        .finally(() => {
+          // Left on <html>, the filled reveal re-applies its end value to the
+          // NEXT transition, which then shows as already complete.
+          animation?.cancel();
+          busy = false;
+          whenIdle(() => {
+            // A newer switch owns the class now.
+            if (!busy) root().classList.remove('theme-transitioning');
+          });
+        });
     },
   };
 }

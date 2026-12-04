@@ -28,9 +28,7 @@ function installFakeViewTransitions() {
       keyframes,
       options,
       playState: 'running',
-      playbackRate: 1,
       finished: new Promise((r) => { resolveFinished = r; }),
-      reverse: vi.fn(() => { a.playbackRate *= -1; }),
       cancel: vi.fn(() => { a.playState = 'idle'; }),
       complete: () => { a.playState = 'finished'; resolveFinished(); },
     };
@@ -101,51 +99,20 @@ describe('the reveal', () => {
   });
 });
 
-describe('pressing again mid-reveal', () => {
-  it('reverses the circle and, once it has closed, puts the old theme back with no new capture', async () => {
+describe('pressing again during a switch', () => {
+  it('is ignored until the switch has finished', async () => {
     const driver = createViewTransitionDriver();
     driver.switchTo('dark', { origin, apply });
-    await fake.transitions[0].start();
-    const [anim] = fake.animations;
-
     driver.switchTo('light', { origin, apply });
-    expect(anim.reverse).toHaveBeenCalledTimes(1);
+    await fake.transitions[0].start();
+    driver.switchTo('light', { origin, apply });
     expect(document.startViewTransition).toHaveBeenCalledTimes(1);
+    expect(applied).toEqual(['dark']);
 
-    anim.complete();
-    await flush();
-    expect(applied).toEqual(['dark', 'light']);
-    expect(fake.transitions[0].skipTransition).toHaveBeenCalled();
-    expect(root.getAttribute('data-theme')).toBe('light');
-  });
-
-  it('turns round again on a third press and ends on the theme asked for last', async () => {
-    const driver = createViewTransitionDriver();
-    driver.switchTo('dark', { origin, apply });
-    await fake.transitions[0].start();
-    const [anim] = fake.animations;
-
-    driver.switchTo('light', { origin, apply });
-    driver.switchTo('dark', { origin, apply });
-    expect(anim.reverse).toHaveBeenCalledTimes(2);
-    expect(anim.playbackRate).toBe(1);
-
-    anim.complete();
     fake.transitions[0].end();
     await flush();
-    expect(applied).toEqual(['dark']);
-    expect(root.getAttribute('data-theme')).toBe('dark');
-  });
-
-  it('pressed before the circle started: restores the old theme behind the snapshot', async () => {
-    const driver = createViewTransitionDriver();
-    driver.switchTo('dark', { origin, apply });
     driver.switchTo('light', { origin, apply });
-    await fake.transitions[0].start();
-    await flush();
-    expect(fake.animations).toHaveLength(0);
-    expect(applied).toEqual(['dark', 'light']);
-    expect(fake.transitions[0].skipTransition).toHaveBeenCalled();
+    expect(document.startViewTransition).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -449,7 +449,7 @@ export function useScrimGutter(active) {
         body.style.paddingRight = `${base + gutter}px`;
         // Fixed elements do not follow <body>'s padding: the viewport they
         // sit in just grew by the gutter. The ones anchored to the right or
-        // centred on the window (Instant Match button, notification island,
+        // centred on the window (Instant Match button, notification banner,
         // toasts) add this back so nothing behind the sheet moves.
         html.style.setProperty('--scrim-gutter', `${gutter}px`);
       }

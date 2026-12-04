@@ -8,12 +8,9 @@ let ctx;
 const Probe = () => { ctx = useTheme(); return null; };
 
 let calls;
-let now;
 
 beforeEach(() => {
   calls = [];
-  now = 1000;
-  vi.spyOn(performance, 'now').mockImplementation(() => now);
   window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   document.documentElement.setAttribute('data-theme', 'light');
   // Records what was asked for and applies at once.
@@ -28,21 +25,18 @@ afterEach(() => {
 });
 
 describe('toggleTheme', () => {
-  it('treats presses under 150ms apart as one', () => {
+  it('asks for the other theme each time and records the choice', () => {
     act(() => ctx.toggleTheme());
-    now += 120;
     act(() => ctx.toggleTheme());
-    expect(calls).toEqual(['dark']);
-    expect(ctx.choice).toBe('dark');
-  });
-
-  it('honours presses 150ms or more apart, alternating', () => {
-    act(() => ctx.toggleTheme());
-    now += 150;
-    act(() => ctx.toggleTheme());
-    now += 200;
     act(() => ctx.toggleTheme());
     expect(calls).toEqual(['dark', 'light', 'dark']);
-    expect(ctx.choice).toBe('dark');
+    expect(ctx.theme).toBe('dark');
+    expect(localStorage.getItem('theme_preference_set')).toBe('true');
+  });
+
+  it('changes nothing when the driver ignores the press', () => {
+    setThemeTransitionDriver({ switchTo: () => {} });
+    act(() => ctx.toggleTheme());
+    expect(ctx.theme).toBe('light');
   });
 });
