@@ -9,6 +9,7 @@ import {
   Req,
   Res,
   HttpCode,
+  HttpException,
   HttpStatus,
   ForbiddenException,
   UnauthorizedException,
@@ -78,6 +79,7 @@ import {
   rateLimitException,
   requestIdOf,
 } from '../common/rate-limit/rate-limit.response';
+import { DEVICE_PROOF_HEADER } from './session/device-proof';
 
 @Controller('api/auth')
 export class AuthController {
@@ -152,12 +154,14 @@ export class AuthController {
     };
   }
 
-  /** IP and user agent, for the device row and for rotation. */
+  /** IP, user agent and the app's device proof, for the row and for rotation. */
   private deviceOf(req: Request) {
+    const proof = req.headers[DEVICE_PROOF_HEADER];
     return {
       ip: clientIp(req) || null,
       userAgent: (req.headers['user-agent'] as string) || null,
       native: this.isNativeAppClient(req),
+      proof: typeof proof === 'string' ? proof : null,
     };
   }
 
@@ -593,6 +597,14 @@ export class AuthController {
 
     const rotated = await this.sessions.rotate(token, this.deviceOf(req));
     if (!rotated.ok) {
+      // Not a 401, which the app takes as "signed out": the phone could not
+      // sign this time, and a later attempt still can.
+      if (rotated.reason === 'proof-required') {
+        throw new HttpException(
+          'Device proof required',
+          HttpStatus.PRECONDITION_REQUIRED,
+        );
+      }
       clearUserSessionCookies(res);
       throw new UnauthorizedException('Session expired');
     }

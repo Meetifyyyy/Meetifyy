@@ -2,6 +2,8 @@ import { UserSessionRevokedReason } from '@prisma/client';
 import type { UserSession } from '@prisma/client';
 import { stub } from '../../common/testing/stub';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { SIGN_IN_SUBJECT } from './device-proof';
+import { fakePhone } from './testing/phone';
 import {
   REFRESH_REUSE_GRACE_MS,
   UserSessionService,
@@ -39,6 +41,7 @@ describe('UserSessionService', () => {
   let service: UserSessionService;
 
   const rows = new Map<string, SessionRow>();
+  let nextRow = 0;
 
   beforeEach(() => {
     rows.clear();
@@ -52,7 +55,15 @@ describe('UserSessionService', () => {
             data: Partial<UserSession>;
             select?: object;
           }) => {
-            const id = `sess-${rows.size + 1}`;
+            if (
+              data.proofNonce &&
+              [...rows.values()].some((r) => r.proofNonce === data.proofNonce)
+            ) {
+              return Promise.reject(
+                Object.assign(new Error('unique'), { code: 'P2002' }),
+              );
+            }
+            const id = `sess-${(nextRow += 1)}`;
             // Both columns default to the same insert-time timestamp in the
             // database, which is what "never used" is read from.
             const at = new Date();
@@ -72,13 +83,15 @@ describe('UserSessionService', () => {
             where,
             select,
           }: {
-            where: { id?: string; refreshHash?: string };
+            where: { id?: string; refreshHash?: string; proofNonce?: string };
             select?: Partial<Record<keyof SessionRow, boolean>>;
           }) => {
             const found = [...rows.values()].find((r) =>
               where.id
                 ? r.id === where.id
-                : r.refreshHash === where.refreshHash,
+                : where.proofNonce
+                  ? r.proofNonce === where.proofNonce
+                  : r.refreshHash === where.refreshHash,
             );
             if (!found) return Promise.resolve(null);
             if (!select) return Promise.resolve(found);
@@ -366,6 +379,129 @@ describe('UserSessionService', () => {
       const replay = await service.rotate(first.refreshToken, device);
       expect(replay).toEqual({ ok: false, reason: 'replayed' });
     });
+  });
+
+  /**
+   * A copied token must be worthless on any other device. Every thief here
+   * holds the owner's real refresh token.
+   */
+  describe('a session tied to a phone', () => {
+    const phone = fakePhone();
+    const thief = fakePhone();
+    const signIn = () =>
+      service.issue('u1', { ...device, proof: phone.prove(SIGN_IN_SUBJECT) });
+    const renew = (token: string, by = phone) =>
+      service.rotate(token, { ...device, proof: by.prove(token) });
+    const ageBy = (sessionId: string, ms: number) => {
+      const old = new Date(Date.now() - ms);
+      Object.assign(rows.get(sessionId)!, {
+        createdAt: old,
+        lastActiveAt: old,
+      });
+    };
+    const renewed = async (token: string, by = phone) => {
+      const result = await renew(token, by);
+      if (!result.ok) throw new Error(`refused: ${result.reason}`);
+      return result.session;
+    };
+
+    it('renews for the phone that signed in, and stays tied to it', async () => {
+      const first = await signIn();
+      const second = await renewed(first.refreshToken);
+      const third = await renewed(second.refreshToken);
+      expect(rows.get(third.sessionId)!.deviceKey).toBe(phone.publicKey);
+    });
+
+    it('gives a thief nothing, and leaves the owner signed in', async () => {
+      const first = await signIn();
+
+      expect(await renew(first.refreshToken, thief)).toEqual({
+        ok: false,
+        reason: 'wrong-device',
+      });
+      expect(await service.rotate(first.refreshToken, device)).toEqual({
+        ok: false,
+        reason: 'proof-required',
+      });
+
+      await renewed(first.refreshToken);
+    });
+
+    it('does not let a thief sign the owner out by replaying an old token', async () => {
+      const first = await signIn();
+      const second = await renewed(first.refreshToken);
+      markUsed(second.sessionId);
+
+      expect((await renew(first.refreshToken, thief)).ok).toBe(false);
+      expect((await service.rotate(first.refreshToken, device)).ok).toBe(false);
+
+      await renewed(second.refreshToken);
+    });
+
+    it('lets the phone recover a lost renewal days later', async () => {
+      const first = await signIn();
+      const lost = await renewed(first.refreshToken);
+      ageBy(lost.sessionId, 5 * 24 * 60 * 60 * 1000);
+
+      expect((await renew(first.refreshToken, thief)).ok).toBe(false);
+      const again = await renewed(first.refreshToken);
+      await renewed(again.refreshToken);
+    });
+
+    it('refuses a captured request sent a second time, and harms nobody', async () => {
+      const first = await signIn();
+      const captured = { ...device, proof: phone.prove(first.refreshToken) };
+      const second = await service.rotate(first.refreshToken, captured);
+      if (!second.ok) throw new Error('rotation failed');
+
+      // While the new token is unused, and after.
+      const replayed = { ok: false, reason: 'proof-required' };
+      expect(await service.rotate(first.refreshToken, captured)).toEqual(
+        replayed,
+      );
+      markUsed(second.session.sessionId);
+      expect(await service.rotate(first.refreshToken, captured)).toEqual(
+        replayed,
+      );
+
+      await renewed(second.session.refreshToken);
+    });
+
+    it('ties an older login to its phone at the first signed renewal', async () => {
+      const first = await service.issue('u1', device);
+      const second = await renewed(first.refreshToken);
+      expect((await renew(second.refreshToken, thief)).ok).toBe(false);
+      await renewed(second.refreshToken);
+    });
+
+    it('signs everyone out when a thief ties an older login first', async () => {
+      const first = await service.issue('u1', device);
+      const stolen = await renewed(first.refreshToken, thief);
+
+      expect(await renew(first.refreshToken)).toEqual({
+        ok: false,
+        reason: 'replayed',
+      });
+      expect((await renew(stolen.refreshToken, thief)).ok).toBe(false);
+    });
+  });
+
+  it('ends the login when a token replaced by a recovery turns up', async () => {
+    const first = await service.issue('u1', device);
+    const real = await service.rotate(first.refreshToken, device);
+    if (!real.ok) throw new Error('rotation failed');
+    // A thief with the old token gets in before the owner uses the new one.
+    const stolen = await service.rotate(first.refreshToken, device);
+    if (!stolen.ok) throw new Error('recovery failed');
+
+    expect(await service.rotate(real.session.refreshToken, device)).toEqual({
+      ok: false,
+      reason: 'replayed',
+    });
+    // The thief is out too.
+    expect((await service.rotate(stolen.session.refreshToken, device)).ok).toBe(
+      false,
+    );
   });
 
   describe('rotation claim', () => {

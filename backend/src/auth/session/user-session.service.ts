@@ -5,6 +5,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { DomainEventService } from '../../events/domain-event.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
 import { sealSecret, openSecret } from '../../common/crypto/secret-box';
+import {
+  SIGN_IN_SUBJECT,
+  verifyDeviceProof,
+  type DeviceProof,
+} from './device-proof';
 
 /** How long a refresh token stays usable before the user must sign in again. */
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -30,9 +35,11 @@ export const SESSION_STATE_CACHE_MS = 30 * 1000;
  * plain reuse intervals accept the parent even after its successor was used,
  * while this requires the successor never to have been used — so an attacker
  * holding the parent inside the window gains a session that is revoked as soon
- * as the real app comes back. The app no longer renews while it is in the
- * background, which removes the "killed mid-refresh by the OS" case this
- * would otherwise have to stretch to cover.
+ * as the real client comes back.
+ *
+ * It applies only to sessions without a device key (browsers, older apps). An
+ * app that proves it is the phone that signed in can recover at any time: a
+ * thief cannot make that proof, so there is nobody for the clock to keep out.
  */
 export const REFRESH_REUSE_GRACE_MS = 60 * 1000;
 
@@ -61,6 +68,22 @@ export interface DeviceInfo {
    * cannot tell the app from a phone's browser.
    */
   native?: boolean;
+  /** The app's `x-device-proof` header, unchecked (see device-proof.ts). */
+  proof?: string | null;
+}
+
+/** A renewal the server refused. */
+export interface RefusedRotation {
+  ok: false;
+  reason:
+    | 'unknown'
+    | 'expired'
+    | 'revoked'
+    | 'replayed'
+    /** Tied to a phone, and this proof is missing or already used: try again. */
+    | 'proof-required'
+    /** Tied to a phone, and this is not that phone. */
+    | 'wrong-device';
 }
 
 /** The `browser` value recorded for sessions held by the installed app. */
@@ -222,6 +245,8 @@ export class UserSessionService {
         userId,
         familyId,
         refreshHash: this.hashRefreshToken(refreshToken),
+        deviceKey:
+          verifyDeviceProof(device.proof, SIGN_IN_SUBJECT)?.publicKey ?? null,
         providerRefresh: providerRefreshToken
           ? sealSecret(providerRefreshToken)
           : null,
@@ -249,13 +274,16 @@ export class UserSessionService {
    *
    * With one exception, for a response that never arrived — see
    * `recoverLostRotation`.
+   *
+   * A session tied to a phone is judged on that first: without the phone's
+   * signature the token changes nothing, so a stolen copy can neither renew
+   * the session nor, by being replayed, sign its owner out.
    */
   async rotate(
     refreshToken: string,
     device: DeviceInfo,
   ): Promise<
-    | { ok: true; userId: string; session: RotatedSession }
-    | { ok: false; reason: 'unknown' | 'expired' | 'revoked' | 'replayed' }
+    { ok: true; userId: string; session: RotatedSession } | RefusedRotation
   > {
     const hash = this.hashRefreshToken(refreshToken);
     const existing = await this.prisma.userSession.findUnique({
@@ -266,43 +294,57 @@ export class UserSessionService {
         familyId: true,
         expiresAt: true,
         revoked: true,
+        revokedReason: true,
         replacedById: true,
         providerRefresh: true,
+        deviceKey: true,
       },
     });
 
     if (!existing) return { ok: false, reason: 'unknown' };
 
-    if (existing.replacedById) {
-      return this.onReuse(existing, existing.replacedById, device);
+    const proof = verifyDeviceProof(device.proof, refreshToken);
+    if (existing.deviceKey && proof?.publicKey !== existing.deviceKey) {
+      const reason = device.proof ? 'wrong-device' : 'proof-required';
+      this.logger.warn(
+        `session.device_refused ${JSON.stringify({
+          userId: existing.userId,
+          familyId: existing.familyId,
+          reason,
+        })}`,
+      );
+      return { ok: false, reason };
     }
 
-    if (existing.revoked) return { ok: false, reason: 'revoked' };
+    if (existing.replacedById) {
+      return this.onReuse(existing, existing.replacedById, device, proof);
+    }
+
+    if (existing.revoked) {
+      // Retired with neither a successor nor a reason: only a recovery does
+      // that, when it replaces a token that seemed never to have arrived. It
+      // did arrive, so two holders exist and one of them is not the owner.
+      if (!existing.revokedReason) return this.burnFamily(existing);
+      return { ok: false, reason: 'revoked' };
+    }
     if (existing.expiresAt <= new Date())
       return { ok: false, reason: 'expired' };
 
     const nextToken = this.newRefreshToken();
     const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-    const described = this.describe(device.userAgent, device.native);
 
     // The successor is created first so that, if anything fails between the two
     // writes, the worst outcome is an orphaned row rather than a session whose
     // predecessor is marked replaced with nothing to replace it.
-    const next = await this.prisma.userSession.create({
-      data: {
-        userId: existing.userId,
-        familyId: existing.familyId,
-        refreshHash: this.hashRefreshToken(nextToken),
-        // Carried forward as-is; the caller re-seals it if the provider issues
-        // a new one, which Supabase does on every refresh.
-        providerRefresh: existing.providerRefresh,
-        expiresAt,
-        ip: device.ip ?? null,
-        userAgent: device.userAgent?.slice(0, 512) ?? null,
-        ...described,
-      },
-      select: { id: true },
+    const nextId = await this.createSuccessor(existing, device, proof, {
+      refreshToken: nextToken,
+      expiresAt,
+      // Carried forward as-is; the caller re-seals it if the provider issues
+      // a new one, which Supabase does on every refresh.
+      providerRefresh: existing.providerRefresh,
+      deviceKey: existing.deviceKey,
     });
+    if (!nextId) return { ok: false, reason: 'proof-required' };
 
     // Conditional, so two requests presenting the same token at once cannot
     // both succeed: the read above is not a lock, and without this the second
@@ -315,7 +357,7 @@ export class UserSessionService {
     const claimed = await this.prisma.userSession.updateMany({
       where: { id: existing.id, replacedById: null, revoked: false },
       data: {
-        replacedById: next.id,
+        replacedById: nextId,
         revoked: true,
         revokedAt: new Date(),
         lastActiveAt: new Date(),
@@ -325,21 +367,21 @@ export class UserSessionService {
       // Somebody rotated it first. Ours was never handed out, so it goes, and
       // this presentation is judged like any other reuse.
       await this.prisma.userSession
-        .deleteMany({ where: { id: next.id } })
+        .deleteMany({ where: { id: nextId } })
         .catch(() => undefined);
       const winner = await this.prisma.userSession.findUnique({
         where: { id: existing.id },
         select: { replacedById: true },
       });
       if (!winner?.replacedById) return { ok: false, reason: 'revoked' };
-      return this.onReuse(existing, winner.replacedById, device);
+      return this.onReuse(existing, winner.replacedById, device, proof);
     }
 
     return {
       ok: true,
       userId: existing.userId,
       session: {
-        sessionId: next.id,
+        sessionId: nextId,
         familyId: existing.familyId,
         refreshToken: nextToken,
         expiresAt,
@@ -347,6 +389,46 @@ export class UserSessionService {
         previousSessionId: existing.id,
       },
     };
+  }
+
+  /**
+   * Writes the next session of a login. Null when this signed request has
+   * already created one: it is being replayed.
+   */
+  private async createSuccessor(
+    existing: { userId: string; familyId: string },
+    device: DeviceInfo,
+    proof: DeviceProof | null,
+    next: {
+      refreshToken: string;
+      expiresAt: Date;
+      providerRefresh: string | null;
+      deviceKey: string | null;
+    },
+  ): Promise<string | null> {
+    try {
+      const created = await this.prisma.userSession.create({
+        data: {
+          userId: existing.userId,
+          familyId: existing.familyId,
+          refreshHash: this.hashRefreshToken(next.refreshToken),
+          providerRefresh: next.providerRefresh,
+          // A login from before device keys is tied to its phone the first
+          // time the app proves one, and never untied.
+          deviceKey: next.deviceKey ?? proof?.publicKey ?? null,
+          proofNonce: proof?.nonce ?? null,
+          expiresAt: next.expiresAt,
+          ip: device.ip ?? null,
+          userAgent: device.userAgent?.slice(0, 512) ?? null,
+          ...this.describe(device.userAgent, device.native),
+        },
+        select: { id: true },
+      });
+      return created.id;
+    } catch (err) {
+      if (proof && errorCode(err) === 'P2002') return null;
+      throw err;
+    }
   }
 
   /**
@@ -422,17 +504,36 @@ export class UserSessionService {
     },
     successorId: string,
     device: DeviceInfo,
+    proof: DeviceProof | null,
   ): Promise<
-    | { ok: true; userId: string; session: RotatedSession }
-    | { ok: false; reason: 'replayed' }
+    { ok: true; userId: string; session: RotatedSession } | RefusedRotation
   > {
+    // The same signed request again is a copy of it, not the phone asking:
+    // refused, without letting whoever sent it end the session.
+    if (
+      proof &&
+      (await this.prisma.userSession.findUnique({
+        where: { proofNonce: proof.nonce },
+        select: { id: true },
+      }))
+    ) {
+      return { ok: false, reason: 'proof-required' };
+    }
+
     const recovered = await this.recoverLostRotation(
       existing,
       successorId,
       device,
+      proof,
     );
-    if (recovered) return recovered;
+    return recovered ?? this.burnFamily(existing);
+  }
 
+  /** Two holders of one login: everyone is signed out. */
+  private async burnFamily(existing: {
+    userId: string;
+    familyId: string;
+  }): Promise<RefusedRotation> {
     await this.revokeFamily(
       existing.familyId,
       UserSessionRevokedReason.REFRESH_REPLAY,
@@ -456,7 +557,9 @@ export class UserSessionService {
    *     `lastActiveAt` is still its creation time, which JwtGuard advances on
    *     first use (`JwtGuard.markSessionUsed`). A legitimate app uses its new token straight away, so a
    *     successor that was handed to anyone and used is not a lost response;
-   *   - the successor is at most REFRESH_REUSE_GRACE_MS old;
+   *   - the successor is at most REFRESH_REUSE_GRACE_MS old, unless the request
+   *     is signed by the phone the successor belongs to;
+   *   - a successor tied to a phone is recovered only by that phone;
    *   - the session itself has not expired.
    *
    * The unused successor is revoked and a new one minted from the presented
@@ -473,7 +576,12 @@ export class UserSessionService {
     },
     successorId: string,
     device: DeviceInfo,
-  ): Promise<{ ok: true; userId: string; session: RotatedSession } | null> {
+    proof: DeviceProof | null,
+  ): Promise<
+    | { ok: true; userId: string; session: RotatedSession }
+    | RefusedRotation
+    | null
+  > {
     if (existing.expiresAt <= new Date()) return null;
 
     const successor = await this.prisma.userSession.findUnique({
@@ -485,14 +593,33 @@ export class UserSessionService {
         createdAt: true,
         lastActiveAt: true,
         providerRefresh: true,
+        deviceKey: true,
       },
     });
     if (!successor || successor.revoked || successor.replacedById) return null;
     if (!successor.createdAt || !successor.lastActiveAt) return null;
     if (successor.lastActiveAt.getTime() !== successor.createdAt.getTime())
       return null;
-    if (Date.now() - successor.createdAt.getTime() > REFRESH_REUSE_GRACE_MS)
+    if (successor.deviceKey) {
+      if (proof?.publicKey !== successor.deviceKey) return null;
+    } else if (
+      Date.now() - successor.createdAt.getTime() >
+      REFRESH_REUSE_GRACE_MS
+    ) {
       return null;
+    }
+
+    // Created before the claim, so a refused or failed write leaves the login
+    // exactly as it was.
+    const nextToken = this.newRefreshToken();
+    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const nextId = await this.createSuccessor(existing, device, proof, {
+      refreshToken: nextToken,
+      expiresAt,
+      providerRefresh: successor.providerRefresh,
+      deviceKey: successor.deviceKey,
+    });
+    if (!nextId) return { ok: false, reason: 'proof-required' };
 
     const claimed = await this.prisma.userSession.updateMany({
       where: {
@@ -503,27 +630,22 @@ export class UserSessionService {
       },
       data: { revoked: true, revokedAt: new Date() },
     });
-    if (claimed.count !== 1) return null;
+    if (claimed.count !== 1) {
+      await this.prisma.userSession
+        .deleteMany({ where: { id: nextId } })
+        .catch(() => undefined);
+      return null;
+    }
     JwtGuard.forgetSession(successor.id);
 
-    const nextToken = this.newRefreshToken();
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-    const next = await this.prisma.userSession.create({
-      data: {
-        userId: existing.userId,
-        familyId: existing.familyId,
-        refreshHash: this.hashRefreshToken(nextToken),
-        providerRefresh: successor.providerRefresh,
-        expiresAt,
-        ip: device.ip ?? null,
-        userAgent: device.userAgent?.slice(0, 512) ?? null,
-        ...this.describe(device.userAgent, device.native),
-      },
-      select: { id: true },
-    });
     await this.prisma.userSession.update({
       where: { id: existing.id },
-      data: { replacedById: next.id },
+      // The provider token too: if the provider then fails and this is undone
+      // (`undoRotation`), the retry must not present the spent one.
+      data: {
+        replacedById: nextId,
+        providerRefresh: successor.providerRefresh,
+      },
     });
 
     this.logger.warn(
@@ -536,7 +658,7 @@ export class UserSessionService {
       ok: true,
       userId: existing.userId,
       session: {
-        sessionId: next.id,
+        sessionId: nextId,
         familyId: existing.familyId,
         refreshToken: nextToken,
         expiresAt,

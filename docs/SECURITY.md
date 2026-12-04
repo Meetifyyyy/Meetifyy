@@ -56,17 +56,27 @@ Now:
 - **Refresh rotates.** A token presented twice is treated as theft
   (`session.refresh_replay`) and burns the whole family, because the server
   cannot tell which holder is legitimate.
+- **The app's sessions belong to one phone** (`auth/session/device-proof.ts`).
+  The app signs its sign-in and every renewal with a P-256 key that the Android
+  Keystore never gives out (`DeviceKey.kt`), in the `x-device-proof` header. The
+  session row keeps the public key, and without a matching signature a refresh
+  token does nothing: it cannot renew the session, nor sign its owner out by
+  being replayed. Each signature works once (`proofNonce` is unique). A missing
+  signature answers 428, which the app treats as "try again later"; another
+  phone's answers 401. Logins from older app versions are tied to their phone at
+  the first signed renewal. Browsers have no such key and keep the rules below.
 - **Lost-rotation recovery** (`user-session.service.ts`), added after the app
   was observed signing users out when the OS killed it between the server
   rotating and the app storing the new token: the old token is accepted again
   only if it is the *immediate* parent of the live token, and that successor
-  was **never rotated, revoked or used**, and is **under 60 s old**. The unused
+  was **never rotated, revoked or used**, and is **under 60 s old** (no limit when
+  the phone it belongs to signs the request). The unused
   successor is then revoked and a new one minted from the parent. Rotation is
   atomic (conditional `updateMany`), so two concurrent refreshes can never both
   mint a successor. This is stricter than a plain reuse interval (Supabase uses
   10 s; Auth0 has a "rotation overlap"): an attacker using the old token inside
-  the window gets a session that is revoked as soon as the real app returns,
-  because its next refresh finds a *used* successor. RFC 9700 §4.14 requires
+  the window gets a session that is revoked as soon as the real client returns,
+  because the token it presents was replaced by that recovery. RFC 9700 §4.14 requires
   reuse detection for public clients.
 - **"Used" signal:** `JwtGuard.markSessionUsed` stamps `lastActiveAt` on a
   session's first use, then at most once a minute (which also makes the device

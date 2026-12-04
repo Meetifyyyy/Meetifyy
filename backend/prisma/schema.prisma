@@ -2321,6 +2321,11 @@ model UserSession {
   /// because an unencrypted column would make this table a set of live
   /// credentials: one row, one account, indefinitely refreshable.
   providerRefresh String?
+  /// Public half of the key the installed app signs renewals with. Once set,
+  /// every later session of this login needs it. Null for browsers.
+  deviceKey       String?
+  /// The signed request that created this row; unique, so it works once.
+  proofNonce      String?                   @unique
   ip              String?
   userAgent       String?
   deviceName      String?

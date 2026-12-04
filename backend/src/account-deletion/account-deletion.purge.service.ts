@@ -814,6 +814,7 @@ export class AccountDeletionPurgeService {
         browser: null,
         os: null,
         providerRefresh: null,
+        deviceKey: null,
       },
     });
     await tx.legalAcknowledgement.updateMany({
