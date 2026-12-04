@@ -133,8 +133,12 @@ export function issueUserSessionCookies(
   accessMaxAgeMs: number,
   refreshMaxAgeMs: number,
   sessionId?: string,
+  /** The login's present CSRF token. Kept on renewal: other tabs hold it too. */
+  currentCsrfToken?: string,
 ): IssuedUserSessionCookies {
-  const csrfToken = crypto.randomBytes(32).toString('hex');
+  const csrfToken = /^[0-9a-f]{64}$/.test(currentCsrfToken ?? '')
+    ? currentCsrfToken!
+    : crypto.randomBytes(32).toString('hex');
   const base = cookieBase();
 
   expireHostOnlyDuplicates(res);

@@ -62,6 +62,7 @@ describe('AuthController — session lifecycle', () => {
     hashRefreshToken: jest.Mock;
     revokeByRefreshHash: jest.Mock;
     revokeOwnedByUser: jest.Mock;
+    accessToken: jest.Mock;
   };
   let res: MockResponse;
 
@@ -121,6 +122,7 @@ describe('AuthController — session lifecycle', () => {
       hashRefreshToken: jest.fn((t: string) => `hash:${t}`),
       revokeByRefreshHash: jest.fn().mockResolvedValue(undefined),
       revokeOwnedByUser: jest.fn().mockResolvedValue(true),
+      accessToken: jest.fn().mockResolvedValue('our-access'),
     };
     res = createMockResponse();
     controller = makeController();
@@ -154,7 +156,7 @@ describe('AuthController — session lifecycle', () => {
     it('sets the access token as an HttpOnly cookie, not a response field', async () => {
       await controller.login({ identifier: 'a', password: 'p' }, req(), res);
       const set = cookiesSet();
-      expect(set.mf_access).toBe('provider-access');
+      expect(set.mf_access).toBe('our-access');
       expect(set.mf_refresh).toBe('our-refresh');
       expect(set.mf_sid).toBe('s1');
     });
@@ -319,15 +321,15 @@ describe('AuthController — session lifecycle', () => {
       );
     });
 
-    it('sets the rotated access token as the cookie', async () => {
+    it('sets our own access token as the cookie, not a provider token', async () => {
       await adopt();
       const set = cookiesSet();
-      expect(set.mf_access).toBe('rotated-access');
+      expect(set.mf_access).toBe('our-access');
       expect(set.mf_refresh).toBe('our-refresh');
       expect(set.mf_sid).toBe('s1');
     });
 
-    it('hands the installed app the rotated access token and keeps the response shape', async () => {
+    it('hands the installed app our own access token and keeps the response shape', async () => {
       const body = await adopt({ headers: { origin: 'https://localhost' } });
       expect(Object.keys(body).sort()).toEqual(
         [
@@ -341,7 +343,7 @@ describe('AuthController — session lifecycle', () => {
         ].sort(),
       );
       expect(body).toMatchObject({
-        accessToken: 'rotated-access',
+        accessToken: 'our-access',
         refreshToken: 'our-refresh',
         sessionId: 's1',
       });

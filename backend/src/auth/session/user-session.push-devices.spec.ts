@@ -82,6 +82,6 @@ describe('session revocation removes push devices', () => {
     prisma.pushDevice.deleteMany.mockRejectedValue(new Error('db'));
     await expect(
       service.revokeFamily('fam-1', UserSessionRevokedReason.USER_LOGOUT),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(1);
   });
 });

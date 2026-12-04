@@ -17,7 +17,7 @@ function build(count = 1) {
     userSession: {
       findMany: jest.fn(
         (): Promise<{ id: string; familyId: string; userId?: string }[]> =>
-          Promise.resolve([{ id: 's1', familyId: 'fam-1' }]),
+          Promise.resolve([{ id: 's1', familyId: 'fam-1', userId: 'u1' }]),
       ),
       findFirst: jest.fn(() => Promise.resolve({ familyId: 'fam-1' })),
       findUnique: jest.fn(() => Promise.resolve({ familyId: 'fam-1' })),

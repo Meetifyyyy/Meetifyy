@@ -53,7 +53,6 @@ import {
 import { config } from '../config';
 import { UserSessionRevokedReason } from '@prisma/client';
 import type { AuthenticatedUser } from '../common/types/authenticated-request';
-import { isRecord } from '../common/utils/type-guards.util';
 import {
   CheckUsernameDto,
   CheckEmailDto,
@@ -79,6 +78,7 @@ import {
   rateLimitException,
   requestIdOf,
 } from '../common/rate-limit/rate-limit.response';
+import { ACCESS_TOKEN_TTL_SECONDS } from './session/access-token';
 import { DEVICE_PROOF_HEADER } from './session/device-proof';
 
 @Controller('api/auth')
@@ -185,33 +185,6 @@ export class AuthController {
     await this.sessions
       .revokeOwnedByUser(userId, previous, UserSessionRevokedReason.USER_LOGOUT)
       .catch(() => false);
-  }
-
-  /**
-   * How long the access cookie should live, from the token it carries.
-   *
-   * A cookie that outlives its token is the only shape that actually hurts:
-   * the browser keeps sending a credential the server will refuse, and every
-   * request pays a refresh round-trip to find that out. Reading `exp` off the
-   * token keeps the two in step. The token has already been verified by
-   * JwtGuard by the time this runs, so decoding it here reads a value we have
-   * already checked the signature of.
-   */
-  private accessCookieMaxAge(token: string): number {
-    try {
-      const [, payload] = token.split('.');
-      const claims: unknown = JSON.parse(
-        Buffer.from(payload, 'base64url').toString('utf8'),
-      );
-      const exp = isRecord(claims) ? claims.exp : undefined;
-      const remaining = Number(exp) * 1000 - Date.now();
-      if (Number.isFinite(remaining) && remaining > 0) return remaining;
-    } catch {
-      // Unreadable payload on an already-verified token should not be
-      // possible; fall through to the configured default rather than issue a
-      // session-length cookie.
-    }
-    return config.auth.cookie.accessMaxAgeMs;
   }
 
   /**
@@ -387,12 +360,15 @@ export class AuthController {
     );
     await this.supersedePreviousSession(req, user.id, issued.sessionId);
 
-    const accessMaxAgeMs = this.accessCookieMaxAge(refreshed.access_token);
+    const accessToken = await this.sessions.accessToken(
+      user.id,
+      issued.sessionId,
+    );
     const { csrfToken } = issueUserSessionCookies(
       res,
-      refreshed.access_token,
+      accessToken,
       issued.refreshToken,
-      accessMaxAgeMs,
+      ACCESS_TOKEN_TTL_SECONDS * 1000,
       issued.expiresAt.getTime() - Date.now(),
       issued.sessionId,
     );
@@ -404,9 +380,9 @@ export class AuthController {
       sessionId: issued.sessionId,
       ...this.nativeSessionTokens(
         req,
-        refreshed.access_token,
+        accessToken,
         issued.refreshToken,
-        Math.max(1, Math.round(accessMaxAgeMs / 1000)),
+        ACCESS_TOKEN_TTL_SECONDS,
       ),
     };
   }
@@ -510,11 +486,15 @@ export class AuthController {
       result.session.refresh_token,
     );
     await this.supersedePreviousSession(req, result.user.id, issued.sessionId);
+    const accessToken = await this.sessions.accessToken(
+      result.user.id,
+      issued.sessionId,
+    );
     const { csrfToken } = issueUserSessionCookies(
       res,
-      result.session.access_token,
+      accessToken,
       issued.refreshToken,
-      (result.session.expires_in ?? 3600) * 1000,
+      ACCESS_TOKEN_TTL_SECONDS * 1000,
       issued.expiresAt.getTime() - Date.now(),
       issued.sessionId,
     );
@@ -548,9 +528,9 @@ export class AuthController {
       sessionId: issued.sessionId,
       ...this.nativeSessionTokens(
         req,
-        result.session.access_token,
+        accessToken,
         issued.refreshToken,
-        result.session.expires_in ?? 3600,
+        ACCESS_TOKEN_TTL_SECONDS,
       ),
     };
   }
@@ -609,100 +589,32 @@ export class AuthController {
       throw new UnauthorizedException('Session expired');
     }
 
-    const providerToken = rotated.session.providerRefreshToken;
-    if (!providerToken) {
-      clearUserSessionCookies(res);
-      throw new UnauthorizedException('Session expired');
-    }
+    const { sessionId } = rotated.session;
 
-    /**
-     * The profile, when the client asks for it, loaded WHILE the provider call
-     * is in flight rather than in a second request after it.
-     *
-     * An installed app's cold start renews first (its access token lives in
-     * memory only) and then had to ask `GET /api/auth/session` who it was: two
-     * serial round trips under the splash. The rotated row already names the
-     * user, and the row is a foreign key to an existing account, so this is the
-     * same `syncProfile` that route runs — same eligibility checks, same shape.
-     *
-     * Opt-in, because the ordinary mid-session renewal has no use for a profile.
-     * Any failure here (a banned account, a database hiccup) only omits the
-     * field: the client then asks `GET /api/auth/session` as it always did, and
-     * that route reports the failure properly. It is only ever sent once the
-     * provider refresh below has succeeded.
-     */
+    // The profile, when the client asks for it (a cold start), so it does not
+    // need a second request. Failing to load it only omits the field: the
+    // client then asks `GET /api/auth/session`, which reports the failure.
     const includeProfile =
       (req.body as { includeProfile?: unknown } | undefined)?.includeProfile ===
       true;
-    const profilePromise = includeProfile
-      ? this.authService
-          .syncProfile({ id: rotated.userId }, rotated.session.sessionId)
-          .catch(() => null)
-      : Promise.resolve(null);
-
-    let refreshed: Awaited<ReturnType<AuthService['refreshProviderSession']>>;
-    try {
-      refreshed = await this.authService.refreshProviderSession(providerToken);
-    } catch (err) {
-      if (!(err instanceof ProviderRefreshUnavailableError)) throw err;
-      // The provider is down or timed out; it said nothing about the token.
-      // `rotate` has already retired the one the client presented, so put it
-      // back — otherwise the client's retry is judged a replay and the whole
-      // family is revoked. The cookies stay: the session is intact, and the
-      // client treats any status but 401 as "unavailable, try again".
-      const undone = await this.sessions
-        .undoRotation(
-          rotated.session.previousSessionId,
-          rotated.session.sessionId,
-        )
-        .catch(() => false);
-      if (!undone) {
-        this.logger.warn(
-          `session.rotation_undo_failed ${JSON.stringify({ userId: rotated.userId })}`,
-        );
-      }
-      throw new ServiceUnavailableException(
-        'Sign-in is temporarily unavailable. Please try again.',
-      );
-    }
-    if (!refreshed) {
-      clearUserSessionCookies(res);
-      throw new UnauthorizedException('Session expired');
-    }
-
-    // The provider's answer must be for the account being renewed. If not,
-    // nothing is stored or sent and this login ends.
-    if (refreshed.userId !== rotated.userId) {
-      this.logger.error(
-        `session.refresh_subject_mismatch ${JSON.stringify({
-          userId: rotated.userId,
-        })}`,
-      );
-      await this.sessions.revokeFamily(
-        rotated.session.familyId,
-        UserSessionRevokedReason.REFRESH_REPLAY,
-      );
-      clearUserSessionCookies(res);
-      throw new UnauthorizedException('Session expired');
-    }
-
-    // Supabase retires the presented token and issues a new one, so the row has
-    // to hold the new value or the next rotation presents a dead token.
-    await this.sessions.storeProviderRefresh(
-      rotated.session.sessionId,
-      refreshed.refresh_token,
-    );
+    const [accessToken, profile] = await Promise.all([
+      this.sessions.accessToken(rotated.userId, sessionId),
+      includeProfile
+        ? this.authService
+            .syncProfile({ id: rotated.userId }, sessionId)
+            .catch(() => null)
+        : null,
+    ]);
 
     const { csrfToken } = issueUserSessionCookies(
       res,
-      refreshed.access_token,
+      accessToken,
       rotated.session.refreshToken,
-      (refreshed.expires_in ?? 3600) * 1000,
+      ACCESS_TOKEN_TTL_SECONDS * 1000,
       rotated.session.expiresAt.getTime() - Date.now(),
-      rotated.session.sessionId,
+      sessionId,
+      readCookie(req, USER_CSRF_COOKIE),
     );
-
-    const profile = await profilePromise;
 
     return {
       csrfToken,
@@ -710,9 +622,9 @@ export class AuthController {
       ...(profile ? { user: profile, meta: profile.meta } : {}),
       ...this.nativeSessionTokens(
         req,
-        refreshed.access_token,
+        accessToken,
         rotated.session.refreshToken,
-        refreshed.expires_in ?? 3600,
+        ACCESS_TOKEN_TTL_SECONDS,
       ),
     };
   }

@@ -1,4 +1,8 @@
 import {
+  isOwnAccessToken,
+  verifyAccessToken,
+} from '../../auth/session/access-token';
+import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
@@ -631,6 +635,17 @@ export class JwtGuard implements CanActivate {
      */
     const legacyBearerHandover = !usedCookie && !sessionBoundBearer;
 
+    // Our own token works only beside the session it was issued for, so a copy
+    // taken from a signed-out device cannot borrow another session's id.
+    // Provider tokens carry no session: they are accepted until every client
+    // has renewed once, and on the sign-up hand-over.
+    const presentedSessionId = usedCookie
+      ? request.cookies?.[USER_SESSION_ID_COOKIE]
+      : headerSessionId;
+    if (userPayload.sessionId && userPayload.sessionId !== presentedSessionId) {
+      throw new UnauthorizedException('Session has been signed out');
+    }
+
     /**
      * The account-status and legal lookups depend only on who the token names,
      * so they START now, beside the session lookup, instead of one after
@@ -652,9 +667,7 @@ export class JwtGuard implements CanActivate {
     prefetchedLegal?.catch(() => undefined);
 
     if (!legacyBearerHandover) {
-      const sessionId = usedCookie
-        ? request.cookies?.[USER_SESSION_ID_COOKIE]
-        : headerSessionId;
+      const sessionId = presentedSessionId;
 
       // The id must be PRESENT. Treating its absence as "nothing to check" made
       // revocation optional: a stolen cookie jar with `mf_sid` removed skipped
@@ -874,6 +887,23 @@ export class JwtGuard implements CanActivate {
     const header = this.parseHeader(token);
     const alg = header?.alg;
 
+    if (isOwnAccessToken(header)) {
+      const claims = verifyAccessToken(token);
+      if (!claims) return null;
+      const userPayload: AuthenticatedUser = {
+        id: claims.userId,
+        email: claims.email,
+        user_metadata: {},
+        token,
+        sessionId: claims.sessionId,
+      };
+      JwtGuard.setCache(token, {
+        userPayload,
+        expiresAt: Math.min(claims.expiresAt, now + JwtGuard.CACHE_TTL_MS),
+      });
+      return userPayload;
+    }
+
     // Only called with a payload whose signature has been verified.
     const normalize = (
       payload: string | jwt.JwtPayload,
@@ -1029,6 +1059,10 @@ export class JwtGuard implements CanActivate {
 
     const header = this.parseHeader(token);
     const alg = header?.alg;
+
+    if (isOwnAccessToken(header)) {
+      return verifyAccessToken(token)?.userId ?? null;
+    }
 
     if (
       header?.kid &&

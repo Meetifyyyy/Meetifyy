@@ -1066,6 +1066,7 @@ export class RealtimeGateway
       id: string;
       email?: string;
       user_metadata?: Record<string, unknown>;
+      sessionId?: string;
     } | null = null;
     try {
       if (this.jwtGuard) {
@@ -1163,7 +1164,8 @@ export class RealtimeGateway
         !session ||
         session.revoked ||
         session.expiresAt <= new Date() ||
-        session.userId !== user.id
+        session.userId !== user.id ||
+        (user.sessionId && user.sessionId !== handshakeSessionId)
       ) {
         this.logger.warn(
           "Client connection rejected: session revoked or not the caller's",

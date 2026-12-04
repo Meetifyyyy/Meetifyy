@@ -20,6 +20,7 @@ const loadIo = () => {
 
 // Bumped by every connect and disconnect, so a connect whose library load
 // resolves after something newer has happened does nothing.
+let _refusedAt = 0;
 let _connectSeq = 0;
 
 export const useGlobalSocketStore = create((set, get) => ({
@@ -127,8 +128,16 @@ export const useGlobalSocketStore = create((set, get) => ({
       // The built-in loop has spent its attempts and stopped; see `revive`.
       newSocket.io.on('reconnect_failed', () => set({ _gaveUp: true }));
 
-      newSocket.on('disconnect', () => {
+      newSocket.on('disconnect', (reason) => {
         set({ isConnected: false, lastDisconnectAt: Date.now() });
+        // Refused by the server, most often because the session cookie ran out
+        // while this tab was idle. A signed-in request renews it, or signs this
+        // device out; only then is it worth connecting again, once a minute.
+        if (reason !== 'io server disconnect' || Date.now() - _refusedAt < 60_000) return;
+        _refusedAt = Date.now();
+        Promise.resolve(sessionsApi.list())
+          .then(() => { if (get().socket === newSocket) newSocket.connect(); })
+          .catch(() => {});
       });
 
       // The server closed this socket because this device's login was signed
@@ -173,9 +182,8 @@ export const useGlobalSocketStore = create((set, get) => ({
  *
  * Only after the manager reports `reconnect_failed`, so this never races a
  * loop that is still backing off — and never re-dials a socket the SERVER
- * disconnected for a session that is still the one it named (a refused or
- * revoked session), which is not a network problem and would only be refused
- * again. The `connect` handler re-runs the missed-message sync on its own.
+ * disconnected for a session that is still the one it named: the `disconnect`
+ * handler has already asked the API about that session. The `connect` handler re-runs the missed-message sync on its own.
  *
  * One exception, installed app only: a socket the server closed whose session
  * has since been REPLACED. A token refresh rotates the session id, and a

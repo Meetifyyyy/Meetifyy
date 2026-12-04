@@ -32,6 +32,7 @@ import { resolveForbiddenCode } from './verificationRequired';
  * @param {object} deps.etags         from core/api/etagCache
  * @param {object} deps.hooks         TransportHooks: onApiErrorCode, onUnauthorized, onOriginChanged, onApiFailure
  * @param {object} [deps.idempotency] { enabled: boolean }
+ * @param {Function} [deps.oneAtATime] runs a renewal while no other tab is renewing
  */
 export function createTransport({
   apiOrigin,
@@ -42,6 +43,7 @@ export function createTransport({
   etags,
   hooks,
   idempotency = { enabled: false },
+  oneAtATime = (run) => run(),
 }) {
   /**
    * The CSRF token the server set alongside the session cookies.
@@ -324,7 +326,7 @@ export function createTransport({
   function refreshCookieSession({ includeProfile = false } = {}) {
     if (_refreshPromise) return _refreshPromise;
 
-    _refreshPromise = (async () => {
+    _refreshPromise = oneAtATime(async () => {
       let deadline = null;
       try {
         // A recovery tab holds a one-time credential for the reset page and no
@@ -425,7 +427,7 @@ export function createTransport({
         if (deadline) clearTimeout(deadline);
         _refreshPromise = null;
       }
-    })();
+    });
 
     return _refreshPromise;
   }

@@ -24,6 +24,8 @@ export interface AuthenticatedUser {
   email_confirmed_at?: string | null;
   confirmed_at?: string | null;
   token: string;
+  /** The one session this token works with. Absent on provider tokens. */
+  sessionId?: string;
 }
 
 /** A request that has passed `JwtGuard`. */

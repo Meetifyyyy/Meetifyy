@@ -47,7 +47,16 @@ Now:
   nothing is stored unprotected — set it explicitly, and know that rotating it
   signs everyone out).
 - **Lifetimes:** the refresh token (and its cookie) lives 30 days
-  (`REFRESH_TOKEN_TTL_MS`); the access token is Supabase's (about an hour).
+  (`REFRESH_TOKEN_TTL_MS`); the access token 15 minutes.
+- **The access token is ours** (`auth/session/access-token.ts`). It names its
+  user and its session, `JwtGuard` and the realtime gateway refuse it beside any
+  other session id, and Supabase does not accept it. Its key is derived from the
+  same secret that seals the session rows, so it needs no variable of its own.
+  Renewing a session never calls Supabase. The provider's refresh token stays
+  sealed in the row, unused, so the previous release can still renew after a
+  rollback. Provider access tokens are accepted beside a session id only so
+  clients signed in before this change keep working: remove that in the release
+  after this one reaches production.
   Admin sessions have their own access/refresh cookies.
 - Cookie settings: `COOKIE_SECURE` (forced true in production),
   `COOKIE_SAME_SITE` (default `strict`; local development uses `lax`),
@@ -131,8 +140,9 @@ and it imports the Capacitor app's sign-in on first launch.) Its requests to the
 
 ### Why not just accept bearer tokens
 
-A Supabase access token is a self-contained JWT, valid for its full hour on
-signature alone, naming no session. The session table is what makes "sign out
+A provider access token (what clients held until 2026-12-04, and still hold
+during the sign-up handover) is valid for its full hour on signature alone,
+naming no session. The session table is what makes "sign out
 this device", "sign out everywhere" and password-change revocation real, and it
 can only be consulted for a request that **names a session**. A bare bearer
 caller named none, so the revocation check was skipped — moving a token from
@@ -165,7 +175,7 @@ a session?" It can:
   (`@aparajita/capacitor-secure-storage`, AES-GCM under an Android Keystore
   key, meeting OWASP MASVS-STORAGE). The access token is stored only when its
   `exp` is knowable and used at launch only with more than 2 minutes left, so
-  launches within the hour no longer rotate. This adds no exposure: the 30-day
+  launches while it is valid do not rotate. This adds no exposure: the 30-day
   refresh token beside it is strictly more powerful, and the access token is
   session-bound, so revoking the device still ends it.
 - Android Auto Backup excludes the credential file

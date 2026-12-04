@@ -4,7 +4,8 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DomainEventService } from '../../events/domain-event.service';
 import { JwtGuard } from '../../common/guards/jwt.guard';
-import { sealSecret, openSecret } from '../../common/crypto/secret-box';
+import { sealSecret } from '../../common/crypto/secret-box';
+import { issueAccessToken } from './access-token';
 import {
   SIGN_IN_SUBJECT,
   verifyDeviceProof,
@@ -42,12 +43,6 @@ export const SESSION_STATE_CACHE_MS = 30 * 1000;
  * thief cannot make that proof, so there is nobody for the clock to keep out.
  */
 export const REFRESH_REUSE_GRACE_MS = 60 * 1000;
-
-/**
- * Delays between attempts to persist a rotated provider token; one attempt per
- * entry, the first immediate.
- */
-const PROVIDER_STORE_BACKOFF_MS = [0, 50, 200];
 
 /** A Prisma / system error code, when the thrown value carries one. */
 function errorCode(err: unknown): string | undefined {
@@ -88,16 +83,6 @@ export interface RefusedRotation {
 
 /** The `browser` value recorded for sessions held by the installed app. */
 export const APP_CLIENT_LABEL = 'Meetifyy app';
-
-/** What a rotation hands back to the caller, including the provider token. */
-export interface RotatedSession extends IssuedSession {
-  providerRefreshToken: string | null;
-  /**
-   * The row this rotation retired, so a caller whose provider refresh fails
-   * transiently can put it back with `undoRotation`.
-   */
-  previousSessionId: string;
-}
 
 export interface IssuedSession {
   sessionId: string;
@@ -283,7 +268,7 @@ export class UserSessionService {
     refreshToken: string,
     device: DeviceInfo,
   ): Promise<
-    { ok: true; userId: string; session: RotatedSession } | RefusedRotation
+    { ok: true; userId: string; session: IssuedSession } | RefusedRotation
   > {
     const hash = this.hashRefreshToken(refreshToken);
     const existing = await this.prisma.userSession.findUnique({
@@ -339,8 +324,8 @@ export class UserSessionService {
     const nextId = await this.createSuccessor(existing, device, proof, {
       refreshToken: nextToken,
       expiresAt,
-      // Carried forward as-is; the caller re-seals it if the provider issues
-      // a new one, which Supabase does on every refresh.
+      // Never spent any more; kept so the previous release can still renew
+      // this session if this one is rolled back.
       providerRefresh: existing.providerRefresh,
       deviceKey: existing.deviceKey,
     });
@@ -385,8 +370,6 @@ export class UserSessionService {
         familyId: existing.familyId,
         refreshToken: nextToken,
         expiresAt,
-        providerRefreshToken: openSecret(existing.providerRefresh),
-        previousSessionId: existing.id,
       },
     };
   }
@@ -432,54 +415,6 @@ export class UserSessionService {
   }
 
   /**
-   * Puts a rotation back, for a refresh whose PROVIDER half failed transiently.
-   *
-   * `rotate` retires the presented token before Supabase is asked for a new
-   * access token. If Supabase then times out or answers 5xx, the client holds a
-   * refresh token the server has already marked replaced, so its retry would be
-   * judged a replay and burn the whole family — a logout caused by nothing the
-   * user did. Undoing the rotation lets the retry present the same token again.
-   *
-   * Every write is conditional, so this can only reverse exactly what this
-   * request did and never resurrect anything someone else ended:
-   *   - the successor must not have been revoked meanwhile (sign-out everywhere
-   *     etc.), otherwise the user's intent wins and nothing is restored;
-   *   - the predecessor is restored only while it still names our successor
-   *     and carries no revocation reason (a family revocation sets one; a
-   *     rotation never does).
-   * The successor row was never handed to anyone, so it is simply deleted.
-   *
-   * Returns whether the rotation was reversed.
-   */
-  async undoRotation(
-    previousSessionId: string,
-    successorId: string,
-  ): Promise<boolean> {
-    const successor = await this.prisma.userSession.findUnique({
-      where: { id: successorId },
-      select: { revoked: true },
-    });
-    if (successor?.revoked) return false;
-
-    const restored = await this.prisma.userSession.updateMany({
-      where: {
-        id: previousSessionId,
-        replacedById: successorId,
-        revokedReason: null,
-      },
-      data: { revoked: false, revokedAt: null, replacedById: null },
-    });
-    if (restored.count !== 1) return false;
-
-    await this.prisma.userSession
-      .deleteMany({ where: { id: successorId, revoked: false } })
-      .catch(() => undefined);
-    JwtGuard.forgetSession(previousSessionId);
-    JwtGuard.forgetSession(successorId);
-    return true;
-  }
-
-  /**
    * A token that has already been rotated, presented again.
    *
    * Normally theft, and answered by revoking the whole family. But one
@@ -506,7 +441,7 @@ export class UserSessionService {
     device: DeviceInfo,
     proof: DeviceProof | null,
   ): Promise<
-    { ok: true; userId: string; session: RotatedSession } | RefusedRotation
+    { ok: true; userId: string; session: IssuedSession } | RefusedRotation
   > {
     // The same signed request again is a copy of it, not the phone asking:
     // refused, without letting whoever sent it end the session.
@@ -578,7 +513,7 @@ export class UserSessionService {
     device: DeviceInfo,
     proof: DeviceProof | null,
   ): Promise<
-    | { ok: true; userId: string; session: RotatedSession }
+    | { ok: true; userId: string; session: IssuedSession }
     | RefusedRotation
     | null
   > {
@@ -640,12 +575,7 @@ export class UserSessionService {
 
     await this.prisma.userSession.update({
       where: { id: existing.id },
-      // The provider token too: if the provider then fails and this is undone
-      // (`undoRotation`), the retry must not present the spent one.
-      data: {
-        replacedById: nextId,
-        providerRefresh: successor.providerRefresh,
-      },
+      data: { replacedById: nextId },
     });
 
     this.logger.warn(
@@ -662,56 +592,20 @@ export class UserSessionService {
         familyId: existing.familyId,
         refreshToken: nextToken,
         expiresAt,
-        providerRefreshToken: openSecret(successor.providerRefresh),
-        previousSessionId: existing.id,
       },
     };
   }
 
   /**
-   * Replaces the stored provider token after the provider rotates it.
-   *
-   * Supabase issues a new refresh token on every refresh and retires the old
-   * one, so the row has to be updated or the next rotation presents a token the
-   * provider has already invalidated.
+   * The access token for one session. The address is read from the account, so
+   * a changed sign-in email is right from the next renewal.
    */
-  async storeProviderRefresh(
-    sessionId: string,
-    providerRefreshToken: string,
-  ): Promise<void> {
-    // The provider has ALREADY retired the old token, so this write is the only
-    // copy of the new one. A swallowed failure left the row holding a dead
-    // token and the next refresh signed the user out. Retried a few times with
-    // a short backoff; a persistent failure is logged (id only — never the
-    // token, and never the driver's message, which can echo the arguments) and
-    // the refresh still succeeds, because the caller holds a valid access token.
-    const sealed = sealSecret(providerRefreshToken);
-    let lastError: unknown;
-    for (
-      let attempt = 0;
-      attempt < PROVIDER_STORE_BACKOFF_MS.length;
-      attempt++
-    ) {
-      try {
-        await this.prisma.userSession.update({
-          where: { id: sessionId },
-          data: { providerRefresh: sealed },
-        });
-        return;
-      } catch (err) {
-        lastError = err;
-        // The row is gone (signed out meanwhile): nothing to retry against.
-        if (errorCode(err) === 'P2025') break;
-        const wait = PROVIDER_STORE_BACKOFF_MS[attempt];
-        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-      }
-    }
-    this.logger.error(
-      `session.provider_refresh_store_failed ${JSON.stringify({
-        sessionId,
-        reason: errorCode(lastError) ?? 'unknown',
-      })}`,
-    );
+  async accessToken(userId: string, sessionId: string): Promise<string> {
+    const { email } = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true },
+    });
+    return issueAccessToken({ userId, email, sessionId });
   }
 
   /** True when this session may still be used. */
@@ -750,21 +644,22 @@ export class UserSessionService {
   async revokeFamily(
     familyId: string,
     reason: UserSessionRevokedReason,
-  ): Promise<void> {
+  ): Promise<number> {
     const affected = await this.prisma.userSession
       .findMany({ where: { familyId }, select: { id: true, userId: true } })
       .catch(() => [] as { id: string; userId: string }[]);
 
-    await this.prisma.userSession
+    const result = await this.prisma.userSession
       .updateMany({
         where: { familyId, revoked: false },
         data: { revoked: true, revokedAt: new Date(), revokedReason: reason },
       })
-      .catch(() => undefined);
+      .catch(() => ({ count: 0 }));
 
     affected.forEach((s) => JwtGuard.forgetSession(s.id));
     await this.forgetPushDevices([familyId]);
-    this.announceRevocation(affected[0]?.userId);
+    if (result.count > 0) this.announceRevocation(affected[0]?.userId);
+    return result.count;
   }
 
   /**
@@ -881,7 +776,8 @@ export class UserSessionService {
   }
 
   /**
-   * Revokes one session, but only if it belongs to this user.
+   * Ends one sign-in, but only if it belongs to this user. The whole family:
+   * a device may have renewed since the list naming this id was loaded.
    *
    * The ownership predicate is in the `where`, not a check before it: a caller
    * naming somebody else's session id matches zero rows and is told the session
@@ -892,28 +788,12 @@ export class UserSessionService {
     sessionId: string,
     reason: UserSessionRevokedReason,
   ): Promise<boolean> {
-    const result = await this.prisma.userSession.updateMany({
-      where: { id: sessionId, userId, revoked: false },
-      data: { revoked: true, revokedAt: new Date(), revokedReason: reason },
+    const session = await this.prisma.userSession.findFirst({
+      where: { id: sessionId, userId },
+      select: { familyId: true },
     });
-    if (result.count > 0) {
-      try {
-        const family = await this.prisma.userSession.findFirst({
-          where: { id: sessionId, userId },
-          select: { familyId: true },
-        });
-        if (family) await this.forgetPushDevices([family.familyId]);
-      } catch {
-        // Best effort: the session itself is already revoked.
-      }
-    }
-    // The guard caches liveness for a few seconds; dropping the entry makes the
-    // revocation felt on the very next request rather than at the end of that
-    // window. Correctness does not depend on it — the cache expires either way
-    // — but "sign out" should not appear to do nothing for ten seconds.
-    JwtGuard.forgetSession(sessionId);
-    if (result.count > 0) this.announceRevocation(userId);
-    return result.count > 0;
+    if (!session) return false;
+    return (await this.revokeFamily(session.familyId, reason)) > 0;
   }
 
   /** Drops rows that can no longer authorize anything. */

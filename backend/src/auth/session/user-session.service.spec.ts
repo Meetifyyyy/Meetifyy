@@ -101,6 +101,12 @@ describe('UserSessionService', () => {
             return Promise.resolve(out);
           },
         ),
+        findFirst: jest.fn(
+          ({ where }: { where: { id: string; userId: string } }) => {
+            const row = rows.get(where.id);
+            return Promise.resolve(row?.userId === where.userId ? row : null);
+          },
+        ),
         findMany: jest.fn(() => Promise.resolve([...rows.values()])),
         update: jest.fn(
           ({
@@ -548,127 +554,6 @@ describe('UserSessionService', () => {
     });
   });
 
-  describe('undoRotation', () => {
-    it('restores the predecessor and drops the unused successor', async () => {
-      const issued = await service.issue('u1', device);
-      const rotated = await service.rotate(issued.refreshToken, device);
-      if (!rotated.ok) throw new Error('rotation should succeed');
-
-      const undone = await service.undoRotation(
-        rotated.session.previousSessionId,
-        rotated.session.sessionId,
-      );
-
-      expect(undone).toBe(true);
-      const pred = rows.get(rotated.session.previousSessionId)!;
-      expect(pred.revoked).toBe(false);
-      expect(pred.replacedById).toBeNull();
-      expect(rows.has(rotated.session.sessionId)).toBe(false);
-      // The client's retry with the same token now rotates normally.
-      const retry = await service.rotate(issued.refreshToken, device);
-      expect(retry.ok).toBe(true);
-    });
-
-    it('does nothing when the successor was revoked meanwhile (user signed out)', async () => {
-      const issued = await service.issue('u1', device);
-      const rotated = await service.rotate(issued.refreshToken, device);
-      if (!rotated.ok) throw new Error('rotation should succeed');
-      rows.get(rotated.session.sessionId)!.revoked = true;
-
-      const undone = await service.undoRotation(
-        rotated.session.previousSessionId,
-        rotated.session.sessionId,
-      );
-
-      expect(undone).toBe(false);
-      expect(rows.get(rotated.session.previousSessionId)!.revoked).toBe(true);
-    });
-
-    it('does nothing when the family was revoked (the predecessor carries a reason)', async () => {
-      const issued = await service.issue('u1', device);
-      const rotated = await service.rotate(issued.refreshToken, device);
-      if (!rotated.ok) throw new Error('rotation should succeed');
-      rows.get(rotated.session.previousSessionId)!.revokedReason =
-        UserSessionRevokedReason.REFRESH_REPLAY;
-
-      const undone = await service.undoRotation(
-        rotated.session.previousSessionId,
-        rotated.session.sessionId,
-      );
-
-      expect(undone).toBe(false);
-      expect(rows.get(rotated.session.previousSessionId)!.revoked).toBe(true);
-    });
-
-    it('does nothing when the predecessor no longer names this successor', async () => {
-      const issued = await service.issue('u1', device);
-      const rotated = await service.rotate(issued.refreshToken, device);
-      if (!rotated.ok) throw new Error('rotation should succeed');
-
-      const undone = await service.undoRotation(
-        rotated.session.previousSessionId,
-        'some-other-successor',
-      );
-
-      expect(undone).toBe(false);
-      expect(rows.has(rotated.session.sessionId)).toBe(true);
-    });
-  });
-
-  describe('storeProviderRefresh', () => {
-    it('retries a transient write failure and then succeeds', async () => {
-      const issued = await service.issue('u1', device);
-      const id = [...rows.values()][0].id;
-      const update = jest.spyOn(service['prisma'].userSession, 'update');
-      const realImpl = update.getMockImplementation();
-      update
-        .mockRejectedValueOnce(new Error('connection reset'))
-        .mockRejectedValueOnce(new Error('connection reset'))
-        .mockImplementation(realImpl);
-
-      await service.storeProviderRefresh(id, 'provider-token');
-
-      expect(update).toHaveBeenCalledTimes(3);
-      expect(rows.get(id)!.providerRefresh).toBeTruthy();
-      expect(issued.sessionId).toBe(id);
-    });
-
-    it('logs the session id, never the token, after the retries are spent, and still resolves', async () => {
-      await service.issue('u1', device);
-      const id = [...rows.values()][0].id;
-      const update = jest
-        .spyOn(service['prisma'].userSession, 'update')
-        .mockRejectedValue(new Error('db down'));
-      const error = jest
-        .spyOn(service['logger'], 'error')
-        .mockImplementation(() => undefined);
-
-      await expect(
-        service.storeProviderRefresh(id, 'super-secret-provider-token'),
-      ).resolves.toBeUndefined();
-
-      expect(update).toHaveBeenCalledTimes(3);
-      expect(error).toHaveBeenCalledTimes(1);
-      const logged = String(error.mock.calls[0][0]);
-      expect(logged).toContain(id);
-      expect(logged).not.toContain('super-secret-provider-token');
-    });
-
-    it('does not retry when the session row no longer exists', async () => {
-      await service.issue('u1', device);
-      const update = jest
-        .spyOn(service['prisma'].userSession, 'update')
-        .mockRejectedValue(Object.assign(new Error('gone'), { code: 'P2025' }));
-      jest
-        .spyOn(service['logger'], 'error')
-        .mockImplementation(() => undefined);
-
-      await service.storeProviderRefresh('missing', 'tok');
-
-      expect(update).toHaveBeenCalledTimes(1);
-    });
-  });
-
   it('refuses an expired session', async () => {
     const issued = await service.issue('u1', device);
     [...rows.values()][0].expiresAt = new Date(Date.now() - 1000);
@@ -713,6 +598,21 @@ describe('UserSessionService', () => {
       ),
     ).toBe(true);
     expect(rows.get(id)!.revoked).toBe(true);
+  });
+
+  it('signs out a device that renewed after the list was loaded', async () => {
+    const issued = await service.issue('u1', device);
+    const renewed = await service.rotate(issued.refreshToken, device);
+    if (!renewed.ok) throw new Error('rotation should succeed');
+
+    expect(
+      await service.revokeOwnedByUser(
+        'u1',
+        issued.sessionId,
+        UserSessionRevokedReason.USER_REVOKED_DEVICE,
+      ),
+    ).toBe(true);
+    expect(rows.get(renewed.session.sessionId)!.revoked).toBe(true);
   });
 
   it('signs out every device but the one asking', async () => {

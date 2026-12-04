@@ -8,13 +8,11 @@ jest.mock('../common/utils/sanitize-html.util', () => ({
 import {
   BadRequestException,
   ForbiddenException,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthController } from './auth.controller';
 import { stub } from '../common/testing/stub';
-import { ProviderRefreshUnavailableError } from './auth.service';
 import type { AuthService } from './auth.service';
 import type { EmailService } from '../email/email.service';
 import type { RateLimitService } from '../common/rate-limit/rate-limit.service';
@@ -62,10 +60,6 @@ describe('AuthController — Security / Email Notification Spoofing Prevention',
       revokeAllForUser: jest.fn().mockResolvedValue(2),
       listForUser: jest.fn().mockResolvedValue([]),
       sessionIdForRefreshToken: jest.fn().mockResolvedValue('s1'),
-      storeProviderRefresh: jest.fn<
-        ReturnType<UserSessionService['storeProviderRefresh']>,
-        Parameters<UserSessionService['storeProviderRefresh']>
-      >(() => Promise.resolve()),
     };
     controller = new AuthController(
       stub<AuthService>(authService),
@@ -477,38 +471,15 @@ describe('AuthController — change password', () => {
   });
 });
 
-describe('AuthController — refresh can carry the profile', () => {
+describe('AuthController — renewing a session', () => {
   let controller: AuthController;
-  let authService: {
-    syncProfile: jest.Mock<
-      ReturnType<AuthService['syncProfile']>,
-      Parameters<AuthService['syncProfile']>
-    >;
-    refreshProviderSession: jest.Mock<
-      ReturnType<AuthService['refreshProviderSession']>,
-      Parameters<AuthService['refreshProviderSession']>
-    >;
-  };
-  let sessions: {
-    revokeFamily: jest.Mock<
-      ReturnType<UserSessionService['revokeFamily']>,
-      Parameters<UserSessionService['revokeFamily']>
-    >;
-    rotate: jest.Mock<
-      ReturnType<UserSessionService['rotate']>,
-      Parameters<UserSessionService['rotate']>
-    >;
-    storeProviderRefresh: jest.Mock<
-      ReturnType<UserSessionService['storeProviderRefresh']>,
-      Parameters<UserSessionService['storeProviderRefresh']>
-    >;
-    undoRotation: jest.Mock<
-      ReturnType<UserSessionService['undoRotation']>,
-      Parameters<UserSessionService['undoRotation']>
-    >;
-  };
+  let syncProfile: jest.Mock<
+    ReturnType<AuthService['syncProfile']>,
+    Parameters<AuthService['syncProfile']>
+  >;
   let res: { cookie: jest.Mock; clearCookie: jest.Mock };
 
+  const csrf = 'ab'.repeat(32);
   const profile = stub<Awaited<ReturnType<AuthService['syncProfile']>>>({
     id: 'u1',
     username: 'ada',
@@ -516,199 +487,79 @@ describe('AuthController — refresh can carry the profile', () => {
   });
   const req = (body?: Record<string, unknown>) =>
     stub<Request>({
-      cookies: { mf_refresh: 'our-refresh' },
+      cookies: { mf_refresh: 'our-refresh', mf_csrf: csrf },
       headers: {},
       socket: {},
       body,
     });
 
   beforeEach(() => {
-    authService = {
-      syncProfile: jest.fn<
-        ReturnType<AuthService['syncProfile']>,
-        Parameters<AuthService['syncProfile']>
-      >(() => Promise.resolve(profile)),
-      refreshProviderSession: jest
-        .fn<
-          ReturnType<AuthService['refreshProviderSession']>,
-          Parameters<AuthService['refreshProviderSession']>
-        >()
-        .mockResolvedValue({
-          userId: 'u1',
-          access_token: 'access',
-          refresh_token: 'provider-next',
-          expires_in: 3600,
-        }),
-    };
-    sessions = {
-      revokeFamily: jest.fn<
-        ReturnType<UserSessionService['revokeFamily']>,
-        Parameters<UserSessionService['revokeFamily']>
-      >(() => Promise.resolve()),
-      rotate: jest
-        .fn<
-          ReturnType<UserSessionService['rotate']>,
-          Parameters<UserSessionService['rotate']>
-        >()
-        .mockResolvedValue({
-          ok: true,
-          userId: 'u1',
-          session: {
-            sessionId: 's2',
-            familyId: 'f1',
-            refreshToken: 'our-next',
-            expiresAt: new Date(Date.now() + 86_400_000),
-            providerRefreshToken: 'provider-refresh',
-            previousSessionId: 's1',
-          },
-        }),
-      storeProviderRefresh: jest.fn<
-        ReturnType<UserSessionService['storeProviderRefresh']>,
-        Parameters<UserSessionService['storeProviderRefresh']>
-      >(() => Promise.resolve()),
-      undoRotation: jest.fn<
-        ReturnType<UserSessionService['undoRotation']>,
-        Parameters<UserSessionService['undoRotation']>
-      >(() => Promise.resolve(true)),
-    };
+    syncProfile = jest.fn<
+      ReturnType<AuthService['syncProfile']>,
+      Parameters<AuthService['syncProfile']>
+    >(() => Promise.resolve(profile));
     res = { cookie: jest.fn(), clearCookie: jest.fn() };
+    // No provider call is stubbed: a renewal must not make one.
     controller = new AuthController(
-      stub<AuthService>(authService),
+      stub<AuthService>({ syncProfile }),
       stub<EmailService>(),
       stub<RateLimitService>({ consume: jest.fn(), penalize: jest.fn() }),
-      stub<UserSessionService>(sessions),
+      stub<UserSessionService>({
+        rotate: jest
+          .fn<
+            ReturnType<UserSessionService['rotate']>,
+            Parameters<UserSessionService['rotate']>
+          >()
+          .mockResolvedValue({
+            ok: true,
+            userId: 'u1',
+            session: {
+              sessionId: 's2',
+              familyId: 'f1',
+              refreshToken: 'our-next',
+              expiresAt: new Date(Date.now() + 86_400_000),
+            },
+          }),
+        accessToken: (userId: string, sessionId: string) =>
+          Promise.resolve(`access:${userId}:${sessionId}`),
+      }),
       stub<JwtGuard>(),
     );
   });
 
-  it('returns the profile when asked, loaded alongside the provider call', async () => {
-    // The provider call is held open: the profile must already have been
-    // requested by then, or the two are serial again.
-    let release: () => void = () => undefined;
-    authService.refreshProviderSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          release = () =>
-            resolve({
-              userId: 'u1',
-              access_token: 'a',
-              refresh_token: 'p',
-              expires_in: 60,
-            });
-        }),
-    );
-    const pending = controller.refreshSession(
-      req({ includeProfile: true }),
-      stub<Response>(res),
-    );
-    await new Promise((r) => setImmediate(r));
-    expect(authService.syncProfile).toHaveBeenCalledWith({ id: 'u1' }, 's2');
-    release();
-
-    const body = await pending;
-    expect(body).toMatchObject({ user: profile, meta: profile.meta });
-  });
-
-  it("never hands over, or keeps, another account's tokens", async () => {
-    authService.refreshProviderSession.mockResolvedValue({
-      userId: 'someone-else',
-      access_token: 'their-access',
-      refresh_token: 'their-refresh',
-      expires_in: 3600,
-    });
-
-    await expect(
-      controller.refreshSession(req(), stub<Response>(res)),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-
-    expect(res.cookie).not.toHaveBeenCalled();
-    expect(sessions.storeProviderRefresh).not.toHaveBeenCalled();
-    expect(sessions.revokeFamily).toHaveBeenCalledWith('f1', expect.anything());
-  });
-
-  it('leaves the ordinary renewal exactly as it was', async () => {
+  it('hands out a token for the renewed session', async () => {
     const body = await controller.refreshSession(req(), stub<Response>(res));
-    expect(authService.syncProfile).not.toHaveBeenCalled();
+    expect(res.cookie).toHaveBeenCalledWith(
+      'mf_access',
+      'access:u1:s2',
+      expect.anything(),
+    );
+    expect(syncProfile).not.toHaveBeenCalled();
     expect(body).not.toHaveProperty('user');
   });
 
+  it("keeps the CSRF token, which the browser's other tabs also hold", async () => {
+    const body = await controller.refreshSession(req(), stub<Response>(res));
+    expect(body.csrfToken).toBe(csrf);
+  });
+
+  it('returns the profile when asked', async () => {
+    const body = await controller.refreshSession(
+      req({ includeProfile: true }),
+      stub<Response>(res),
+    );
+    expect(syncProfile).toHaveBeenCalledWith({ id: 'u1' }, 's2');
+    expect(body).toMatchObject({ user: profile, meta: profile.meta });
+  });
+
   it('omits the profile, rather than failing the renewal, when it cannot be loaded', async () => {
-    authService.syncProfile.mockRejectedValue(new Error('db down'));
+    syncProfile.mockRejectedValue(new Error('db down'));
     const body = await controller.refreshSession(
       req({ includeProfile: true }),
       stub<Response>(res),
     );
     expect(body).not.toHaveProperty('user');
     expect(body).toHaveProperty('sessionId', 's2');
-  });
-
-  describe('when the identity provider is unavailable (not a verdict on the token)', () => {
-    beforeEach(() => {
-      authService.refreshProviderSession.mockRejectedValue(
-        new ProviderRefreshUnavailableError(),
-      );
-    });
-
-    it('answers 503, not 401, so the client keeps the session', async () => {
-      await expect(
-        controller.refreshSession(req(), stub<Response>(res)),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    });
-
-    it('keeps the cookies', async () => {
-      await controller
-        .refreshSession(req(), stub<Response>(res))
-        .catch(() => undefined);
-      expect(res.clearCookie).not.toHaveBeenCalled();
-    });
-
-    it('puts the rotation back so the retry is not judged a replay', async () => {
-      await controller
-        .refreshSession(req(), stub<Response>(res))
-        .catch(() => undefined);
-      expect(sessions.undoRotation).toHaveBeenCalledWith('s1', 's2');
-      expect(sessions.storeProviderRefresh).not.toHaveBeenCalled();
-    });
-
-    it('still answers 503 if the undo itself fails', async () => {
-      sessions.undoRotation.mockRejectedValue(new Error('db down'));
-      await expect(
-        controller.refreshSession(req(), stub<Response>(res)),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    });
-
-    it('works the same on the native body-refresh path', async () => {
-      const nativeReq = stub<Request>({
-        cookies: {},
-        headers: { origin: 'https://localhost' },
-        socket: {},
-        body: { refreshToken: 'app-refresh' },
-      });
-      await expect(
-        controller.refreshSession(nativeReq, stub<Response>(res)),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
-      expect(sessions.undoRotation).toHaveBeenCalledWith('s1', 's2');
-      expect(res.clearCookie).not.toHaveBeenCalled();
-    });
-  });
-
-  it("keeps today's behaviour for a definitive rejection: clear cookies, 401, no undo", async () => {
-    authService.refreshProviderSession.mockResolvedValue(null);
-    await expect(
-      controller.refreshSession(req(), stub<Response>(res)),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(res.clearCookie).toHaveBeenCalled();
-    expect(sessions.undoRotation).not.toHaveBeenCalled();
-  });
-
-  it('never hands out a profile when the provider refuses the renewal', async () => {
-    authService.refreshProviderSession.mockResolvedValue(null);
-    await expect(
-      controller.refreshSession(
-        req({ includeProfile: true }),
-        stub<Response>(res),
-      ),
-    ).rejects.toThrow('Session expired');
   });
 });
 
