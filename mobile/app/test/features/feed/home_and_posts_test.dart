@@ -957,6 +957,28 @@ void main() {
     expect(find.text('Post not found'), findsOneWidget);
   });
 
+  testWidgets('a post opens with the keyboard closed; Comment and Reply open it', (tester) async {
+    final env = await _pumpApp(tester);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    unawaited(env.router.push('/post/p-1'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.text('Reply').first);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    env.router.pop();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Comments')).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(PostDetailScreen), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
   testWidgets('PublicPostScreen renders signed-out shared post and remembers redirect intent on Log in', (tester) async {
     final env = await _pumpApp(tester, session: SessionState.signedOut);
     env.router.go('/post/p-1');

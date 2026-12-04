@@ -277,16 +277,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   // Body
                   Expanded(
-                    child: KeyboardPadding.beyond(
-                      base: bottomInset,
+                    child: KeyboardPadding(
+                      base: 0,
                       child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        0,
-                        10,
-                        0,
-                        bottomInset + 32,
+                      padding: const EdgeInsets.fromLTRB(0, 10, 0, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [_buildBody(), KeyboardClearance(base: bottomInset + 12)],
                       ),
-                      child: _buildBody(),
                     ),
                     ),
                   ),

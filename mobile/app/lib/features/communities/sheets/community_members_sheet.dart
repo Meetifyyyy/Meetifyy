@@ -263,7 +263,7 @@ class _CommunityMembersSheetBodyState
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                 child: GestureDetector(
-                  onTap: _searchFocus.requestFocus,
+                  onTap: () => openKeyboard(_searchFocus),
                   child: ListenableBuilder(
                     listenable: _searchFocus,
                     builder: (context, _) => Container(

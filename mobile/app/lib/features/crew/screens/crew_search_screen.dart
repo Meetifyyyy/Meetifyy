@@ -53,7 +53,6 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
             initialQuery: widget.initialQuery,
             initialTab: tab,
           );
-      _focus.requestFocus();
     });
   }
 

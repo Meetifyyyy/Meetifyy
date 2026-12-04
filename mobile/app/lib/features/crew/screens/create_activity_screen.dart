@@ -564,13 +564,13 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                   ),
 
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: KeyboardPadding(base: 0, child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Title input centered above cover on phone.
-                        _LiquidGlassBox(
+                        FieldTapArea(focusNode: _titleFocus, child: _LiquidGlassBox(
                           minHeight: 58,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 18,
@@ -628,7 +628,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                               ),
                             ],
                           ),
-                        ),
+                        )),
                         const SizedBox(height: 18),
 
                         // 260px square cover preview isolated in its own layer.
@@ -763,7 +763,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                         const SizedBox(height: 18),
 
                         // Description textarea.
-                        _LiquidGlassBox(
+                        FieldTapArea(focusNode: _descFocus, child: _LiquidGlassBox(
                           minHeight: 112,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 18,
@@ -820,7 +820,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                               ),
                             ],
                           ),
-                        ),
+                        )),
                         const SizedBox(height: 14),
 
                         // Date & Time picker row.
@@ -834,7 +834,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                         const SizedBox(height: 12),
 
                         // Location input row.
-                        _LiquidGlassBox(
+                        FieldTapArea(focusNode: _locFocus, child: _LiquidGlassBox(
                           minHeight: 58,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 18,
@@ -902,7 +902,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                               ),
                             ],
                           ),
-                        ),
+                        )),
                         const SizedBox(height: 12),
 
                         // Visibility selector row (toggles menu on repeat tap).
@@ -954,20 +954,11 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
                           onTap: _openCapacity,
                           semanticLabel: 'Capacity',
                         ),
-                        // KeyboardInset isolated to a spacer so IME animation
-                        // frames never rebuild the ambient canvas or form boxes.
-                        Builder(
-                          builder: (context) => SizedBox(
-                            height: math.max(
-                                  bottomInset,
-                                  KeyboardInset.of(context),
-                                ) +
-                                32,
-                          ),
-                        ),
+                        KeyboardClearance(base: bottomInset + 12),
+                        const SizedBox(height: 20),
                       ],
                     ),
-                  ),
+                  )),
                 ),
               ],
             ),

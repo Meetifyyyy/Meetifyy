@@ -1068,7 +1068,7 @@ class _DetailsStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StepHeading(spec.detailPrompt ?? 'Any quick detail?'),
-        Container(
+        FieldTapArea(focusNode: focusNode, child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: _card(colors),
           child: Stack(
@@ -1096,7 +1096,7 @@ class _DetailsStep extends StatelessWidget {
               ),
             ],
           ),
-        ),
+        )),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,

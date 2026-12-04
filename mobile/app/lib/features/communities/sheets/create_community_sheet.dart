@@ -130,13 +130,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
 
   void _goNext() {
     if (!_canContinue || _step >= 4) return;
-    final nextStep = _step + 1;
-    setState(() => _step = nextStep);
-    if (nextStep == 2) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _nameFocus.requestFocus();
-      });
-    }
+    setState(() => _step++);
   }
 
   Future<void> _pickAndCropIcon() async {
@@ -615,7 +609,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
         AnimatedBuilder(
           animation: _nameFocus,
           builder: (context, child) => GestureDetector(
-            onTap: _nameFocus.requestFocus,
+            onTap: () => openKeyboard(_nameFocus),
             child: Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -689,7 +683,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
         AnimatedBuilder(
           animation: _descFocus,
           builder: (context, child) => GestureDetector(
-            onTap: _descFocus.requestFocus,
+            onTap: () => openKeyboard(_descFocus),
             child: Container(
               constraints: const BoxConstraints(minHeight: 88),
               padding:

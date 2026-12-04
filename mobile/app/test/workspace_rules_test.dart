@@ -54,6 +54,16 @@ void main() {
     expect(result.violations.map((v) => v.split(':').first).toSet(), {'app/lib/own_size.dart'});
   });
 
+  test('no field opens the keyboard by itself (probe)', () {
+    final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
+    addTearDown(() => probe.deleteSync(recursive: true));
+    final lib = Directory('${probe.path}/app/lib')..createSync(recursive: true);
+    File('${lib.path}/eager.dart').writeAsStringSync('Widget a() => EditableText(autofocus: true);\n');
+    final result = checkCodeRules(probe.path);
+    expect(result.violations, hasLength(1));
+    expect(result.violations.single, startsWith('app/lib/eager.dart:1:'));
+  });
+
   test('a missing verification is never read as "not verified" (probe)', () {
     final probe = Directory.systemTemp.createTempSync('meetifyy_rules_');
     addTearDown(() => probe.deleteSync(recursive: true));

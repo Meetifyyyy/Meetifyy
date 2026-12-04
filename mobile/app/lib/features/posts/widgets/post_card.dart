@@ -346,7 +346,13 @@ class PostCard extends ConsumerWidget {
                       if (onCommentTap != null) {
                         onCommentTap!();
                       } else {
-                        _openPost(context);
+                        unawaited(
+                          context.openPage<void>(
+                            Routes.post(post.id),
+                            effect: PageEffect.centre,
+                            data: Routes.toComment,
+                          ),
+                        );
                       }
                     },
                     onShare: () => unawaited(

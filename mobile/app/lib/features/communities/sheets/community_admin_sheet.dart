@@ -372,7 +372,7 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
         ),
         const SizedBox(height: 6),
         GestureDetector(
-          onTap: _nameFocus.requestFocus,
+          onTap: () => openKeyboard(_nameFocus),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             decoration: BoxDecoration(
@@ -419,7 +419,7 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
         ),
         const SizedBox(height: 6),
         GestureDetector(
-          onTap: _descFocus.requestFocus,
+          onTap: () => openKeyboard(_descFocus),
           child: Container(
             constraints: const BoxConstraints(minHeight: 88),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

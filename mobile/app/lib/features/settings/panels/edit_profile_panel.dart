@@ -420,7 +420,7 @@ class _DobBox extends StatelessWidget {
     final colors = context.colors;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: enabled ? focusNode.requestFocus : null,
+      onTap: enabled ? () => openKeyboard(focusNode) : null,
       child: ListenableBuilder(
         listenable: Listenable.merge([controller, focusNode]),
         builder: (context, _) {

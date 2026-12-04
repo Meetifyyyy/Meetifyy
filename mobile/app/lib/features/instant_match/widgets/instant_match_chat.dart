@@ -451,7 +451,7 @@ class _InstantMatchChatOverlayState
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Expanded(
-                            child: Container(
+                            child: FieldTapArea(focusNode: _focus, child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                                 vertical: 10,
@@ -506,7 +506,7 @@ class _InstantMatchChatOverlayState
                                   ),
                                 ],
                               ),
-                            ),
+                            )),
                           ),
                           const SizedBox(width: 8),
                           Pressable(

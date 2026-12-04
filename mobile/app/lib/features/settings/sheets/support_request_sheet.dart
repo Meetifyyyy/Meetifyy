@@ -1057,7 +1057,7 @@ class _SheetField extends StatelessWidget {
         const SizedBox(height: 6),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: enabled ? focusNode.requestFocus : null,
+          onTap: enabled ? () => openKeyboard(focusNode) : null,
           child: ListenableBuilder(
             listenable: Listenable.merge([controller, focusNode]),
             builder: (context, _) {

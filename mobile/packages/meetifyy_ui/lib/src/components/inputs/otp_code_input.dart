@@ -81,7 +81,6 @@ class OtpCodeInput extends StatefulWidget {
     this.onComplete,
     this.enabled = true,
     this.invalid = false,
-    this.autofocus = false,
     this.style,
     this.length = 6,
   });
@@ -91,7 +90,6 @@ class OtpCodeInput extends StatefulWidget {
   final ValueChanged<String>? onComplete;
   final bool enabled;
   final bool invalid;
-  final bool autofocus;
   final OtpCodeInputStyle? style;
   final int length;
 
@@ -122,14 +120,6 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
       controller.addListener(() => _onControllerChanged(i));
       return controller;
     });
-    if (widget.autofocus && widget.enabled && _focusNodes.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.enabled) {
-          _focusNodes.first.requestFocus();
-          _editableKeys.first.currentState?.requestKeyboard();
-        }
-      });
-    }
     _maybeComplete(widget.value);
   }
 

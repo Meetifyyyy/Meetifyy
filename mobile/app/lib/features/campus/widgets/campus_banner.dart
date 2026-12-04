@@ -196,12 +196,7 @@ class _CampusCompactHeaderState extends State<CampusCompactHeader> {
     super.dispose();
   }
 
-  void _openSearch() {
-    setState(() => _searching = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
+  void _openSearch() => setState(() => _searching = true);
 
   void _closeSearch() {
     setState(() => _searching = false);

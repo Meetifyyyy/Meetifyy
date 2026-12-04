@@ -205,13 +205,9 @@ class _AccountDeletionGateState extends ConsumerState<AccountDeletionGate> {
       canPop: false,
       child: ColoredBox(
         color: colors.bgWhite,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            viewPadding.top + 24,
-            24,
-            viewPadding.bottom + 24,
-          ),
+        child: KeyboardPadding(
+          base: viewPadding.bottom,
+          padding: EdgeInsets.fromLTRB(24, viewPadding.top + 24, 24, 24),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),

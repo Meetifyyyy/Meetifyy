@@ -559,7 +559,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                CustomScrollView(
+                KeyboardPadding.beyond(base: bottomClearance - 16, child: CustomScrollView(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
@@ -792,7 +792,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                       bottomClearance,
                     ),
                 ],
-              ),
+              )),
               Positioned(
                 top: 0,
                 left: 0,

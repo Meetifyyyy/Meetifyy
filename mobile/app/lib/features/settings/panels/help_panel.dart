@@ -117,7 +117,7 @@ class _HelpPanelState extends ConsumerState<HelpPanel> {
               Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _searchFocus.requestFocus,
+                  onTap: () => openKeyboard(_searchFocus),
                   child: ListenableBuilder(
                     listenable: _search,
                     builder: (context, _) => Stack(

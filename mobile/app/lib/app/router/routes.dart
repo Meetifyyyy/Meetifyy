@@ -49,6 +49,8 @@ abstract final class Routes {
   /// The Component Lab, in development builds only (`devToolsProvider`).
   static const devLab = '/dev/lab';
 
+  /// Page data for a post opened by its Comment button.
+  static const toComment = 'comment';
   static String post(String id) => '/post/${_segment(id)}';
   static String userProfile(String username) => '/profile/${_segment(username)}';
   static String community(String id) => '/communities/${_segment(id)}';

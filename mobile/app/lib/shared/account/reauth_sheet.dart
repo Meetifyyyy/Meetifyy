@@ -389,7 +389,6 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
                   focusNode: _passwordFocus,
                   obscureText: true,
                   obscuringCharacter: '•',
-                  autofocus: true,
                   readOnly: _busy,
                   autofillHints: const [AutofillHints.password],
                   style: MeetifyyFonts.interStyle(size: 16, color: colors.textMain),
@@ -455,7 +454,6 @@ class _ReauthDialogBodyState extends ConsumerState<_ReauthDialogBody> {
               value: _code,
               enabled: !_busy,
               invalid: _error != null,
-              autofocus: true,
               onChanged: (next) => setState(() {
                 _code = next;
                 if (_error != null) _error = null;

@@ -34,7 +34,6 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
   late final TextEditingController _inputController;
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
-  Timer? _autoFocusTimer;
   bool _focused = false;
 
   CommunitySearchController get _ctrl =>
@@ -51,11 +50,6 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
         () => ref.read(exploreCommunitiesProvider.notifier).ensureLoaded(),
       ),
     );
-    _autoFocusTimer = Timer(const Duration(milliseconds: 50), () {
-      if (mounted) {
-        _focusNode.requestFocus();
-      }
-    });
   }
 
   void _onFocusChanged() {
@@ -67,7 +61,6 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
 
   @override
   void dispose() {
-    _autoFocusTimer?.cancel();
     _focusNode
       ..removeListener(_onFocusChanged)
       ..dispose();
@@ -161,7 +154,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                     Expanded(
                       child: TouchTarget(child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: _focusNode.requestFocus,
+                        onTap: () => openKeyboard(_focusNode),
                         child: AnimatedContainer(
                           duration: reduceMotion
                               ? Duration.zero

@@ -320,7 +320,6 @@ class _DeleteOtpBodyState extends State<_DeleteOtpBody> {
           value: _code,
           enabled: !_verifying,
           invalid: _error != null,
-          autofocus: true,
           onChanged: (next) => setState(() {
             _code = next;
             if (_error != null) _error = null;

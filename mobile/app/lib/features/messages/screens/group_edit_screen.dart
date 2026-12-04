@@ -171,12 +171,12 @@ class _GroupEditScreenState extends ConsumerState<GroupEditScreen> {
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
+            child: KeyboardPadding(base: padding.bottom, child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 20 + padding.left,
                 24,
                 20 + padding.right,
-                24 + padding.bottom,
+                24,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -256,7 +256,7 @@ class _GroupEditScreenState extends ConsumerState<GroupEditScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Container(
+                  FieldTapArea(focusNode: _nameFocus, child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
@@ -286,7 +286,7 @@ class _GroupEditScreenState extends ConsumerState<GroupEditScreen> {
                       cursorColor: colors.primaryInk,
                       backgroundCursorColor: colors.primaryInk,
                     ),
-                  ),
+                  )),
                   const SizedBox(height: 18),
                   Text(
                     'Description',
@@ -297,7 +297,7 @@ class _GroupEditScreenState extends ConsumerState<GroupEditScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Container(
+                  FieldTapArea(focusNode: _descFocus, child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
@@ -342,10 +342,10 @@ class _GroupEditScreenState extends ConsumerState<GroupEditScreen> {
                         ),
                       ],
                     ),
-                  ),
+                  )),
                 ],
               ),
-            ),
+            )),
           ),
         ],
       ),

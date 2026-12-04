@@ -174,7 +174,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _focusRequestedAt = DateTime.now();
-        _focusNode.requestFocus();
+        openKeyboard(_focusNode);
       });
     }
   }
@@ -868,7 +868,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
                             Expanded(
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
-                                onTap: _focusNode.requestFocus,
+                                onTap: () => openKeyboard(_focusNode),
                                 child: Container(
                                   constraints:
                                       const BoxConstraints(minHeight: 46),

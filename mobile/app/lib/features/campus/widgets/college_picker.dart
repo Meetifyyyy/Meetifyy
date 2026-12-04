@@ -56,7 +56,7 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
       dark: colors.isDark,
       child: ColoredBox(
         color: surface,
-        child: CustomScrollView(
+        child: KeyboardPadding(base: 0, child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             collegesAsync.when(
@@ -236,13 +236,16 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
                         ),
                       ),
                     SliverToBoxAdapter(
-                      child: SizedBox(height: bottomInset + 88),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: KeyboardClearance(base: bottomInset + 72),
+                      ),
                     ),
                   ],
                 );
               },
             ),
-          ],
+          ]),
         ),
       ),
     );
@@ -268,7 +271,7 @@ class _GlassCollegeSearchField extends StatelessWidget {
       borderRadius: BorderRadius.circular(27),
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
+        child: FieldTapArea(focusNode: focusNode, child: Container(
           height: 54,
           padding: const EdgeInsets.symmetric(horizontal: 17.6),
           decoration: BoxDecoration(
@@ -360,7 +363,7 @@ class _GlassCollegeSearchField extends StatelessWidget {
                 ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

@@ -241,7 +241,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 topOffset: headerBottom,
                 quietOffline: hasPosts,
                 onRefresh: feedNotifier.refresh,
-                child: ListView.builder(
+                child: KeyboardPadding.beyond(base: bottomPadding - 16, child: ListView.builder(
                   controller: _scroll,
                   physics: const AlwaysScrollableScrollPhysics(),
                   addAutomaticKeepAlives: false,
@@ -254,7 +254,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                   itemCount: totalCount,
                   itemBuilder: buildItem,
-                ),
+                )),
               ),
             ),
           ),
@@ -266,10 +266,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onMenu: widget.onMenu,
               onMenuPressDown: widget.onMenuPressDown,
               onSearch: () => unawaited(
-                context.openPage<void>(
-                  Routes.search,
-                  data: const {'autoFocus': true},
-                ),
+                context.openPage<void>(Routes.search),
               ),
               onNotifications: () =>
                   unawaited(context.openPage<void>(Routes.notifications)),

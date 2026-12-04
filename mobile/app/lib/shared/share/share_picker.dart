@@ -302,7 +302,7 @@ class SharePickerSearch extends StatelessWidget {
         label: semanticLabel,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: focusNode.requestFocus,
+          onTap: () => openKeyboard(focusNode),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: colors.bgSoft,

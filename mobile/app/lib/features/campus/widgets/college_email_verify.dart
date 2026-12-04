@@ -450,7 +450,6 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
                                   value: _code,
                                   enabled: !_verifying,
                                   invalid: _error != null,
-                                  autofocus: true,
                                   onChanged: (next) => setState(() {
                                     _code = next;
                                     if (_error != null) _error = null;

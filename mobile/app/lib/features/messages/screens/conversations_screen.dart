@@ -243,7 +243,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen>
                       onTapOutside: (_) => _unfocusSearch(),
                       child: TouchTarget(child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: _searchFocus.requestFocus,
+                        onTap: () => openKeyboard(_searchFocus),
                         child: Container(
                           height: 40,
                           padding: const EdgeInsets.symmetric(horizontal: 14),

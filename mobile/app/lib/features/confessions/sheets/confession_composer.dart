@@ -149,14 +149,6 @@ class _ConfessionComposerSheetBodyState
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  @override
   void dispose() {
     _shortTipTimer?.cancel();
     _ctrl.dispose();

@@ -221,8 +221,8 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen>
                         )
                       : activity == null
                       ? const _ActivityDetailSkeleton()
-                      : KeyboardPadding.beyond(base: bodyBottom - bottomInset - 116, child: SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(20, 8, 20, bodyBottom),
+                      : KeyboardPadding(base: 0, child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -414,6 +414,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen>
                                 onUserTap: (username) =>
                                     unawaited(context.openPage(Routes.userProfile(username), effect: PageEffect.none)),
                               ),
+                              KeyboardClearance(base: bodyBottom - 16),
                             ],
                           ),
                         ),),

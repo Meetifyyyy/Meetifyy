@@ -154,7 +154,7 @@ class _BlockedContactsPanelState extends ConsumerState<BlockedContactsPanel> {
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _searchFocus.requestFocus,
+                    onTap: () => openKeyboard(_searchFocus),
                     child: ListenableBuilder(
                       listenable: _search,
                       builder: (context, _) => Stack(

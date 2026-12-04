@@ -27,7 +27,6 @@ class MentionInput extends ConsumerStatefulWidget {
     this.minLines = 1,
     this.maxLines = 8,
     this.maxLength,
-    this.autofocus = false,
     this.enabled = true,
     this.textInputAction = TextInputAction.newline,
     this.onChanged,
@@ -35,6 +34,7 @@ class MentionInput extends ConsumerStatefulWidget {
     this.onMentionSelected,
     this.showSuggestionsAbove = false,
     this.contentPadding = EdgeInsets.zero,
+    this.scrollPadding = const EdgeInsets.all(20),
   });
 
   final TextEditingController controller;
@@ -45,7 +45,6 @@ class MentionInput extends ConsumerStatefulWidget {
   final int minLines;
   final int? maxLines;
   final int? maxLength;
-  final bool autofocus;
   final bool enabled;
   final TextInputAction textInputAction;
   final ValueChanged<String>? onChanged;
@@ -53,6 +52,9 @@ class MentionInput extends ConsumerStatefulWidget {
   final ValueChanged<PostAuthor>? onMentionSelected;
   final bool showSuggestionsAbove;
   final EdgeInsetsGeometry contentPadding;
+
+  /// Kept in view around the caret, as [EditableText.scrollPadding].
+  final EdgeInsets scrollPadding;
 
   @override
   ConsumerState<MentionInput> createState() => _MentionInputState();
@@ -229,7 +231,7 @@ class _MentionInputState extends ConsumerState<MentionInput> {
               backgroundCursorColor: colors.border,
               minLines: widget.minLines,
               maxLines: widget.maxLines,
-              autofocus: widget.autofocus,
+              scrollPadding: widget.scrollPadding,
               readOnly: !widget.enabled,
               textInputAction: widget.textInputAction,
               keyboardType: TextInputType.multiline,

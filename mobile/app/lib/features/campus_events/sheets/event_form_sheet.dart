@@ -772,7 +772,7 @@ class _FormTextField extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        ListenableBuilder(
+        FieldTapArea(focusNode: focusNode, child: ListenableBuilder(
           listenable: focusNode,
           builder: (context, child) => Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
@@ -835,7 +835,7 @@ class _FormTextField extends StatelessWidget {
               ),
             ],
           ),
-        ),
+        )),
       ],
     );
   }

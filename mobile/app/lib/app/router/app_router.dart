@@ -191,8 +191,6 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       GoRoute(
         path: Routes.search,
         pageBuilder: (context, state) {
-          final data = PageOpen.dataOf(state.extra);
-          final autoFocus = data is Map && data['autoFocus'] == true;
           return MeetifyyPage.of(
             state,
             PageChrome(
@@ -200,7 +198,6 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
               child: SearchResultsScreen(
                 initialQuery: state.uri.queryParameters['q'] ?? '',
                 initialType: state.uri.queryParameters['type'] ?? 'all',
-                autoFocus: autoFocus,
               ),
             ),
           );
@@ -317,6 +314,7 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
               location: state.uri.path,
               postId: state.pathParameters['id'] ?? '',
               highlightCommentId: highlightCommentId,
+              commenting: PageOpen.dataOf(state.extra) == Routes.toComment,
             ),
           );
         },
@@ -490,11 +488,13 @@ class _PostRoute extends ConsumerWidget {
     required this.location,
     required this.postId,
     this.highlightCommentId,
+    this.commenting = false,
   });
 
   final String location;
   final String postId;
   final String? highlightCommentId;
+  final bool commenting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -506,6 +506,7 @@ class _PostRoute extends ConsumerWidget {
       child: PostDetailScreen(
         postId: postId,
         highlightCommentId: highlightCommentId,
+        commenting: commenting,
       ),
     );
   }

@@ -380,7 +380,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
   }
 
   void _onExternalFocus() {
-    if (mounted) _expandAndFocus();
+    if (mounted) ref.read(_provider.notifier).expand();
   }
 
   void _expandAndFocus({bool withPoll = false}) {
@@ -478,6 +478,8 @@ class _PostComposerState extends ConsumerState<PostComposer>
                   maxLength: postMaxLength,
                   enabled: !layout.submitting,
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  // The Post button under the text stays above the keyboard.
+                  scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, 100 + MediaQuery.paddingOf(context).bottom),
                   style: MeetifyyFonts.interStyle(
                     size: 15.2,
                     height: 1.45,

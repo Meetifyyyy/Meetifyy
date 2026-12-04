@@ -40,9 +40,13 @@ class PostDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required this.postId,
     this.highlightCommentId,
+    this.commenting = false,
   });
 
   final String postId;
+
+  /// Opened by the Comment button: the keyboard opens once the page is in.
+  final bool commenting;
 
   /// Optional comment ID to scroll into view and briefly highlight
   /// (e.g. opened from a notification or `#comment-<id>` deep link).
@@ -72,6 +76,22 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     _commentController.addListener(_onCommentChanged);
     _scrollController.addListener(_onScroll);
     unawaited(_restoreDraft());
+    if (widget.commenting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openToComment());
+    }
+  }
+
+  void _openToComment() {
+    if (!mounted) return;
+    final opening = ModalRoute.of(context)?.animation;
+    if (opening == null || opening.isCompleted) return openKeyboard(_commentFocus);
+    void opened(AnimationStatus status) {
+      if (status == AnimationStatus.forward) return;
+      opening.removeStatusListener(opened);
+      if (mounted && status == AnimationStatus.completed) openKeyboard(_commentFocus);
+    }
+
+    opening.addStatusListener(opened);
   }
 
   @override
@@ -214,7 +234,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   void _focusPostComment() {
     ref.read(postDetailProvider(widget.postId).notifier).setReplyTo(null);
-    _commentFocus.requestFocus();
+    openKeyboard(_commentFocus);
   }
 
   void _startReply(Comment target) {
@@ -240,7 +260,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         );
       }
     }
-    _commentFocus.requestFocus();
+    openKeyboard(_commentFocus);
   }
 
   Future<void> _submitComment() async {
@@ -313,7 +333,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         // The post card starts flush with the top bar: keep the ring clear of it.
         ringGap: 14,
         onRefresh: notifier.refresh,
-        child: ListView(
+        child: KeyboardPadding.beyond(base: navInset, child: ListView(
           controller: _scrollController,
           padding: EdgeInsets.only(bottom: navInset + 84),
           children: [
@@ -381,7 +401,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               ),
             ),
           ],
-        ),
+        )),
       );
     } else {
       body = const SizedBox.shrink();

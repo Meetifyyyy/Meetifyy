@@ -111,6 +111,7 @@ CheckResult checkCodeRules(String mobileRoot) {
   final weakRandom = RegExp(r'\bRandom\(\)');
   final secretish = RegExp(r'key|token|nonce|secret|lock|idempoten|clientid|sessionid', caseSensitive: false);
   final verifiedGuess = RegExp(r'\bisVerified\s*(?:\?\?|==\s*false\b)');
+  final selfFocus = RegExp(r'\bautofocus\s*:\s*true\b');
   final gpuRead = RegExp(r'\.toByteData\s*\(');
   final connectionCopy = RegExp(r'check your (internet )?connection', caseSensitive: false);
   final connectionAware = RegExp(r'\b(retryHint|isConnectionFailure|NetworkFailure|TimeoutFailure)\b');
@@ -182,6 +183,9 @@ CheckResult checkCodeRules(String mobileRoot) {
             '$path:${i + 1}: keep one key per submission with SubmissionKey.keyFor(payload); '
             'a key made per request duplicates a create on the user\'s retry',
           );
+        }
+        if (selfFocus.hasMatch(code)) {
+          violations.add('$path:${i + 1}: the keyboard opens only when a field is tapped (D-123)');
         }
         if (weakRandom.hasMatch(code) && secretish.hasMatch(code)) {
           violations.add('$path:${i + 1}: a key, token or id comes from Random.secure() (CLAUDE.md §8)');

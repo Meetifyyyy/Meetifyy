@@ -33,14 +33,6 @@ class _HandleSetupState extends ConsumerState<HandleSetup> {
   final FocusNode _focus = FocusNode();
 
   @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  @override
   void dispose() {
     _ctrl.dispose();
     _focus.dispose();
@@ -202,7 +194,7 @@ class _HandleSetupState extends ConsumerState<HandleSetup> {
                   const SizedBox(height: 22),
 
                   // @handle pill input.
-                  Container(
+                  FieldTapArea(focusNode: _focus, child: Container(
                     height: 58,
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     decoration: BoxDecoration(
@@ -277,7 +269,7 @@ class _HandleSetupState extends ConsumerState<HandleSetup> {
                         ),
                       ],
                     ),
-                  ),
+                  )),
                   const SizedBox(height: 8),
 
                   // Status indicator line.

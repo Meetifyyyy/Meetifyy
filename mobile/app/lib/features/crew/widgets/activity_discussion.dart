@@ -280,7 +280,7 @@ class _ActivityDiscussionCardState
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        child: Container(
+                        child: FieldTapArea(focusNode: _focus, child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 9,
@@ -346,7 +346,7 @@ class _ActivityDiscussionCardState
                               ),
                             ],
                           ),
-                        ),
+                        )),
                       ),
                       const SizedBox(width: 8),
                       Pressable(

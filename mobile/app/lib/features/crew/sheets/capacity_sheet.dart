@@ -85,7 +85,7 @@ class _CapacitySheetBodyState extends State<_CapacitySheetBody> {
           ),
         ),
         const SizedBox(height: 14),
-        Container(
+        FieldTapArea(focusNode: _focus, child: Container(
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
@@ -140,7 +140,7 @@ class _CapacitySheetBodyState extends State<_CapacitySheetBody> {
               ),
             ],
           ),
-        ),
+        )),
         if (_error != null) ...[
           const SizedBox(height: 6),
           Text(

@@ -166,13 +166,9 @@ class _SuspensionGateState extends ConsumerState<SuspensionGate> {
       canPop: false,
       child: ColoredBox(
         color: colors.bgWhite,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            viewPadding.top + 24,
-            24,
-            viewPadding.bottom + 24,
-          ),
+        child: KeyboardPadding(
+          base: viewPadding.bottom,
+          padding: EdgeInsets.fromLTRB(24, viewPadding.top + 24, 24, 24),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
@@ -244,7 +240,7 @@ class _SuspensionGateState extends ConsumerState<SuspensionGate> {
                             ),
                           ],
                           const SizedBox(height: 14),
-                          DecoratedBox(
+                          FieldTapArea(focusNode: _appealFocus, child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: colors.bgSoft,
                               borderRadius: BorderRadius.circular(12),
@@ -286,7 +282,7 @@ class _SuspensionGateState extends ConsumerState<SuspensionGate> {
                                 ],
                               ),
                             ),
-                          ),
+                          )),
                           const SizedBox(height: 6),
                           Text(
                             tooShort

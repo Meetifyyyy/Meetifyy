@@ -248,11 +248,6 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody>
       _step = _NewMessageStep.name;
       _createError = '';
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _step == _NewMessageStep.name) {
-        _groupNameFocus.requestFocus();
-      }
-    });
   }
 
   Future<void> _openDm(ConnectionUser user) async {
@@ -417,7 +412,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody>
                     },
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: _searchFocus.requestFocus,
+                      onTap: () => openKeyboard(_searchFocus),
                       child: Container(
                         height: 42,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -473,7 +468,6 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody>
                                   _searchController.clear();
                                   setState(() {});
                                   unawaited(_loadUsers(''));
-                                  _searchFocus.requestFocus();
                                 },
                                 semanticLabel: 'Clear search',
                                 child: Container(
@@ -844,7 +838,7 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody>
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _groupNameFocus.requestFocus,
+                    onTap: () => openKeyboard(_groupNameFocus),
                     child: Container(
                       height: 48,
                       padding: const EdgeInsets.symmetric(horizontal: 16),

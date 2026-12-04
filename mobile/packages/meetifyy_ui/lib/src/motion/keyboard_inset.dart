@@ -87,6 +87,44 @@ class KeyboardPadding extends StatelessWidget {
   }
 }
 
+/// The room [base] (a navigation bar, a docked bar) needs at the end of a page
+/// that [KeyboardPadding] already ends at the keyboard: it closes up as the
+/// keyboard covers what it was for, so no blank space is left to scroll into.
+class KeyboardClearance extends StatelessWidget {
+  const KeyboardClearance({super.key, required this.base});
+
+  final double base;
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(height: math.max(0, base - KeyboardInset.of(context)));
+}
+
+/// Opens the keyboard for [field], as a tap on its text does. Focus alone is
+/// not enough: a field keeps it when Back closes the keyboard, and asking a
+/// focused field for focus does nothing.
+void openKeyboard(FocusNode field) {
+  final editable = field.context?.findAncestorStateOfType<EditableTextState>();
+  if (editable == null) return field.requestFocus();
+  editable.requestKeyboard();
+}
+
+/// Makes the whole box drawn around a text field open it, not only its text.
+class FieldTapArea extends StatelessWidget {
+  const FieldTapArea({super.key, required this.focusNode, required this.child});
+
+  final FocusNode focusNode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTap: () => openKeyboard(focusNode),
+    child: child,
+  );
+}
+
 /// Tells a page when the keyboard opens or closes, and nothing in between.
 mixin KeyboardWatcher<T extends StatefulWidget> on State<T> {
   ValueListenable<double>? _inset;

@@ -124,9 +124,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _findQuery = _findCtrl.text.trim();
       _findCursor = 0;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _findFocus.requestFocus();
-    });
     if (_findQuery.isNotEmpty) {
       unawaited(_jumpToFindMatch(target, delta: 0));
     }
@@ -1006,7 +1003,7 @@ class _ChatFindBar extends ConsumerWidget {
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: focusNode.requestFocus,
+              onTap: () => openKeyboard(focusNode),
               child: Container(
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 12),

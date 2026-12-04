@@ -22,12 +22,10 @@ class SearchResultsScreen extends ConsumerStatefulWidget {
     super.key,
     this.initialQuery = '',
     this.initialType = 'all',
-    this.autoFocus = false,
   });
 
   final String initialQuery;
   final String initialType;
-  final bool autoFocus;
 
   @override
   ConsumerState<SearchResultsScreen> createState() =>
@@ -42,7 +40,6 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   bool _focused = false;
-  Timer? _autoFocusTimer;
 
   GlobalSearchController get _ctrl =>
       ref.read(globalSearchProvider(_scopeId).notifier);
@@ -59,9 +56,6 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         query: widget.initialQuery,
         type: widget.initialType,
       );
-      if (widget.autoFocus) {
-        _scheduleAutoFocus();
-      }
     });
   }
 
@@ -83,30 +77,6 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     }
   }
 
-  void _scheduleAutoFocus() {
-    final route = ModalRoute.of(context);
-    final anim = route?.animation;
-    if (anim != null && !anim.isCompleted) {
-      void listener(AnimationStatus status) {
-        if (status == AnimationStatus.completed) {
-          anim.removeStatusListener(listener);
-          _focusAfterDelay();
-        }
-      }
-
-      anim.addStatusListener(listener);
-      return;
-    }
-    _focusAfterDelay();
-  }
-
-  void _focusAfterDelay() {
-    _autoFocusTimer?.cancel();
-    _autoFocusTimer = Timer(const Duration(milliseconds: 50), () {
-      if (mounted) _focusNode.requestFocus();
-    });
-  }
-
   void _onFocusChanged() {
     if (_focused != _focusNode.hasFocus) {
       setState(() => _focused = _focusNode.hasFocus);
@@ -123,7 +93,6 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
 
   @override
   void dispose() {
-    _autoFocusTimer?.cancel();
     _focusNode
       ..removeListener(_onFocusChanged)
       ..dispose();
@@ -228,7 +197,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         Expanded(
                           child: TouchTarget(child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: _focusNode.requestFocus,
+                            onTap: () => openKeyboard(_focusNode),
                             child: AnimatedContainer(
                               duration: reduceMotion
                                   ? Duration.zero
@@ -859,6 +828,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                   context.openPage<void>(
                     Routes.post(post.id),
                     effect: PageEffect.centre,
+                    data: Routes.toComment,
                   ),
                 ),
               ),
