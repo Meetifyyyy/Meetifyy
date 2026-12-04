@@ -35,10 +35,13 @@ class GardenFrame {
   const GardenFrame._(this.rect);
 
   factory GardenFrame(Size size, double groundY) {
-    final height = math.max(size.height, size.width * 2) * 1.05;
+    final height = heightOn(size);
     final top = (groundY - _ground * height).clamp(size.height - height + _margin, -_margin);
     return GardenFrame._(Rect.fromLTWH((size.width - height / 2) / 2, top, height / 2, height));
   }
+
+  /// The picture is half as wide as it is high, and covers a screen of [size].
+  static double heightOn(Size size) => math.max(size.height, size.width * 2) * 1.05;
 
   /// How far down the picture the mascot stands.
   static const _ground = 0.66;
@@ -76,17 +79,22 @@ enum _Layer {
 
   Rect on(GardenFrame frame) => Rect.fromPoints(frame.at(part.left, part.top), frame.at(part.right, part.bottom));
 
-  ImageProvider image(BuildContext context, GardenFrame frame, {required bool dark}) => ResizeImage(
-        AssetImage('assets/images/open/garden_${name}_${dark ? 'night' : 'day'}.webp'),
-        width: (frame.rect.width * part.width * MediaQuery.devicePixelRatioOf(context)).round(),
-      );
+  /// Sized for the display, not the window: Android reports the window twice
+  /// as it opens, and each size would be a picture of its own to decode.
+  ImageProvider image(BuildContext context, {required bool dark}) {
+    final width = GardenFrame.heightOn(View.of(context).display.size) / 2;
+    return ResizeImage(
+      AssetImage('assets/images/open/garden_${name}_${dark ? 'night' : 'day'}.webp'),
+      width: math.max(1, (width * part.width).round()),
+    );
+  }
 }
 
 /// Decodes the garden before the first frame is shown.
-void precacheGarden(BuildContext context, GardenFrame frame, {required bool dark}) {
+void precacheGarden(BuildContext context, {required bool dark}) {
   FirstFrameGate.waitFor(
     Future.wait([
-      for (final layer in _Layer.values) precacheImage(layer.image(context, frame, dark: dark), context),
+      for (final layer in _Layer.values) precacheImage(layer.image(context, dark: dark), context),
     ]),
   );
 }
@@ -180,7 +188,7 @@ abstract class _GardenPartState<T extends _GardenPart> extends State<T> {
 
   void _resolve() {
     for (final layer in layers) {
-      final provider = layer.image(context, widget.frame, dark: widget.dark);
+      final provider = layer.image(context, dark: widget.dark);
       if (_providers[layer] == provider) continue;
       _providers[layer] = provider;
       final old = _streams.remove(layer);

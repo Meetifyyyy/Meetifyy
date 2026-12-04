@@ -845,7 +845,7 @@ class _AppOpenScreenState extends ConsumerState<AppOpenScreen>
     }
     _syncTicker();
     final dark = context.colors.isDark;
-    precacheGarden(context, GardenFrame(size, size.height * (size.height < 640 ? 0.58 : 0.665)), dark: dark);
+    precacheGarden(context, dark: dark);
     final sized = _sized;
     if (sized != null && !sized.isCompleted) sized.complete();
     if (!_warmed) {

@@ -96,6 +96,19 @@ void main() {
     expect(cache.currentSizeBytes, lessThan(1 << 20));
   });
 
+  testWidgets('a window that settles on its height late does not load the pictures again', (tester) async {
+    final cache = PaintingBinding.instance.imageCache..clear();
+    int loaded() => cache.currentSize + cache.pendingImageCount;
+    await pumpScreen(tester, reduceMotion: true);
+    final once = loaded();
+    expect(once, greaterThan(0));
+
+    usePhone(tester, width: 1080 / 2.75, height: 2270 / 2.75, top: 0, bottom: 0);
+    await tester.pump();
+    expect(loaded(), once);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('renders grounded 3D mascot, initial speech bubble, and standalone Get started button',
       (tester) async {
     for (final brightness in Brightness.values) {
