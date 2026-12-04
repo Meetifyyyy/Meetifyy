@@ -76,6 +76,7 @@ import ReportModal from '@shared/components/modals/ReportModal/LazyReportModal';
 import ModeratorWelcomeModal from '../moderation/ModeratorWelcomeModal';
 import { NotificationOff, NotificationOn, MoreVertical, Share2, Users, Settings, Flag, LogOut, ChevronLeft } from '@shared/components/icons';
 import Menu, { MenuItem, useMenu } from '@shared/components/ui/Menu';
+import { focusText } from '@shared/utils/textFocus';
 
 function formatCount(n) {
   if (n === undefined || n === null) return '0';
@@ -1094,9 +1095,7 @@ export default function CommunityView({ communityId, onBack, onPostClick, onComm
       // community was calling leave on it instead.
       toggleJoin({ communityId, isJoined: true, currentUser });
     } else if (composerRef.current?.focus) {
-      // Already a member: the composer is on screen, so focus it inside the
-      // tap. A focus from a timer cannot raise the keyboard on iOS, and on
-      // Android it started the keyboard a beat after the press.
+      // Already a member: the composer is on screen, so open it at once.
       composerRef.current.focus();
       return;
     }
@@ -1110,7 +1109,7 @@ export default function CommunityView({ communityId, onBack, onPostClick, onComm
                         document.querySelector(`.${styles.composerWrapper} textarea`) || 
                         document.querySelector(`.${styles.composerWrapper} input`);
         if (inputEl) {
-          inputEl.focus();
+          focusText(inputEl);
           inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }

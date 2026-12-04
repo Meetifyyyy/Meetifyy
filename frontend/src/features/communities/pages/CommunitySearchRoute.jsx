@@ -12,6 +12,7 @@ import { useDelayedFlag } from '@features/search/hooks/useDelayedFlag';
 import searchStyles from '@features/search/pages/SearchResultsRoute.module.css';
 import listStyles from '../components/directory/CommunityList.module.css';
 import styles from './CommunitySearchRoute.module.css';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 const SUGGESTION_COUNT = 20;
 
@@ -42,13 +43,6 @@ export default function CommunitySearchRoute() {
     value, debouncedValue, setValue,
   } = useDebouncedState(params.get('q') || '', 250);
   const query = debouncedValue.trim();
-
-  // Focus after the first paint: the same approach /search takes, which is
-  // what opens the keyboard on the Android app and mobile browsers.
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 50);
-    return () => clearTimeout(t);
-  }, []);
 
   useEffect(() => {
     setParams(query ? { q: query } : {}, { replace: true, state: location.state });
@@ -84,7 +78,7 @@ export default function CommunitySearchRoute() {
                 ref={inputRef}
                 type="text"
                 inputMode="search"
-                autoFocus
+                autoFocus={mayFocusText()}
                 enterKeyHint="search"
                 className={searchStyles.searchInput}
                 placeholder="Search communities"

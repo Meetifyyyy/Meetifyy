@@ -315,7 +315,7 @@ function CapacityModal({ value, onSave, onClose }) {
   const [input, setInput] = useState(value === 999 ? '' : String(value));
   const inputRef = useRef(null);
 
-  useEffect(() => { inputRef.current?.focus(); }, []);
+  useEffect(() => { focusText(inputRef.current); }, []);
 
   useOverlayBack(true, onClose);
   useScrollLock(true);
@@ -409,6 +409,7 @@ const EMPTY_DATE_TIME = {
   endTimeHour: '', endTimeMinute: '', endTimeAmPm: '',
 };
 import { DEFAULT_ACTIVITY_COVERS as RANDOM_COVERS } from '@shared/constants/activityCovers';
+import { focusText } from '@shared/utils/textFocus';
 
 /**
  * Solid-colour covers used when the user explicitly removes the cover image.

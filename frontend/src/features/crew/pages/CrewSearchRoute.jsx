@@ -25,6 +25,7 @@ import {
   tabToSlug,
 } from '../utils/crewTabs';
 import styles from './CrewSearchRoute.module.css';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 const mapAll = (list) => (list || []).map(mapActivity).filter(Boolean);
 
@@ -70,13 +71,6 @@ export default function CrewSearchRoute() {
   const isCollegeTab = Boolean(collegeTab) && selectedTab === collegeTab;
   const isAllTab = selectedTab === TAB_ALL;
   const tabs = [TAB_ALL, ...(collegeTab ? [collegeTab] : []), TAB_ONE_ON_ONE, TAB_MINE, TAB_SAVED];
-
-  // Focus after the first paint: the same approach /search takes, which is
-  // what opens the keyboard on the Android app and mobile browsers.
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 50);
-    return () => clearTimeout(t);
-  }, []);
 
   const writeParams = useCallback((q, slug) => {
     const next = {};
@@ -163,7 +157,7 @@ export default function CrewSearchRoute() {
                 ref={inputRef}
                 type="text"
                 inputMode="search"
-                autoFocus
+                autoFocus={mayFocusText()}
                 enterKeyHint="search"
                 className={searchStyles.searchInput}
                 placeholder="Search activities"

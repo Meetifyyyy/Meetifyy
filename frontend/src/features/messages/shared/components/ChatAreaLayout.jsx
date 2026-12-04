@@ -13,6 +13,7 @@ import { chatMediaItem } from '../utils/chatMediaItem';
 import { forwardedInviteData } from '../utils/forwardDelivery';
 import { KEYBOARD_OVERLAYS_PAGE } from '@shared/utils/keyboardOverlay';
 import styles from './ChatAreaLayout.module.css';
+import { focusText, mayFocusText } from '@shared/utils/textFocus';
 
 const ShareSheet = lazy(() => import('@shared/components/share/ShareSheet'));
 
@@ -112,6 +113,7 @@ export default function ChatAreaLayout({
   useEffect(() => {
     if (showSearch) {
       const timer = setTimeout(() => {
+        if (!mayFocusText()) return;
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
       }, 30);
@@ -185,7 +187,7 @@ export default function ChatAreaLayout({
               }
             }}
             aria-label="Find in chat"
-            autoFocus
+            autoFocus={mayFocusText()}
           />
           {searchQuery && (
             <button
@@ -193,7 +195,7 @@ export default function ChatAreaLayout({
               className={styles.searchAction}
               onClick={() => {
                 setSearchQuery?.('');
-                searchInputRef.current?.focus();
+                focusText(searchInputRef.current);
               }}
             >
               Clear

@@ -302,3 +302,10 @@
     transition: none;
   }
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .input [role='textbox'] {
+    font-size: 16px;
+  }
+}

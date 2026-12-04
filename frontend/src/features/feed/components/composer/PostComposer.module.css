@@ -578,3 +578,11 @@
   border-color: transparent;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .composerInput,
+  .composerInput [role='textbox'] {
+    font-size: 16px;
+  }
+}

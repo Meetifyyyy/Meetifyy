@@ -301,3 +301,10 @@
   color: var(--color-text-main);
   background: var(--color-border-light);
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .searchInput {
+    font-size: 16px;
+  }
+}

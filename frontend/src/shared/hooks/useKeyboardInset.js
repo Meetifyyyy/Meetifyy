@@ -121,14 +121,18 @@ const NON_TEXT_INPUTS = new Set([
  * either, so it is the signal that cannot be raced.
  */
 export function isTextFieldFocused() {
-  const el = document.activeElement;
+  return isTextField(document.activeElement);
+}
+
+/** Whether focusing `el` raises an on-screen keyboard. */
+export function isTextField(el) {
   if (!el) return false;
   const tag = el.tagName;
   // A checkbox or file input is an INPUT too, but raises no keyboard.
   if (tag === 'INPUT') {
     return !el.readOnly && !el.disabled && !NON_TEXT_INPUTS.has((el.type || '').toLowerCase());
   }
-  return tag === 'TEXTAREA' || el.isContentEditable;
+  return tag === 'TEXTAREA' || Boolean(el.isContentEditable);
 }
 
 /**
@@ -262,6 +266,8 @@ export function useKeyboardInset() {
       if (open !== root.hasAttribute('data-keyboard-open')) {
         if (open) root.setAttribute('data-keyboard-open', '');
         else root.removeAttribute('data-keyboard-open');
+        // The app says so from endTextEntry.
+        if (!open && !native) window.dispatchEvent(new Event('meetifyy:keyboard-hidden'));
       }
     };
 

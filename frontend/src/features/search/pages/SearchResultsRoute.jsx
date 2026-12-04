@@ -23,6 +23,7 @@ import { useWhiteSurface } from '@shared/hooks/useWhiteSurface';
 import { afterPageTransition, hasPageTransitionDriver, keepPageTransition } from '@shared/lib/navigation/pageTransition';
 import { usePageTransition } from '@shared/hooks/usePageTransition';
 import { CENTRE_EFFECT } from '@shared/lib/navigation/centreTransition';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 const QUICK_CHIPS = [
   { id: 'all', label: 'All', Icon: null },
@@ -127,7 +128,7 @@ export default function SearchResultsRoute() {
   });
 
   // Arrived here via the mobile header hand-off (first keystroke there navigates here).
-  const [shouldAutoFocus] = useState(() => Boolean(location.state?.autoFocus));
+  const [shouldAutoFocus] = useState(() => Boolean(location.state?.autoFocus) && mayFocusText());
 
   useEffect(() => {
     if (location.state?.autoFocus) {

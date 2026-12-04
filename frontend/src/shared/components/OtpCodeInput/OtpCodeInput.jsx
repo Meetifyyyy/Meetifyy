@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import styles from './OtpCodeInput.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 const DIGITS = 6;
 
@@ -18,7 +19,7 @@ export default function OtpCodeInput({ value, onChange, onComplete, disabled, in
   const digits = Array.from({ length: DIGITS }, (_, i) => value[i] || '');
 
   useEffect(() => {
-    if (autoFocus) inputsRef.current[0]?.focus({ preventScroll: true });
+    if (autoFocus) focusText(inputsRef.current[0], { preventScroll: true });
   }, [autoFocus]);
 
   // Cleared by the parent (a wrong code): typing starts again from the first box.

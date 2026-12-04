@@ -253,3 +253,10 @@
     flex-shrink: 0;
   }
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .textarea {
+    font-size: 16px;
+  }
+}

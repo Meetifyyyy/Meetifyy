@@ -19,6 +19,7 @@ import { ALLOWED_IMAGE_ACCEPT, ALLOWED_VIDEO_ACCEPT, validateUploadFile } from '
 import { useExpandFlip } from './useExpandFlip';
 import PollEditor from './PollEditor';
 import { refuseOffline } from '@shared/lib/offlineGuard';
+import { focusText } from '@shared/utils/textFocus';
 
 
 
@@ -139,7 +140,7 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
       setIsExpanded(true);
       if (inputRef.current) {
         // The browser must not also scroll to the field while the keyboard moves.
-        inputRef.current.focus({ preventScroll: true });
+        focusText(inputRef.current, { preventScroll: true });
         // 'nearest', instant: a smooth centre-scroll ran against the keyboard
         // resizing the viewport and left the composer off-centre anyway.
         composerRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -469,7 +470,7 @@ const PostComposer = forwardRef(function PostComposer({ onSubmit, draftScope = '
         const currentMentions = v?.mentions || [];
         return { text: currentText + emoji, mentions: currentMentions };
       });
-      inputRef.current?.focus();
+      focusText(inputRef.current);
     }
   };
 

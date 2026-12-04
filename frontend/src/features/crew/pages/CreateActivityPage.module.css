@@ -1556,3 +1556,12 @@ input:checked+.slider:before {
     backdrop-filter: none;
   }
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .fieldInput,
+  .fieldTextarea,
+  .locInput {
+    font-size: 16px;
+  }
+}

@@ -698,8 +698,11 @@ nav a.active {
        explanation; `.centre--messages` right below still opts into a real
        clipped box via its own `overflow: hidden`. */
     overflow-y: visible !important;
-    /* Attached BottomNav plus a small scrolling buffer. */
-    padding-bottom: calc(var(--bottom-nav-clearance) + 12px) !important;
+    /* What covers the bottom edge, plus a small gap: the attached BottomNav, or
+       the keyboard while one is up (see .centre--messages below for the two
+       ways a keyboard is counted). The nav's room stayed behind when the nav
+       itself had gone under the keyboard, as blank space to scroll into. */
+    padding-bottom: calc(max(0px, calc(var(--bottom-nav-clearance) - var(--kb-layout-shift, 0px)), var(--kb-inset, 0px)) + 12px) !important;
     max-width: none !important;
     margin: 0 !important;
   }
@@ -707,7 +710,7 @@ nav a.active {
   /* No BottomNav on this page (see DashboardLayoutWrapper): the content runs
      to the bottom edge, keeping only the home-indicator inset. */
   :root[data-no-bottom-nav] .centre:not(.centre--messages) {
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--kb-inset, 0px)) !important;
   }
 
   .centre--messages {

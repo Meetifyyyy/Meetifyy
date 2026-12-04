@@ -23,6 +23,7 @@ import {
 import { generateInitialAvatarFile } from '@shared/utils/generateAvatarImage';
 import { createGestureSpring, rubberBand } from '@shared/lib/gestureSpring';
 import { useCampusAffiliation } from '@shared/hooks/useCampusAffiliation';
+import { focusText } from '@shared/utils/textFocus';
 
 const colors26 = [
   'linear-gradient(135deg, #FF6B6B, #FF8E53)',
@@ -159,9 +160,7 @@ export default function CreateCommunityModal({ onClose, onCreated, isCampusCommu
 
   // Auto-focus name input when step 2 is active
   useEffect(() => {
-    if (step === 2 && nameInputRef.current) {
-      nameInputRef.current.focus();
-    }
+    if (step === 2) focusText(nameInputRef.current);
   }, [step]);
 
   // Validations

@@ -10,6 +10,7 @@ import { CONTENT_BLOCKED_CODE, CONTENT_BLOCKED_MESSAGE } from '@shared/lib/conte
 import { Send, X } from '@shared/components/icons';
 import HandleMark from './HandleMark';
 import styles from './Confessions.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 export const CONFESSION_MIN = 15;
 export const CONFESSION_MAX = 1000;
@@ -94,12 +95,8 @@ export default function ConfessionComposer({ open, onClose }) {
   const hideKeyboard = useCallback(() => areaRef.current?.blur(), []);
   const sheetRef = useSheetDrag(onClose, { enabled: open && !closing, onDragStart: hideKeyboard });
 
-  // Focused in the same task as the tap that opened it (the opener mounts the
-  // sheet with flushSync). Android raises the keyboard only for a focus that
-  // happens inside the user's gesture; one from a timer afterwards put the
-  // caret in the field and left the keyboard down.
   useLayoutEffect(() => {
-    if (open) areaRef.current?.focus({ preventScroll: true });
+    if (open) focusText(areaRef.current, { preventScroll: true });
   }, [open]);
 
   useEffect(() => {

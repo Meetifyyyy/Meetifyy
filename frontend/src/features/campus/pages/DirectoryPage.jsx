@@ -17,6 +17,7 @@ import { yearLabel, validPassingYears, formatAcademic } from '@shared/academics/
 import { useDirectory } from '@shared/hooks/useProfile';
 import { useDebounce } from '@shared/hooks/useDebounce';
 import CampusAffiliationGate from '../components/affiliation/CampusAffiliationGate';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 /**
  * Open/close state for a filter menu, plus which value to list first.
@@ -329,7 +330,7 @@ export default function DirectoryPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className={`${styles.headerSearchInput} ${styles.searchInput}`}
-                    autoFocus
+                    autoFocus={mayFocusText()}
                   />
                 </div>
               </div>

@@ -6,7 +6,7 @@ import {
   holdTextFocus,
   holdTextFocusOutsideInputs,
   restoreTextFocus,
-  shouldAutoFocusSearch,
+  mayFocusText,
 } from '../textFocus';
 
 afterEach(() => {
@@ -83,25 +83,25 @@ describe('captureTextFocus / restoreTextFocus', () => {
   });
 });
 
-describe('shouldAutoFocusSearch', () => {
+describe('mayFocusText', () => {
   const pointer = (coarse) =>
     vi.stubGlobal('matchMedia', (q) => ({ matches: coarse && q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {} }));
 
   it('waits to be tapped on a touch device with no keyboard up', () => {
     pointer(true);
-    expect(shouldAutoFocusSearch()).toBe(false);
+    expect(mayFocusText()).toBe(false);
   });
 
   it('takes focus at once with a mouse and keyboard', () => {
     pointer(false);
-    expect(shouldAutoFocusSearch()).toBe(true);
+    expect(mayFocusText()).toBe(true);
   });
 
   it('takes focus on touch when the keyboard is already up', () => {
     pointer(true);
     render(<input aria-label="a" />);
     screen.getByLabelText('a').focus();
-    expect(shouldAutoFocusSearch()).toBe(true);
+    expect(mayFocusText()).toBe(true);
   });
 });
 

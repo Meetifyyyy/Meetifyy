@@ -10,6 +10,7 @@ import { useSearchSuggestions } from '@features/search/hooks/useSearchSuggestion
 import Avatar from '@shared/components/avatar/Avatar';
 import Skeleton from '@shared/components/skeletons/Skeleton';
 import styles from './GlobalSearch.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 export default function GlobalSearch() {
   const navigate = useNavigate();
@@ -135,7 +136,7 @@ export default function GlobalSearch() {
     resetQuery('');
     prevQRef.current = '';
     setSelectedIndex(-1);
-    inputRef.current?.focus();
+    focusText(inputRef.current);
     if (location.pathname === '/search') {
       setSearchParams({}, { replace: true });
     } else {

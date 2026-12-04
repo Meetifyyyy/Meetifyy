@@ -98,3 +98,11 @@
   pointer-events: none;
   font-family: var(--font-family-sans);
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .textArea,
+  .textInput {
+    font-size: 16px;
+  }
+}

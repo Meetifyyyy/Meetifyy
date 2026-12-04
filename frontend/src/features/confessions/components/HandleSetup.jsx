@@ -5,6 +5,7 @@ import { useAuth } from '@shared/context/AuthContext';
 import { useCampusAffiliation } from '@shared/hooks/useCampusAffiliation';
 import { showToast } from '@shared/utils/toast';
 import styles from './HandleSetup.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 /**
  * Choosing the anonymous name, straight after the deck.
@@ -39,9 +40,7 @@ export default function HandleSetup({ onCreated, onBack }) {
   const traceable = useMemo(() => looksIdentifying(handle, identity), [handle, identity]);
 
   useEffect(() => {
-    // A beat after mounting, so the keyboard does not open over the deck's
-    // last frame.
-    const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 200);
+    const t = setTimeout(() => focusText(inputRef.current, { preventScroll: true }), 200);
     return () => clearTimeout(t);
   }, []);
 

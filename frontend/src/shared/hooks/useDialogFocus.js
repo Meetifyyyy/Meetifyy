@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { returnFocus } from '@shared/utils/textFocus';
 
 const FOCUSABLE =
   'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -92,7 +93,7 @@ export function useDialogFocus(dialogRef, { active = true, onEscape, getInitialF
       dialog.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn);
       if (opener instanceof HTMLElement && opener.isConnected && !opener.closest('[inert]')) {
-        opener.focus({ preventScroll: true });
+        returnFocus(opener, { preventScroll: true });
       }
     };
   }, [active, dialogRef]);

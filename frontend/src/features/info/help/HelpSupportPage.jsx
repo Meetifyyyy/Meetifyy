@@ -28,6 +28,7 @@ import {
   Users,
   X,
 } from '@shared/components/icons';
+import { focusText } from '@shared/utils/textFocus';
 
 /**
  * Category icons.
@@ -261,7 +262,7 @@ function HelpHome({ initialQuery, onOpen }) {
               className={styles.searchClear}
               onClick={() => {
                 setQuery('');
-                searchInputRef.current?.focus();
+                focusText(searchInputRef.current);
               }}
               aria-label="Clear search"
             >

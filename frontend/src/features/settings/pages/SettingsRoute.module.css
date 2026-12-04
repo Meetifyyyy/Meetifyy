@@ -1629,3 +1629,12 @@ input:checked + .slider::before {
 :global([data-theme='dark']) .selectPortal.selectPlainMenu {
   box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.7);
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .dobInput,
+  .input,
+  .selectSearchInput {
+    font-size: 16px;
+  }
+}

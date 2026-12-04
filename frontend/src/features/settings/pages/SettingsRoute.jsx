@@ -46,7 +46,7 @@ import PushNotificationsSettings from '../panels/PushNotificationsSettings';
 import { IS_DEV_BUILD, IS_MOBILE_BUILD } from '@config';
 import { useCookieConsent } from '@shared/context/CookieConsentContext';
 import { visibleViewportBottom } from '@shared/utils/visibleViewport';
-import { dismissKeyboardThen, shouldAutoFocusSearch } from '@shared/utils/textFocus';
+import { dismissKeyboardThen, mayFocusText } from '@shared/utils/textFocus';
 import { isAffiliationActive } from '@shared/lib/campusAccess';
 import { clearCachedData, estimateCacheUsage } from '@shared/lib/clearCachedData';
 import ConfirmModal from '@shared/components/modals/ConfirmModal';
@@ -463,7 +463,7 @@ function CustomSelect({ value, onChange, options = [], disabled, placeholder, se
           // the layout it will keep (no opening above and dropping down).
           cancelOpenRef.current = dismissKeyboardThen(() => {
             cancelOpenRef.current = null;
-            autoFocusSearchRef.current = shouldAutoFocusSearch();
+            autoFocusSearchRef.current = mayFocusText();
             setIsOpen(true);
           });
         }}

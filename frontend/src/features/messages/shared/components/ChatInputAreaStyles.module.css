@@ -1444,3 +1444,11 @@
   color: #ef4444;
   font-weight: 600;
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .msgInput,
+  .msgInput [role='textbox'] {
+    font-size: 16px;
+  }
+}

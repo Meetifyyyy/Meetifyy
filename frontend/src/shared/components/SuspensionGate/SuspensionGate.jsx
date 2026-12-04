@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '@shared/api/apiClient';
 import { ShieldOff, X, Loader2, LogOut, MessageSquare } from '@shared/components/icons';
 import styles from './SuspensionGate.module.css';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 const MIN_APPEAL_LENGTH = 20;
 const MAX_APPEAL_LENGTH = 4000;
@@ -206,7 +207,7 @@ function AppealModal({ onClose, onSubmitted }) {
           onChange={(e) => setMessage(e.target.value.slice(0, MAX_APPEAL_LENGTH))}
           placeholder="Explain your side of it…"
           disabled={submitting}
-          autoFocus
+          autoFocus={mayFocusText()}
         />
         <p
           className={`${styles.counter} ${tooShort ? styles.counterShort : ''}`}

@@ -21,6 +21,7 @@ import CampusAffiliationGate from '../components/affiliation/CampusAffiliationGa
  * before the first community card could paint.
  */
 import { refuseOffline } from '@shared/lib/offlineGuard';
+import { mayFocusText } from '@shared/utils/textFocus';
 const CreateCommunityModal = lazy(() => import('@features/communities/components/modals/CreateCommunityModal'));
 
 /**
@@ -100,7 +101,7 @@ export default function CampusCommunitiesPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className={styles.headerSearchInput}
                     style={{ flex: 1, border: 'none', background: 'transparent', color: 'white', padding: '0.5rem 0.5rem', outline: 'none', fontSize: '1rem' }}
-                    autoFocus
+                    autoFocus={mayFocusText()}
                   />
                 </div>
               </div>

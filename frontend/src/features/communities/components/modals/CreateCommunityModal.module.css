@@ -651,3 +651,11 @@
     white-space: nowrap;
   }
 }
+
+/* iOS zooms the page into a field whose text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  .textInput,
+  .textareaInput {
+    font-size: 16px;
+  }
+}

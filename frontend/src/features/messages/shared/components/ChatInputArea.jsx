@@ -14,6 +14,7 @@ import { MAX_MESSAGE_TEXT_LENGTH, MESSAGE_LENGTH_WARN_AT } from '@shared/constan
 import { countChars } from '@shared/utils/textLimit';
 import { useComposerDraft } from '@shared/hooks/useComposerDraft';
 import glassStyles from '@shared/components/ui/GlassPill/GlassPill.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 /**
  * The persistent-draft scope for a chat: one draft per conversation. A thread
@@ -283,7 +284,7 @@ export default function ChatInputArea({
 
     // Retain cursor inside textbox on mobile and desktop after sending
     requestAnimationFrame(() => {
-      inputRef.current?.focus({ preventScroll: true });
+      focusText(inputRef.current, { preventScroll: true });
     });
   };
 
@@ -539,7 +540,7 @@ export default function ChatInputArea({
                         const curText = typeof prev === 'string' ? prev : (prev?.text || '');
                         return typeof prev === 'string' ? curText + emoji.native : { ...prev, text: curText + emoji.native };
                       });
-                      inputRef.current?.focus({ preventScroll: true });
+                      focusText(inputRef.current, { preventScroll: true });
                     }
                   }}
                 />

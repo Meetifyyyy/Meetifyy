@@ -6,6 +6,7 @@ import { describeReauthError } from '@shared/lib/campusAccess';
 import DragSheet from '@shared/components/DragSheet/DragSheet';
 import modal from '@shared/components/modals/ConfirmModal.module.css';
 import styles from './AccountEmail.module.css';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 /** The error a caller of `ensure()` receives when the person closes the dialog. */
 export const REAUTH_CANCELLED = 'reauth_cancelled';
@@ -187,7 +188,7 @@ export default function ReauthModal({ visible, purpose, title = "Confirm it's yo
               if (error) setError(null);
             }}
             disabled={busy}
-            autoFocus
+            autoFocus={mayFocusText()}
           />
         </div>
         {errorRow}

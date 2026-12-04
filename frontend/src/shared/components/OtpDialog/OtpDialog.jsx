@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { AlertCircle, Loader2, X } from '@shared/components/icons';
 import DragSheet from '@shared/components/DragSheet/DragSheet';
 import styles from './OtpDialog.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 const DIGITS = 6;
 
@@ -39,7 +40,7 @@ export default function OtpDialog({
   const inputsRef = useRef([]);
 
   useEffect(() => {
-    inputsRef.current[0]?.focus({ preventScroll: true });
+    focusText(inputsRef.current[0], { preventScroll: true });
   }, []);
 
   const resendAt = challenge?.resendAvailableAt
@@ -109,7 +110,7 @@ export default function OtpDialog({
         // paraphrasing it here would let the two disagree.
         setError(err?.message || 'That code could not be verified.');
         setCode(Array(DIGITS).fill(''));
-        inputsRef.current[0]?.focus({ preventScroll: true });
+        focusText(inputsRef.current[0], { preventScroll: true });
       } finally {
         setSubmitting(false);
       }
@@ -124,7 +125,7 @@ export default function OtpDialog({
     try {
       await onResend();
       setCode(Array(DIGITS).fill(''));
-      inputsRef.current[0]?.focus({ preventScroll: true });
+      focusText(inputsRef.current[0], { preventScroll: true });
     } catch (err) {
       setError(err?.message || 'We could not send a new code.');
     } finally {

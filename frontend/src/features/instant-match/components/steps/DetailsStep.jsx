@@ -3,6 +3,7 @@ import {
   ACTIVITY_DETAILS_CONFIG, OPTIONAL_DETAIL_MAX, getActivity, accentVars,
 } from '../../constants/matchConstants';
 import { ActivityIcon } from '../art/icons';
+import { focusText } from '@shared/utils/textFocus';
 
 /** Optional one-liner. Never blocks progress — an empty detail is valid. */
 export default function DetailsStep({ activityId, value, onChange, onSubmit }) {
@@ -14,7 +15,7 @@ export default function DetailsStep({ activityId, value, onChange, onSubmit }) {
 
   useEffect(() => {
     // Focus without scroll-jumping the sheet on mobile.
-    inputRef.current?.focus({ preventScroll: true });
+    focusText(inputRef.current, { preventScroll: true });
   }, []);
 
   if (!config) return null;

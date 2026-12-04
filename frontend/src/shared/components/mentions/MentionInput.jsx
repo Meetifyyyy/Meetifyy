@@ -6,6 +6,7 @@ import { visibleViewportBottom } from '@shared/utils/visibleViewport';
 import { countChars, clampChars } from '@shared/utils/textLimit';
 import { showToast } from '@shared/utils/toast';
 import styles from './MentionInput.module.css';
+import { mayFocusText } from '@shared/utils/textFocus';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -314,7 +315,9 @@ export default function MentionInput({
     const el = editorRef.current;
     if (!el || !textToInsert) return;
 
-    el.focus();
+    // Choosing an emoji with the keyboard down inserts it and leaves it down.
+    const caret = document.activeElement === el || mayFocusText();
+    if (caret) el.focus();
 
     const sel = window.getSelection();
     let range = savedRangeRef.current;
@@ -331,8 +334,10 @@ export default function MentionInput({
     }
 
     try {
-      sel.removeAllRanges();
-      sel.addRange(range);
+      if (caret) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
     } catch (_) {
       // Ignore selection errors on edge cases
     }
@@ -351,8 +356,10 @@ export default function MentionInput({
     newRange.collapse(true);
 
     try {
-      sel.removeAllRanges();
-      sel.addRange(newRange);
+      if (caret) {
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+      }
       savedRangeRef.current = newRange.cloneRange();
     } catch (_) {
       // Ignore
@@ -470,7 +477,7 @@ export default function MentionInput({
 
   // Focus on autoFocus
   useEffect(() => {
-    if (autoFocus && editorRef.current) {
+    if (autoFocus && editorRef.current && mayFocusText()) {
       editorRef.current.focus();
       // Move caret to end
       const range = document.createRange();

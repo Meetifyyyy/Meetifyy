@@ -20,6 +20,7 @@ import {
 import { collectDiagnostics, diagnosticsRows } from './diagnostics';
 import { useSupportAttachments } from './useSupportAttachments';
 import styles from './SupportRequestModal.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 /** Mirrors CreateSupportRequestDto / CreateAccountSupportRequestDto. */
 const LIMITS = { subjectMin: 3, subjectMax: 200, descriptionMin: 20, descriptionMax: 10000, nameMin: 2, nameMax: 100 };
@@ -200,7 +201,7 @@ function ModalBody({ kind, uid, submitting, setSubmitting, onViewRequests }) {
     const found = validate(form, { guest });
     if (Object.keys(found).length) {
       setErrors(found);
-      formRef.current?.querySelector(`[name="${Object.keys(found)[0]}"]`)?.focus();
+      focusText(formRef.current?.querySelector(`[name="${Object.keys(found)[0]}"]`));
       return;
     }
 

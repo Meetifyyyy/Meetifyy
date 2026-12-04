@@ -1,4 +1,4 @@
-import { isTextFieldFocused } from '@shared/hooks/useKeyboardInset';
+import { isTextField, isTextFieldFocused } from '@shared/hooks/useKeyboardInset';
 
 export { isTextFieldFocused };
 
@@ -63,19 +63,28 @@ export function restoreTextFocus(field) {
 }
 
 /**
- * Whether a menu's own search box should take focus as the menu opens.
+ * Whether code may put the caret in a text field by itself.
  *
- * With a keyboard already up it is free (focus moves from one field to another
- * and the keyboard stays). With none, focusing it would raise the keyboard
- * while the menu opens, and the menu, placed above the screen's full height,
- * would then have to move for the keyboard that arrives under it. On a touch
- * device the search box therefore waits to be tapped; a pointer-and-keyboard
- * device has no on-screen keyboard to disturb and still gets it at once.
+ * On a touch device that raises the keyboard, and only tapping a field may do
+ * that: opening a page, sheet or menu, or pressing a button, never does. With
+ * a keyboard already up it is free (focus moves from one field to another and
+ * the keyboard stays), and a pointer-and-keyboard device has no on-screen
+ * keyboard to disturb.
  */
-export function shouldAutoFocusSearch() {
+export function mayFocusText() {
   if (isTextFieldFocused()) return true;
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
   return !window.matchMedia('(pointer: coarse)').matches;
+}
+
+/** Puts the caret in `field` where that does not raise a keyboard by itself. */
+export function focusText(field, options) {
+  if (field && mayFocusText()) field.focus(options);
+}
+
+/** Hands focus back to what opened a dialog, unless that would raise a keyboard. */
+export function returnFocus(opener, options) {
+  if (!isTextField(opener) || mayFocusText()) opener.focus(options);
 }
 
 /**

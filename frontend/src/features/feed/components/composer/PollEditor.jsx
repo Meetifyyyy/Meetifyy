@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './PollEditor.module.css';
+import { focusText } from '@shared/utils/textFocus';
 
 /**
  * The poll editor inside the post composer.
@@ -41,7 +42,7 @@ export default function PollEditor({
   // A new option takes focus once it is in the DOM.
   useEffect(() => {
     if (focusNext.current == null) return;
-    inputs.current.get(focusNext.current)?.focus();
+    focusText(inputs.current.get(focusNext.current));
     focusNext.current = null;
   }, [options]);
 

@@ -12,6 +12,7 @@ import { useUsersMap } from '@shared/hooks/useUsersMap';
 import { getProcessedAvatarUrl } from '@shared/components/avatar/Avatar';
 import { KEYBOARD_OVERLAYS_PAGE } from '@shared/utils/keyboardOverlay';
 import { MAX_GROUP_MEMBERS } from '@features/messages/shared/utils/groupMembership';
+import { focusText, returnFocus } from '@shared/utils/textFocus';
 
 const RECENT_LIMIT = 10;
 /** The viewer is the group's first member, so this many others fill it. */
@@ -227,19 +228,18 @@ function NewMessageBody({ onStartChat, onCreateGroup }) {
     }
   };
 
-  // Focus: the search on desktop when it opens (on phones that would throw up
-  // the keyboard over the list), the name field on the name step, and back to
-  // whatever opened the dialog when it closes.
+  // Focus: the search when it opens and the name field on the name step (neither
+  // raises a keyboard by itself), and back to whatever opened the dialog when it closes.
   useEffect(() => {
     const opener = document.activeElement;
-    if (window.matchMedia?.('(min-width: 769px)').matches) searchRef.current?.focus();
+    focusText(searchRef.current);
     return () => {
-      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) returnFocus(opener);
     };
   }, []);
 
   useEffect(() => {
-    if (step === 'name') nameRef.current?.focus();
+    if (step === 'name') focusText(nameRef.current);
   }, [step]);
 
   // Escape steps back from the name step before it closes the dialog.
@@ -302,7 +302,7 @@ function NewMessageBody({ onStartChat, onCreateGroup }) {
             spellCheck={false}
           />
           {searchQuery && (
-            <button type="button" className={styles.clearBtn} onClick={() => { setSearchQuery(''); searchRef.current?.focus(); }} aria-label="Clear search">
+            <button type="button" className={styles.clearBtn} onClick={() => { setSearchQuery(''); focusText(searchRef.current); }} aria-label="Clear search">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
