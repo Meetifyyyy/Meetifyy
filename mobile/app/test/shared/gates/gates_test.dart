@@ -23,6 +23,7 @@ import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../support/fonts.dart';
+import '../../support/keyboard.dart';
 
 class _MemFlags implements LocalFlagsStore {
   final map = <String, String>{};
@@ -536,6 +537,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Request a review'), findsOneWidget);
+      await expectClearOfKeyboard(tester, find.byType(EditableText).first);
       await tester.enterText(
         find.byType(EditableText).first,
         'I believe my account was suspended in error. Please review.',
@@ -606,6 +608,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Recover your account'), findsOneWidget);
+      await expectClearOfKeyboard(tester, find.byType(EditableText).first);
       await tester.enterText(find.byType(EditableText).first, '123456');
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

@@ -31,6 +31,8 @@ import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../support/keyboard.dart';
+
 class _FakeSessionStore implements SessionStore {
   Map<String, Object?>? savedProfile;
 
@@ -414,6 +416,61 @@ void main() {
       expect(canonicalSettingsSlug('devices'), 'devices');
       expect(canonicalSettingsSlug('account'), 'account');
       expect(canonicalSettingsSlug('nonexistent'), isNull);
+    });
+  });
+
+  group('The keyboard', () {
+    testWidgets('leaves the blocked contacts search in view', (tester) async {
+      final adapter = _defaultAdapter(
+        override: (opts) => switch ('${opts.method} ${opts.path}') {
+          'GET /api/settings/blocked-contacts' => _json({
+              'contacts': [
+                for (var i = 0; i < 12; i++) {'id': 'b$i', 'displayName': 'Blocked $i', 'username': 'blocked$i'},
+              ],
+            }),
+          _ => null,
+        },
+      );
+      await _pumpSettings(tester, initialLocation: '/settings/blocked-contacts', adapter: adapter);
+      await expectClearOfKeyboard(tester, find.byType(EditableText));
+    });
+
+    testWidgets('leaves the password prompt, then the new email, in view', (tester) async {
+      final adapter = _defaultAdapter(
+        override: (opts) => switch ('${opts.method} ${opts.path}') {
+          'GET /api/account/reauth' => _json(['password']),
+          'POST /api/account/reauth/password' => _json({
+              'reauthToken': 'grant-1',
+              'expiresAt': DateTime.now().add(const Duration(minutes: 10)).toIso8601String(),
+            }),
+          _ => null,
+        },
+      );
+      await _pumpSettings(tester, initialLocation: '/settings/email', adapter: adapter);
+      await tester.tap(find.text('Change sign-in email'));
+      await tester.pumpAndSettle();
+
+      await expectClearOfKeyboard(tester, find.byType(EditableText).last);
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await expectClearOfKeyboard(tester, find.byType(EditableText));
+    });
+
+    testWidgets('leaves every field of a support request in view', (tester) async {
+      await _pumpSettings(tester, initialLocation: '/settings/help', adapter: _defaultAdapter());
+      await tester.ensureVisible(find.text('Report a problem'));
+      await tester.tap(find.text('Report a problem'));
+      await tester.pumpAndSettle();
+      final sheet = find.descendant(
+        of: find.byWidgetPredicate((w) => '${w.runtimeType}' == '_SupportRequestSheetBody'),
+        matching: find.byType(EditableText),
+      );
+      final fields = sheet.evaluate().length;
+      expect(fields, greaterThan(0));
+      for (var i = 0; i < fields; i++) {
+        await expectClearOfKeyboard(tester, sheet.at(i));
+      }
     });
   });
 

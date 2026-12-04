@@ -25,12 +25,14 @@ import 'package:meetifyy/core/storage/app_directories.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/instant_match/instant_match.dart';
+import 'package:meetifyy/features/instant_match/widgets/instant_match_chat.dart';
 import 'package:meetifyy/shared/widgets/user_avatar.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../support/fake_realtime.dart';
+import '../../support/keyboard.dart';
 
 class _OnlineNotifier extends OnlineStatus {
   @override
@@ -628,6 +630,10 @@ void main() {
 
       // Step 3: Details ("Which subject?") -> Skip.
       expect(find.text('Which subject?'), findsOneWidget);
+      await expectClearOfKeyboard(tester, find.byType(EditableText).last);
+      await tester.enterText(find.byType(EditableText).last, '');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
 
@@ -709,6 +715,11 @@ void main() {
       await tester.tap(find.text('What subject are you tackling today?'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(adapter.sentMessages, contains('What subject are you tackling today?'));
+
+      await expectClearOfKeyboard(
+        tester,
+        find.descendant(of: find.byType(InstantMatchChatOverlay), matching: find.byType(EditableText)),
+      );
 
       // Server ends chat -> ended card shown, tapping "Find someone new" leaves cleanly.
       rt.push('instant_match:chat_ended', {

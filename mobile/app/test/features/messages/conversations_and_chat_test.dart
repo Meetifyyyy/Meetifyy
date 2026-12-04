@@ -27,6 +27,7 @@ import 'package:meetifyy/features/messages/application/voice_note_controller.dar
 import 'package:meetifyy/features/messages/messages.dart';
 import 'package:meetifyy/features/messages/screens/chat_details_screen.dart';
 import 'package:meetifyy/features/messages/screens/chat_gallery_screen.dart';
+import 'package:meetifyy/features/messages/screens/group_edit_screen.dart';
 import 'package:meetifyy/features/messages/screens/group_join_requests_screen.dart';
 import 'package:meetifyy/features/messages/screens/group_settings_screen.dart';
 import 'package:meetifyy/features/messages/widgets/chat_header.dart';
@@ -47,6 +48,8 @@ import 'package:meetifyy/shared/widgets/user_avatar.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
+
+import '../../support/keyboard.dart';
 
 class _AlwaysOnline extends OnlineStatus {
   @override
@@ -768,6 +771,30 @@ void main() {
     expect(find.text('Mute alerts'), findsOneWidget);
   });
 
+  testWidgets('The keyboard leaves both fields of a group being edited in view', (tester) async {
+    final env = await _pumpMessagesApp(tester);
+    env.router.go('/messages');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Study Squad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('Open (chat|group) details')));
+    await tester.pumpAndSettle();
+    // The group's picture opens the editor.
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(ChatDetailsScreen),
+            matching: find.byWidgetPredicate((w) => w is Pressable && w.onTap != null && w.child is DecoratedBox),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    final fields = find.descendant(of: find.byType(GroupEditScreen), matching: find.byType(EditableText));
+    expect(fields, findsNWidgets(2));
+    await expectClearOfKeyboard(tester, fields.first);
+    await expectClearOfKeyboard(tester, fields.last);
+  });
+
   testWidgets(
       'A stranger waits in Requests, outside the inbox and its badge, until accepted; a blocked one is not listed',
       (tester) async {
@@ -1458,6 +1485,10 @@ void main() {
     expect(find.text('New message'), findsOneWidget);
     expect(find.text('Recent'), findsOneWidget);
     expect(find.text('All people'), findsOneWidget);
+    await expectClearOfKeyboard(tester, find.byType(EditableText).last);
+    await tester.enterText(find.byType(EditableText).last, '');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
 
     // Drag handle pill sits >= 10 px inside the top of the sheet.
     final sheetTitleRect = tester.getRect(find.text('New message'));
