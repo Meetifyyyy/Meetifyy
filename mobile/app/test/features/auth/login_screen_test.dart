@@ -130,7 +130,7 @@ void main() {
     expect(userRect.top, greaterThan(headingRect.bottom));
     expect(passRect.top, greaterThan(userRect.bottom));
     expect(buttonRect.top, greaterThan(passRect.bottom));
-    expect(tester.getSize(find.byType(AuthButton)).height, 56);
+    expect(tester.getSize(find.byType(AuthButton)).height, 52);
     expect(createRect.top, greaterThan(buttonRect.bottom));
   });
 
@@ -179,15 +179,17 @@ void main() {
     expect(rect.right, lessThanOrEqualTo(360));
   });
 
-  testWidgets('Log in stays disabled until both fields have text', (tester) async {
+  testWidgets('Log in is always on, and says what is missing without calling the server', (tester) async {
     await pumpLogin(tester);
-    expect(tester.widget<AuthButton>(find.byType(AuthButton)).onPressed, isNull);
+    await tester.tap(find.byType(AuthButton));
+    await tester.pump();
+    expect(find.text('Please enter your username or email.'), findsOneWidget);
     await tester.enterText(field('Username or Email'), 'sam');
     await tester.pump();
-    expect(tester.widget<AuthButton>(find.byType(AuthButton)).onPressed, isNull);
-    await tester.enterText(field('Password'), 'pw');
+    await tester.tap(find.byType(AuthButton));
     await tester.pump();
-    expect(tester.widget<AuthButton>(find.byType(AuthButton)).onPressed, isNotNull);
+    expect(find.text('Please enter your password.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('usernames are lower-cased as typed; email addresses are not', (tester) async {

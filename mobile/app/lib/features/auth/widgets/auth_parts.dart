@@ -75,7 +75,7 @@ class AuthFootLink extends StatelessWidget {
             semanticLabel: action,
             child: Text(
               action,
-              style: MeetifyyFonts.interStyle(size: 14.08, height: 1.21, weight: FontWeight.w500, color: AuthPalette.brand),
+              style: MeetifyyFonts.interStyle(size: 14.08, height: 1.21, weight: FontWeight.w500, color: palette.link),
             ),
           ),
         ],

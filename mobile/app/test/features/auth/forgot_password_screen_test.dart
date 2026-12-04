@@ -240,7 +240,7 @@ void main() {
       final page = tester.widget<ColoredBox>(find.descendant(of: find.byType(AuthPage), matching: find.byType(ColoredBox)).first);
       expect(page.color, const Color(0xFF1C1B22));
       expect(tester.widget<Text>(find.text('Reset your password')).style!.color, const Color(0xFFF4F3F8));
-      expect(AuthPalette.of(MeetifyyColors.dark).field, const Color(0xFF35333F));
+      expect(AuthPalette.of(MeetifyyColors.dark).field, const Color(0xFF524E66));
     });
 
     for (final scale in [1.3, 2.0]) {

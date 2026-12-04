@@ -115,15 +115,14 @@ class _StepCollegeState extends ConsumerState<StepCollege> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(signupControllerProvider);
+    final choice = ref.watch(
+      signupControllerProvider.select(
+        (s) => (course: s.draft.course, branch: s.draft.branch, passingYear: s.draft.passingYear),
+      ),
+    );
     final catalogAsync = ref.watch(academicCatalogProvider);
     final loading = catalogAsync.isLoading && !catalogAsync.hasValue;
     final courses = catalogAsync.asData?.value ?? const <Course>[];
-    final choice = (
-      course: state.draft.course,
-      branch: state.draft.branch,
-      passingYear: state.draft.passingYear,
-    );
     final errors = _computeErrors(courses, choice);
     widget.onMascotCue?.call(_computeMascotCue(choice, errors));
 

@@ -8,9 +8,8 @@ import '../application/availability_check.dart';
 import 'auth_palette.dart';
 
 /// A sign-in text field (AuthField.jsx / PasswordField.jsx with
-/// authKit.module.css): 52 px, radius 12, the auth fill with a 1 px border;
-/// focused it turns to the page colour with a brand border and a 1.5 px ring;
-/// invalid it tints red. The label is the placeholder and the screen-reader
+/// authKit.module.css): a filled box at rest, clear with a blue border while
+/// it is active, and a red border while it is invalid. The label is the placeholder and the screen-reader
 /// name. An error shows under the field with an alert icon, a [hint] when
 /// there is no error. The line under the field is reserved even when empty
 /// (`.messageSlot`, 1.3rem), so a message appearing moves nothing; Log in
@@ -40,10 +39,8 @@ class AuthField extends StatefulWidget {
     this.invalid = false,
     this.status,
     this.paletteOverride,
-    this.focusBorderColor,
     this.borderRadius = 18,
     this.height = 54,
-    this.borderless = true,
     this.scrollPadding = const EdgeInsets.all(20),
   });
 
@@ -77,18 +74,11 @@ class AuthField extends StatefulWidget {
   /// Optional palette override (e.g. Campus Meadow login palette).
   final AuthPalette? paletteOverride;
 
-  /// Optional focused border color (defaults to [AuthPalette.brand]).
-  final Color? focusBorderColor;
-
   /// Field box corner radius (defaults to [Radii.md]).
   final double borderRadius;
 
   /// Field box height in logical pixels.
   final double height;
-
-  /// When true, renders as a modern borderless tonal-filled input with soft
-  /// elevation and tint transitions between inactive, active, and error states.
-  final bool borderless;
 
   /// Scroll margin used by [EditableText] when focused.
   final EdgeInsets scrollPadding;
@@ -193,8 +183,7 @@ class _AuthFieldState extends State<AuthField> {
   Widget build(BuildContext context) {
     final isDark = context.colors.isDark;
     final palette = widget.paletteOverride ?? AuthPalette.of(context.colors);
-    final activeBrand = widget.focusBorderColor ??
-        (isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB));
+    final accent = isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     final focused = _focus.hasFocus;
     final hasError = widget.error != null;
     final statusInvalid = widget.status == AvailabilityStatus.rejected ||
@@ -215,41 +204,11 @@ class _AuthFieldState extends State<AuthField> {
     final maskedText = MeetifyyFonts.interStyle(size: 17.6, letterSpacingEm: 0.1, height: 1, color: palette.text);
     final placeholder = MeetifyyFonts.interStyle(size: 16, color: palette.placeholder);
 
-    final Color fill;
-    final Border? boxBorder;
-    final List<BoxShadow> ring;
-    if (widget.borderless) {
-      ring = const [];
-      if (invalid) {
-        fill = focused ? palette.fieldFocused : palette.field;
-        boxBorder = Border.all(
-          color: AuthPalette.danger.withValues(alpha: 0.75),
-          width: 1.25,
-        );
-      } else if (focused) {
-        fill = palette.fieldFocused;
-        boxBorder = Border.all(
-          color: activeBrand.withValues(alpha: isDark ? 0.72 : 0.68),
-          width: 1.25,
-        );
-      } else {
-        fill = palette.field;
-        boxBorder = null;
-      }
-    } else if (invalid) {
-      fill = focused ? palette.fieldFocused : palette.field;
-      boxBorder = Border.all(color: AuthPalette.danger);
-      ring = focused ? [cssShadow(0, 0, 0, AuthPalette.invalidRing, spread: 1.5)] : const [];
-    } else if (focused) {
-      fill = palette.fieldFocused;
-      boxBorder = Border.all(color: activeBrand);
-      ring = [cssShadow(0, 0, 0, palette.focusRing, spread: 1.5)];
-    } else {
-      fill = palette.field;
-      boxBorder = Border.all(color: palette.fieldBorder);
-      ring = const [];
-    }
-
+    final border = invalid
+        ? AuthPalette.danger
+        : focused
+        ? palette.fieldActiveBorder
+        : const Color(0x00000000);
     final editable = EditableText(
       key: editableTextKey,
       controller: widget.controller,
@@ -258,7 +217,7 @@ class _AuthFieldState extends State<AuthField> {
       style: masked ? maskedText : text,
       cursorColor: palette.text,
       backgroundCursorColor: palette.placeholder,
-      selectionColor: activeBrand.withValues(alpha: 0.28),
+      selectionColor: accent.withValues(alpha: 0.28),
       selectionControls: materialTextSelectionHandleControls,
       contextMenuBuilder: (context, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
       obscureText: masked,
@@ -290,10 +249,10 @@ class _AuthFieldState extends State<AuthField> {
               curve: Motion.ease,
               height: widget.height,
               decoration: BoxDecoration(
-                color: fill,
+                color: focused ? palette.fieldFocused : palette.field,
                 borderRadius: BorderRadius.circular(widget.borderRadius),
-                border: boxBorder,
-                boxShadow: ring,
+                // Always there, so the text never moves when it shows.
+                border: Border.all(color: border, width: 1.5),
               ),
               child: Row(
                 children: [
@@ -344,7 +303,7 @@ class _AuthFieldState extends State<AuthField> {
                       padding: const EdgeInsets.only(right: 6),
                       child: _EyeToggle(
                         visible: _visible,
-                        color: focused ? activeBrand : palette.eye,
+                        color: palette.eye,
                         onToggle: _toggle,
                       ),
                     )

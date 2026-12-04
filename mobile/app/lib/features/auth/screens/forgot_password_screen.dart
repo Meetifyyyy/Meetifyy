@@ -55,6 +55,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _email = TextEditingController();
   final _submitKey = GlobalKey();
   _Problem? _problem;
+  bool _shownEmpty = true;
   bool _submitting = false;
   bool _submitted = false;
 
@@ -73,7 +74,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   void _onEdit() {
     // Editing the address answers the message: it should not sit there
     // contradicting what is now typed. The button follows the field.
-    setState(() => _problem = null);
+    final empty = _email.text.trim().isEmpty;
+    if (_problem == null && empty == _shownEmpty) return;
+    setState(() {
+      _problem = null;
+      _shownEmpty = empty;
+    });
   }
 
   Future<void> _submit() async {

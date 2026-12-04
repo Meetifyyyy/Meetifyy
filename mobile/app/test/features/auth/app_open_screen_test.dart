@@ -60,6 +60,18 @@ void main() {
     );
   }
 
+  testWidgets('a cold start that builds before the window has a size opens normally', (tester) async {
+    await pumpScreen(tester, reduceMotion: true, height: 0);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MeetifyyMascot), findsNothing);
+
+    usePhone(tester, width: 1080 / 2.75, height: 2408 / 2.75, top: 0, bottom: 0);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(MeetifyyMascot), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('renders grounded 3D mascot, initial speech bubble, and standalone Get started button',
       (tester) async {
     for (final brightness in Brightness.values) {
@@ -116,19 +128,19 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('advances 12s butterfly loop, grass finger-brush, and campus prop interactions', (tester) async {
+  testWidgets('plays the story loop and answers taps on the garden', (tester) async {
     await pumpScreen(tester);
     // Beat 1 -> Beat 2 -> Beat 3
     await tester.pump(const Duration(milliseconds: 2200));
     await tester.pump(const Duration(milliseconds: 4000));
     await tester.pump(const Duration(milliseconds: 4000));
 
-    // Tap sky to summon butterfly, tap chai/books, tap lantern, brush grass, tap mascot
+    // Tap sky to summon butterfly, tap the lamp and the cup, look around, tap mascot
     await tester.tapAt(const Offset(120, 180));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.bySemanticsLabel('Campus chai and books'));
+    await tester.tap(find.bySemanticsLabel('Path lamp'));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.bySemanticsLabel('Campus lantern'));
+    await tester.tap(find.bySemanticsLabel('Cup of chai'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.dragFrom(const Offset(80, 560), const Offset(220, 0));
     await tester.pump(const Duration(milliseconds: 300));
@@ -146,21 +158,21 @@ void main() {
     final mascot = tester.widget<MeetifyyMascot>(find.byType(MeetifyyMascot));
     final choreo = mascot.choreography!;
 
-    // Rapidly click right side & lantern 12 times at 40ms intervals and verify
+    // Rapidly click the cup on the right 12 times at 40ms intervals and verify
     // continuous bounded choreography (zero violent resets to 0 mid-stream!).
     var prevRightArm = choreo.value.rightArmDeg;
     for (var i = 0; i < 12; i++) {
-      await tester.tap(find.bySemanticsLabel('Campus lantern'));
+      await tester.tap(find.bySemanticsLabel('Cup of chai'));
       await tester.pump(const Duration(milliseconds: 40));
       final curRightArm = choreo.value.rightArmDeg;
       expect((curRightArm - prevRightArm).abs(), lessThan(12.0));
       prevRightArm = curRightArm;
     }
 
-    // Rapidly click left side (chai/books + sky) and mascot 10 times at 35ms intervals
+    // Rapidly click the left side (lamp + sky) and mascot 10 times at 35ms intervals
     var prevLeftArm = choreo.value.leftArmDeg;
     for (var i = 0; i < 10; i++) {
-      await tester.tap(find.bySemanticsLabel('Campus chai and books'));
+      await tester.tap(find.bySemanticsLabel('Path lamp'));
       await tester.pump(const Duration(milliseconds: 20));
       await tester.tapAt(const Offset(45, 240));
       await tester.pump(const Duration(milliseconds: 20));

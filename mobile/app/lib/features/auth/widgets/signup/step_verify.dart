@@ -33,7 +33,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
   bool _verifying = false;
   bool _justResent = false;
   String _autoSubmittedCode = '';
-  int _timer = 59;
+  final ValueNotifier<int> _timer = ValueNotifier(59);
   late DateTime _targetTime = DateTime.now().add(const Duration(seconds: 59));
   Timer? _tickTimer;
 
@@ -95,12 +95,13 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
 
   void _syncClock() {
     final rem = math.max(0, (_targetTime.difference(DateTime.now()).inMilliseconds / 1000).ceil());
-    if (mounted && rem != _timer) setState(() => _timer = rem);
+    if (mounted) _timer.value = rem;
   }
 
   @override
   void dispose() {
     _tickTimer?.cancel();
+    _timer.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -111,8 +112,8 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       await ref.read(signupControllerProvider.notifier).resendSignupOtp();
       if (!mounted) return;
       _targetTime = DateTime.now().add(const Duration(seconds: 59));
+      _timer.value = 59;
       setState(() {
-        _timer = 59;
         _error = null;
         _justResent = true;
       });
@@ -152,8 +153,6 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
     final width = MediaQuery.sizeOf(context).width;
     final otpGap = (width * 0.018).clamp(5.6, 9.6);
 
-    final isDark = colors.isDark;
-    final focusAccent = isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     final otpStyle = OtpCodeInputStyle(
       boxHeight: 54,
       maxBoxWidth: 60,
@@ -165,13 +164,13 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
       fontSize: 23.2,
       compactFontSize: 21.0,
       fontWeight: FontWeight.w700,
-      borderWidth: 1.25,
+      borderWidth: 1.5,
       background: palette.field,
       focusBackground: palette.fieldFocused,
       invalidBackground: palette.field,
       borderColor: const Color(0x00000000),
-      focusBorderColor: focusAccent.withValues(alpha: isDark ? 0.72 : 0.68),
-      invalidBorderColor: AuthPalette.danger.withValues(alpha: 0.75),
+      focusBorderColor: palette.fieldActiveBorder,
+      invalidBorderColor: AuthPalette.danger,
       textColor: palette.text,
       focusRingColor: const Color(0x00000000),
       focusRingWidth: 0,
@@ -207,7 +206,6 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
           value: _code,
           enabled: !_verifying,
           invalid: _error != null,
-          autofocus: true,
           style: otpStyle,
           onChanged: (next) {
             setState(() {
@@ -274,14 +272,15 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
                 "Didn't get it? ",
                 style: MeetifyyFonts.interStyle(size: 13.76, color: palette.muted),
               ),
-              if (_timer > 0)
-                Text(
-                  'Resend in ${_timer}s',
+              ValueListenableBuilder(
+                valueListenable: _timer,
+                builder: (context, seconds, _) => seconds > 0
+                    ? Text(
+                  'Resend in ${seconds}s',
                   style: MeetifyyFonts.interStyle(size: 13.76, color: palette.muted)
                       .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                 )
-              else
-                Pressable(
+                    : Pressable(
                   onTap: _verifying ? null : () => unawaited(_resend()),
                   enabled: !_verifying,
                   pressedScale: 1,
@@ -291,10 +290,11 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
                     style: MeetifyyFonts.interStyle(
                       size: 13.76,
                       weight: TypeScale.semibold,
-                      color: AuthPalette.brand,
+                      color: palette.link,
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -319,7 +319,7 @@ class _StepVerifyState extends ConsumerState<StepVerify> with WidgetsBindingObse
                 style: MeetifyyFonts.interStyle(
                   size: 13.76,
                   weight: TypeScale.semibold,
-                  color: AuthPalette.brand,
+                  color: palette.link,
                 ),
               ),
             ),

@@ -11,7 +11,6 @@ import 'package:meetifyy/core/config/app_config.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/features/auth/auth.dart';
-import 'package:meetifyy/features/auth/widgets/auth_back_button.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
@@ -104,10 +103,9 @@ void main() {
       (tester) async {
     await pumpAuthRouter(tester);
 
-    // Login -> ForgotPassword uses PageEffect.slide and omits BackdropFilter on solid ForgotPassword back button.
+    // Login -> ForgotPassword uses PageEffect.slide, with no live blur on either page.
     await tester.tap(find.text('Forgot password?'));
     await tester.pump();
-    expect(tester.widget<AuthBackButton>(find.byType(AuthBackButton).first).frosted, isTrue);
     await tester.pump(const Duration(milliseconds: 190));
     expect(find.text('Reset your password'), findsOneWidget);
     await tester.pumpAndSettle();

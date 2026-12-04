@@ -264,7 +264,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
                 size: 13.44,
                 weight: TypeScale.semibold,
                 height: 1.45,
-                color: AuthPalette.brand,
+                color: palette.link,
               ),
               recognizer: _enterCodeTap,
             ),
@@ -381,7 +381,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
                             style: MeetifyyFonts.interStyle(
                               size: 13.76,
                               height: 1.45,
-                              color: AuthPalette.brand,
+                color: palette.link,
                               weight: TypeScale.medium,
                             ),
                             recognizer: _termsTap,
@@ -392,7 +392,7 @@ class _StepPasswordState extends ConsumerState<StepPassword> {
                             style: MeetifyyFonts.interStyle(
                               size: 13.76,
                               height: 1.45,
-                              color: AuthPalette.brand,
+                color: palette.link,
                               weight: TypeScale.medium,
                             ),
                             recognizer: _privacyTap,

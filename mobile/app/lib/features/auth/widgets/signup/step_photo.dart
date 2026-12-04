@@ -8,6 +8,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../../core/feedback/toasts.dart';
 import '../../../../core/media/image_upload.dart';
+import '../../../../core/media/media_image.dart';
 import '../../../../core/network/api_provider.dart';
 import '../../../../shared/media/media_cropper.dart';
 import '../../../../shared/users/dicebear.dart';
@@ -24,22 +25,44 @@ class StepPhoto extends ConsumerStatefulWidget {
   const StepPhoto({
     super.key,
     required this.avatarSourceKey,
+    required this.presets,
     required this.onFinish,
     this.actionKey,
     this.onMascotCue,
   });
 
   final GlobalKey avatarSourceKey;
+
+  /// The characters on offer, chosen before this step opens ([preload]).
+  final List<DicebearAvatar> presets;
   final ValueChanged<String> onFinish;
   final Key? actionKey;
   final ValueChanged<SignupMascotCue>? onMascotCue;
+
+  static double _presetSize(double width) => width <= 360 ? 42 : (width <= 440 ? 46 : 50);
+
+  /// Loads [presets] while the step before is on screen.
+  static void preload(BuildContext context, MediaLoader loader, List<DicebearAvatar> presets) {
+    final size = _presetSize(MediaQuery.sizeOf(context).width) - 4;
+    for (final preset in presets) {
+      final image = UserAvatar.imageOf(
+        context,
+        loader,
+        MediaRefs.normalizeDicebear(preset.url),
+        size: size,
+        thumbnail: false,
+      );
+      // One that fails is tried again when the step shows it.
+      if (image != null) unawaited(precacheImage(image, context, onError: (_, _) {}));
+    }
+  }
 
   @override
   ConsumerState<StepPhoto> createState() => _StepPhotoState();
 }
 
 class _StepPhotoState extends ConsumerState<StepPhoto> {
-  late final List<DicebearAvatar> _quickAvatars = generateRandomAvatarSet(count: 5);
+  List<DicebearAvatar> get _quickAvatars => widget.presets;
   bool _uploading = false;
 
   SignupMascotCue _computeMascotCue(String avatar) {
@@ -146,16 +169,16 @@ class _StepPhotoState extends ConsumerState<StepPhoto> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(signupControllerProvider);
+    final (avatar, finishing) = ref.watch(
+      signupControllerProvider.select((s) => (s.draft.avatar, s.finishing)),
+    );
     final colors = context.colors;
     final palette = AuthPalette.of(colors);
-    final avatar = state.draft.avatar;
     final processed = avatar.isEmpty ? '' : MediaRefs.normalizeDicebear(avatar);
-    final finishing = state.finishing;
     final width = MediaQuery.sizeOf(context).width;
     final isNarrow360 = width <= 360;
     final isCompact440 = width <= 440;
-    final presetSize = isNarrow360 ? 42.0 : (isCompact440 ? 46.0 : 50.0);
+    final presetSize = StepPhoto._presetSize(width);
     final presetGap = isNarrow360 ? 6.4 : (isCompact440 ? 8.0 : 10.4);
     final visiblePresets = _visiblePresets(width, processed);
     widget.onMascotCue?.call(_computeMascotCue(avatar));

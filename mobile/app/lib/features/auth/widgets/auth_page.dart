@@ -354,7 +354,7 @@ class _AuthSwapState extends State<AuthSwap> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _swap,
-      child: widget.child,
+      child: RepaintBoundary(child: widget.child),
       builder: (context, cachedChild) {
         final t = _swap.value >= 1.0 ? 1.0 : AuthSwap.curve.transform(_swap.value);
         return Opacity(

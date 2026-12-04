@@ -3,9 +3,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import 'auth_palette.dart';
 
-/// `.topBack`: a 40 px circular glass pill button with a crisp chevron;
-/// uses [GlassTone.translucent] over hero imagery ([frosted] = true) and
-/// [GlassTone.neutral] on solid auth pages (Signup, Reset Password).
+/// `.topBack`: a 40 px circular glass pill button with a crisp chevron.
 ///
 /// Uses [GlassSurface] (cached custom-painted sheen + inset depth + hairline
 /// rim) without live [BackdropFilter] to avoid Impeller OpenGL ES transient
@@ -15,12 +13,10 @@ class AuthBackButton extends StatelessWidget {
     super.key,
     required this.onTap,
     required this.palette,
-    this.frosted = false,
   });
 
   final VoidCallback onTap;
   final AuthPalette palette;
-  final bool frosted;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +35,7 @@ class AuthBackButton extends StatelessWidget {
       child: SizedBox.square(
         dimension: 40,
         child: GlassSurface(
-          tone: frosted ? GlassTone.translucent : GlassTone.neutral,
+          tone: GlassTone.neutral,
           shape: GlassShape.circle,
           child: Center(child: icon),
         ),

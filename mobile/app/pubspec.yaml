@@ -46,7 +46,6 @@ flutter:
   uses-material-design: false
   assets:
     - assets/images/open/
-    - assets/images/auth/
     - assets/images/brand/
     - assets/images/campus/
     - assets/images/crew/

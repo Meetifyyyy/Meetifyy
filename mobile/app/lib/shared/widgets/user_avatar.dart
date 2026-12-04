@@ -35,23 +35,32 @@ class UserAvatar extends ConsumerWidget {
   /// Forces the thumbnail choice; by default sizes ≤ 48 use it.
   final bool? thumbnail;
 
+  /// The picture an avatar of [size] shows, for loading it before it is shown.
+  /// Null for no picture.
+  static ImageProvider? imageOf(
+    BuildContext context,
+    MediaLoader loader,
+    String avatar, {
+    required double size,
+    bool? thumbnail,
+  }) {
+    final thumb = thumbnail ?? size <= 48;
+    final sources = loader.avatarSources(avatar, thumbnail: thumb);
+    if (sources.isEmpty) return null;
+    final cachePx = _bucketedAvatarPx(size, MediaQuery.devicePixelRatioOf(context));
+    return ResizeImage.resizeIfNeeded(
+      cachePx,
+      cachePx,
+      MediaImage(ref: avatar, variant: thumb ? 'avatar-thumb' : 'avatar', sources: sources, loader: loader),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ref0 = avatar;
-    ImageProvider? image;
-    if (ref0 != null) {
-      final loader = ref.watch(mediaLoaderProvider);
-      final thumb = thumbnail ?? size <= 48;
-      final sources = loader.avatarSources(ref0, thumbnail: thumb);
-      if (sources.isNotEmpty) {
-        final cachePx = _bucketedAvatarPx(size, MediaQuery.devicePixelRatioOf(context));
-        image = ResizeImage.resizeIfNeeded(
-          cachePx,
-          cachePx,
-          MediaImage(ref: ref0, variant: thumb ? 'avatar-thumb' : 'avatar', sources: sources, loader: loader),
-        );
-      }
-    }
+    final image = ref0 == null
+        ? null
+        : imageOf(context, ref.watch(mediaLoaderProvider), ref0, size: size, thumbnail: thumbnail);
     // A new key on reconnecting re-resolves the picture (a failed load is not
     // cached), as Avatar.jsx retries when the network comes back.
     final reconnects = ref.watch(reconnectEpochProvider);

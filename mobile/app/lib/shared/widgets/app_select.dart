@@ -334,6 +334,11 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
       dx = 12 - origin.dx;
     }
 
+    // The menu's place above the bottom of the screen, and the room over it.
+    final menuTop = openUpward ? origin.dy - 6 - maxHeight : origin.dy + triggerSize.height + 6;
+    final below = screen.height - menuTop - maxHeight;
+    final above = math.max(0.0, menuTop - topReserved);
+
     _open = true;
     setState(() {});
     final modalRoute = ModalRoute.of(context);
@@ -365,6 +370,8 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
         dxOffset: dx,
         maxHeight: maxHeight,
         openUpward: openUpward,
+        below: below,
+        above: above,
         animation: _anim,
         style: style,
         options: widget.options,
@@ -397,16 +404,17 @@ class _AppSelectState extends State<AppSelect> with SingleTickerProviderStateMix
     final List<BoxShadow> ring;
     if (style.borderless) {
       ring = const [];
-      if (invalid) {
-        fill = _open ? (style.focusedFill ?? colors.bgWhite) : style.invalidFill;
-        boxBorder = Border.all(color: style.invalidBorder, width: 1.25);
-      } else if (_open) {
-        fill = style.focusedFill ?? colors.bgWhite;
-        boxBorder = Border.all(color: style.focusedBorder, width: 1.25);
-      } else {
-        fill = style.fill;
-        boxBorder = null;
-      }
+      final active = _open || _keyFocused;
+      // Always there, so the text never moves when it shows.
+      boxBorder = Border.all(
+        color: invalid
+            ? style.invalidBorder
+            : active
+            ? style.focusedBorder
+            : const Color(0x00000000),
+        width: 1.5,
+      );
+      fill = active ? (style.focusedFill ?? colors.bgWhite) : (invalid ? style.invalidFill : style.fill);
     } else if (invalid) {
       fill = style.invalidFill;
       boxBorder = Border.all(color: style.invalidBorder);
@@ -554,6 +562,8 @@ class _SelectOverlay extends StatefulWidget {
     required this.dxOffset,
     required this.maxHeight,
     required this.openUpward,
+    required this.below,
+    required this.above,
     required this.animation,
     required this.style,
     required this.options,
@@ -569,6 +579,8 @@ class _SelectOverlay extends StatefulWidget {
   final double dxOffset;
   final double maxHeight;
   final bool openUpward;
+  final double below;
+  final double above;
   final Animation<double> animation;
   final AppSelectStyle style;
   final List<AppSelectOption> options;
@@ -665,12 +677,25 @@ class _SelectOverlayState extends State<_SelectOverlay> {
                     _searchFocus.requestFocus();
                     _searchEditableKey.currentState?.requestKeyboard();
                   },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: widget.style.searchBg,
-                      borderRadius: BorderRadius.circular(Radii.sm),
-                    ),
+                  child: ListenableBuilder(
+                    listenable: _searchFocus,
+                    builder: (context, child) {
+                      final active = widget.style.borderless && _searchFocus.hasFocus;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: active ? widget.style.focusedFill : widget.style.searchBg,
+                          borderRadius: BorderRadius.circular(Radii.sm),
+                          border: widget.style.borderless
+                              ? Border.all(
+                                  color: active ? widget.style.focusedBorder : const Color(0x00000000),
+                                  width: 1.5,
+                                )
+                              : null,
+                        ),
+                        child: child,
+                      );
+                    },
                     child: Stack(
                       alignment: Alignment.centerLeft,
                       children: [
@@ -803,13 +828,19 @@ class _SelectOverlayState extends State<_SelectOverlay> {
             child: const SizedBox.expand(),
           ),
         ),
-        CompositedTransformFollower(
-          link: widget.link,
-          showWhenUnlinked: false,
-          targetAnchor: widget.openUpward ? Alignment.topLeft : Alignment.bottomLeft,
-          followerAnchor: widget.openUpward ? Alignment.bottomLeft : Alignment.topLeft,
-          offset: Offset(widget.dxOffset, widget.openUpward ? -6 : 6),
-          child: menu,
+        Builder(
+          builder: (context) {
+            // Typing in its search box: the menu stands on the keyboard.
+            final covered = KeyboardInset.of(context) + 12 - widget.below;
+            return CompositedTransformFollower(
+              link: widget.link,
+              showWhenUnlinked: false,
+              targetAnchor: widget.openUpward ? Alignment.topLeft : Alignment.bottomLeft,
+              followerAnchor: widget.openUpward ? Alignment.bottomLeft : Alignment.topLeft,
+              offset: Offset(widget.dxOffset, (widget.openUpward ? -6 : 6) - covered.clamp(0.0, widget.above)),
+              child: menu,
+            );
+          },
         ),
       ],
       ),

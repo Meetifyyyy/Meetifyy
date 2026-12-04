@@ -416,14 +416,16 @@ void main() {
     expect(find.text('Please enter a valid email address.'), findsNothing);
     expect(find.text("Any email works. We'll send you a code."), findsOneWidget);
 
-    // Blurring an incomplete email reveals the validation error cleanly without tinting the input fill.
+    // Blurring an incomplete email reveals the validation error: a red border, the same fill.
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     expect(find.text('Please enter a valid email address.'), findsOneWidget);
     final emailBox = tester.widget<AnimatedContainer>(
       find.ancestor(of: find.bySemanticsLabel('Email'), matching: find.byType(AnimatedContainer)).first,
     );
-    expect((emailBox.decoration! as BoxDecoration).color, const Color(0xFFE6EEF4));
+    final emailDecoration = emailBox.decoration! as BoxDecoration;
+    expect(emailDecoration.color, const Color(0xFFD9E0EA));
+    expect((emailDecoration.border! as Border).top.color, const Color(0xFFEF4444));
 
     await tester.enterText(field('Your name'), 'Sam Lee');
     await tester.enterText(field('Email'), 'sam@example.edu');

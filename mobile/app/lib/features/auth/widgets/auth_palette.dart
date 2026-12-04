@@ -12,15 +12,13 @@ class AuthPalette {
     required this.placeholder,
     required this.field,
     required this.fieldBorder,
-    required this.fieldFocused,
+    required this.fieldActiveBorder,
     required this.focusRing,
     required this.messageError,
     required this.eye,
     required this.backFill,
     required this.backFillPressed,
-    required this.textButton,
-    required this.footFill,
-    required this.footText,
+    required this.link,
     required this.alertCard,
     required this.alertBorder,
     required this.alertTitle,
@@ -43,18 +41,16 @@ class AuthPalette {
     page: const Color(0xFFFFFFFF),
     text: const Color(0xFF0F172A),
     muted: const Color(0xFF3F3D56),
-    placeholder: const Color(0xFF64748B),
-    field: const Color(0xFFE6EEF4),
+    placeholder: const Color(0xFF475569),
+    field: const Color(0xFFD9E0EA),
     fieldBorder: const Color(0xFFD5E2DC),
-    fieldFocused: const Color(0xFFFFFFFF),
+    fieldActiveBorder: const Color(0xFF2563EB),
     focusRing: rgba(37, 99, 235, 0.20),
     messageError: const Color(0xFFDC2626),
-    eye: const Color(0xFF52657A),
+    eye: const Color(0xFF475569),
     backFill: rgba(255, 255, 255, 0.78),
     backFillPressed: rgba(255, 255, 255, 0.9),
-    textButton: const Color(0xFF0F172A),
-    footFill: const Color(0xFFF4F5F7),
-    footText: const Color(0xFF0F172A),
+    link: const Color(0xFF2563EB),
     // The alert is portalled to <body>, outside the shell: app colours.
     alertCard: const Color(0xFFF7F7F9),
     alertBorder: rgba(15, 23, 42, 0.07),
@@ -71,18 +67,16 @@ class AuthPalette {
     page: const Color(0xFF1C1B22),
     text: const Color(0xFFF4F3F8),
     muted: const Color(0xFFB6B3C4),
-    placeholder: const Color(0xFF8F8B9E),
-    field: const Color(0xFF35333F),
+    placeholder: const Color(0xFFDEDBE9),
+    field: const Color(0xFF524E66),
     fieldBorder: rgba(255, 255, 255, 0.1),
-    fieldFocused: const Color(0xFF3E3C4B),
+    fieldActiveBorder: const Color(0xFF60A5FA),
     focusRing: rgba(96, 165, 250, 0.28),
     messageError: const Color(0xFFF87171),
-    eye: const Color(0xFF8C8899),
+    eye: const Color(0xFFDEDBE9),
     backFill: rgba(255, 255, 255, 0.12),
     backFillPressed: rgba(255, 255, 255, 0.18),
-    textButton: const Color(0xFFFFFFFF),
-    footFill: const Color(0xFFECEBF2),
-    footText: const Color(0xFF15141B),
+    link: const Color(0xFF60A5FA),
     alertCard: const Color(0xFF151419),
     alertBorder: rgba(255, 255, 255, 0.08),
     alertTitle: const Color(0xFFF4F3F8),
@@ -98,18 +92,16 @@ class AuthPalette {
     page: const Color(0xFFF6FAF8),
     text: const Color(0xFF0F172A),
     muted: const Color(0xFF475569),
-    placeholder: const Color(0xFF64748B),
-    field: const Color(0xFFE6EEF4),
+    placeholder: const Color(0xFF475569),
+    field: const Color(0xFFD9E0EA),
     fieldBorder: const Color(0xFFD5E2DC),
-    fieldFocused: const Color(0xFFFFFFFF),
+    fieldActiveBorder: const Color(0xFF2563EB),
     focusRing: rgba(37, 99, 235, 0.20),
     messageError: const Color(0xFFDC2626),
-    eye: const Color(0xFF52657A),
+    eye: const Color(0xFF475569),
     backFill: rgba(255, 255, 255, 0.88),
     backFillPressed: const Color(0xFFFFFFFF),
-    textButton: const Color(0xFF2563EB),
-    footFill: const Color(0xFFE2ECF6),
-    footText: const Color(0xFF0F172A),
+    link: const Color(0xFF2563EB),
     alertCard: const Color(0xFFF8FAFC),
     alertBorder: rgba(15, 23, 42, 0.08),
     alertTitle: const Color(0xFF0F172A),
@@ -125,18 +117,16 @@ class AuthPalette {
     page: const Color(0xFF0B1526),
     text: const Color(0xFFF4F8FC),
     muted: const Color(0xFF9DB2CC),
-    placeholder: const Color(0xFF7B93B2),
-    field: const Color(0xFF15253E),
+    placeholder: const Color(0xFFDEDBE9),
+    field: const Color(0xFF524E66),
     fieldBorder: rgba(148, 197, 255, 0.18),
-    fieldFocused: const Color(0xFF1E3457),
+    fieldActiveBorder: const Color(0xFF60A5FA),
     focusRing: rgba(59, 130, 246, 0.28),
     messageError: const Color(0xFFF87171),
-    eye: const Color(0xFF8AA4C4),
+    eye: const Color(0xFFDEDBE9),
     backFill: rgba(11, 21, 38, 0.66),
     backFillPressed: rgba(22, 40, 68, 0.86),
-    textButton: const Color(0xFF60A5FA),
-    footFill: const Color(0xFF172B47),
-    footText: const Color(0xFFF4F8FC),
+    link: const Color(0xFF60A5FA),
     alertCard: const Color(0xFF101E33),
     alertBorder: rgba(148, 197, 255, 0.18),
     alertTitle: const Color(0xFFF4F8FC),
@@ -171,15 +161,19 @@ class AuthPalette {
   final Color placeholder;
   final Color field;
   final Color fieldBorder;
-  final Color fieldFocused;
+
+  /// The border of the active field. At rest a field is a plain filled box;
+  /// active it is clear with this border; wrong, its border is [danger].
+  final Color fieldActiveBorder;
+
+  /// The active field's fill: [field] faded out, so it animates cleanly.
+  Color get fieldFocused => field.withValues(alpha: 0);
   final Color focusRing;
   final Color messageError;
   final Color eye;
   final Color backFill;
   final Color backFillPressed;
-  final Color textButton;
-  final Color footFill;
-  final Color footText;
+  final Color link;
   final Color alertCard;
   final Color alertBorder;
   final Color alertTitle;

@@ -103,17 +103,22 @@ void main() {
     final buttonRestY = tester.getBottomLeft(find.byType(AuthButton)).dy;
     final mascotRestY = tester.getTopLeft(find.byType(MeetifyyMascot)).dy;
 
-    // Standard or tall keyboard (320-380 px) on tall phone (875.6 px): both
-    // input boxes are already cleanly above the keyboard -> ZERO movement!
+    // A keyboard that leaves the form and its Log in button clear moves nothing.
     await tester.tap(find.bySemanticsLabel('Username or Email'));
     await tester.pump();
-    kb.value = 320;
+    kb.value = 200;
     await tester.pump();
     await tester.pump();
     expect(tester.getRect(find.bySemanticsLabel('Go back')), backRest);
     expect(tester.getTopLeft(find.text('Welcome back')).dy, closeTo(headingRestY, 0.5));
     expect(tester.getBottomLeft(find.byType(AuthButton)).dy, closeTo(buttonRestY, 0.5));
     expect(tester.getTopLeft(find.byType(MeetifyyMascot)).dy, closeTo(mascotRestY, 0.5));
+
+    // A taller one moves the page by just what it covers of the button.
+    kb.value = 320;
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getBottomLeft(find.byType(AuthButton)).dy, closeTo(I2208.height - 320 - 16, 0.5));
 
     // Extreme keyboard (460 px) WOULD cover focused Password box -> scrolls
     // ONLY by the exact obscured pixels so Password stays clear above keyboard!

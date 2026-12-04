@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/routes.dart';
+import '../../../core/media/media_providers.dart';
+import '../../../shared/academics/academic_selection.dart';
+import '../../../shared/users/dicebear.dart';
 import '../application/signup_controller.dart';
 import '../domain/signup_draft.dart';
 import '../widgets/auth_alert.dart';
@@ -43,6 +46,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
   final GlobalKey _avatarTargetKey = GlobalKey(debugLabel: 'signup_avatar_target');
   final AvatarHandoffController _handoff = AvatarHandoffController();
   late final ValueNotifier<SignupMascotCue> _mascotCue;
+
+  late final List<DicebearAvatar> _photoPresets = generateRandomAvatarSet(count: 5);
 
   SignupBannerAlert? _alert;
 
@@ -144,6 +149,21 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
     super.dispose();
   }
 
+  /// Fetches what the next step shows, so it opens complete.
+  void _prepareNext(int step) {
+    if (step == 2) {
+      // A failed try is forgotten: the step itself asks again.
+      ref.read(academicCatalogProvider.future).then<void>(
+        (_) {},
+        onError: (Object _) {
+          if (mounted) ref.invalidate(academicCatalogProvider);
+        },
+      ).ignore();
+    } else if (step == SignupSteps.total - 1) {
+      StepPhoto.preload(context, ref.read(mediaLoaderProvider), _photoPresets);
+    }
+  }
+
   bool _hasHeaderBack(SignupState s) => !s.finishing && s.step < SignupSteps.total;
 
   void _handleBack(SignupState s) {
@@ -221,6 +241,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
             ),
           _ => StepPhoto(
               avatarSourceKey: _avatarSourceKey,
+              presets: _photoPresets,
               actionKey: _actionKeyFor(6),
               onFinish: _finishFromPhoto,
               onMascotCue: (cue) => _emitMascotCue(6, cue),
@@ -232,13 +253,19 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(signupControllerProvider);
+    // Only what this screen shows: the steps keep what is being typed in the
+    // same state, and each letter rebuilt the whole page.
+    ref.watch(
+      signupControllerProvider.select((s) => (s.step, s.finishing, s.slideDirection, s.finishingAvatar)),
+    );
+    ref.listen(signupControllerProvider.select((s) => s.step), (_, step) => _prepareNext(step));
+    final state = ref.read(signupControllerProvider);
     final reduce = MediaQuery.disableAnimationsOf(context);
     final dir = state.slideDirection;
     final currentKey = state.finishing ? const ValueKey('finish') : ValueKey('step_${state.step}');
     final transitionDuration = reduce
         ? Duration.zero
-        : (state.finishing ? const Duration(milliseconds: 280) : const Duration(milliseconds: 260));
+        : (state.finishing ? const Duration(milliseconds: 280) : const Duration(milliseconds: 200));
 
     final alert = _alert;
     final canBack = _hasHeaderBack(state);
@@ -269,7 +296,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
               SignupMascotCompanion(cueListenable: _mascotCue, hero: state.finishing),
               AnimatedSwitcher(
                 duration: transitionDuration,
-                reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 150),
+                reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 100),
                 switchInCurve: const Cubic(0.22, 1, 0.36, 1),
                 switchOutCurve: Curves.easeInCubic,
                 layoutBuilder: (currentChild, previousChildren) => Stack(

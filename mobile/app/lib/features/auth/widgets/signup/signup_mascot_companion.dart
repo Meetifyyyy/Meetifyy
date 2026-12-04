@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-import '../auth_palette.dart';
 import '../mascot_speech_bubble.dart';
 
 /// Optional one-shot physical gesture played by [SignupMascotCompanion] when a
@@ -115,13 +114,6 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
   final MeetifyyMascotController _mascotController = MeetifyyMascotController();
   late final ValueNotifier<MascotChoreography> _choreography;
 
-  // Drives the smooth bump-out -> swap -> bump-in of speech text.
-  late final AnimationController _bubbleSwap = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-    value: 1.0,
-  );
-
   // Subtle tactile micro-bump when the user taps the mascot directly.
   late final AnimationController _tapBump = AnimationController(
     vsync: this,
@@ -129,8 +121,6 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
   );
 
   late SignupMascotCue _activeCue;
-  late String _displayedMessage;
-  String? _pendingMessage;
   String _lastReactionId = '';
   bool _reduceMotion = false;
   bool _playedInitialReaction = false;
@@ -139,10 +129,8 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
   void initState() {
     super.initState();
     _activeCue = widget.cueListenable.value;
-    _displayedMessage = _activeCue.message;
     _choreography = ValueNotifier<MascotChoreography>(_choreoFor(_activeCue));
     widget.cueListenable.addListener(_onCueChanged);
-    _bubbleSwap.addStatusListener(_onBubbleSwapStatus);
   }
 
   @override
@@ -175,9 +163,6 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
   @override
   void dispose() {
     widget.cueListenable.removeListener(_onCueChanged);
-    _bubbleSwap
-      ..removeStatusListener(_onBubbleSwapStatus)
-      ..dispose();
     _tapBump.dispose();
     _choreography.dispose();
     super.dispose();
@@ -206,36 +191,11 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
       }
     }
 
-    if (next.message != _displayedMessage) {
-      if (_reduceMotion) {
-        _pendingMessage = null;
-        _displayedMessage = next.message;
-        _bubbleSwap.value = 1.0;
-      } else {
-        _pendingMessage = next.message;
-        if (_bubbleSwap.status != AnimationStatus.reverse) {
-          _bubbleSwap.duration = const Duration(milliseconds: 130);
-          unawaited(_bubbleSwap.reverse());
-        }
-      }
-    }
-
     if (prev.eyesClosed != next.eyesClosed ||
         prev.lookAwaySide != next.lookAwaySide ||
         prev.expression != next.expression ||
         prev.message != next.message) {
       if (mounted) setState(() {});
-    }
-  }
-
-  void _onBubbleSwapStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && _pendingMessage != null && mounted) {
-      setState(() {
-        _displayedMessage = _pendingMessage!;
-        _pendingMessage = null;
-      });
-      _bubbleSwap.duration = const Duration(milliseconds: 280);
-      unawaited(_bubbleSwap.forward(from: 0));
     }
   }
 
@@ -259,35 +219,19 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
     unawaited(_tapBump.forward(from: 0));
   }
 
-  double _bubbleScale() {
-    final v = _bubbleSwap.value;
-    final bool entering = _bubbleSwap.status != AnimationStatus.reverse;
-    final double swapScale;
-    if (entering) {
-      // Smooth elastic bump-in: 0.78 -> 1.035 -> 1.0 (matches AppOpen & Login)
-      if (v < 0.72) {
-        final k = Curves.easeOutCubic.transform((v / 0.72).clamp(0.0, 1.0));
-        swapScale = 0.78 + (1.035 - 0.78) * k;
-      } else {
-        final k = Curves.easeInOut.transform(((v - 0.72) / 0.28).clamp(0.0, 1.0));
-        swapScale = 1.035 + (1.0 - 1.035) * k;
-      }
-    } else {
-      final k = Curves.easeInCubic.transform((1.0 - v).clamp(0.0, 1.0));
-      swapScale = 1.0 - 0.14 * k;
-    }
-
-    final tapPulse = _tapBump.isAnimating
-        ? math.sin(_tapBump.value * math.pi) * 0.045
-        : 0.0;
-    return swapScale + tapPulse;
-  }
+  /// The bubble, which answers a tap on the mascot with a small bump.
+  Widget _bubble(MascotBubbleTail tail, {bool compact = false}) => AnimatedBuilder(
+        animation: _tapBump,
+        builder: (context, child) => Transform.scale(
+          scale: 1 + math.sin(_tapBump.value * math.pi) * 0.045,
+          alignment: tail == MascotBubbleTail.beside ? Alignment.bottomLeft : Alignment.bottomCenter,
+          child: child,
+        ),
+        child: MascotSpeechBubble(text: _activeCue.message, tail: tail, compact: compact),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final palette = AuthPalette.of(colors);
-    final isDark = colors.isDark;
     final size = MediaQuery.sizeOf(context);
     final kb = KeyboardInset.of(context);
     final kbT = (kb / 200.0).clamp(0.0, 1.0);
@@ -299,40 +243,13 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
     final bottomGap = ui.lerpDouble(restBottomGap, 8.0, kbT)!;
     final compactBubble = isCompactScreen || kbT > 0.35;
 
-    final bubbleFill = isDark ? const Color(0xFF2B2936) : const Color(0xFFF3F4FA);
-    final bubbleBorder = isDark ? const Color(0xFF403D52) : const Color(0xFFE1E3EE);
-    final bubbleShadow = isDark ? const Color(0x52000000) : const Color(0x160F172A);
-
     if (widget.hero) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedBuilder(
-              animation: Listenable.merge([_bubbleSwap, _tapBump]),
-              builder: (context, child) {
-                final v = _bubbleSwap.value;
-                return Opacity(
-                  opacity: _reduceMotion ? 1.0 : Curves.easeOut.transform(v.clamp(0.0, 1.0)),
-                  child: Transform.scale(
-                    scale: _reduceMotion ? 1.0 : _bubbleScale(),
-                    alignment: Alignment.bottomCenter,
-                    child: child,
-                  ),
-                );
-              },
-              child: MascotSpeechBubble(
-                text: _displayedMessage,
-                fillColor: bubbleFill,
-                borderColor: bubbleBorder,
-                shadowColor: bubbleShadow,
-                textColor: palette.text,
-                tailSide: MascotBubbleTailSide.bottom,
-                fontSize: 14.4,
-                maxLines: 2,
-              ),
-            ),
+            _bubble(MascotBubbleTail.below),
             const SizedBox(height: 4),
             SizedBox(
               width: 132,
@@ -362,56 +279,31 @@ class _SignupMascotCompanionState extends State<SignupMascotCompanion>
           SizedBox(
             width: mascotSize,
             height: mascotSize,
-            child: MeetifyyMascot(
-              size: mascotSize,
-              animate: false,
-              interactive: true,
-              expressive: true,
-              grounded: true,
-              eyesClosed: _activeCue.eyesClosed,
-              lookAwaySide: _activeCue.lookAwaySide,
-              expression: _activeCue.expression,
-              choreography: _choreography,
-              controller: _mascotController,
-              onTap: _handleMascotTap,
+            // Drawn once at its full size and scaled with the keyboard.
+            child: FittedBox(
+              child: MeetifyyMascot(
+                size: restMascotSize,
+                animate: false,
+                interactive: true,
+                expressive: true,
+                grounded: true,
+                eyesClosed: _activeCue.eyesClosed,
+                lookAwaySide: _activeCue.lookAwaySide,
+                expression: _activeCue.expression,
+                choreography: _choreography,
+                controller: _mascotController,
+                onTap: _handleMascotTap,
+              ),
             ),
           ),
           const SizedBox(width: 2),
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: AnimatedBuilder(
-                animation: Listenable.merge([_bubbleSwap, _tapBump]),
-                builder: (context, child) {
-                  final v = _bubbleSwap.value;
-                  final opacity = _reduceMotion
-                      ? 1.0
-                      : Curves.easeOut.transform(v.clamp(0.0, 1.0));
-                  final scale = _reduceMotion ? 1.0 : _bubbleScale();
-                  final dx = _reduceMotion ? 0.0 : -5.0 * (1.0 - v);
-                  return Opacity(
-                    opacity: opacity,
-                    child: Transform.translate(
-                      offset: Offset(dx, 0),
-                      child: Transform.scale(
-                        scale: scale,
-                        alignment: Alignment.centerLeft,
-                        child: child,
-                      ),
-                    ),
-                  );
-                },
-                child: MascotSpeechBubble(
-                  text: _displayedMessage,
-                  fillColor: bubbleFill,
-                  borderColor: bubbleBorder,
-                  shadowColor: bubbleShadow,
-                  textColor: palette.text,
-                  tailSide: MascotBubbleTailSide.left,
-                  compact: compactBubble,
-                  fontSize: compactBubble ? 13.0 : 13.8,
-                  maxLines: 2,
-                ),
+              child: Padding(
+                // The tail comes out at the mascot's mouth.
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _bubble(MascotBubbleTail.beside, compact: compactBubble),
               ),
             ),
           ),

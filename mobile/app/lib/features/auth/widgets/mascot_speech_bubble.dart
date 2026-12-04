@@ -3,252 +3,155 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-import 'open_screen_palette.dart';
+/// Where the mascot stands, so where the tail of its [MascotSpeechBubble] goes.
+enum MascotBubbleTail {
+  /// Below the bubble: the tail comes down from its bottom edge.
+  below,
 
-/// Which edge of [MascotSpeechBubble] extends a curved tail toward the mascot.
-enum MascotBubbleTailSide {
-  /// Curved tail on the bottom edge (mascot standing below the bubble).
-  bottom,
-
-  /// Curved tail on the left edge (mascot standing to the left of the bubble).
-  left,
+  /// Left of the bubble: the tail curls out of its bottom left corner.
+  beside,
 }
 
-/// Tactile, custom-sculpted speech bubble with a seamless curved tail pointing
-/// toward the speaking [MeetifyyMascot] — shared across `AppOpenScreen`,
-/// `LoginScreen`, and `SignupScreen`.
+/// What the mascot says, as a message in a chat: every new [text] pops out of
+/// the bubble's tail. The one bubble of the opening, log-in and sign-up screens.
 class MascotSpeechBubble extends StatelessWidget {
   const MascotSpeechBubble({
     super.key,
     required this.text,
-    this.palette,
-    this.fillColor,
-    this.borderColor,
-    this.shadowColor,
-    this.textColor,
+    this.tail = MascotBubbleTail.below,
+    this.tailInset,
     this.compact = false,
-    this.tailAlignX = 0.0,
-    this.tailSide = MascotBubbleTailSide.bottom,
-    this.textAlign,
-    this.fontSize,
-    this.fontWeight,
-    this.maxLines = 2,
-  }) : assert(
-          palette != null ||
-              (fillColor != null &&
-                  borderColor != null &&
-                  shadowColor != null &&
-                  textColor != null),
-          'Provide either palette or explicit bubble colors.',
-        );
+  });
 
   final String text;
-  final OpenScreenPalette? palette;
-  final Color? fillColor;
-  final Color? borderColor;
-  final Color? shadowColor;
-  final Color? textColor;
+  final MascotBubbleTail tail;
+
+  /// How far from the bubble's right edge a tail [MascotBubbleTail.below] it
+  /// points down; its middle if null.
+  final double? tailInset;
   final bool compact;
 
-  /// Horizontal position of the bottom tail from `-1.0` (far left) through
-  /// `0.0` (centered) to `+1.0` (far right, e.g. pointing to a mascot at the
-  /// right side wall). Ignored when [tailSide] is [MascotBubbleTailSide.left].
-  final double tailAlignX;
-
-  /// Edge from which the curved pointer tail extends.
-  final MascotBubbleTailSide tailSide;
-
-  final TextAlign? textAlign;
-  final double? fontSize;
-  final FontWeight? fontWeight;
-  final int maxLines;
+  static const _pop = Duration(milliseconds: 460);
 
   @override
   Widget build(BuildContext context) {
-    final resolvedFill = fillColor ?? palette!.speechFill;
-    final resolvedBorder = borderColor ?? palette!.speechBorder;
-    final resolvedShadow = shadowColor ?? palette!.speechShadow;
-    final resolvedText = textColor ?? palette!.speechText;
-    final isLeft = tailSide == MascotBubbleTailSide.left;
-
-    final textStyle = MeetifyyFonts.interStyle(
-      size: fontSize ?? (compact ? 14.2 : 15.5),
-      weight: fontWeight ?? (isLeft ? FontWeight.w600 : FontWeight.w700),
-      height: isLeft ? 1.32 : 1.24,
-      letterSpacingEm: -0.012,
-      color: resolvedText,
-    );
-
-    final padding = isLeft
-        ? EdgeInsets.fromLTRB(
-            (compact ? 13.0 : 14.5) + _SpeechBubbleShapePainter.sideTailWidth,
-            compact ? 9.0 : 10.5,
-            compact ? 13.5 : 15.0,
-            compact ? 9.0 : 10.5,
-          )
-        : EdgeInsets.fromLTRB(
-            compact ? 16 : 20,
-            compact ? 9.5 : 11.5,
-            compact ? 16 : 20,
-            (compact ? 9.5 : 11.5) + _SpeechBubbleShapePainter.tailHeight,
-          );
-
-    return CustomPaint(
-      painter: _SpeechBubbleShapePainter(
-        fillColor: resolvedFill,
-        borderColor: resolvedBorder,
-        shadowColor: resolvedShadow,
-        tailAlignX: tailAlignX,
-        tailSide: tailSide,
-      ),
+    final side = compact ? 14.0 : 17.0;
+    final beside = tail == MascotBubbleTail.beside;
+    final inset = tailInset;
+    final bubble = CustomPaint(
+      painter: _BubblePainter(tail, inset),
       child: Padding(
-        padding: padding,
+        padding: EdgeInsets.fromLTRB(
+          side + (beside ? _BubblePainter.besideWidth : 0),
+          compact ? 9 : 11,
+          side,
+          (compact ? 9 : 11) + (beside ? 0 : _BubblePainter.belowHeight),
+        ),
         child: Text(
           text,
-          textAlign: textAlign ?? (isLeft ? TextAlign.start : TextAlign.center),
-          style: textStyle,
-          maxLines: maxLines,
+          style: MeetifyyFonts.interStyle(
+            size: compact ? 14 : 15.5,
+            weight: FontWeight.w600,
+            height: 1.28,
+            letterSpacingEm: -0.01,
+            color: const Color(0xFF16161D),
+          ),
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
       ),
     );
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(text),
+      tween: Tween(begin: MediaQuery.disableAnimationsOf(context) ? 1 : 0, end: 1),
+      duration: _pop,
+      builder: (context, t, child) => Opacity(
+        opacity: math.min(1, t * 6),
+        child: Transform.scale(
+          // A spring: out past full size once, then still.
+          scale: t == 1 ? 1 : 1 - math.exp(-8 * t) * math.cos(9 * t),
+          alignment: beside
+              ? Alignment.bottomLeft
+              : inset == null
+              ? Alignment.bottomCenter
+              : Alignment.bottomRight,
+          origin: beside || inset == null ? null : Offset(-inset, 0),
+          child: child,
+        ),
+      ),
+      child: bubble,
+    );
   }
 }
 
-class _SpeechBubbleShapePainter extends CustomPainter {
-  const _SpeechBubbleShapePainter({
-    required this.fillColor,
-    required this.borderColor,
-    required this.shadowColor,
-    required this.tailAlignX,
-    required this.tailSide,
-  });
+class _BubblePainter extends CustomPainter {
+  const _BubblePainter(this.tail, this.inset);
 
-  static const double tailHeight = 9.5;
-  static const double sideTailWidth = 10.5;
+  static const besideWidth = 5.0;
+  static const belowHeight = 10.0;
 
-  final Color fillColor;
-  final Color borderColor;
-  final Color shadowColor;
-  final double tailAlignX;
-  final MascotBubbleTailSide tailSide;
-
-  Path _buildBottomTailPath(Size size) {
-    final w = size.width;
-    final bodyH = math.max(22.0, size.height - tailHeight);
-    final r = math.min(21.0, bodyH / 2);
-    final safeHalfSpan = math.max(0.0, w / 2 - r - 11.0);
-    final cx = (w / 2) + tailAlignX.clamp(-1.0, 1.0) * safeHalfSpan;
-    final tipShift = tailAlignX.clamp(-1.0, 1.0) * 5.0;
-
-    return Path()
-      ..moveTo(r, 0)
-      ..lineTo(w - r, 0)
-      ..arcToPoint(Offset(w, r), radius: Radius.circular(r))
-      ..lineTo(w, bodyH - r)
-      ..arcToPoint(Offset(w - r, bodyH), radius: Radius.circular(r))
-      ..lineTo(cx + 9.0, bodyH)
-      ..cubicTo(
-        cx + 4.8,
-        bodyH,
-        cx + 2.4 + tipShift * 0.65,
-        bodyH + tailHeight,
-        cx + tipShift,
-        bodyH + tailHeight,
-      )
-      ..cubicTo(
-        cx - 2.4 + tipShift * 0.65,
-        bodyH + tailHeight,
-        cx - 4.8,
-        bodyH,
-        cx - 9.0,
-        bodyH,
-      )
-      ..lineTo(r, bodyH)
-      ..arcToPoint(Offset(0, bodyH - r), radius: Radius.circular(r))
-      ..lineTo(0, r)
-      ..arcToPoint(Offset(r, 0), radius: Radius.circular(r))
-      ..close();
-  }
-
-  Path _buildLeftTailPath(Size size) {
-    final w = size.width;
-    final h = size.height;
-    const leftX = sideTailWidth;
-    final bodyW = math.max(24.0, w - leftX);
-    // Keep corner radius proportional to height so the left wall always has
-    // generous room for a wide, open, smoothly filleted tail without ever
-    // overlapping the corner arcs (for both 1-line and 2-line bubbles).
-    final r = math.min(16.0, math.min(bodyW / 2, h * 0.28));
-    final cy = (h * 0.52).clamp(r + 6.5, math.max(r + 6.5, h - r - 6.5)).toDouble();
-    final availableHalf = math.min(cy - r, (h - r) - cy);
-    final halfSpan = math.min(11.0, math.max(5.5, availableHalf));
-    final tipHalf = math.min(2.0, halfSpan * 0.22);
-
-    return Path()
-      ..moveTo(leftX + r, 0)
-      ..lineTo(w - r, 0)
-      ..arcToPoint(Offset(w, r), radius: Radius.circular(r))
-      ..lineTo(w, h - r)
-      ..arcToPoint(Offset(w - r, h), radius: Radius.circular(r))
-      ..lineTo(leftX + r, h)
-      ..arcToPoint(Offset(leftX, h - r), radius: Radius.circular(r))
-      ..lineTo(leftX, cy + halfSpan)
-      // Lower tail fillet: leaves left wall vertically, flares smoothly to tip
-      ..cubicTo(
-        leftX,
-        cy + halfSpan * 0.52,
-        leftX * 0.45,
-        cy + tipHalf * 1.65,
-        1.2,
-        cy + tipHalf,
-      )
-      // Softly rounded nose pointing at the mascot
-      ..quadraticBezierTo(0, cy, 1.2, cy - tipHalf)
-      // Upper tail fillet: sweeps smoothly back into the left wall
-      ..cubicTo(
-        leftX * 0.45,
-        cy - tipHalf * 1.65,
-        leftX,
-        cy - halfSpan * 0.52,
-        leftX,
-        cy - halfSpan,
-      )
-      ..lineTo(leftX, r)
-      ..arcToPoint(Offset(leftX + r, 0), radius: Radius.circular(r))
-      ..close();
-  }
+  final MascotBubbleTail tail;
+  final double? inset;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final isLeft = tailSide == MascotBubbleTailSide.left;
-    final path = isLeft ? _buildLeftTailPath(size) : _buildBottomTailPath(size);
+    final path = tail == MascotBubbleTail.beside ? _beside(size) : _below(size);
     canvas
-      ..save()
-      ..translate(0, isLeft ? 3.5 : 5.5)
       ..drawPath(
-        path,
+        path.shift(const Offset(0, 3)),
         Paint()
-          ..color = shadowColor
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, isLeft ? 6 : 8),
+          ..color = const Color(0x33100A24)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
       )
-      ..restore()
-      ..drawPath(path, Paint()..color = fillColor)
-      ..drawPath(
-        path,
-        Paint()
-          ..color = borderColor
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = isLeft ? 1.25 : 1.5,
-      );
+      ..drawPath(path, Paint()..color = const Color(0xFFF0F0F6));
+  }
+
+  /// One outline: the bottom edge bends down into the tail and back.
+  Path _below(Size size) {
+    final w = size.width;
+    final b = size.height - belowHeight;
+    final r = math.min(20.0, b / 2);
+    final corner = Radius.circular(r);
+    final x = (w - (inset ?? w / 2)).clamp(r + 13, math.max(r + 13, w - r - 13)).toDouble();
+    final tip = b + belowHeight;
+    return Path()
+      ..moveTo(r, 0)
+      ..lineTo(w - r, 0)
+      ..arcToPoint(Offset(w, r), radius: corner)
+      ..lineTo(w, b - r)
+      ..arcToPoint(Offset(w - r, b), radius: corner)
+      ..lineTo(x + 13, b)
+      ..cubicTo(x + 7, b, x + 5, tip - 4, x + 2.2, tip - 1)
+      ..quadraticBezierTo(x, tip + 1, x - 2.2, tip - 1)
+      ..cubicTo(x - 5, tip - 4, x - 7, b, x - 13, b)
+      ..lineTo(r, b)
+      ..arcToPoint(Offset(0, b - r), radius: corner)
+      ..lineTo(0, r)
+      ..arcToPoint(Offset(r, 0), radius: corner)
+      ..close();
+  }
+
+  Path _beside(Size size) {
+    // In units where the corners are 17 round.
+    final k = math.min(1.2, size.height / 34);
+    final w = size.width / k;
+    final h = size.height / k;
+    final path = Path()
+      ..moveTo(22, h)
+      ..lineTo(w - 17, h)
+      ..cubicTo(w - 7.6, h, w, h - 7.6, w, h - 17)
+      ..lineTo(w, 17)
+      ..cubicTo(w, 7.6, w - 7.6, 0, w - 17, 0)
+      ..lineTo(21, 0)
+      ..cubicTo(11.6, 0, 4, 7.6, 4, 17)
+      ..lineTo(4, h - 11)
+      ..cubicTo(4, h - 1, 0, h, 0, h)
+      ..cubicTo(4.1, h + 0.4, 8.2, h - 1.1, 11, h - 4)
+      ..cubicTo(16, h, 19, h, 22, h)
+      ..close();
+    return path.transform(Matrix4.diagonal3Values(k, k, 1).storage);
   }
 
   @override
-  bool shouldRepaint(_SpeechBubbleShapePainter old) =>
-      old.fillColor != fillColor ||
-      old.borderColor != borderColor ||
-      old.shadowColor != shadowColor ||
-      old.tailAlignX != tailAlignX ||
-      old.tailSide != tailSide;
+  bool shouldRepaint(_BubblePainter old) => old.tail != tail || old.inset != inset;
 }
