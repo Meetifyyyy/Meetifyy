@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react';
 let chosen = {}; // what the page shows over the saved account
 let waiting = {}; // not sent yet
 let saving = false;
+let refreshing = false;
 const listeners = new Set();
 
 function show(next) {
@@ -32,6 +33,21 @@ export const useContactChoices = () => useSyncExternalStore(subscribe, () => cho
  */
 export function forgetSavedChoices() {
   if (!saving) show({});
+}
+
+/**
+ * Read the account again and show what it has, unless a choice was made here
+ * meanwhile: that one is newer.
+ *
+ * @param {() => Promise<object|null>} read null when it could not be read
+ */
+export async function refreshChoices(read) {
+  if (saving || refreshing) return;
+  refreshing = true;
+  const before = chosen;
+  const user = await Promise.resolve(read()).catch(() => null);
+  refreshing = false;
+  if (user && chosen === before) forgetSavedChoices();
 }
 
 /**

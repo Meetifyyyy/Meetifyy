@@ -1,5 +1,4 @@
 import { ForbiddenException } from '@nestjs/common';
-import { MentionSource, NotificationEntityType } from '@prisma/client';
 import { ActivitiesService } from '../../activities/activities.service';
 import type { ActivityAuthorizationService } from '../../activities/activity-authorization.service';
 import type { DomainEventService } from '../../events/domain-event.service';
@@ -25,8 +24,8 @@ import {
 
 /**
  * "Who can contact me", enforced by the real services against a real Postgres:
- * every path that can start a chat, add to a group, invite to an activity or
- * mention, with each of the three choices.
+ * every path that can start a chat, add to a group or invite to an activity,
+ * with each of the three choices.
  *
  * Needs a disposable database with every migration applied, named in BOTH
  * `DATABASE_URL` and `CONTACT_TEST_DATABASE_URL`, on localhost. Skipped
@@ -56,8 +55,6 @@ describeDb('who can contact me (database)', () => {
   let messages: MessagesService;
   let groups: GroupChatsService;
   let activities: ActivitiesService;
-  let mentions: MentionsService;
-  let notified: string[] = [];
   let blocked = new Set<string>();
   const unverified = new Set<string>();
 
@@ -151,25 +148,17 @@ describeDb('who can contact me (database)', () => {
           : Promise.resolve(),
     });
     const notifications = stub<NotificationsService>({
-      createNotification: (dto: { recipientId: string } | null) => {
-        if (dto) notified.push(dto.recipientId);
-        return Promise.resolve(null);
-      },
+      createNotification: () => Promise.resolve(null),
       createActivityInviteNotifications: () => Promise.resolve(),
     });
-    const factory = stub<NotificationFactory>({
-      createMention: (_actor: unknown, recipientId: string) => ({
-        recipientId,
-      }),
-    });
-    mentions = new MentionsService(prisma, notifications, factory);
+    const factory = stub<NotificationFactory>({});
     const deps = [
       prisma,
       stub<PresenceService>({
         getPresenceMany: () => Promise.resolve(new Map()),
       }),
       events,
-      mentions,
+      new MentionsService(prisma, notifications, factory),
       blocks,
       verification,
       allowAllRateLimit(),
@@ -192,7 +181,6 @@ describeDb('who can contact me (database)', () => {
   });
 
   beforeEach(() => {
-    notified = [];
     blocked = new Set();
   });
 
@@ -232,7 +220,7 @@ describeDb('who can contact me (database)', () => {
       await check(messages.startConversation([g1], actor, 'Trip'), NO_GROUPS);
       await check(
         messages.startConversation([g1, friend], actor),
-        refusedWith("Someone you picked can't be added to groups."),
+        refusedWith("Someone can't be added to groups."),
       );
       const groupId = await group(actor);
       await check(groups.buildGroupInvite(groupId, actor, g1), NO_GROUPS);
@@ -259,20 +247,29 @@ describeDb('who can contact me (database)', () => {
       expect(
         await prisma.activityInvitation.count({ where: { inviteeId: a } }),
       ).toBe(allowed ? 1 : 0);
-
-      // Mentions, named and @everyone, end in the same place.
-      const mentioned = await make({ whoCanMention: choice });
-      await mentions.persistAndNotify({
-        mentions: [{ userId: mentioned, username: 'x', start: 0, end: 2 }],
-        sourceType: MentionSource.POST,
-        sourceId: uuid(),
-        actor: { id: actor, username: 'a', displayName: null, avatar: null },
-        entityType: NotificationEntityType.POST,
-        entityId: uuid(),
-        contextText: '@x',
-      });
-      expect(notified).toEqual(allowed ? [mentioned] : []);
     });
+  });
+
+  it('names who cannot be added when several people are picked', async () => {
+    const actor = await user();
+    const open = await user();
+    const closed: string[] = [];
+    for (const displayName of ['Asha', 'Meera', 'Ravi']) {
+      const id = await user({ whoCanAddToGroups: 'nobody' });
+      await prisma.user.update({ where: { id }, data: { displayName } });
+      closed.push(id);
+    }
+    for (const [picked, names] of [
+      [1, 'Asha'],
+      [2, 'Asha and Meera'],
+      [3, 'Asha, Meera and 1 other'],
+    ] as const) {
+      await expect(
+        groups.createGroup([open, ...closed.slice(0, picked)], actor, 'Trip'),
+      ).rejects.toMatchObject(
+        refusedWith(`${names} can't be added to groups.`),
+      );
+    }
   });
 
   it('nobody is removed, and joining a group yourself is not affected', async () => {
@@ -452,27 +449,6 @@ describeDb('who can contact me (database)', () => {
         await expect(
           service.sendMessage(actor, chat, { text: 'hi', inviteData }),
         ).rejects.toMatchObject(NO_GROUPS);
-      }
-    });
-
-    it('a mention in a group reaches only those who accept it', async () => {
-      const owner = await user();
-      const open = await user();
-      const closed = await user({ whoCanMention: 'nobody' });
-      const groupId = await group(owner);
-      for (const id of [open, closed]) {
-        await groups.addGroupMember(groupId, owner, id);
-      }
-      for (const service of [messages, groups]) {
-        notified = [];
-        await service.sendMessage(owner, groupId, {
-          text: '@everyone hi',
-          mentions: [
-            { userId: 'everyone', username: 'everyone', start: 0, end: 9 },
-          ],
-        });
-        await new Promise((r) => setTimeout(r, 300));
-        expect(notified).toEqual([open]);
       }
     });
   });

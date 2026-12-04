@@ -13,6 +13,7 @@ const auth = {
   },
   updateSettings: vi.fn(),
   updateCurrentUser: vi.fn(),
+  refreshCurrentUser: vi.fn(async () => null),
 };
 
 vi.mock('@shared/utils/toast', () => ({ showToast: (...a) => showToast(...a) }));
@@ -59,9 +60,7 @@ describe('Who can contact me', () => {
 
   it('shows every current choice at once, Everyone when none was made', () => {
     expect(field('Add me to groups').textContent).toBe('People I follow');
-    for (const name of ['Invite me to activities', 'Mention me']) {
-      expect(field(name).textContent).toBe('Everyone');
-    }
+    expect(field('Invite me to activities').textContent).toBe('Everyone');
   });
 
   it('changes at once, and quick taps end on the last choice', async () => {
@@ -69,12 +68,12 @@ describe('Who can contact me', () => {
     expect(field('Add me to groups').textContent).toBe('Everyone');
     await pick('Add me to groups', 'People I follow');
     await pick('Add me to groups', 'No one');
-    await pick('Mention me', 'No one');
+    await pick('Invite me to activities', 'No one');
 
     // One request at a time, then only what was chosen last.
     expect(auth.updateSettings.mock.calls).toEqual([[{ whoCanAddToGroups: 'everyone' }]]);
     await answer(true);
-    expect(auth.updateSettings.mock.calls[1]).toEqual([{ whoCanAddToGroups: 'nobody', whoCanMention: 'nobody' }]);
+    expect(auth.updateSettings.mock.calls[1]).toEqual([{ whoCanAddToGroups: 'nobody', whoCanInviteToActivities: 'nobody' }]);
     await answer(true);
     expect(auth.updateSettings).toHaveBeenCalledTimes(2);
     expect(field('Add me to groups').textContent).toBe('No one');
@@ -96,14 +95,37 @@ describe('Who can contact me', () => {
     await answer(true);
   });
 
+  it('shows a change made on another device when looked at again', async () => {
+    await pick('Add me to groups', 'No one');
+    await answer(true);
+    const settings = auth.currentUser.settings;
+    auth.refreshCurrentUser.mockImplementationOnce(async () => {
+      auth.currentUser.settings = { whoCanAddToGroups: 'everyone' };
+      return auth.currentUser;
+    });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(field('Add me to groups').textContent).toBe('Everyone');
+    auth.currentUser.settings = settings;
+  });
+
+  it('a choice made while reading the account again is kept', async () => {
+    let finish;
+    auth.refreshCurrentUser.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await pick('Add me to groups', 'No one');
+    await answer(true);
+    await act(async () => finish(auth.currentUser));
+    expect(field('Add me to groups').textContent).toBe('No one');
+  });
+
   it('works from the keyboard', async () => {
-    fireEvent.click(field('Mention me'));
+    fireEvent.click(field('Invite me to activities'));
     const current = await screen.findByRole('option', { name: 'Everyone' });
     await waitFor(() => expect(document.activeElement).toBe(current));
     fireEvent.keyDown(current, { key: 'ArrowDown' });
     expect(document.activeElement.textContent).toBe('People I follow');
     fireEvent.keyDown(document.activeElement, { key: 'Escape' });
-    expect(document.activeElement).toBe(field('Mention me'));
+    expect(document.activeElement).toBe(field('Invite me to activities'));
     expect(screen.queryByRole('option')).toBeNull();
   });
 });

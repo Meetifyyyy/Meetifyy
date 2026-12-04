@@ -7,7 +7,6 @@ import '../transport/json_reader.dart';
 const List<String> contactSettingKeys = [
   'whoCanAddToGroups',
   'whoCanInviteToActivities',
-  'whoCanMention',
 ];
 
 /// User privacy, presence and notification preferences

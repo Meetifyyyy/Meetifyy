@@ -108,7 +108,7 @@ import {
   type ConversationBox,
 } from './core/message-requests';
 import {
-  assertAcceptsContact,
+  assertAcceptsGroups,
   assertMaySendInviteCard,
   closedTo,
   contactRefusals,
@@ -2490,12 +2490,7 @@ export class MessagesService
       currentUserId,
     );
     if (filteredUserIds.length > 1 || groupName) {
-      await assertAcceptsContact(
-        this.prisma,
-        currentUserId,
-        filteredUserIds,
-        'group',
-      );
+      await assertAcceptsGroups(this.prisma, currentUserId, filteredUserIds);
     }
 
     // Placed here for exactly the reason the verification gate above is: the

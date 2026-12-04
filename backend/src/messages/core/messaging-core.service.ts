@@ -20,7 +20,7 @@ import {
   withInviteExpiry,
 } from './invite-data';
 import {
-  assertAcceptsContact,
+  assertAcceptsGroups,
   assertMaySendInviteCard,
 } from '../../common/contact/contact-policy';
 import {
@@ -2256,12 +2256,7 @@ export class MessagingCoreService {
     if (isActiveParticipant(existing)) {
       return { success: true, alreadyMember: true };
     }
-    await assertAcceptsContact(
-      this.prisma,
-      requesterId,
-      [targetUserId],
-      'group',
-    );
+    await assertAcceptsGroups(this.prisma, requesterId, [targetUserId]);
 
     const joinedAt = new Date();
     await this.prisma.$transaction(async (tx) => {
@@ -2721,7 +2716,7 @@ export class MessagingCoreService {
       });
     }
     // Before the chat is found or created, so a refusal leaves nothing behind.
-    await assertAcceptsContact(this.prisma, inviterId, [targetUserId], 'group');
+    await assertAcceptsGroups(this.prisma, inviterId, [targetUserId]);
     // An invite into a full group could only end in a refusal when tapped.
     if (await isGroupFull(this.prisma, realConvId, targetUserId)) {
       throw groupFullError();

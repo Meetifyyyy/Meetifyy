@@ -578,7 +578,7 @@ void main() {
       }
 
       expect(shown('Add me to groups'), 'following');
-      expect(shown('Mention me'), 'everyone');
+      expect(shown('Invite me to activities'), 'everyone');
 
       final ctrl = ProviderScope.containerOf(tester.element(find.byType(ContactPanel)))
           .read(settingsControllerProvider.notifier);

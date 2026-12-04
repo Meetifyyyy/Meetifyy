@@ -2,13 +2,12 @@ import { useEffect } from 'react';
 import { useAuth } from '@shared/context/AuthContext';
 import { showToast } from '@shared/utils/toast';
 import styles from '../pages/SettingsRoute.module.css';
-import { chooseContact, forgetSavedChoices, useContactChoices } from './contactChoices';
+import { chooseContact, forgetSavedChoices, refreshChoices, useContactChoices } from './contactChoices';
 
 /** Same wording and order as the app (contact_panel.dart). */
 const SETTINGS = [
   { key: 'whoCanAddToGroups', label: 'Add me to groups', desc: 'Who can add or invite you' },
   { key: 'whoCanInviteToActivities', label: 'Invite me to activities', desc: 'Who can send you invites' },
-  { key: 'whoCanMention', label: 'Mention me', desc: 'Who can notify you with @' },
 ];
 
 const OPTIONS = [
@@ -19,10 +18,18 @@ const OPTIONS = [
 
 /** @param {React.ComponentType} props.Select the settings page's own dropdown */
 export default function ContactSettingsPanel({ Select }) {
-  const { currentUser, updateSettings } = useAuth();
+  const { currentUser, updateSettings, refreshCurrentUser } = useAuth();
   const saved = currentUser?.settings || currentUser?.preferences || {};
   const choices = useContactChoices();
   useEffect(() => forgetSavedChoices(), []);
+  // A choice may have been changed on another device: read it again as the page
+  // opens and whenever this window is looked at again.
+  useEffect(() => {
+    const refresh = () => void refreshChoices(refreshCurrentUser);
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [refreshCurrentUser]);
 
   const choose = (key, value) =>
     chooseContact(key, value, updateSettings, () =>

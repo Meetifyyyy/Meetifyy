@@ -25,7 +25,7 @@ import { MediaCleanupService } from '../../uploads/media-cleanup.service';
 import { VerificationAccessService } from '../../common/verification/verification-access.service';
 import { RateLimitService } from '../../common/rate-limit/rate-limit.service';
 import { assertNewConversationWithinRateLimit } from '../core/message-limits';
-import { assertAcceptsContact } from '../../common/contact/contact-policy';
+import { assertAcceptsGroups } from '../../common/contact/contact-policy';
 import {
   UpdateGroupSettingsDto,
   pickGroupSettings,
@@ -304,12 +304,7 @@ export class GroupChatsService extends MessagingCoreService {
         'Someone you picked is not available to add to the group.',
       );
     }
-    await assertAcceptsContact(
-      this.prisma,
-      currentUserId,
-      filteredUserIds,
-      'group',
-    );
+    await assertAcceptsGroups(this.prisma, currentUserId, filteredUserIds);
 
     const participantRows = allParticipantIds.map((id) => ({
       userId: id,

@@ -4,8 +4,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationFactory } from '../notifications/notification.factory';
 import { MentionDto } from '../common/dto/mention.dto';
-import { whoRefuses } from '../common/contact/contact-policy';
-import { errorMessage } from '../common/utils/error.util';
 
 // A type alias rather than an interface: it is stored in a Json column, and only
 // a type alias is assignable to Prisma's JSON input type.
@@ -156,7 +154,7 @@ export class MentionsService {
     extraMetadata?: Prisma.InputJsonObject;
   }): Promise<void> {
     const {
-      mentions: tagged,
+      mentions,
       sourceType,
       sourceId,
       actor,
@@ -165,27 +163,7 @@ export class MentionsService {
       contextText,
       extraMetadata,
     } = params;
-    if (!tagged || tagged.length === 0) return;
-
-    // Someone who does not accept mentions from this person keeps the "@name"
-    // in the text and hears nothing of it. If that cannot be checked, nobody
-    // is notified: a missed mention is better than an unwanted one.
-    let mentions: SanitizedMention[];
-    try {
-      const refused = await whoRefuses(
-        this.prisma,
-        actor.id,
-        tagged.map((m) => m.userId),
-        'mention',
-      );
-      mentions = tagged.filter((m) => !refused.has(m.userId));
-    } catch (err) {
-      this.logger.warn(
-        `Mentions not delivered for ${sourceType}:${sourceId}: ${errorMessage(err)}`,
-      );
-      return;
-    }
-    if (mentions.length === 0) return;
+    if (!mentions || mentions.length === 0) return;
 
     try {
       await this.prisma.mention.createMany({

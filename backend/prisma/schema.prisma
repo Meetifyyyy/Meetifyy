@@ -87,7 +87,9 @@ model UserSettings {
   /// or 'nobody'. Read only through src/common/contact/contact-policy.ts.
   whoCanAddToGroups        String @default("everyone")
   whoCanInviteToActivities String @default("everyone")
-  whoCanMention            String @default("everyone")
+  /// DEPRECATED (2026-12-04): the "Mention me" setting was removed and no code
+  /// uses this. Drop the column in the release after the one that ignores it.
+  whoCanMention            String @default("everyone") @ignore
   /// DEPRECATED (2026-12-02): profile college/course tags were removed and no
   /// code uses this. Do NOT drop it in the next release: whole-row reads still
   /// select every column listed here. First ship a release that marks it

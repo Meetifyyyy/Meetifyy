@@ -143,7 +143,6 @@ export interface ProfileSettings {
   readReceipts: boolean | null;
   whoCanAddToGroups: string | null;
   whoCanInviteToActivities: string | null;
-  whoCanMention: string | null;
 }
 
 interface ProfileRow {
@@ -203,7 +202,6 @@ interface ProfileRow {
   readReceipts: boolean | null;
   whoCanAddToGroups: string | null;
   whoCanInviteToActivities: string | null;
-  whoCanMention: string | null;
   followingList: string[] | null;
   followersCount: number | null;
   followingCount: number | null;
@@ -581,7 +579,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         s."readReceipts",
         s."whoCanAddToGroups",
         s."whoCanInviteToActivities",
-        s."whoCanMention",
         COALESCE(
           (SELECT JSON_AGG(u_fol."username") 
            FROM "Follow" f 
@@ -692,7 +689,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
           readReceipts: row.readReceipts,
           whoCanAddToGroups: row.whoCanAddToGroups,
           whoCanInviteToActivities: row.whoCanInviteToActivities,
-          whoCanMention: row.whoCanMention,
         }
       : null;
 

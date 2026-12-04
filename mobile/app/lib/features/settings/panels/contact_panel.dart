@@ -12,7 +12,6 @@ import '../widgets/settings_primitives.dart';
 const _settings = [
   (key: 'whoCanAddToGroups', label: 'Add me to groups', desc: 'Who can add or invite you'),
   (key: 'whoCanInviteToActivities', label: 'Invite me to activities', desc: 'Who can send you invites'),
-  (key: 'whoCanMention', label: 'Mention me', desc: 'Who can notify you with @'),
 ];
 
 const _options = [

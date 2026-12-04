@@ -461,8 +461,10 @@ export default function MessagesLayout() {
 
   const handleCreateGroup = async (groupName, userIds) => {
     const newConvId = await createGroupConversation(groupName, userIds);
+    // Refused: stays open, so the people picked can be changed.
+    if (!newConvId) return;
     setIsModalOpen(false);
-    if (newConvId) handleSelectChat(newConvId);
+    handleSelectChat(newConvId);
   };
 
 
