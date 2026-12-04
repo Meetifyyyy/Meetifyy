@@ -67,7 +67,11 @@ class GardenFrame {
 enum _Layer {
   skyline(Rect.fromLTRB(0, 0.20, 1, 0.50)),
   clouds(Rect.fromLTRB(0, 0, 1, 0.24)),
-  scene(Rect.fromLTRB(0, 0, 1, 1)),
+  // The garden is three strips, decoded side by side: one picture held the first
+  // frame. They overlap a little, so no line shows between them.
+  scene1(Rect.fromLTRB(0, 516 / 2400, 1, 1146 / 2400)),
+  scene2(Rect.fromLTRB(0, 1142 / 2400, 1, 1776 / 2400)),
+  scene3(Rect.fromLTRB(0, 1772 / 2400, 1, 1)),
   blossom(Rect.fromLTRB(0, 0.08, 0.48, 0.52)),
   banner(Rect.fromLTRB(0.7222, 0.2575, 0.8654, 0.3745)),
   branch(Rect.fromLTRB(0, 0, 0.6, 0.22));
@@ -89,6 +93,8 @@ enum _Layer {
     );
   }
 }
+
+const _scene = [_Layer.scene1, _Layer.scene2, _Layer.scene3];
 
 /// Decodes the garden before the first frame is shown.
 void precacheGarden(BuildContext context, {required bool dark}) {
@@ -274,7 +280,7 @@ class GardenBackdrop extends _GardenPart {
 
 class _GardenBackdropState extends _GardenPartState<GardenBackdrop> {
   @override
-  List<_Layer> get layers => const [_Layer.skyline, _Layer.clouds, _Layer.scene, _Layer.blossom, _Layer.banner];
+  List<_Layer> get layers => const [_Layer.skyline, _Layer.clouds, ..._scene, _Layer.blossom, _Layer.banner];
 
   @override
   _Sheet sheetFor(_Layer layer, ui.Image image) => switch (layer) {
@@ -416,7 +422,9 @@ class _GardenPainter extends CustomPainter {
     _paintOrb(canvas, Offset(size.width * 0.80 + math.sin(t * 0.008) * 8, size.height * 0.098), size.width * 0.062);
     sheets[_Layer.clouds]?.draw(canvas, _Layer.clouds.on(frame).translate(math.sin(t * 0.012) * 14, 0), _still);
     sheets[_Layer.skyline]?.draw(canvas, _Layer.skyline.on(frame).translate(motion.parallax.dx * 2.5, 0), _still);
-    sheets[_Layer.scene]?.draw(canvas, _Layer.scene.on(frame).shift(moved), _still);
+    for (final strip in _scene) {
+      sheets[strip]?.draw(canvas, strip.on(frame).shift(moved), _still);
+    }
     sheets[_Layer.blossom]?.draw(
       canvas,
       _Layer.blossom.on(frame).translate(moved.dx * 1.2, moved.dy),
