@@ -93,6 +93,10 @@ describe('the public auth proxies', () => {
       client: stub<SupabaseAuthClient>({
         auth: stub<SupabaseAuthClient['auth']>(adminAuth),
       }),
+      sessionClient: () =>
+        stub<SupabaseAuthClient>({
+          auth: stub<SupabaseAuthClient['auth']>(adminAuth),
+        }),
       get anonClient() {
         if (!anonConfigured) {
           throw new Error('Supabase anon client is not initialized.');
@@ -498,11 +502,13 @@ describe('the public auth proxies', () => {
             access_token: 'a',
             refresh_token: 'r',
             expires_in: 3600,
+            user: { id: 'u1' },
           },
         },
         error: null,
       });
       await expect(service.refreshProviderSession('tok')).resolves.toEqual({
+        userId: 'u1',
         access_token: 'a',
         refresh_token: 'r',
         expires_in: 3600,

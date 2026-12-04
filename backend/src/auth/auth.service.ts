@@ -1112,8 +1112,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       email = found.email;
     }
 
-    const { data, error } =
-      await this.supabaseService.client.auth.signInWithPassword({
+    const { data, error } = await this.supabaseService
+      .sessionClient()
+      .auth.signInWithPassword({
         email,
         password,
       });
@@ -1178,12 +1179,14 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     access_token: string;
     refresh_token: string;
     expires_in?: number;
+    /** Whose tokens these are. The caller checks it before using them. */
+    userId: string;
   } | null> {
     if (!this.supabaseService.isConfigured) return null;
 
     let result: Awaited<ReturnType<SupabaseClient['auth']['refreshSession']>>;
     try {
-      result = await this.supabaseService.client.auth.refreshSession({
+      result = await this.supabaseService.sessionClient().auth.refreshSession({
         refresh_token: providerRefreshToken,
       });
     } catch {
@@ -1198,9 +1201,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       }
       return null;
     }
-    if (!data?.session?.access_token) return null;
+    if (!data?.session?.access_token || !data.session.user) return null;
 
     return {
+      userId: data.session.user.id,
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
       expires_in: data.session.expires_in,
@@ -1341,8 +1345,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       return { valid: false };
     }
 
-    const { data, error } =
-      await this.supabaseService.client.auth.signInWithPassword({
+    const { data, error } = await this.supabaseService
+      .sessionClient()
+      .auth.signInWithPassword({
         email,
         password,
       });

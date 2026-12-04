@@ -490,6 +490,10 @@ describe('AuthController — refresh can carry the profile', () => {
     >;
   };
   let sessions: {
+    revokeFamily: jest.Mock<
+      ReturnType<UserSessionService['revokeFamily']>,
+      Parameters<UserSessionService['revokeFamily']>
+    >;
     rotate: jest.Mock<
       ReturnType<UserSessionService['rotate']>,
       Parameters<UserSessionService['rotate']>
@@ -530,12 +534,17 @@ describe('AuthController — refresh can carry the profile', () => {
           Parameters<AuthService['refreshProviderSession']>
         >()
         .mockResolvedValue({
+          userId: 'u1',
           access_token: 'access',
           refresh_token: 'provider-next',
           expires_in: 3600,
         }),
     };
     sessions = {
+      revokeFamily: jest.fn<
+        ReturnType<UserSessionService['revokeFamily']>,
+        Parameters<UserSessionService['revokeFamily']>
+      >(() => Promise.resolve()),
       rotate: jest
         .fn<
           ReturnType<UserSessionService['rotate']>,
@@ -580,7 +589,12 @@ describe('AuthController — refresh can carry the profile', () => {
       () =>
         new Promise((resolve) => {
           release = () =>
-            resolve({ access_token: 'a', refresh_token: 'p', expires_in: 60 });
+            resolve({
+              userId: 'u1',
+              access_token: 'a',
+              refresh_token: 'p',
+              expires_in: 60,
+            });
         }),
     );
     const pending = controller.refreshSession(
@@ -593,6 +607,23 @@ describe('AuthController — refresh can carry the profile', () => {
 
     const body = await pending;
     expect(body).toMatchObject({ user: profile, meta: profile.meta });
+  });
+
+  it("never hands over, or keeps, another account's tokens", async () => {
+    authService.refreshProviderSession.mockResolvedValue({
+      userId: 'someone-else',
+      access_token: 'their-access',
+      refresh_token: 'their-refresh',
+      expires_in: 3600,
+    });
+
+    await expect(
+      controller.refreshSession(req(), stub<Response>(res)),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(res.cookie).not.toHaveBeenCalled();
+    expect(sessions.storeProviderRefresh).not.toHaveBeenCalled();
+    expect(sessions.revokeFamily).toHaveBeenCalledWith('f1', expect.anything());
   });
 
   it('leaves the ordinary renewal exactly as it was', async () => {

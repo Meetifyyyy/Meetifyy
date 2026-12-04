@@ -658,6 +658,22 @@ export class AuthController {
       throw new UnauthorizedException('Session expired');
     }
 
+    // The provider's answer must be for the account being renewed. If not,
+    // nothing is stored or sent and this login ends.
+    if (refreshed.userId !== rotated.userId) {
+      this.logger.error(
+        `session.refresh_subject_mismatch ${JSON.stringify({
+          userId: rotated.userId,
+        })}`,
+      );
+      await this.sessions.revokeFamily(
+        rotated.session.familyId,
+        UserSessionRevokedReason.REFRESH_REPLAY,
+      );
+      clearUserSessionCookies(res);
+      throw new UnauthorizedException('Session expired');
+    }
+
     // Supabase retires the presented token and issues a new one, so the row has
     // to hold the new value or the next rotation presents a dead token.
     await this.sessions.storeProviderRefresh(

@@ -13,13 +13,31 @@ import { config } from '../config';
  */
 export type SupabaseAuthClient = Pick<SupabaseClient, 'auth'>;
 
+/**
+ * What the process-wide clients may do: only calls that hold no session.
+ *
+ * supabase-js is built for one user per client: it keeps session state between
+ * calls. Anything that signs in or renews goes through `sessionClient()`, and
+ * these types make doing it here a compile error.
+ */
+export interface SharedAuthClient {
+  auth: Pick<SupabaseClient['auth'], 'admin' | 'getUser'>;
+}
+export interface PublicAuthClient {
+  auth: Pick<
+    SupabaseClient['auth'],
+    'signUp' | 'resend' | 'resetPasswordForEmail'
+  >;
+}
+
 @Injectable()
 export class SupabaseService implements OnModuleInit {
   private readonly logger = new Logger(SupabaseService.name);
   // Either may stay unset: config can be a placeholder, or the anon key absent.
   // The getters below are what refuse, loudly, when that matters.
-  private supabaseClient: SupabaseAuthClient | undefined;
-  private supabaseAnonClient: SupabaseAuthClient | undefined;
+  private supabaseClient: SharedAuthClient | undefined;
+  private supabaseAnonClient: PublicAuthClient | undefined;
+  private createSessionClient: (() => SupabaseAuthClient) | undefined;
 
   constructor(private configService: ConfigService) {}
 
@@ -51,12 +69,14 @@ export class SupabaseService implements OnModuleInit {
     }
 
     try {
-      this.supabaseClient = createClient(url, keyToUse, {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      });
+      this.createSessionClient = () =>
+        createClient(url, keyToUse, {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+          },
+        });
+      this.supabaseClient = this.createSessionClient();
       this.logger.log(
         `Supabase client initialized (${validServiceRoleKey ? 'admin' : 'anon fallback'}).`,
       );
@@ -102,7 +122,20 @@ export class SupabaseService implements OnModuleInit {
     }
   }
 
-  get client(): SupabaseAuthClient {
+  /**
+   * A client of its own for ONE sign-in or renewal, then dropped. Never keep or
+   * share it: see `SharedAuthClient`.
+   */
+  sessionClient(): SupabaseAuthClient {
+    if (!this.createSessionClient) {
+      throw new Error(
+        'Supabase client is not initialized due to placeholder config.',
+      );
+    }
+    return this.createSessionClient();
+  }
+
+  get client(): SharedAuthClient {
     if (!this.supabaseClient) {
       throw new Error(
         'Supabase client is not initialized due to placeholder config.',
@@ -119,7 +152,7 @@ export class SupabaseService implements OnModuleInit {
    * sends a confirmation email and one that quietly skips verification, and
    * that is not a distinction to leave to a fallback.
    */
-  get anonClient(): SupabaseAuthClient {
+  get anonClient(): PublicAuthClient {
     if (!this.supabaseAnonClient) {
       throw new Error(
         'Supabase anon client is not initialized. SUPABASE_ANON_KEY is required for signup, resend and password-reset requests.',
