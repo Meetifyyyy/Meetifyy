@@ -94,6 +94,29 @@ void main() {
     return kb;
   }
 
+  for (final height in [640.0, I2208.height]) {
+    testWidgets('LoginScreen scrolls to Create account above the keyboard, and no further ($height px tall)', (tester) async {
+      final kb = await pumpWithKeyboard(tester, path: '/login', page: () => const LoginScreen(), height: height);
+      final rest = tester.getRect(find.text('Create account'));
+      await tester.tap(find.bySemanticsLabel('Username or Email'));
+      await tester.pump();
+      kb.value = 320;
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      final link = tester.getRect(find.text('Create account'));
+      expect(link.bottom, lessThan(height - 320));
+      expect(height - 320 - link.bottom, lessThan(48), reason: 'blank space under the last button');
+
+      kb.value = 0;
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 900));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('Create account')), rest);
+    });
+  }
+
   testWidgets('LoginScreen avoids unnecessary shift when unobstructed and shifts only by obscured pixels when covered',
       (tester) async {
     final kb = await pumpWithKeyboard(tester, path: '/login', page: () => const LoginScreen());

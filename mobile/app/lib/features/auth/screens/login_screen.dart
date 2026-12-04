@@ -76,7 +76,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final GlobalKey _userFieldKey = GlobalKey();
   final GlobalKey _passFieldKey = GlobalKey();
   final GlobalKey _submitKey = GlobalKey();
-  final GlobalKey _formKey = GlobalKey();
   final ValueNotifier<double> _scrollProgress = ValueNotifier(0);
   final ValueNotifier<MascotChoreography> _walkChoreo = ValueNotifier(
     const MascotChoreography(),
@@ -519,7 +518,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     // Built here, not under the keyboard's builder below: the keyboard moves
     // these, it does not change them.
     final main = AutofillGroup(
-      key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -704,13 +702,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               _scheduleKeyboardSync(animate: false);
             }
 
-            // With the keyboard open the page scrolls just until the form's
-            // last line stands above it, and not at all if it already does.
-            final form = _formKey.currentContext?.findRenderObject();
-            final formHeight = form is RenderBox && form.hasSize ? form.size.height : 0.0;
-            final extraScrollForInputs = kb > 1.0
-                ? math.max(0.0, formTopPad + formHeight - (h - kb - 16.0))
-                : 0.0;
+            // The foot rides up on the keyboard until it meets the form, so the
+            // page scrolls just until Create account stands above it.
+            final covered = math.max(0.0, kb - bottom);
 
             final formContent = AuthSwap(
               onOpen: false,
@@ -719,14 +713,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   16 + viewPadding.left,
                   formTopPad,
                   16 + viewPadding.right,
-                  contentBottomRest + extraScrollForInputs,
+                  contentBottomRest + covered,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: mainMinH),
+                      constraints: BoxConstraints(minHeight: math.max(0.0, mainMinH - covered)),
                       child: Align(
                         alignment: Alignment.topCenter,
                         heightFactor: 1.0,
