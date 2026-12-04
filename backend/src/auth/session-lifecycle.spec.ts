@@ -55,14 +55,16 @@ describe('AuthController — session lifecycle', () => {
     login: jest.Mock;
     syncProfile: jest.Mock;
     refreshProviderSession: jest.Mock;
+    setSignUpPassword: jest.Mock;
   };
-  let jwtGuard: { validateToken: jest.Mock };
+  let jwtGuard: { validateToken: jest.Mock; peekClaims: jest.Mock };
   let sessions: {
     issue: jest.Mock;
     hashRefreshToken: jest.Mock;
     revokeByRefreshHash: jest.Mock;
     revokeOwnedByUser: jest.Mock;
     accessToken: jest.Mock;
+    revokeAllForUser: jest.Mock;
   };
   let res: MockResponse;
 
@@ -95,6 +97,7 @@ describe('AuthController — session lifecycle', () => {
         user: { id: 'u1', email: 'a@b.c', displayName: 'A' },
       }),
       syncProfile: jest.fn().mockResolvedValue({ id: 'u1', username: 'a' }),
+      setSignUpPassword: jest.fn().mockResolvedValue(undefined),
       // What Supabase answers when it accepts the refresh token handed over at
       // signup: a rotated pair, distinct from the ones the browser presented.
       refreshProviderSession: jest.fn().mockResolvedValue({
@@ -104,6 +107,7 @@ describe('AuthController — session lifecycle', () => {
       }),
     };
     jwtGuard = {
+      peekClaims: jest.fn(),
       validateToken: jest.fn((token: string) =>
         Promise.resolve(
           token === 'rotated-access'
@@ -123,6 +127,7 @@ describe('AuthController — session lifecycle', () => {
       revokeByRefreshHash: jest.fn().mockResolvedValue(undefined),
       revokeOwnedByUser: jest.fn().mockResolvedValue(true),
       accessToken: jest.fn().mockResolvedValue('our-access'),
+      revokeAllForUser: jest.fn().mockResolvedValue(0),
     };
     res = createMockResponse();
     controller = makeController();
@@ -228,6 +233,37 @@ describe('AuthController — session lifecycle', () => {
         req(init),
         res,
       );
+
+    describe('with the password typed at sign-up', () => {
+      const adoptWithPassword = (method: string) => {
+        jwtGuard.peekClaims.mockResolvedValueOnce({ amr: [{ method }] });
+        return controller.adoptSession(
+          { refreshToken: 'provider-refresh', password: 'typed' },
+          user,
+          req(),
+          res,
+        );
+      };
+
+      it('sets it and ends every other session first', async () => {
+        await adoptWithPassword('otp');
+        expect(authService.setSignUpPassword).toHaveBeenCalledWith(
+          'u1',
+          'typed',
+        );
+        expect(
+          sessions.revokeAllForUser.mock.invocationCallOrder[0],
+        ).toBeLessThan(sessions.issue.mock.invocationCallOrder[0]);
+      });
+
+      it('never from a session that a password opened', async () => {
+        await expect(adoptWithPassword('password')).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+        expect(authService.setSignUpPassword).not.toHaveBeenCalled();
+        expectNothingCreated();
+      });
+    });
 
     const expectNothingCreated = () => {
       expect(authService.syncProfile).not.toHaveBeenCalled();

@@ -51,6 +51,9 @@ const makeAdminAuth = () => ({
     getUserById: jest
       .fn<Promise<unknown>, [string]>()
       .mockResolvedValue({ data: { user: null }, error: null }),
+    updateUserById: jest
+      .fn<Promise<unknown>, [string, { password?: string }]>()
+      .mockResolvedValue({ error: null }),
   },
 });
 
@@ -64,6 +67,7 @@ describe('the public auth proxies', () => {
       findUnique: jest.Mock<Promise<{ id: string } | null>, [unknown]>;
     };
   };
+  let pendingSignUp: { id: string }[];
   let anonAuth: ReturnType<typeof makeAnonAuth>;
   let adminAuth: ReturnType<typeof makeAdminAuth>;
   let service: AuthService;
@@ -87,6 +91,7 @@ describe('the public auth proxies', () => {
           .mockResolvedValue(null),
       },
     };
+    pendingSignUp = [];
     const supabaseService = stub<SupabaseService>({
       isConfigured: true,
       isAnonConfigured: anonConfigured,
@@ -108,7 +113,10 @@ describe('the public auth proxies', () => {
     });
 
     service = new AuthService(
-      stub<PrismaService>(prisma),
+      stub<PrismaService>({
+        ...prisma,
+        $queryRaw: () => Promise.resolve(pendingSignUp),
+      }),
       supabaseService,
       stub<DomainValidatorService>(),
       stub<DefaultAssetsService>(),
@@ -179,6 +187,46 @@ describe('the public auth proxies', () => {
       expect(anonAuth.signUp.mock.calls[0][0].email).toBe(
         'student@college.edu',
       );
+    });
+
+    it('replaces the password of an unfinished sign-up before sending the code', async () => {
+      pendingSignUp = [{ id: 'first-comer' }];
+      anonAuth.signUp.mockResolvedValue({
+        data: { user: { identities: [{ id: 'i1' }] } },
+        error: null,
+      });
+      await service.signUpWithEmail({ email: 'a@b.edu', password: 'mine-now' });
+      const { updateUserById } = adminAuth.admin;
+      expect(updateUserById).toHaveBeenCalledWith('first-comer', {
+        password: 'mine-now',
+      });
+      expect(updateUserById.mock.invocationCallOrder[0]).toBeLessThan(
+        anonAuth.signUp.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('sets the sign-up password only for an address confirmed just now', async () => {
+      const confirmed = (minutesAgo: number) =>
+        adminAuth.admin.getUserById.mockResolvedValueOnce({
+          data: {
+            user: {
+              email_confirmed_at: new Date(
+                Date.now() - minutesAgo * 60_000,
+              ).toISOString(),
+            },
+          },
+        });
+      const { updateUserById } = adminAuth.admin;
+
+      confirmed(60);
+      await expect(service.setSignUpPassword('u1', 'pw')).rejects.toThrow();
+      // No record, or never confirmed.
+      await expect(service.setSignUpPassword('u1', 'pw')).rejects.toThrow();
+      expect(updateUserById).not.toHaveBeenCalled();
+
+      confirmed(1);
+      await service.setSignUpPassword('u1', 'pw');
+      expect(updateUserById).toHaveBeenCalledWith('u1', { password: 'pw' });
     });
 
     it('reports an address already part-way through signup as a conflict', async () => {

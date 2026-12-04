@@ -78,8 +78,19 @@ import {
   rateLimitException,
   requestIdOf,
 } from '../common/rate-limit/rate-limit.response';
+import { isRecord } from '../common/utils/type-guards.util';
 import { ACCESS_TOKEN_TTL_SECONDS } from './session/access-token';
 import { DEVICE_PROOF_HEADER } from './session/device-proof';
+
+/** Whether a provider token came from an emailed code, not from a password. */
+function signedInWithCode(claims: Record<string, unknown> | null): boolean {
+  const amr: unknown = claims?.amr;
+  return (
+    Array.isArray(amr) &&
+    amr.length > 0 &&
+    amr.every((entry: unknown) => isRecord(entry) && entry.method === 'otp')
+  );
+}
 
 @Controller('api/auth')
 export class AuthController {
@@ -346,6 +357,20 @@ export class AuthController {
         })}`,
       );
       throw new UnauthorizedException('Session could not be verified');
+    }
+
+    // From the emailed code only: a sign-in with a password proves nothing about
+    // who owns the address.
+    if (body.password) {
+      const claims = await this.jwtGuard.peekClaims(user.token);
+      if (!signedInWithCode(claims)) {
+        throw new UnauthorizedException('Session could not be verified');
+      }
+      await this.authService.setSignUpPassword(user.id, body.password);
+      await this.sessions.revokeAllForUser(
+        user.id,
+        UserSessionRevokedReason.PASSWORD_CHANGED,
+      );
     }
 
     // Profile first: the session row is a foreign key to it, and this is the

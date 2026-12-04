@@ -1239,8 +1239,13 @@ export function AuthProvider({ children }) {
        */
       let adopted = null;
       try {
-        adopted = await authApi.adoptSession(data.session.refresh_token, {
-          bearer: handoverToken,
+        // With the password just typed, so it replaces any set by someone who
+        // signed up with this address earlier.
+        const adopt = (password) => authApi.adoptSession(data.session.refresh_token, { bearer: handoverToken, password });
+        adopted = await adopt(payloadObj.password).catch((err) => {
+          // TRANSITIONAL: an API from before this field refuses it unread.
+          if (err?.status === 400 && /password should not exist/i.test(String(err.message))) return adopt();
+          throw err;
         });
         rememberCsrfToken(adopted?.csrfToken);
         await rememberSessionTokens(adopted);

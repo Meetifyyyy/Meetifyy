@@ -129,11 +129,17 @@ class AuthApi {
   /// `POST /api/auth/session/adopt` with the provider session's own access
   /// token: turns the session the emailed code produced into this app's
   /// session. Stores it (awaited) like [login] and returns the profile.
-  Future<SessionProfile> adoptSession({required String refreshToken, required String bearer}) async {
+  /// [password] is the one typed at sign-up: it replaces any set by someone who
+  /// signed up with this address earlier.
+  Future<SessionProfile> adoptSession({
+    required String refreshToken,
+    required String bearer,
+    String password = '',
+  }) async {
     final body = await _client.post(
       '/api/auth/session/adopt',
       ApiClient.objectBody,
-      body: {'refreshToken': refreshToken},
+      body: {'refreshToken': refreshToken, if (password.isNotEmpty) 'password': password},
       flags: RequestFlags(bearer: bearer, deviceProof: await _client.proveSignIn()),
     );
     final tokens = SessionTokens.fromBody(body, _clock());

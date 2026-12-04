@@ -255,6 +255,7 @@ class SignupController extends Notifier<SignupState> {
   /// controller's own state waits for `ref.mounted`.
   Future<void> verifySignupOtp(String code) async {
     final draft = state.draft;
+    final password = state.pendingPassword;
     final email = normalizeEmail(draft.email);
     final supabase = ref.read(supabaseAuthProvider);
     final api = ref.read(apiProvider);
@@ -286,6 +287,7 @@ class SignupController extends Notifier<SignupState> {
       await session.adoptSignup(
         refreshToken: providerSession.refreshToken,
         bearer: providerSession.accessToken,
+        password: password,
       );
     } on Object {
       inProgress.exit();

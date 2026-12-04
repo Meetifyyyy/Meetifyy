@@ -92,7 +92,7 @@ describe('the signup session handover', () => {
       expect.not.objectContaining({ password: expect.anything() }),
       { bearer: 'handover-access' },
     );
-    expect(adoptSession).toHaveBeenCalledWith('handover-refresh', { bearer: 'handover-access' });
+    expect(adoptSession).toHaveBeenCalledWith('handover-refresh', { bearer: 'handover-access', password: 'pw' });
     expect(auth.authStatus).toBe(AUTH_STATUS.AUTHENTICATED);
     expect(forgetProviderSession).toHaveBeenCalled();
   });

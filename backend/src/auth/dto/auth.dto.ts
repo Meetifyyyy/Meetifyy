@@ -337,6 +337,12 @@ export class AdoptSessionDto {
   @IsNotEmpty()
   @MaxLength(4096)
   refreshToken!: string;
+
+  /** Typed at sign-up. Sent by clients that still hold it at the hand-over. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  password?: string;
 }
 
 /**

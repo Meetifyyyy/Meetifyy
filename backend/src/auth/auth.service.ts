@@ -397,6 +397,9 @@ export function isTransientProviderError(error: unknown): boolean {
   return status >= 500 || status === 429;
 }
 
+/** How long after its code is confirmed a sign-up may still set its password. */
+const SIGN_UP_HANDOVER_MS = 10 * 60 * 1000;
+
 @Injectable()
 export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuthService.name);
@@ -1428,6 +1431,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException(RESERVED_USERNAME_MESSAGE);
     }
 
+    await this.claimUnfinishedSignUp(email, input.password);
+
     // anonClient, not client. With the service-role key GoTrue treats this as
     // an admin creating a user: the account comes back already confirmed and no
     // code is sent, which would hand out verified accounts to anyone who can
@@ -1472,6 +1477,53 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
 
     return { pending: true };
+  }
+
+  /**
+   * Makes an unfinished sign-up for this address use the newest password.
+   *
+   * Supabase keeps the first one, so whoever typed the address first would
+   * still know the password after its owner confirmed it. Before the code is
+   * sent, because a password change cancels codes already sent.
+   */
+  private async claimUnfinishedSignUp(
+    email: string,
+    password: string,
+  ): Promise<void> {
+    const pending = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM auth.users
+      WHERE email = ${email} AND email_confirmed_at IS NULL`.catch(
+      (err: unknown) => {
+        // Never a reason to refuse every sign-up; `setSignUpPassword` follows.
+        this.logger.error(`signup.pending_lookup_failed ${errorMessage(err)}`);
+        return [];
+      },
+    );
+    if (!pending[0]) return;
+    const { error } =
+      await this.supabaseService.client.auth.admin.updateUserById(
+        pending[0].id,
+        { password },
+      );
+    if (error) throw new BadRequestException(error.message);
+  }
+
+  /**
+   * Sets the password typed at sign-up, once its emailed code is confirmed.
+   *
+   * Covers a sign-up by someone else between the owner's and the code. Only
+   * for an address confirmed minutes ago: it must never become a way to change
+   * the password of an account in use.
+   */
+  async setSignUpPassword(userId: string, password: string): Promise<void> {
+    const { admin } = this.supabaseService.client.auth;
+    const { data } = await admin.getUserById(userId);
+    const confirmedAt = Date.parse(data?.user?.email_confirmed_at ?? '');
+    if (!(Date.now() - confirmedAt < SIGN_UP_HANDOVER_MS)) {
+      throw new UnauthorizedException('Session could not be verified');
+    }
+    const { error } = await admin.updateUserById(userId, { password });
+    if (error) throw new BadRequestException(error.message);
   }
 
   /**

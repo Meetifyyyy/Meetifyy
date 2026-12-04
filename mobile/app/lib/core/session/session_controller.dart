@@ -115,8 +115,8 @@ class SessionController extends Notifier<SessionState> {
   /// `verifySignupOtp`): the provider session becomes this app's session
   /// (`session/adopt`, authorised by the provider's own access token) and the
   /// person is signed in. Nothing signs in unless the adopt succeeded.
-  Future<void> adoptSignup({required String refreshToken, required String bearer}) async {
-    final profile = await _api.auth.adoptSession(refreshToken: refreshToken, bearer: bearer);
+  Future<void> adoptSignup({required String refreshToken, required String bearer, String password = ''}) async {
+    final profile = await _api.auth.adoptSession(refreshToken: refreshToken, bearer: bearer, password: password);
     await _adopt(profile.user);
   }
 

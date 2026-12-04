@@ -66,8 +66,8 @@ export function createEndpoints({
      * for cookies. The last step of signup, and the point at which the refresh
      * token stops being reachable from JavaScript.
      */
-    adoptSession: (refreshToken, { bearer } = {}) =>
-      apiClient.post('/api/auth/session/adopt', { refreshToken }, { bearer }),
+    adoptSession: (refreshToken, { bearer, password } = {}) =>
+      apiClient.post('/api/auth/session/adopt', { refreshToken, ...(password ? { password } : {}) }, { bearer }),
 
     /**
      * Ends this device's session server-side and clears its cookies.

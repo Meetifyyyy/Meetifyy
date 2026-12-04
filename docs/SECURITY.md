@@ -58,6 +58,11 @@ Now:
   clients signed in before this change keep working: remove that in the release
   after this one reaches production.
   Admin sessions have their own access/refresh cookies.
+- **A sign-up's password is its owner's.** Supabase keeps the first password
+  typed for an unconfirmed address, so the API replaces it with the newest one
+  before sending a code (`claimUnfinishedSignUp`), and sets it again at
+  `session/adopt` once the code is confirmed (`setSignUpPassword`: an emailed
+  code only, within 10 minutes), ending every other session.
 - Cookie settings: `COOKIE_SECURE` (forced true in production),
   `COOKIE_SAME_SITE` (default `strict`; local development uses `lax`),
   `COOKIE_DOMAIN` (`.meetifyy.app` when deployed, blank locally),
