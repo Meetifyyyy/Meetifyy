@@ -101,6 +101,19 @@ const LandingPage = IS_MOBILE_BUILD
 const preloadSignOutDestination = IS_MOBILE_BUILD
   ? () => preloadAuthScreens()
   : () => import('./features/auth/pages/LandingPage');
+// A signed-out visitor's first screen, asked for now rather than once the
+// session check has finished and its route renders.
+if (!IS_MOBILE_BUILD && typeof window !== 'undefined') {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  const early = {
+    '/': () => !localStorage.getItem('currentUser') && import('./features/auth/pages/LandingPage'),
+    '/login': () => Promise.all([AuthShell.preload(), LoginPage.preload()]),
+    '/signup': () => Promise.all([AuthShell.preload(), SignupPage.preload()]),
+    '/forgot-password': () => Promise.all([AuthShell.preload(), import('./features/auth/pages/ForgotPasswordPage')]),
+  }[path];
+  // A failed fetch is tried again when the route itself renders.
+  if (early) Promise.resolve().then(early).catch(() => {});
+}
 const FeedRoute = lazyRoute(() => import('./features/feed/pages/FeedRoute'));
 const CommunitiesRoute = lazyRoute(() => import('./features/communities/pages/CommunitiesRoute'));
 const CommunitySearchRoute = lazyRoute(() => import('./features/communities/pages/CommunitySearchRoute'));

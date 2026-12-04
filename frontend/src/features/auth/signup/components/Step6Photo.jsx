@@ -11,10 +11,10 @@ import {
   ALLOWED_IMAGE_ACCEPT,
 } from '@shared/constants/mediaLimits';
 import { normalizeDicebearUrl } from '@shared/api/apiClient';
-import { generateRandomAvatarSet } from '@shared/utils/dicebear';
 import { showToast } from '@shared/utils/toast';
 import { AuthHeading, AuthButton, styles as s } from '../../shared/ui';
 import { startAvatarHandoff } from '../avatarHandoff';
+import { photoPresets } from '../photoPresets';
 
 /**
  * Step 6 — an optional photo. Required information is all behind us by now,
@@ -30,7 +30,7 @@ export default function Step6Photo() {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   // Generate a randomized set of only 5 quick avatars on initial step load
-  const [quickAvatars] = useState(() => generateRandomAvatarSet(5));
+  const [quickAvatars] = useState(photoPresets);
 
   const getProcessedAvatarUrl = useCallback((url) => {
     // Returns anything that is not a DiceBear URL unchanged.
@@ -114,7 +114,6 @@ export default function Step6Photo() {
                   <img
                     src={processedUrl}
                     alt=""
-                    loading="lazy"
                     decoding="async"
                   />
                 </button>

@@ -108,7 +108,7 @@ const StoryColumn = memo(function StoryColumn({ headline = DEFAULT_HEADLINE, sub
         </h2>
         <p className={s.storySub}>{subtext}</p>
       </div>
-      <img src={proofCards} alt="" width={1100} height={779} decoding="async" className={s.proofCards} aria-hidden="true" />
+      <img src={proofCards} alt="" width={1100} height={779} loading="lazy" decoding="async" className={s.proofCards} aria-hidden="true" />
     </aside>
   );
 });

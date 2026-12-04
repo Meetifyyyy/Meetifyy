@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { config } from '@config';
 import skyFriends from '../assets/sky-friends.webp';
-import grassFriends from '../assets/grass-friends.webp';
-import laptopPair from '../assets/laptop-pair.webp';
+import grassFriendsChip from '../assets/grass-friends-chip.webp';
+import laptopPairChip from '../assets/laptop-pair-chip.webp';
 import selfie from '../assets/selfie.webp';
 import tableFriends from '../assets/table-friends.webp';
 import cricket from '../assets/cricket.webp';
@@ -165,7 +165,7 @@ export default function PosterLanding() {
               <span className={styles.line}>find your</span>
               <span className={styles.line}>
                 <span className={styles.chip} aria-hidden="true">
-                  <img src={grassFriends} alt="" width="1200" height="800" decoding="async" />
+                  <img src={grassFriendsChip} alt="" width="320" height="213" decoding="async" />
                 </span>
                 <span className={styles.people}>
                   people
@@ -177,7 +177,7 @@ export default function PosterLanding() {
               <span className={styles.line}>
                 on campus
                 <span className={`${styles.chip} ${styles.chipRound}`} aria-hidden="true">
-                  <img src={laptopPair} alt="" width="800" height="1066" decoding="async" />
+                  <img src={laptopPairChip} alt="" width="200" height="267" decoding="async" />
                 </span>
               </span>
             </h1>

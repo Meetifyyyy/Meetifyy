@@ -132,7 +132,6 @@ export default function LoginPage() {
             loading={loading}
             loadingText="Logging in..."
             icon={<ArrowRight size={18} />}
-            disabled={!user.trim() || (!pass && !passRef.current?.value)}
           >
             Log in
           </AuthButton>

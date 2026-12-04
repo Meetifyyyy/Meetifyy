@@ -741,7 +741,7 @@
 
 /* ── Secondary links / footer ───────────────────────────────────────────── */
 .link {
-  color: var(--color-brand-primary);
+  color: var(--auth-link);
   /* Medium, not bold. The house rule in styles/typography.css is that labels
      are medium and never bold; these were 700, which made every label and
      inline link on the auth screens compete with the heading above it. */
@@ -751,7 +751,7 @@
 }
 
 .link:hover {
-  color: var(--color-highlight);
+  color: var(--auth-link);
   text-decoration: underline;
 }
 
@@ -1675,7 +1675,7 @@
   border: none;
   padding: 0.5rem 0.25rem;
   margin: -0.5rem -0.25rem;
-  color: var(--color-brand-primary);
+  color: var(--auth-link);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -2202,7 +2202,7 @@
   background: none;
   font: inherit;
   font-weight: 600;
-  color: var(--color-brand-primary);
+  color: var(--auth-link);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -2210,7 +2210,7 @@
 }
 
 .inlineAction:hover {
-  color: var(--color-highlight);
+  color: var(--auth-link);
 }
 
 /* ── Form-level alert (AuthAlert) ──────────────────────────────────────── */
@@ -2344,7 +2344,7 @@
 }
 
 .consentLink {
-  color: var(--color-brand-primary);
+  color: var(--auth-link);
 }
 
 /* ── Status screens ────────────────────────────────────────────────────── */
@@ -3110,23 +3110,12 @@
   transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
-.stepIn > * > * {
-  animation: kitStepRise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.stepIn > * > *:nth-child(2) { animation-delay: 0.04s; }
-.stepIn > * > *:nth-child(3) { animation-delay: 0.08s; }
-.stepIn > * > *:nth-child(n + 4) { animation-delay: 0.12s; }
-
-/* Fields inside the form follow the same cascade. */
+/* All at once: a staggered start kept the last field out of reach for half a
+   second. */
+.stepIn > * > *,
 .stepIn form > * {
-  animation: kitStepRise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: kitStepRise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-
-.stepIn form > *:nth-child(1) { animation-delay: 0.06s; }
-.stepIn form > *:nth-child(2) { animation-delay: 0.1s; }
-.stepIn form > *:nth-child(3) { animation-delay: 0.14s; }
-.stepIn form > *:nth-child(n + 4) { animation-delay: 0.18s; }
 
 @keyframes kitStepRise {
   from {
@@ -3282,11 +3271,6 @@
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
 }
 
-:global([data-theme='dark']) .input:focus,
-:global([data-theme='dark']) .otpInput:focus {
-  box-shadow: 0 0 0 3px rgba(139, 123, 255, 0.35);
-}
-
 /* ── Field fill ────────────────────────────────────────────────────────────
    One token for every input surface (text inputs, OTP boxes, dropdown
    triggers). Light: a smooth neutral light grey instead of the lavender tint.
@@ -3314,7 +3298,7 @@
 }
 
 :global([data-theme='dark']) .input::placeholder {
-  color: #8f8b9e;
+  color: #bdb9cd;
 }
 
 /* ── Focus ring: thin ──────────────────────────────────────────────────────
@@ -3328,21 +3312,6 @@
 
 :global([data-theme='dark']) .shell {
   --auth-focus: 0 0 0 2px rgba(139, 123, 255, 0.6);
-}
-
-.input:focus,
-.input.valid:focus,
-.otpInput:focus {
-  box-shadow: 0 0 0 1.5px rgba(92, 71, 250, 0.55);
-}
-
-:global([data-theme='dark']) .input:focus,
-:global([data-theme='dark']) .otpInput:focus {
-  box-shadow: 0 0 0 1.5px rgba(139, 123, 255, 0.7);
-}
-
-.input.invalid:focus {
-  box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.6);
 }
 
 /* ── Buttons inside a field (the password eye) stay still when pressed ────
@@ -4433,7 +4402,7 @@
   border-radius: 12px;
   font-size: 0.92rem;
   font-weight: 500;
-  color: var(--color-brand-primary);
+  color: var(--auth-link);
   text-decoration: none;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -4567,14 +4536,20 @@
   margin-top: 0.15rem;
 }
 
-/* "Forgot password?": white on dark, the main text colour on light (white
-   there would vanish). */
-.textButton {
-  color: var(--color-text-main);
+/* Every text link on these pages is one blue, "Forgot password?" included. The
+   alerts sit outside the shell. */
+.shell,
+.alertDock {
+  --auth-link: #2563eb;
 }
 
-:global([data-theme='dark']) .textButton {
-  color: #ffffff;
+:global([data-theme='dark']) .shell,
+:global([data-theme='dark']) .alertDock {
+  --auth-link: #60a5fa;
+}
+
+.textButton {
+  color: var(--auth-link);
 }
 
 .textButton:hover {
@@ -4585,26 +4560,20 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* "Create account": a soft off-white fill with dark text in dark mode; the
-   field grey in light mode, where an off-white fill would disappear. */
-.loginFootButton {
-  border: none;
-  background: var(--auth-field, #f1f2f5);
-  color: var(--color-text-main);
+/* "Create account": white in both themes; outlined where the page is white too. */
+.loginFootButton,
+.loginFootButton:hover {
+  border: 1px solid #dadae3;
+  background: #ffffff;
+  color: #16161d;
 }
 
 .loginFootButton:hover {
-  border: none;
-  background: var(--auth-field-hover, #eaebef);
+  background: #ededf2;
 }
 
 :global([data-theme='dark']) .loginFootButton {
-  background: #ecebf2;
-  color: #15141b;
-}
-
-:global([data-theme='dark']) .loginFootButton:hover {
-  background: #ffffff;
+  border-color: transparent;
 }
 
 /* Phones: the bottom padding really is small now. The earlier rule lost to
@@ -4655,17 +4624,16 @@
 }
 
 /* ── Field fill, one step lighter ──────────────────────────────────────────
-   Light #f1f2f5 → #f4f5f7, dark #2c2a37 → #35333f (hover a step beyond
-   each). Mirrored in SignupFlow.module.css (dropdown menu), and in
-   SettingsRoute.module.css / BlockedContacts.module.css for Settings. */
+   One fill for every input box; hover is a step beyond. Mirrored in
+   SignupFlow.module.css (dropdown menu). */
 .shell {
-  --auth-field: #f4f5f7;
-  --auth-field-hover: #eceef2;
+  --auth-field: #d9e0ea;
+  --auth-field-hover: #cdd6e3;
 }
 
 :global([data-theme='dark']) .shell {
-  --auth-field: #35333f;
-  --auth-field-hover: #3c3a47;
+  --auth-field: #524e66;
+  --auth-field-hover: #5a5670;
 }
 
 /* ── Notice card, refined ──────────────────────────────────────────────────
@@ -4874,45 +4842,71 @@
   align-self: center;
 }
 
-/* ── Field border: thin ───────────────────────────────────────────────────
-   Every input box gets a 1px outline over its fill (text fields and the OTP
-   boxes here; the dropdown triggers in SignupFlow.module.css match it).
-   Width is the same in every state, so nothing shifts: hover darkens it,
-   focus turns it brand (with the ring above), invalid turns it red. */
+/* ── Field states ─────────────────────────────────────────────────────────
+   At rest a field is a plain filled box. Active, it is clear with a blue
+   border; wrong, its border is red (text fields and the OTP boxes here; the
+   dropdowns in SignupFlow.module.css match). The border is always 1.5px wide,
+   only its colour changes, so nothing shifts. */
 .shell {
-  --auth-field-border: #dcdee4;
-  --auth-field-border-hover: #c6c9d1;
+  --auth-field-active: #2563eb;
+  --auth-field-wrong: #ef4444;
+  --auth-placeholder: #475569;
 }
 
 :global([data-theme='dark']) .shell {
-  --auth-field-border: rgba(255, 255, 255, 0.1);
-  --auth-field-border-hover: rgba(255, 255, 255, 0.18);
+  --auth-field-active: #60a5fa;
+  --auth-placeholder: #dedbe9;
 }
 
 .input,
-.otpInput {
-  border: 1px solid var(--auth-field-border);
-}
-
-.input.valid {
-  border-color: var(--auth-field-border);
-}
-
+.otpInput,
+.input.valid,
 .input:hover:not(:focus):not(:disabled),
 .otpInput:hover:not(:focus):not(:disabled) {
-  border-color: var(--auth-field-border-hover);
+  border: 1.5px solid transparent;
 }
 
 .input:focus,
 .input.valid:focus,
-.otpInput:focus {
-  border-color: var(--color-brand-primary);
+.otpInput:focus,
+:global([data-theme='dark']) .input:focus,
+:global([data-theme='dark']) .otpInput:focus {
+  background: transparent;
+  border-color: var(--auth-field-active);
+  box-shadow: none;
 }
 
 .input.invalid,
 .otpInput.invalid,
-.input.invalid:focus {
-  border-color: var(--color-danger);
+.input.invalid:hover:not(:focus):not(:disabled),
+.otpInput.invalid:hover:not(:focus):not(:disabled) {
+  background: var(--auth-field);
+  border-color: var(--auth-field-wrong);
+  box-shadow: none;
+}
+
+.input.invalid:focus,
+.otpInput.invalid:focus,
+:global([data-theme='dark']) .input.invalid:focus,
+:global([data-theme='dark']) .otpInput.invalid:focus {
+  background: transparent;
+  border-color: var(--auth-field-wrong);
+  box-shadow: none;
+}
+
+.fieldInner .toggle {
+  color: var(--auth-placeholder);
+}
+
+/* A field the browser filled in keeps its box (global.css paints those the
+   card's colour, which would hide it). */
+.input:-webkit-autofill:not(:focus) {
+  -webkit-box-shadow: 0 0 0 1000px var(--auth-field) inset !important;
+}
+
+.input::placeholder,
+:global([data-theme='dark']) .input::placeholder {
+  color: var(--auth-placeholder);
 }
 
 /* ── Photo step -> finishing screen ─────────────────────────────────────────

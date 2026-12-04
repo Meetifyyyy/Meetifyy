@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } fr
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from '@shared/components/icons';
 import { visibleViewportBottom } from '@shared/utils/visibleViewport';
-import { dismissKeyboardThen, shouldAutoFocusSearch } from '@shared/utils/textFocus';
+import { dismissKeyboardThen, mayFocusText } from '@shared/utils/textFocus';
 import styles from '../SignupFlow.module.css';
 
 // Damerau-Levenshtein distance to calculate spelling edit distance (tolerates insertions, deletions, substitutions, transpositions)
@@ -229,7 +229,7 @@ export default function CustomSelect({
     // leaves.
     cancelOpenRef.current = dismissKeyboardThen(() => {
       cancelOpenRef.current = null;
-      autoFocusSearchRef.current = shouldAutoFocusSearch();
+      autoFocusSearchRef.current = mayFocusText();
       positionMenu();
       setIsOpen(true);
     });
@@ -359,7 +359,7 @@ export default function CustomSelect({
         <span 
           title={selectedOption ? selectedOption.label : placeholder}
           style={{ 
-            color: selectedOption ? 'inherit' : 'var(--color-text-muted)',
+            color: selectedOption ? 'inherit' : 'var(--auth-placeholder, var(--color-text-muted))',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -371,7 +371,7 @@ export default function CustomSelect({
         >
           {selectedOption ? selectedOption.label : placeholder}
         </span>
-        <ChevronDown size={16} style={{ transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', color: 'var(--color-text-muted)', flexShrink: 0 }} />
+        <ChevronDown size={16} style={{ transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', color: 'var(--auth-placeholder, var(--color-text-muted))', flexShrink: 0 }} />
       </button>
       
       {isOpen && menuBox && createPortal(

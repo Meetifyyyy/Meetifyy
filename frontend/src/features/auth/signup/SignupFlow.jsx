@@ -11,9 +11,11 @@ import Step4Password from './components/Step4Password';
 import Step5Verify from './components/Step5Verify';
 import Step6Photo from './components/Step6Photo';
 import SignupFinishing from './components/SignupFinishing';
+import { preloadPhotoPresets } from './photoPresets';
+import { loadAcademicCatalog } from '@shared/academics/academicCatalog';
 
 const STEPS = [Step1Intro, Step2Profile, Step3College, Step4Password, Step5Verify, Step6Photo];
-const OUT_MS = 180;
+const OUT_MS = 120;
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -72,6 +74,13 @@ const StepRenderer = () => {
     if (!finishing && currentStep > 1 && currentStep < totalSteps) prevStep();
     else goBack('/');
   }, [finishing, currentStep, totalSteps, prevStep, goBack]);
+  // What the next step shows is fetched a step ahead, so it opens complete.
+  useEffect(() => {
+    // A failed try is asked again by the step itself.
+    if (currentStep === 2) loadAcademicCatalog().catch(() => {});
+    if (currentStep === totalSteps - 1) preloadPhotoPresets();
+  }, [currentStep, totalSteps]);
+
   const target = finishing ? 'finish' : currentStep;
   const [shown, phase, dir] = useDisplayed(target);
   const Step = typeof shown === 'number' ? STEPS[shown - 1] : null;

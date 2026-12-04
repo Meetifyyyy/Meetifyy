@@ -303,25 +303,6 @@
   min-width: 0;
 }
 
-/* Thin focus ring, matching the auth inputs (see authKit.module.css). */
-.dateSelect:focus,
-.dateSelect:focus-visible {
-  box-shadow: 0 0 0 1.5px rgba(92, 71, 250, 0.55);
-}
-
-:global([data-theme='dark']) .dateSelect:focus,
-:global([data-theme='dark']) .dateSelect:focus-visible {
-  box-shadow: 0 0 0 1.5px rgba(139, 123, 255, 0.7);
-}
-
-.dateSelect.invalid:focus {
-  box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.6);
-}
-
-.customSelectPortal .customSelectSearch:focus {
-  box-shadow: 0 0 0 1.5px rgba(92, 71, 250, 0.55);
-}
-
 /* Menu surface follows the lighter field fill (see authKit.module.css). */
 .customSelectPortal {
   background: #f4f5f7;
@@ -329,8 +310,8 @@
 }
 
 :global([data-theme='dark']) .customSelectPortal {
-  background: #35333f;
-  --select-row-hover: #423f4d;
+  background: #434052;
+  --select-row-hover: #54506a;
 }
 
 .customSelectSearch {
@@ -338,7 +319,7 @@
 }
 
 :global([data-theme='dark']) .customSelectSearch {
-  background: #3c3a47;
+  background: #54506a;
 }
 
 .dateSelect {
@@ -347,4 +328,44 @@
 
 .dateSelect:hover {
   background-color: var(--auth-field-hover, #eceef2);
+}
+
+/* Same states as the text fields (authKit.module.css): filled at rest, clear
+   with a blue border while active, a red border while wrong. The menu is
+   portalled outside the auth shell, so its search box names the colours. */
+.dateSelect,
+.dateSelect:hover,
+.customSelectPortal .customSelectSearch {
+  border: 1.5px solid transparent;
+  box-shadow: none;
+}
+
+.dateSelect:focus,
+.dateSelect:focus-visible,
+.dateSelect[aria-expanded='true'] {
+  background-color: transparent;
+  border-color: var(--auth-field-active, #2563eb);
+  box-shadow: none;
+}
+
+.customSelectPortal .customSelectSearch:focus {
+  background: transparent;
+  border-color: #2563eb;
+  box-shadow: none;
+}
+
+:global([data-theme='dark']) .customSelectPortal .customSelectSearch:focus {
+  border-color: #60a5fa;
+}
+
+.dateSelect.invalid {
+  background-color: var(--auth-field, #d9e0ea);
+  border-color: var(--auth-field-wrong, #ef4444);
+}
+
+.dateSelect.invalid:focus,
+.dateSelect.invalid[aria-expanded='true'] {
+  background-color: transparent;
+  border-color: var(--auth-field-wrong, #ef4444);
+  box-shadow: none;
 }
