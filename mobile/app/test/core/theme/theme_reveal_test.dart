@@ -23,16 +23,13 @@ class _Page extends StatelessWidget {
 }
 
 void main() {
-  late Duration now;
   late ProviderContainer container;
 
   setUp(() {
-    now = const Duration(seconds: 10);
     container = ProviderContainer.test(
       overrides: [
         initialThemePreferenceProvider.overrideWithValue(ThemePreference.light),
         systemThemeStoreProvider.overrideWithValue(_MemoryStore()),
-        monotonicClockProvider.overrideWithValue(() => now),
       ],
     );
   });
@@ -47,18 +44,14 @@ void main() {
         child: Consumer(
           builder: (context, ref, _) {
             final preference = ref.watch(themeControllerProvider);
-            final reveal = ref.read(themeRevealProvider);
             return MediaQuery(
               data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
               child: Directionality(
                 textDirection: TextDirection.ltr,
                 child: ThemeRevealHost(
-                  child: ListenableBuilder(
-                    listenable: reveal,
-                    builder: (context, _) => MeetifyyTheme(
-                      data: MeetifyyThemeData.of(reveal.displayedBrightness ?? preference.resolve(Brightness.light)),
-                      child: const _Page(),
-                    ),
+                  child: MeetifyyTheme(
+                    data: MeetifyyThemeData.of(preference.resolve(Brightness.light)),
+                    child: const _Page(),
                   ),
                 ),
               ),
@@ -71,13 +64,17 @@ void main() {
 
   ThemeRevealController reveal() => container.read(themeRevealProvider);
 
-  /// The snapshot is taken after the current frame on its own raster task:
-  /// let that frame run and the picture arrive, then build the switch.
+  /// Lets the two pictures arrive (each after a frame, on its own raster
+  /// task); the circle starts after the second.
   Future<void> captured(WidgetTester tester) async {
+    for (var i = 0; i < 2; i++) {
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    }
     await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
   }
+
   bool press() => reveal().toggle(origin: const Offset(40, 800), platformBrightness: Brightness.light);
   Color page(WidgetTester tester) =>
       tester.widget<ColoredBox>(find.descendant(of: find.byType(_Page), matching: find.byType(ColoredBox))).color;
@@ -91,92 +88,57 @@ void main() {
     return (regions.first, regions.last);
   }
 
-  testWidgets('the new theme grows from the toggle over 0.8 s', (tester) async {
+  testWidgets('the new theme grows from the toggle to the farthest corner, then the app is back', (tester) async {
     await pump(tester);
-    expect(page(tester), MeetifyyColors.light.surfaceScreenCompact);
     expect(press(), isTrue);
-    // Nothing switches until the old theme has been captured.
+    // Nothing switches until the old theme has been pictured.
     expect(container.read(themeControllerProvider), ThemePreference.light);
     await captured(tester);
-    expect(container.read(themeControllerProvider), ThemePreference.dark);
+    expect(page(tester), MeetifyyColors.dark.surfaceScreenCompact);
     expect(reveal().running, isTrue);
-    expect(page(tester), MeetifyyColors.dark.surfaceScreenCompact, reason: 'the app draws the new theme under the snapshot');
+    // However long the pictures took, the circle starts from nothing.
+    expect(bars(tester), (false, false));
 
-    // The circle starts at the toggle (bottom left): the navigation bar turns
-    // first, the status bar later.
-    // At 150 ms the radius is 204: past the navigation bar's centre (165
-    // away), short of the status bar's (800 away).
+    // From the bottom left: the navigation bar turns first (165 away), the
+    // status bar later (800 away).
     await tester.pump(const Duration(milliseconds: 150));
     expect(bars(tester), (false, true));
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(bars(tester), (true, true));
-    expect(reveal().running, isTrue);
-    // Done on the first frame past 800 ms.
-    await tester.pump(const Duration(milliseconds: 60));
+    for (var i = 0; i < 50 && reveal().running; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     await tester.pump();
     expect(reveal().running, isFalse);
-    expect(reveal().displayedBrightness, isNull);
     expect(page(tester), MeetifyyColors.dark.surfaceScreenCompact);
     expect(find.byType(AnnotatedRegion<SystemUiOverlayStyle>), findsNothing);
   });
 
-  testWidgets('every reveal runs, not only the first after launch', (tester) async {
+  testWidgets('a press during a switch is ignored, from the first press to the last frame', (tester) async {
+    await pump(tester);
+    expect(press(), isTrue);
+    expect(press(), isFalse, reason: 'while the first picture is taken');
+    await captured(tester);
+    for (var i = 0; i < 80 && reveal().running; i++) {
+      expect(press(), isFalse);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump();
+    expect(reveal().running, isFalse);
+    expect(container.read(themeControllerProvider), ThemePreference.dark);
+  });
+
+  testWidgets('every switch runs, not only the first after launch', (tester) async {
     await pump(tester);
     for (final expected in [ThemePreference.dark, ThemePreference.light, ThemePreference.dark]) {
-      now += const Duration(seconds: 2);
       expect(press(), isTrue);
       await captured(tester);
       expect(container.read(themeControllerProvider), expected);
-      // Restarting the controller from its finished state must not end the
-      // new reveal: the old theme stays on screen while the circle grows.
       expect(reveal().running, isTrue);
-      expect(find.byType(AnnotatedRegion<SystemUiOverlayStyle>), findsWidgets);
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(reveal().running, isTrue);
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(reveal().running, isFalse);
     }
-  });
-
-  testWidgets('a second press turns it round; the last press stays', (tester) async {
-    await pump(tester);
-    press();
-    await captured(tester);
-    await tester.pump(const Duration(milliseconds: 300));
-    now += const Duration(milliseconds: 300);
-    expect(press(), isTrue);
-    await tester.pump();
-    expect(container.read(themeControllerProvider), ThemePreference.light);
-    // Still drawing dark under the shrinking circle: no flash.
-    expect(page(tester), MeetifyyColors.dark.surfaceScreenCompact);
-    expect(reveal().running, isTrue);
-    // Shrinks back at the same speed: 300 ms.
-    await tester.pump(const Duration(milliseconds: 310));
-    await tester.pump();
-    expect(reveal().running, isFalse);
-    expect(page(tester), MeetifyyColors.light.surfaceScreenCompact);
-  });
-
-  testWidgets('presses closer than 50 ms are one', (tester) async {
-    await pump(tester);
-    press();
-    now += const Duration(milliseconds: 20);
-    expect(press(), isFalse);
-    await captured(tester);
-    expect(container.read(themeControllerProvider), ThemePreference.dark);
-    await tester.pump(const Duration(milliseconds: 900));
-  });
-
-  testWidgets('a press while the snapshot is taken cancels the switch', (tester) async {
-    await pump(tester);
-    press();
-    now += const Duration(milliseconds: 60);
-    expect(press(), isTrue);
-    await captured(tester);
-    expect(container.read(themeControllerProvider), ThemePreference.light);
-    expect(reveal().running, isFalse);
-    expect(page(tester), MeetifyyColors.light.surfaceScreenCompact);
   });
 
   testWidgets('reduced motion switches at once', (tester) async {
@@ -189,36 +151,18 @@ void main() {
     expect(page(tester), MeetifyyColors.dark.surfaceScreenCompact);
   });
 
-  testWidgets('originOverlay mounts over dual-snapshot reveal and updates target on reversal', (tester) async {
+  testWidgets('the live toggle is drawn over the pictures, and goes with them', (tester) async {
     await pump(tester);
-    final seenTargets = <Brightness>[];
-    final started = reveal().toggle(
+    reveal().toggle(
       origin: const Offset(40, 800),
       platformBrightness: Brightness.light,
       originOverlaySize: const Size(40, 40),
-      originOverlay: (context, from, target) {
-        seenTargets.add(target);
-        return SizedBox.square(dimension: 40, key: ValueKey('toggle-$from-$target'));
-      },
+      originOverlay: const SizedBox.square(key: ValueKey('toggle'), dimension: 40),
     );
-    expect(started, isTrue);
     await captured(tester);
-    // Let async newSnapshot capture settle so originOverlay mounts.
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(find.byKey(const ValueKey('toggle-Brightness.light-Brightness.dark')), findsOneWidget);
-
-    // Reverse mid-reveal: target flips back to light while still running.
-    now += const Duration(milliseconds: 200);
-    expect(press(), isTrue);
+    expect(tester.getCenter(find.byKey(const ValueKey('toggle'))), const Offset(40, 800));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.byKey(const ValueKey('toggle-Brightness.light-Brightness.light')), findsOneWidget);
-    expect(seenTargets, containsAllInOrder([Brightness.dark, Brightness.light]));
-
-    // Finish reversal and ensure overlay unmounts cleanly.
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump();
-    expect(reveal().running, isFalse);
-    expect(find.byKey(const ValueKey('toggle-Brightness.light-Brightness.light')), findsNothing);
+    expect(find.byKey(const ValueKey('toggle')), findsNothing);
   });
 }

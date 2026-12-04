@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -19,16 +20,17 @@ abstract final class FrameReport {
   static final List<FrameTiming> _burst = [];
   static Timer? _end;
   static bool _started = false;
+  static double _fallbackRefreshRate = 60;
 
   /// Starts collecting; does nothing unless [enabled].
   static void start({double refreshRate = 60}) {
     if (!enabled || _started) return;
     _started = true;
-    final budget = Duration(microseconds: (1e6 / refreshRate).round());
+    _fallbackRefreshRate = refreshRate > 0 ? refreshRate : 60;
     SchedulerBinding.instance.addTimingsCallback((timings) {
       _burst.addAll(timings);
       _end?.cancel();
-      _end = Timer(_quiet, () => _flush(budget));
+      _end = Timer(_quiet, _flush);
     });
   }
 
@@ -39,8 +41,12 @@ abstract final class FrameReport {
   static final last = ValueNotifier<String?>(null);
   static const _shown = 10;
 
-  static void _flush(Duration budget) {
+  static void _flush() {
     if (_burst.isEmpty) return;
+    final displays = ui.PlatformDispatcher.instance.displays;
+    final liveHz = displays.isNotEmpty ? displays.first.refreshRate : 0.0;
+    final hz = liveHz > 0 ? liveHz : _fallbackRefreshRate;
+    final budget = Duration(microseconds: (1e6 / hz).round());
     final line = summarize(List.of(_burst), budget);
     debugPrint(line);
     unawaited(_append(line));

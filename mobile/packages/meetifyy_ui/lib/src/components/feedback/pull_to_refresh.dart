@@ -170,6 +170,10 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   /// The ring's progress, synced continuously with [_distance].
   final _progress = ValueNotifier<double>(0);
 
+  /// Cached merged listenable for the pull indicator so `build()` never
+  /// allocates a fresh `Listenable.merge` wrapper.
+  late final Listenable _ringAnimation = Listenable.merge([_distance, _fade]);
+
   /// Where the distance is headed (the finger's, or a settle's target).
   double _target = 0;
 
@@ -469,7 +473,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                 child: IgnorePointer(
                   child: ClipRect(
                     child: AnimatedBuilder(
-                      animation: Listenable.merge([_distance, _fade]),
+                      animation: _ringAnimation,
                       child: RepaintBoundary(child: Center(child: ring)),
                       builder: (context, ring) {
                         final d = math.max(0.0, _distance.value);

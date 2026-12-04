@@ -129,7 +129,7 @@ class _CampusEventDetailBodyState extends ConsumerState<_CampusEventDetailBody> 
     );
 
     if (detailAsync.isLoading && event == null) {
-      return const CampusEventDetailSkeleton();
+      return CampusEventDetailSkeleton(onBack: () => _goBack(context));
     }
 
     if (event == null || (detailAsync.hasError && cached == null)) {

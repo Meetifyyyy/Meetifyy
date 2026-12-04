@@ -205,4 +205,28 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp('^Component Lab')));
     expect(events, ['lab']);
   });
+
+  testWidgets('warmUp stays hidden until open and close glides smoothly', (tester) async {
+    await pump(tester);
+    controller.warmUp();
+    await tester.pump();
+    expect(controller.isOpen, isFalse);
+    expect(find.text('Aarav Kapoor'), findsNothing, reason: 'warmUp stays offstage until open');
+
+    controller.open();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.bySemanticsLabel('Close menu')).dx, 247);
+
+    controller.close();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final closingDx = tester.getTopLeft(find.bySemanticsLabel('Close menu')).dx;
+    expect(closingDx, lessThan(180), reason: 'close curve is front-loaded and responsive, not sluggish');
+    expect(closingDx, greaterThan(-150), reason: 'close glides smoothly across its 240 ms duration');
+
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    expect(find.text('Aarav Kapoor'), findsNothing);
+  });
 }

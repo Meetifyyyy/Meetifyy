@@ -87,12 +87,11 @@ class GlassSpec {
                 stops: [0, highlightEnd],
                 tileMode: TileMode.repeated,
               ),
-       _blurredInsets = List.unmodifiable([for (final s in insets) if (s.blur > 0) s]),
-       _sharpInsets = List.unmodifiable([for (final s in insets) if (s.blur <= 0) s]);
+       // White light on opaque white changes nothing: not drawn at all.
+       _sheenShows = highlightColors != null || fill.a < 1 || fill != highlight.withValues(alpha: 1);
 
   final LinearGradient _sheenGradient;
-  final List<InsetShadow> _blurredInsets;
-  final List<InsetShadow> _sharpInsets;
+  final bool _sheenShows;
 
   /// The spec for [tone] in [c]'s theme; the default-drop specs are shared, so
   /// an unchanged button never repaints.
@@ -318,6 +317,26 @@ class GlassPainter extends CustomPainter {
   @visibleForTesting
   static int get bakedImages => _GlassImages.instance._images.length;
 
+  /// Pre-bakes the menu's 9-slice inner blur and outer drop shadow so Frame 0
+  /// of the first popover menu open does zero `toImageSync` work.
+  static void warmUpMenu(MeetifyyColors colors, double devicePixelRatio) {
+    if (!cacheEnabled || devicePixelRatio <= 0) return;
+    final spec = GlassSpec.menu(colors);
+    final painter = GlassPainter(
+      spec: spec,
+      shape: GlassShape.pill,
+      radius: 18,
+      devicePixelRatio: devicePixelRatio,
+      resizable: true,
+    );
+    if (spec.insets.isNotEmpty) {
+      _GlassImages.instance.lookupNineSlice(painter, 18, devicePixelRatio);
+    }
+    if (spec.fill.a >= 1 && spec.drop.isNotEmpty) {
+      warmUpOuterShadows(18, spec.drop);
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final dpr = devicePixelRatio;
@@ -325,19 +344,13 @@ class GlassPainter extends CustomPainter {
       paintLive(canvas, size);
       return;
     }
-    _paint(canvas, size, blurred: (canvas, padding) {
-      if (spec._blurredInsets.isEmpty) return;
+    _paint(canvas, size, insets: (canvas) {
+      if (spec.insets.isEmpty) return;
       if (resizable && radius != null) {
         final corner = radius!;
-        final minSpan = corner * 2 + 24;
+        final minSpan = _GlassImages.nineSliceEdge(corner) * 2 + 2;
         if (size.width >= minSpan && size.height >= minSpan) {
-          final nine = _GlassImages.instance.lookupNineSlice(this, corner, dpr);
-          canvas.drawImageNine(
-            nine.image,
-            nine.center,
-            Offset.zero & size,
-            Paint()..filterQuality = FilterQuality.low,
-          );
+          _drawNine(canvas, _GlassImages.instance.lookupNineSlice(this, corner, dpr), size, dpr);
           return;
         }
       }
@@ -347,24 +360,11 @@ class GlassPainter extends CustomPainter {
       // width all the time; baking per width cost a blur pass each time and
       // showed late.
       if (shape == GlassShape.pill && radius == null && size.width >= size.height + _GlassImages.stretchMargin) {
-        final tile = _GlassImages.instance.lookupStretch(this, size.height, dpr);
-        // drawImageNine draws the ends one image pixel per canvas unit, so the
-        // tile is drawn in device pixels.
-        canvas
-          ..save()
-          ..scale(1 / dpr)
-          ..drawImageNine(
-            tile.image,
-            tile.center,
-            Rect.fromLTWH(0, 0, (size.width * dpr).ceilToDouble(), tile.image.height.toDouble()),
-            Paint()..filterQuality = FilterQuality.low,
-          )
-          ..restore();
+        _drawNine(canvas, _GlassImages.instance.lookupStretch(this, size.height, dpr), size, dpr);
         return;
       }
       final image = _GlassImages.instance.lookup(this, size, dpr);
       if (image == null) return;
-      // Caller already holds `clipRRect(padding)` so edges stay sharp at every DPR.
       canvas.drawImageRect(
         image,
         Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
@@ -373,6 +373,20 @@ class GlassPainter extends CustomPainter {
       );
     });
   }
+
+  /// drawImageNine draws the corners one image pixel per canvas unit, so a
+  /// tile baked at the screen's density is drawn in device pixels. Without the
+  /// scale its corners come out [dpr] times too large.
+  static void _drawNine(Canvas canvas, ({ui.Image image, Rect center}) tile, Size size, double dpr) => canvas
+    ..save()
+    ..scale(1 / dpr)
+    ..drawImageNine(
+      tile.image,
+      tile.center,
+      Rect.fromLTWH(0, 0, (size.width * dpr).ceilToDouble(), (size.height * dpr).ceilToDouble()),
+      Paint()..filterQuality = FilterQuality.low,
+    )
+    ..restore();
 
   /// The whole drawing, straight onto [canvas] (the reference the cached
   /// drawing is tested against).
@@ -383,22 +397,31 @@ class GlassPainter extends CustomPainter {
     return RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(corner));
   }
 
-  /// The blurred inner shades, the costly part (each is an offscreen blur on
-  /// Impeller), drawn into [canvas] for the cached image.
-  void _paintBlurred(Canvas canvas, Size size) =>
-      paintInsetShadows(canvas, _box(size).deflate(1), spec._blurredInsets, clip: false);
+  /// All the inner shades and rims, clipped to the box, drawn into [canvas]
+  /// for the cached image. The blurred ones are an offscreen blur each on
+  /// Impeller, and the clip is a stencil pass: baked, a button needs neither.
+  /// The coloured buttons keep a live clip ([_clipsLive]): their shades meet a
+  /// strong colour at the rim, where a baked edge shows.
+  void _paintInsets(Canvas canvas, Size size) =>
+      paintInsetShadows(canvas, _box(size).deflate(1), spec.insets, clip: !_clipsLive);
 
-  /// Paints in CSS order. With [blurred] the blurred inner shades are drawn by
-  /// it (the cached image) under the sharp ones; with the same colours, as
-  /// every glass recipe has, the order of the two makes no difference.
-  void _paint(Canvas canvas, Size size, {void Function(Canvas canvas, RRect padding)? blurred}) {
+  bool get _clipsLive => spec.borderGradient != null;
+
+  /// Paints in CSS order. With [insets] the inner shades are drawn by it (the
+  /// cached image).
+  void _paint(Canvas canvas, Size size, {void Function(Canvas canvas)? insets}) {
     final rect = Offset.zero & size;
     final box = _box(size);
     final padding = box.deflate(1);
 
     // Under an opaque box its own shadow cannot show: no cut-out (a stencil
-    // pass) needed.
-    paintOuterShadows(canvas, box, spec.drop, cutOut: spec.fill.a < 1);
+    // pass) needed. Resizable opaque rounded boxes (menus) use a cached 9-slice
+    // shadow tile so Impeller never runs live MaskFilter.blur per frame.
+    if (insets != null && resizable && radius != null && spec.fill.a >= 1 && spec.drop.isNotEmpty) {
+      paintCachedOuterShadows(canvas, size, radius!, spec.drop, cacheEnabled: cacheEnabled);
+    } else {
+      paintOuterShadows(canvas, box, spec.drop, cutOut: spec.fill.a < 1);
+    }
 
     final base = Paint();
     final gradient = spec.borderGradient;
@@ -411,22 +434,23 @@ class GlassPainter extends CustomPainter {
 
     // The primary sheen is clipped to the padding box (`padding-box`); the
     // others paint the border box (the default background-clip).
-    canvas.drawRRect(
-      spec.highlightColors != null ? padding : box,
-      Paint()..shader = spec._sheenGradient.createShader(padding.outerRect),
-    );
+    if (spec._sheenShows) {
+      canvas.drawRRect(
+        spec.highlightColors != null ? padding : box,
+        Paint()..shader = spec._sheenGradient.createShader(padding.outerRect),
+      );
+    }
 
-    if (blurred == null) {
+    if (insets == null) {
       paintInsetShadows(canvas, padding, spec.insets);
-    } else if (spec._blurredInsets.isNotEmpty || spec._sharpInsets.isNotEmpty) {
-      // Single clipRRect(padding) shared across both the cached blurred inner
-      // shade and the sharp 1 px rims, halving stencil clip passes per glass pill.
+    } else if (_clipsLive) {
       canvas
         ..save()
         ..clipRRect(padding);
-      blurred(canvas, padding);
-      paintInsetShadows(canvas, padding, spec._sharpInsets, clip: false);
+      insets(canvas);
       canvas.restore();
+    } else {
+      insets(canvas);
     }
 
     if (spec.border.a > 0) {
@@ -465,7 +489,7 @@ class _GlassImages {
 
   /// Null when the recipe has no blurred shade.
   ui.Image? lookup(GlassPainter painter, Size size, double dpr) {
-    if (painter.spec._blurredInsets.isEmpty) return null;
+    if (painter.spec.insets.isEmpty) return null;
     final width = math.max(1, (size.width * dpr).ceil());
     final height = math.max(1, (size.height * dpr).ceil());
     final key = _GlassKey(painter.spec, painter.shape, painter.radius, width, height, dpr, nineSlice: false);
@@ -476,7 +500,7 @@ class _GlassImages {
     }
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(dpr);
-    painter._paintBlurred(canvas, size);
+    painter._paintInsets(canvas, size);
     final picture = recorder.endRecording();
     final image = picture.toImageSync(width, height);
     picture.dispose();
@@ -505,15 +529,18 @@ class _GlassImages {
     }
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(dpr);
-    painter._paintBlurred(canvas, tileLogical);
+    painter._paintInsets(canvas, tileLogical);
     final picture = recorder.endRecording();
     final image = picture.toImageSync(widthPx, heightPx);
     picture.dispose();
     return (image: _store(key, image), center: center);
   }
 
+  /// How much of each side a rounded box's tile keeps unstretched.
+  static double nineSliceEdge(double corner) => math.max(corner + 14.0, 30.0);
+
   ({ui.Image image, Rect center}) lookupNineSlice(GlassPainter painter, double corner, double dpr) {
-    final edge = math.max(corner + 14.0, 30.0);
+    final edge = nineSliceEdge(corner);
     final tileLogical = edge * 2 + 16.0;
     final sidePx = math.max(1, (tileLogical * dpr).ceil());
     final key = _GlassKey(painter.spec, painter.shape, corner, sidePx, sidePx, dpr, nineSlice: true);
@@ -527,7 +554,7 @@ class _GlassImages {
     }
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(dpr);
-    painter._paintBlurred(canvas, Size.square(tileLogical));
+    painter._paintInsets(canvas, Size.square(tileLogical));
     final picture = recorder.endRecording();
     final image = picture.toImageSync(sidePx, sidePx);
     picture.dispose();

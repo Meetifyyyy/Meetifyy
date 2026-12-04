@@ -103,7 +103,7 @@ system, and every sheet below renders only its content inside it.
 | Verified welcome | `VerifiedWelcome`, `shared/lib/verificationCelebration.js` | Shared (gates) |
 | Sign-out overlay | `SignOutOverlay` | Shared (gates) |
 | Offline notice | `OfflineNotice.jsx`, `shared/lib/offlineNotice.js` | Shared |
-| Notification island | `shared/notifications/island/*` | Shared |
+| Notification banner | `shared/notifications/banner/*` | Shared |
 | Push opt-in card | `shared/push/PushOptInCard.jsx` | Feature (notifications) |
 | Media viewer host (image + video viewers) | `MediaViewer/*` (`MediaViewer.jsx` 1303, `ImageViewer.jsx` 864, `VideoViewer.jsx` 1712, `useViewerFocus.js`, `viewerMotion.js`, `forwardSource.js`) | Shared |
 

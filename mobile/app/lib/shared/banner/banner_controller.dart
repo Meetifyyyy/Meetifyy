@@ -5,34 +5,34 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum IslandPriority {
+enum BannerPriority {
   normal(Duration(milliseconds: 3500)),
   message(Duration(milliseconds: 4500)),
   important(Duration(milliseconds: 6000));
 
-  const IslandPriority(this.duration);
+  const BannerPriority(this.duration);
   final Duration duration;
 }
 
-enum IslandVariant { person, activity }
+enum BannerVariant { person, activity }
 
-enum IslandPhase { hidden, pill, expanded, gathering }
+enum BannerPhase { hidden, open, leaving }
 
 @immutable
-class IslandItem {
-  const IslandItem({
+class BannerItem {
+  const BannerItem({
     required this.id,
     required this.key,
     required this.title,
     required this.body,
     required this.onOpen,
     this.groupKey,
-    this.variant = IslandVariant.person,
+    this.variant = BannerVariant.person,
     this.avatar,
     this.actor,
     this.activityDate,
     this.isGroup = false,
-    this.priority = IslandPriority.normal,
+    this.priority = BannerPriority.normal,
     this.customDuration,
     this.sticky = false,
     this.relevantPath,
@@ -43,14 +43,14 @@ class IslandItem {
   final String id;
   final String key;
   final String? groupKey;
-  final IslandVariant variant;
+  final BannerVariant variant;
   final String? avatar;
   final String title;
   final String? actor;
   final String body;
   final String? activityDate;
   final bool isGroup;
-  final IslandPriority priority;
+  final BannerPriority priority;
   final Duration? customDuration;
   final bool sticky;
   final String? relevantPath;
@@ -60,7 +60,7 @@ class IslandItem {
 
   Duration get effectiveDuration => customDuration ?? priority.duration;
 
-  IslandItem copyWith({
+  BannerItem copyWith({
     String? title,
     String? actor,
     String? body,
@@ -68,13 +68,13 @@ class IslandItem {
     String? activityDate,
     String? relevantPath,
     VoidCallback? onOpen,
-    IslandPriority? priority,
+    BannerPriority? priority,
     Duration? customDuration,
     bool? sticky,
     int? count,
     int? revision,
   }) =>
-      IslandItem(
+      BannerItem(
         id: id,
         key: key,
         groupKey: groupKey,
@@ -96,28 +96,28 @@ class IslandItem {
 }
 
 @immutable
-class IslandState {
-  const IslandState({
-    this.phase = IslandPhase.hidden,
-    this.visible = const <IslandItem>[],
-    this.queued = const <IslandItem>[],
+class BannerState {
+  const BannerState({
+    this.phase = BannerPhase.hidden,
+    this.visible = const <BannerItem>[],
+    this.queued = const <BannerItem>[],
     this.paused = false,
   });
 
-  final IslandPhase phase;
-  final List<IslandItem> visible;
-  final List<IslandItem> queued;
+  final BannerPhase phase;
+  final List<BannerItem> visible;
+  final List<BannerItem> queued;
   final bool paused;
 
-  bool get isIdle => phase == IslandPhase.hidden && visible.isEmpty;
+  bool get isIdle => phase == BannerPhase.hidden && visible.isEmpty;
 
-  IslandState copyWith({
-    IslandPhase? phase,
-    List<IslandItem>? visible,
-    List<IslandItem>? queued,
+  BannerState copyWith({
+    BannerPhase? phase,
+    List<BannerItem>? visible,
+    List<BannerItem>? queued,
     bool? paused,
   }) =>
-      IslandState(
+      BannerState(
         phase: phase ?? this.phase,
         visible: visible ?? this.visible,
         queued: queued ?? this.queued,
@@ -133,12 +133,12 @@ class _ActiveTimer {
   Timer? timer;
 }
 
-final islandControllerProvider =
-    NotifierProvider<IslandController, IslandState>(IslandController.new);
+final bannerControllerProvider =
+    NotifierProvider<BannerController, BannerState>(BannerController.new);
 
 /// Queueing, grouping, pause/resume, and auto-dismiss controller for
-/// [NotificationIsland] (`shared/notifications/island/islandStore.js`).
-class IslandController extends Notifier<IslandState> {
+/// [NotificationBanner] (`shared/notifications/banner/bannerStore.js`).
+class BannerController extends Notifier<BannerState> {
   static const int maxVisible = 3;
   static const int maxQueued = 12;
   static const int seenLimit = 100;
@@ -149,13 +149,12 @@ class IslandController extends Notifier<IslandState> {
   final Set<String> _pauseReasons = <String>{};
   final Set<String> _holdReasons = <String>{};
   final Map<String, _ActiveTimer> _timers = <String, _ActiveTimer>{};
-  bool _shown = false;
   int _nextRevision = 1;
 
   @override
-  IslandState build() {
+  BannerState build() {
     ref.onDispose(_disposeAllTimers);
-    return const IslandState();
+    return const BannerState();
   }
 
   void _disposeAllTimers() {
@@ -177,7 +176,7 @@ class IslandController extends Notifier<IslandState> {
 
   /// Adds an alert, dedupes by [item.id], updates in-place on [item.groupKey],
   /// and queues beyond [maxVisible].
-  void notify(IslandItem incoming) {
+  void notify(BannerItem incoming) {
     if (incoming.id.isNotEmpty && !_recordSeen(incoming.id)) return;
 
     final gk = incoming.groupKey;
@@ -199,13 +198,12 @@ class IslandController extends Notifier<IslandState> {
           count: existing.count + 1,
           revision: _nextRevision++,
         );
-        final nextVisible = List<IslandItem>.from(state.visible);
+        final nextVisible = List<BannerItem>.from(state.visible);
         nextVisible[vIdx] = updated;
-        final interruptGather = state.phase == IslandPhase.gathering;
-        if (interruptGather) _shown = true;
+        final interruptLeaving = state.phase == BannerPhase.leaving;
         state = state.copyWith(
           visible: List.unmodifiable(nextVisible),
-          phase: interruptGather ? IslandPhase.expanded : state.phase,
+          phase: interruptLeaving ? BannerPhase.open : state.phase,
         );
         if (!updated.sticky) {
           _resetTimer(updated.key, updated.effectiveDuration.inMilliseconds);
@@ -229,14 +227,14 @@ class IslandController extends Notifier<IslandState> {
           count: existing.count + 1,
           revision: _nextRevision++,
         );
-        final nextQueued = List<IslandItem>.from(state.queued);
+        final nextQueued = List<BannerItem>.from(state.queued);
         nextQueued[qIdx] = updated;
         state = state.copyWith(queued: List.unmodifiable(nextQueued));
         return;
       }
     }
 
-    final item = IslandItem(
+    final item = BannerItem(
       id: incoming.id,
       key: incoming.key.isNotEmpty ? incoming.key : incoming.id,
       groupKey: incoming.groupKey,
@@ -256,19 +254,18 @@ class IslandController extends Notifier<IslandState> {
       revision: _nextRevision++,
     );
 
-    if (state.phase == IslandPhase.gathering) {
+    if (state.phase == BannerPhase.leaving) {
       if (_holdReasons.isNotEmpty) {
-        final nextQueued = List<IslandItem>.from(state.queued)..insert(0, item);
+        final nextQueued = List<BannerItem>.from(state.queued)..insert(0, item);
         if (nextQueued.length > maxQueued) {
           nextQueued.removeRange(maxQueued, nextQueued.length);
         }
         state = state.copyWith(queued: List.unmodifiable(nextQueued));
         return;
       }
-      _shown = true;
       state = state.copyWith(
-        visible: List<IslandItem>.unmodifiable([item]),
-        phase: IslandPhase.expanded,
+        visible: List<BannerItem>.unmodifiable([item]),
+        phase: BannerPhase.open,
       );
       if (!item.sticky) {
         _startTimer(item.key, item.effectiveDuration.inMilliseconds);
@@ -278,37 +275,22 @@ class IslandController extends Notifier<IslandState> {
 
     if ((_holdReasons.isEmpty || state.visible.isEmpty) &&
         state.visible.length < maxVisible) {
-      final nextVisible = List<IslandItem>.unmodifiable([item, ...state.visible]);
-      final nextPhase = state.phase == IslandPhase.hidden
-          ? IslandPhase.pill
-          : state.phase;
-      if (state.phase == IslandPhase.hidden) _shown = false;
-      state = state.copyWith(visible: nextVisible, phase: nextPhase);
-      if (_shown && !item.sticky) {
+      final nextVisible = List<BannerItem>.unmodifiable([item, ...state.visible]);
+      state = state.copyWith(visible: nextVisible, phase: BannerPhase.open);
+      if (!item.sticky) {
         _startTimer(item.key, item.effectiveDuration.inMilliseconds);
       }
       return;
     }
 
-    final nextQueued = List<IslandItem>.from(state.queued)..add(item);
+    final nextQueued = List<BannerItem>.from(state.queued)..add(item);
     while (nextQueued.length > maxQueued) {
       nextQueued.removeAt(0);
     }
     state = state.copyWith(queued: List.unmodifiable(nextQueued));
   }
 
-  /// Called by [NotificationIsland] when expansion completes and clocks start.
-  void markShown() {
-    _shown = true;
-    state = state.copyWith(phase: IslandPhase.expanded);
-    for (final item in state.visible) {
-      if (!item.sticky && !_timers.containsKey(item.key)) {
-        _startTimer(item.key, item.effectiveDuration.inMilliseconds);
-      }
-    }
-  }
-
-  /// Dismisses one item by [key], animating collapse when last item leaves.
+  /// Dismisses one item by [key]; the last one leaves with its card.
   void dismiss(String key) {
     _cancelTimer(key);
     final nextVisible = [
@@ -327,10 +309,8 @@ class IslandController extends Notifier<IslandState> {
     }
 
     if (nextVisible.isEmpty && state.queued.isEmpty) {
-      _shown = false;
-      // Keep the closing item in `visible` during `gathering` so the card
-      // morphs back into the pill with real content before `finish()` clears it.
-      state = state.copyWith(phase: IslandPhase.gathering);
+      // Kept in `visible` while the card leaves; `finish()` clears it.
+      state = state.copyWith(phase: BannerPhase.leaving);
       return;
     }
 
@@ -338,7 +318,7 @@ class IslandController extends Notifier<IslandState> {
     _promoteQueued();
   }
 
-  /// Removes immediately without gather animation (used after swipe fling).
+  /// Removes immediately: it was swiped off the screen.
   void dismissNow(String key) {
     _cancelTimer(key);
     final nextVisible = [
@@ -351,7 +331,7 @@ class IslandController extends Notifier<IslandState> {
     }
     state = state.copyWith(
       visible: List.unmodifiable(nextVisible),
-      phase: nextVisible.isEmpty ? IslandPhase.hidden : state.phase,
+      phase: nextVisible.isEmpty ? BannerPhase.hidden : state.phase,
     );
     _promoteQueued();
   }
@@ -380,7 +360,7 @@ class IslandController extends Notifier<IslandState> {
     if (normalized.isEmpty) return;
     final currentChatId = _chatConvIdFromPath(normalized);
 
-    bool matches(IslandItem item) {
+    bool matches(BannerItem item) {
       final rawRel = item.relevantPath;
       if (rawRel == null || rawRel.isEmpty) return false;
       final rel = _stripPath(rawRel);
@@ -408,24 +388,28 @@ class IslandController extends Notifier<IslandState> {
     }
   }
 
-  /// Finalizes gathering → hidden and promotes any newly queued notifications.
+  /// Finalizes leaving → hidden and promotes any newly queued notifications.
   void finish() {
     _disposeAllTimers();
-    _shown = false;
     if (state.queued.isNotEmpty) {
-      final promoted = <IslandItem>[];
-      final rest = List<IslandItem>.from(state.queued);
+      final promoted = <BannerItem>[];
+      final rest = List<BannerItem>.from(state.queued);
       while (promoted.length < maxVisible && rest.isNotEmpty) {
         promoted.insert(0, rest.removeAt(0));
       }
       state = state.copyWith(
-        phase: IslandPhase.pill,
+        phase: BannerPhase.open,
         visible: List.unmodifiable(promoted),
         queued: List.unmodifiable(rest),
       );
+      for (final item in promoted) {
+        if (!item.sticky) {
+          _startTimer(item.key, item.effectiveDuration.inMilliseconds);
+        }
+      }
       return;
     }
-    state = const IslandState();
+    state = const BannerState();
   }
 
   void pause(String reason) {
@@ -468,8 +452,7 @@ class IslandController extends Notifier<IslandState> {
     _disposeAllTimers();
     _pauseReasons.clear();
     _holdReasons.clear();
-    _shown = false;
-    state = const IslandState();
+    state = const BannerState();
   }
 
   void _promoteQueued() {
@@ -478,9 +461,9 @@ class IslandController extends Notifier<IslandState> {
         state.visible.length >= maxVisible) {
       return;
     }
-    final nextVisible = List<IslandItem>.from(state.visible);
-    final nextQueued = List<IslandItem>.from(state.queued);
-    final promoted = <IslandItem>[];
+    final nextVisible = List<BannerItem>.from(state.visible);
+    final nextQueued = List<BannerItem>.from(state.queued);
+    final promoted = <BannerItem>[];
     while (nextVisible.length < maxVisible && nextQueued.isNotEmpty) {
       final item = nextQueued.removeAt(0);
       nextVisible.insert(0, item);
@@ -489,13 +472,11 @@ class IslandController extends Notifier<IslandState> {
     state = state.copyWith(
       visible: List.unmodifiable(nextVisible),
       queued: List.unmodifiable(nextQueued),
-      phase: IslandPhase.expanded,
+      phase: BannerPhase.open,
     );
-    if (_shown) {
-      for (final item in promoted) {
-        if (!item.sticky) {
-          _startTimer(item.key, item.effectiveDuration.inMilliseconds);
-        }
+    for (final item in promoted) {
+      if (!item.sticky) {
+        _startTimer(item.key, item.effectiveDuration.inMilliseconds);
       }
     }
   }
@@ -511,9 +492,7 @@ class IslandController extends Notifier<IslandState> {
 
   void _resetTimer(String key, int durationMs) {
     _cancelTimer(key);
-    if (_shown) {
-      _startTimer(key, durationMs);
-    }
+    _startTimer(key, durationMs);
   }
 
   void _scheduleActiveTimer(String key, _ActiveTimer active, int durationMs) {

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +45,7 @@ class PostCard extends ConsumerWidget {
     this.isDetailed = false,
     this.embedded = false,
     this.hideCommunityTag = false,
+    this.watchEntity = true,
     this.onTapPost,
     this.onCommentTap,
     this.onDeleted,
@@ -52,6 +55,10 @@ class PostCard extends ConsumerWidget {
   final bool isDetailed;
   final bool embedded;
   final bool hideCommunityTag;
+
+  /// When false (e.g. inside `_HomePostRow`, which already watches
+  /// `postEntityProvider`), skips the duplicate Riverpod subscription.
+  final bool watchEntity;
   final VoidCallback? onTapPost;
   final VoidCallback? onCommentTap;
   final VoidCallback? onDeleted;
@@ -130,7 +137,7 @@ class PostCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(postEntityProvider(post.id)) ?? post;
+    final current = watchEntity ? (ref.watch(postEntityProvider(post.id)) ?? post) : post;
     final colors = context.colors;
     final userId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final isOwnPost = userId != null && userId == current.author.id;
@@ -352,8 +359,13 @@ class PostCard extends ConsumerWidget {
 
             if (current.isDeleting)
               Positioned.fill(
-                child: ColoredBox(
-                  color: colors.bgWhite.withValues(alpha: 0.82),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.bgWhite.withValues(alpha: 0.82),
+                    borderRadius: isDetailed || embedded
+                        ? null
+                        : BorderRadius.circular(Radii.postCard),
+                  ),
                   child: Center(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -390,8 +402,12 @@ class PostCard extends ConsumerWidget {
 
     // Floating glass card shell (`Post.module.css:1316-1338`), omitted when
     // embedded inside a container shell such as Search (.resultItem).
-    final cardContent =
-        embedded ? innerStack : FloatingGlassCard(child: innerStack);
+    // `clipChild: false` avoids a per-card ClipRRectLayer stencil pass on
+    // Impeller (padded inner content and rounded MediaGrid/isDeleting stay
+    // strictly inside the 24 px card radius).
+    final cardContent = embedded
+        ? innerStack
+        : FloatingGlassCard(clipChild: false, child: innerStack);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -413,6 +429,7 @@ class _PostMenuChip extends StatelessWidget {
       painter: _PostMenuChipPainter(
         baseColor: colors.isDark ? colors.bgAlt : colors.bgWhite,
         isDark: colors.isDark,
+        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       ),
       child: SizedBox(
         width: 33,
@@ -434,13 +451,25 @@ class _PostMenuChipPainter extends CustomPainter {
   const _PostMenuChipPainter({
     required this.baseColor,
     required this.isDark,
+    required this.devicePixelRatio,
   });
 
   final Color baseColor;
   final bool isDark;
+  final double devicePixelRatio;
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  static final _cache = <(Color, bool, int, int, double), ui.Image>{};
+  static final _imagePaint = Paint()..filterQuality = ui.FilterQuality.low;
+
+  static ui.Image _bake(Color baseColor, bool isDark, Size size, double dpr) {
+    final wPx = math.max(1, (size.width * dpr).ceil());
+    final hPx = math.max(1, (size.height * dpr).ceil());
+    final key = (baseColor, isDark, wPx, hPx, dpr);
+    final hit = _cache[key];
+    if (hit != null) return hit;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(dpr);
     final rect = Offset.zero & size;
     final radius = size.shortestSide / 2;
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
@@ -486,11 +515,34 @@ class _PostMenuChipPainter extends CustomPainter {
             ? const Color.fromRGBO(255, 255, 255, 0.08)
             : const Color.fromRGBO(41, 37, 36, 0.08),
     );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(wPx, hPx);
+    picture.dispose();
+    if (_cache.length >= 6) {
+      final oldest = _cache.remove(_cache.keys.first);
+      oldest?.dispose();
+    }
+    _cache[key] = image;
+    return image;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final image = _bake(baseColor, isDark, size, devicePixelRatio);
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & size,
+      _imagePaint,
+    );
   }
 
   @override
   bool shouldRepaint(_PostMenuChipPainter old) =>
-      old.baseColor != baseColor || old.isDark != isDark;
+      old.baseColor != baseColor ||
+      old.isDark != isDark ||
+      old.devicePixelRatio != devicePixelRatio;
 }
 
 class _PostSubtitle extends StatelessWidget {

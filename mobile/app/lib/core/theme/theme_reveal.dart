@@ -12,204 +12,55 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import 'theme_controller.dart';
 
-/// The theme switch's reveal (shared/theme/themeTransition.js and the Android
-/// ThemeRevealPlugin): the new theme grows as a circle from the toggle, 0.8 s
-/// linear, to `1.6 × hypot(w, h) / √2`. A press while it runs turns it round:
-/// the circle shrinks back to the theme it came from. The theme that stays is
-/// the last press.
+/// The theme switch: the new theme grows as a circle out of the toggle.
 ///
-/// Impeller-optimized Flutter implementation:
-/// - Captures both old and new themes asynchronously via `boundary.toImage`
-///   into pre-materialized GPU textures so neither Frame 0 nor Frame 1 stalls
-///   the raster thread with deferred `SnapshotDisplayList` work.
-/// - Skips compositing the live app subtree (`_SkipPaint`) during the 800 ms
-///   reveal while preserving layout, state, and hit-testing (so mid-reveal
-///   reversal works seamlessly).
-/// - Composites both textures via Impeller's native C++ hardware pipelines
-///   (`drawImageRect` outside the circle's inscribed square + `drawCircle`
-///   with a cached `ImageShader` at `FilterQuality.none`) for ~1.1× overdraw,
-///   1 `RenderPassGLES`/frame, zero stencil/clip, and zero `RuntimeEffect` ALU
-///   overhead on Adreno GLES (keeping the fragment shader as a fallback).
-/// - Updates `AnnotatedRegion<SystemUiOverlayStyle>` only on the two exact
-///   frames when the circle crosses the navigation bar and status bar.
-final themeRevealProvider = Provider<ThemeRevealController>((ref) {
-  final controller = ThemeRevealController(ref);
-  ref.onDispose(controller.dispose);
-  return controller;
-});
+/// 1. A picture of the old theme covers the screen.
+/// 2. The app changes theme underneath, out of sight, and is pictured too.
+/// 3. Only then does the circle start, drawn from the two pictures. The one
+///    slow frame (every widget changing colour) is over before anything moves,
+///    and the app itself is not painted while the circle grows.
+///
+/// A switch always finishes: presses while one runs are ignored.
+final themeRevealProvider = Provider<ThemeRevealController>(ThemeRevealController.new);
 
-/// Optional compact overlay rendered live at the toggle's origin during a
-/// dual-snapshot reveal (e.g. the 40 × 40 spinning moon/sun button) so its
-/// micro-animation keeps running at 120 Hz while the rest of the screen
-/// composites from two GPU textures in a single shader pass.
-typedef ThemeRevealOriginOverlay = Widget Function(
-  BuildContext context,
-  Brightness fromBrightness,
-  Brightness targetBrightness,
-);
-
-class ThemeRevealController extends ChangeNotifier {
+class ThemeRevealController {
   ThemeRevealController(this._ref);
 
-  static const duration = Duration(milliseconds: 800);
+  /// How far the circle would grow in [Motion.themeReveal] (the website's
+  /// `circle(160%)`): its speed.
+  static double fullRadius(Size size) => 1.6 * math.sqrt(size.width * size.width + size.height * size.height) / math.sqrt2;
 
   final Ref _ref;
   _ThemeRevealHostState? _host;
 
-  ui.Image? _snapshot;
-  ui.Image? _newSnapshot;
-  bool _newSnapshotFailed = false;
-  Offset _origin = Offset.zero;
-  Brightness _from = Brightness.light;
-  Brightness? _showing;
-  Brightness _target = Brightness.dark;
-  ThemeRevealOriginOverlay? _originOverlay;
-  Size _originOverlaySize = Size.zero;
-
-  /// A snapshot is being taken; the switch waits for it.
-  bool _capturing = false;
-
-  /// Pressed again while capturing: switch nothing when it arrives.
-  bool _cancelled = false;
-  Duration? _pressedAt;
-  bool _disposed = false;
-
-  /// The brightness the app must draw while a reveal runs (the one being
-  /// revealed), or null to follow the preference.
-  Brightness? get displayedBrightness => _showing;
-
-  bool get running => _snapshot != null;
+  /// A switch is under way, from the press to the last frame of the circle.
+  bool get running => _host?._running ?? false;
 
   /// A press on a theme toggle whose centre is [origin] (global coordinates).
-  /// Returns whether the press was taken (presses 50 ms apart are one).
+  /// [originOverlay], of [originOverlaySize], is drawn live over the toggle
+  /// while the pictures stand in for the app, so its icon keeps turning.
+  /// Returns whether the press was taken.
   bool toggle({
     required Offset origin,
     required Brightness platformBrightness,
-    ThemeRevealOriginOverlay? originOverlay,
+    Widget? originOverlay,
     Size originOverlaySize = Size.zero,
   }) {
-    final theme = _ref.read(themeControllerProvider.notifier);
+    if (running) return false;
+    final from = _ref.read(themeControllerProvider).resolve(platformBrightness);
+    void apply() => _ref.read(themeControllerProvider.notifier).toggle(platformBrightness: platformBrightness);
     final host = _host;
-    if (running && host != null) {
-      if (!theme.toggle(platformBrightness: platformBrightness)) return false;
-      _target = _ref.read(themeControllerProvider).resolve(platformBrightness);
-      notifyListeners();
-      host.turnRound();
+    if (host == null || MediaQuery.disableAnimationsOf(host.context)) {
+      apply();
       return true;
     }
-    final now = _ref.read(monotonicClockProvider)();
-    if (_capturing) {
-      final last = _pressedAt;
-      if (last != null && now - last < Motion.themeRevealPressGap) return false;
-      _pressedAt = now;
-      _cancelled = !_cancelled;
-      return true;
-    }
-    if (host == null || host.reduceMotion) {
-      return theme.toggle(platformBrightness: platformBrightness);
-    }
-    _capturing = true;
-    _cancelled = false;
-    _pressedAt = now;
-    host.acquireLatencyMode();
-    unawaited(
-      host.capture().then(
-            (snapshot) => _begin(
-              snapshot,
-              origin,
-              platformBrightness,
-              originOverlay: originOverlay,
-              originOverlaySize: originOverlaySize,
-            ),
-          ),
-    );
+    unawaited(host._run(apply, origin: origin, from: from, overlay: originOverlay, overlaySize: originOverlaySize));
     return true;
-  }
-
-  void _begin(
-    ui.Image? snapshot,
-    Offset origin,
-    Brightness platformBrightness, {
-    ThemeRevealOriginOverlay? originOverlay,
-    Size originOverlaySize = Size.zero,
-  }) {
-    _capturing = false;
-    final host = _host;
-    if (_disposed || _cancelled) {
-      snapshot?.dispose();
-      host?.releaseLatencyMode();
-      return;
-    }
-    final before = _ref.read(themeControllerProvider).resolve(platformBrightness);
-    if (!_ref.read(themeControllerProvider.notifier).toggle(platformBrightness: platformBrightness)) {
-      snapshot?.dispose();
-      host?.releaseLatencyMode();
-      return;
-    }
-    // No picture (nothing painted yet, or the capture failed): switch at once.
-    if (snapshot == null || host == null) {
-      snapshot?.dispose();
-      host?.releaseLatencyMode();
-      return;
-    }
-    _snapshot = snapshot;
-    _newSnapshot?.dispose();
-    _newSnapshot = null;
-    _newSnapshotFailed = false;
-    _origin = origin;
-    _from = before;
-    _showing = before == Brightness.light ? Brightness.dark : Brightness.light;
-    _target = _showing!;
-    _originOverlay = originOverlay;
-    _originOverlaySize = originOverlaySize;
-    notifyListeners();
-    host.play();
-    host.scheduleNewThemeCapture(expectedOldSnapshot: snapshot);
-  }
-
-  void _attachNewSnapshot(ui.Image expectedOldSnapshot, ui.Image newSnapshot) {
-    if (_disposed || !identical(_snapshot, expectedOldSnapshot)) {
-      newSnapshot.dispose();
-      return;
-    }
-    _newSnapshot?.dispose();
-    _newSnapshot = newSnapshot;
-    _newSnapshotFailed = false;
-    notifyListeners();
-  }
-
-  void _markNewSnapshotFailed(ui.Image expectedOldSnapshot) {
-    if (_disposed || !identical(_snapshot, expectedOldSnapshot)) return;
-    _newSnapshotFailed = true;
-    notifyListeners();
-  }
-
-  void _finish() {
-    _snapshot?.dispose();
-    _snapshot = null;
-    _newSnapshot?.dispose();
-    _newSnapshot = null;
-    _newSnapshotFailed = false;
-    _showing = null;
-    _originOverlay = null;
-    _originOverlaySize = Size.zero;
-    _host?.releaseLatencyMode();
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _snapshot?.dispose();
-    _newSnapshot?.dispose();
-    _host?.releaseLatencyMode();
-    super.dispose();
   }
 }
 
-/// Wraps the app: the boundary the snapshot is taken from and the overlay that
-/// reveals the new theme through it. Place it inside the theme, above the
-/// router.
+/// Wraps the app: the boundary the pictures are taken of, and the circle over
+/// it. Place it outside the theme, above the router.
 class ThemeRevealHost extends ConsumerStatefulWidget {
   const ThemeRevealHost({super.key, required this.child});
 
@@ -221,57 +72,33 @@ class ThemeRevealHost extends ConsumerStatefulWidget {
 
 class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTickerProviderStateMixin {
   final _boundary = GlobalKey();
-  late final AnimationController _progress = AnimationController(vsync: this, duration: ThemeRevealController.duration)
-    ..addStatusListener(_onStatus);
+  late final AnimationController _radius = AnimationController.unbounded(vsync: this);
   ThemeRevealController? _controller;
-  PerformanceModeRequestHandle? _perfHandle;
 
-  /// Resetting the controller to 0 reports `dismissed`, which is how a
-  /// reversed reveal ends; it must not end the reveal that is starting.
-  bool _restarting = false;
-
-  bool get reduceMotion => MediaQuery.disableAnimationsOf(context);
-
-  void acquireLatencyMode() {
-    _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
-  }
-
-  void releaseLatencyMode() {
-    _perfHandle?.dispose();
-    _perfHandle = null;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_RevealShader.load());
-  }
+  bool _running = false;
+  ui.Image? _old;
+  ui.Image? _new;
+  Offset _origin = Offset.zero;
+  Brightness _from = Brightness.light;
+  Widget? _overlay;
+  Size _overlaySize = Size.zero;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final controller = ref.read(themeRevealProvider);
-    if (!identical(controller, _controller)) {
-      _controller?._host = null;
-      _controller = controller.._host = this;
-    }
+    controller._host = this;
+    _controller = controller;
   }
 
-  /// The app as last painted, at full resolution, rasterized asynchronously
-  /// into a pre-materialized GPU texture via `boundary.toImage` so the first
-  /// reveal frame never incurs a deferred `SnapshotDisplayList` stall on the
-  /// raster thread.
-  Future<ui.Image?> capture() async {
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+  /// The app as last painted, or null if it cannot be pictured.
+  Future<ui.Image?> _capture() async {
     await SchedulerBinding.instance.endOfFrame;
     if (!mounted) return null;
     final boundary = _boundary.currentContext?.findRenderObject();
-    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
-      debugPrint('Theme reveal: nothing to capture ($boundary)');
-      return null;
-    }
+    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) return null;
     try {
-      return await boundary.toImage(pixelRatio: pixelRatio);
+      return await boundary.toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context));
     } on Object catch (error) {
       // The theme still switches, without the circle.
       debugPrint('Theme reveal: capture failed: $error');
@@ -279,119 +106,100 @@ class _ThemeRevealHostState extends ConsumerState<ThemeRevealHost> with SingleTi
     }
   }
 
-  /// Captures the newly painted theme once right after Frame 0 via async
-  /// `boundary.toImage` so `newSnapshot` arrives already materialized as a GPU
-  /// texture (avoiding a deferred `SnapshotDisplayList` stall on Frame 1/2 that
-  /// can fill the swapchain queue).
-  void scheduleNewThemeCapture({required ui.Image expectedOldSnapshot}) {
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final controller = _controller;
-      if (controller == null || !identical(controller._snapshot, expectedOldSnapshot)) return;
-      final boundary = _boundary.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary || !boundary.hasSize || boundary.debugNeedsPaint) {
-        controller._markNewSnapshotFailed(expectedOldSnapshot);
+  Future<void> _run(
+    VoidCallback apply, {
+    required Offset origin,
+    required Brightness from,
+    required Widget? overlay,
+    required Size overlaySize,
+  }) async {
+    _running = true;
+    final latency = SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    try {
+      final old = await _capture();
+      if (!mounted) {
+        old?.dispose();
         return;
       }
-      unawaited(
-        boundary.toImage(pixelRatio: pixelRatio).then(
-          (newImage) {
-            if (!mounted) {
-              newImage.dispose();
-              return;
-            }
-            controller._attachNewSnapshot(expectedOldSnapshot, newImage);
-          },
-          onError: (Object _) {
-            if (mounted) controller._markNewSnapshotFailed(expectedOldSnapshot);
-          },
-        ),
-      );
-    });
-  }
-
-  void play() {
-    _restarting = true;
-    _progress.value = 0;
-    _restarting = false;
-    unawaited(_progress.forward());
-  }
-
-  /// Runs the other way from where it is, at the same speed (`reverse()`).
-  void turnRound() {
-    if (_progress.status == AnimationStatus.forward || _progress.status == AnimationStatus.completed) {
-      _progress.reverse();
-    } else {
-      _progress.forward();
+      apply();
+      if (old == null) return;
+      _radius.value = 0;
+      setState(() {
+        _old = old;
+        _origin = origin;
+        _from = from;
+        _overlay = overlay;
+        _overlaySize = overlaySize;
+      });
+      final next = await _capture();
+      if (!mounted) {
+        next?.dispose();
+        return;
+      }
+      if (next == null) return;
+      setState(() => _new = next);
+      final size = MediaQuery.sizeOf(context);
+      // To the farthest corner and no further: past it nothing would move.
+      final reach = Offset(math.max(origin.dx, size.width - origin.dx), math.max(origin.dy, size.height - origin.dy)).distance + 1;
+      await _radius
+          .animateTo(reach, duration: Motion.themeReveal * (reach / ThemeRevealController.fullRadius(size)))
+          .orCancel;
+    } on TickerCanceled {
+      // The app went away mid-switch; dispose cleans up.
+    } finally {
+      latency?.dispose();
+      _running = false;
+      if (mounted) setState(_clear);
     }
   }
 
-  void _onStatus(AnimationStatus status) {
-    if (_restarting) return;
-    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
-      _controller?._finish();
-    }
+  void _clear() {
+    _old?.dispose();
+    _new?.dispose();
+    _old = _new = null;
+    _overlay = null;
   }
 
   @override
   void dispose() {
-    releaseLatencyMode();
-    _controller?._host = null;
-    _progress.dispose();
+    if (identical(_controller?._host, this)) _controller?._host = null;
+    _radius.dispose();
+    _clear();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(themeRevealProvider);
-    final app = RepaintBoundary(key: _boundary, child: widget.child);
-    return ListenableBuilder(
-      listenable: controller,
-      child: app,
-      builder: (context, app) {
-        final snapshot = controller._snapshot;
-        final newSnapshot = controller._newSnapshot;
-        // Skip compositing the live app into the root Scene starting on Frame 0:
-        // flushPaint() still paints dirty descendant RepaintBoundary layers
-        // deepest-first into `_boundary.layer` on Frame 0 (so `toImageSync`
-        // captures the fresh new theme without wasting a hidden 9-pass GPU
-        // draw under the opaque old snapshot), and skips all painting on
-        // Frames 1..N while dual-snapshot runs. Falls back cleanly if capture fails.
-        final skipLivePaint = snapshot != null && !controller._newSnapshotFailed;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // While dual-snapshot is active, skip painting the static app
-            // underneath (0 Home/Drawer render passes) while preserving layout,
-            // widget state, and hit-testing so a second tap reverses cleanly.
-            _SkipPaint(skip: skipLivePaint, child: app!),
-            // Touches pass through, so a second press reaches the toggle.
-            if (snapshot != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _RevealOverlay(
-                    snapshot: snapshot,
-                    newSnapshot: newSnapshot,
-                    newSnapshotPending: !controller._newSnapshotFailed && newSnapshot == null,
-                    origin: controller._origin,
-                    progress: _progress,
-                    from: controller._from,
-                    target: controller._target,
-                    originOverlay: controller._originOverlay,
-                    originOverlaySize: controller._originOverlaySize,
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+    final old = _old;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Not painted under the pictures, but still laid out and alive.
+        _SkipPaint(
+          skip: old != null,
+          child: RepaintBoundary(key: _boundary, child: widget.child),
+        ),
+        // Takes the presses: what is on screen is a picture.
+        if (old != null)
+          AbsorbPointer(
+            child: _RevealOverlay(
+              old: old,
+              next: _new,
+              origin: _origin,
+              radius: _radius,
+              from: _from,
+              overlay: _overlay,
+              overlaySize: _overlaySize,
+            ),
+          ),
+      ],
     );
   }
 }
 
-/// Skips painting [child] when [skip] is true while keeping layout, state,
-/// semantics, and hit-testing completely intact.
+/// Skips painting [child] when [skip] is true while keeping layout, state and
+/// semantics intact. In the frame it turns on, the boundary below has already
+/// painted itself, so it can still be pictured.
 class _SkipPaint extends SingleChildRenderObjectWidget {
   const _SkipPaint({required this.skip, required super.child});
 
@@ -401,9 +209,7 @@ class _SkipPaint extends SingleChildRenderObjectWidget {
   _RenderSkipPaint createRenderObject(BuildContext context) => _RenderSkipPaint(skip);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderSkipPaint renderObject) {
-    renderObject.skip = skip;
-  }
+  void updateRenderObject(BuildContext context, _RenderSkipPaint renderObject) => renderObject.skip = skip;
 }
 
 class _RenderSkipPaint extends RenderProxyBox {
@@ -419,420 +225,173 @@ class _RenderSkipPaint extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (_skip) return;
-    super.paint(context, offset);
+    if (!_skip) super.paint(context, offset);
   }
 }
 
-/// Renders the growing circular reveal over the new theme without rebuilding
-/// any widgets per frame:
-/// - [_HolePainter] listens directly to [progress] and reuses ONE compiled
-///   [ui.FragmentShader] instance for the entire reveal.
-/// - When [newSnapshot] is ready, both themes composite in ONE opaque GPU pass
-///   (`BlendMode.src`, zero framebuffer reads, zero live app re-rasterization).
-/// - System bar icon brightness updates only on the 2 exact frames where the
-///   expanding circle crosses the navigation bar and status bar centres.
-class _RevealOverlay extends StatefulWidget {
+/// The two pictures and the circle between them, the live toggle, and the
+/// system bars' icons, which change as the circle reaches each bar.
+class _RevealOverlay extends StatelessWidget {
   const _RevealOverlay({
-    required this.snapshot,
-    required this.newSnapshot,
-    required this.newSnapshotPending,
+    required this.old,
+    required this.next,
     required this.origin,
-    required this.progress,
+    required this.radius,
     required this.from,
-    required this.target,
-    this.originOverlay,
-    this.originOverlaySize = Size.zero,
+    required this.overlay,
+    required this.overlaySize,
   });
 
-  final ui.Image snapshot;
-  final ui.Image? newSnapshot;
-  final bool newSnapshotPending;
+  final ui.Image old;
+  final ui.Image? next;
   final Offset origin;
-  final Animation<double> progress;
+  final Animation<double> radius;
   final Brightness from;
-  final Brightness target;
-  final ThemeRevealOriginOverlay? originOverlay;
-  final Size originOverlaySize;
-
-  @override
-  State<_RevealOverlay> createState() => _RevealOverlayState();
-}
-
-class _RevealOverlayState extends State<_RevealOverlay> {
-  late final ValueNotifier<({bool topDark, bool bottomDark})> _bars;
-  ui.FragmentShader? _shader;
-  ui.Image? _shaderSnapshot;
-  ui.Image? _shaderNewSnapshot;
-  ui.ImageShader? _newImageShader;
-  ui.Image? _newImageShaderTarget;
-  Size _newImageShaderSize = Size.zero;
-  Size _screenSize = Size.zero;
-  EdgeInsets _padding = EdgeInsets.zero;
-
-  @override
-  void initState() {
-    super.initState();
-    final initialDark = widget.from == Brightness.dark;
-    _bars = ValueNotifier((topDark: initialDark, bottomDark: initialDark));
-    _prepareShader();
-    widget.progress.addListener(_syncBars);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _screenSize = MediaQuery.sizeOf(context);
-    _padding = MediaQuery.paddingOf(context);
-    _prepareNewImageShader(_screenSize);
-    _syncBars();
-  }
-
-  @override
-  void didUpdateWidget(_RevealOverlay oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.progress != widget.progress) {
-      oldWidget.progress.removeListener(_syncBars);
-      widget.progress.addListener(_syncBars);
-    }
-    if (!identical(oldWidget.snapshot, widget.snapshot) ||
-        !identical(oldWidget.newSnapshot, widget.newSnapshot)) {
-      _prepareShader();
-      _prepareNewImageShader(_screenSize);
-    }
-    _syncBars();
-  }
-
-  void _prepareNewImageShader(Size size) {
-    final img = widget.newSnapshot;
-    if (img == null || size.isEmpty || img.width <= 0 || img.height <= 0) {
-      _newImageShader?.dispose();
-      _newImageShader = null;
-      _newImageShaderTarget = null;
-      _newImageShaderSize = Size.zero;
-      return;
-    }
-    if (_newImageShader != null &&
-        identical(_newImageShaderTarget, img) &&
-        _newImageShaderSize == size) {
-      return;
-    }
-    _newImageShader?.dispose();
-    // Map physical texture pixels directly onto exact 1:1 logical screen coords
-    // with GL_NEAREST (FilterQuality.none) to avoid bilinear 4-tap bandwidth
-    // overhead while preserving native pixel-sharp text and icons.
-    final matrix = Float64List(16)
-      ..[0] = size.width / img.width
-      ..[5] = size.height / img.height
-      ..[10] = 1.0
-      ..[15] = 1.0;
-    _newImageShader = ui.ImageShader(
-      img,
-      TileMode.clamp,
-      TileMode.clamp,
-      matrix,
-      filterQuality: FilterQuality.none,
-    );
-    _newImageShaderTarget = img;
-    _newImageShaderSize = size;
-  }
-
-  void _prepareShader() {
-    if (widget.newSnapshot != null || widget.newSnapshotPending) return;
-    final program = _RevealShader.program;
-    if (program == null) return;
-    final sameOld = identical(_shaderSnapshot, widget.snapshot);
-    final sameNew = identical(_shaderNewSnapshot, widget.newSnapshot);
-    if (_shader != null && sameOld && sameNew) return;
-    final shader = _shader ?? program.fragmentShader();
-    shader
-      ..setImageSampler(0, widget.snapshot)
-      ..setImageSampler(1, widget.newSnapshot ?? widget.snapshot);
-    _shader = shader;
-    _shaderSnapshot = widget.snapshot;
-    _shaderNewSnapshot = widget.newSnapshot;
-  }
-
-  static double _radiusFor(double progress, Size size) =>
-      progress * 1.6 * math.sqrt(size.width * size.width + size.height * size.height) / math.sqrt2;
-
-  void _syncBars() {
-    if (_screenSize.isEmpty) return;
-    final radius = _radiusFor(widget.progress.value, _screenSize);
-    bool revealed(Offset point) => (point - widget.origin).distance <= radius;
-    final to = widget.from == Brightness.light ? Brightness.dark : Brightness.light;
-    final top = revealed(Offset(_screenSize.width / 2, _padding.top / 2)) ? to : widget.from;
-    final bottom = revealed(Offset(_screenSize.width / 2, _screenSize.height - _padding.bottom / 2))
-        ? to
-        : widget.from;
-    final next = (topDark: top == Brightness.dark, bottomDark: bottom == Brightness.dark);
-    if (next != _bars.value) {
-      _bars.value = next;
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.progress.removeListener(_syncBars);
-    _newImageShader?.dispose();
-    _newImageShader = null;
-    _newImageShaderTarget = null;
-    _shader?.dispose();
-    _shader = null;
-    _shaderSnapshot = null;
-    _shaderNewSnapshot = null;
-    _bars.dispose();
-    super.dispose();
-  }
+  final Widget? overlay;
+  final Size overlaySize;
 
   @override
   Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final edge = 0.5 / dpr;
-    _prepareShader();
-    _prepareNewImageShader(_screenSize);
-    final originOverlay = widget.originOverlay;
-    final overlaySize = widget.originOverlaySize;
-    final showOriginOverlay =
-        widget.newSnapshot != null && originOverlay != null && !overlaySize.isEmpty;
-
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final overlay = this.overlay;
     return Stack(
       fit: StackFit.expand,
       children: [
         RepaintBoundary(
-          child: CustomPaint(
-            painter: _HolePainter(
-              snapshot: widget.snapshot,
-              newSnapshot: widget.newSnapshot,
-              newSnapshotPending: widget.newSnapshotPending,
-              newImageShader: _newImageShader,
-              origin: widget.origin,
-              progress: widget.progress,
-              edge: edge,
-              shader: _shader,
-            ),
-          ),
+          child: CustomPaint(painter: _CirclePainter(old: old, next: next, origin: origin, radius: radius)),
         ),
-        if (showOriginOverlay)
-          Positioned(
-            left: widget.origin.dx - overlaySize.width / 2,
-            top: widget.origin.dy - overlaySize.height / 2,
-            width: overlaySize.width,
-            height: overlaySize.height,
+        if (next != null && overlay != null)
+          Positioned.fromRect(
+            rect: Rect.fromCenter(center: origin, width: overlaySize.width, height: overlaySize.height),
             child: RepaintBoundary(
               child: MeetifyyTheme(
-                data: MeetifyyThemeData.of(widget.target),
-                child: Builder(
-                  builder: (ctx) => originOverlay(ctx, widget.from, widget.target),
-                ),
+                data: MeetifyyThemeData.of(from == Brightness.light ? Brightness.dark : Brightness.light),
+                child: overlay,
               ),
             ),
           ),
-        ValueListenableBuilder<({bool topDark, bool bottomDark})>(
-          valueListenable: _bars,
-          builder: (context, bars, _) => Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: math.max(_padding.top, 1),
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: SystemOverlays.forBackground(dark: bars.topDark),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: math.max(_padding.bottom, 1),
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: SystemOverlays.forBackground(dark: bars.bottomDark),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _BarIcons(top: true, height: padding.top, size: size, origin: origin, radius: radius, from: from),
+        _BarIcons(top: false, height: padding.bottom, size: size, origin: origin, radius: radius, from: from),
       ],
     );
   }
 }
 
-/// The overlay's fragment program (shaders/theme_reveal.frag), loaded when
-/// the app starts; until it is ready the overlay is drawn with a clip.
-abstract final class _RevealShader {
-  static ui.FragmentProgram? program;
-  static Future<void>? _loading;
-
-  static Future<void> load() => _loading ??= ui.FragmentProgram.fromAsset('shaders/theme_reveal.frag').then(
-        (p) => program = p,
-        onError: (Object error) => debugPrint('Theme reveal shader unavailable: $error'),
-      );
-}
-
-/// Composites the old and new theme snapshots across the expanding circular
-/// wipe using Impeller's native C++ hardware texture pipelines (`drawImageRect`
-/// outside the circle's inscribed square + `drawCircle` with cached
-/// `ImageShader` at `FilterQuality.none`), avoiding the ~10× per-pixel ALU
-/// overhead of a custom `RuntimeEffect` fragment shader on Adreno GLES while
-/// keeping `~1.1×` overdraw, zero stencil, and zero offscreen FBOs.
-///
-/// Falls back cleanly to single-snapshot `RuntimeEffect` or clip-path painting
-/// if [newSnapshot] is unavailable.
-class _HolePainter extends CustomPainter {
-  _HolePainter({
-    required this.snapshot,
-    required this.newSnapshot,
-    required this.newSnapshotPending,
-    required this.newImageShader,
+/// One system bar's icon colour. Rebuilds once, when the circle reaches it.
+class _BarIcons extends StatefulWidget {
+  const _BarIcons({
+    required this.top,
+    required this.height,
+    required this.size,
     required this.origin,
-    required this.progress,
-    required this.edge,
-    required this.shader,
-  }) : super(repaint: progress);
+    required this.radius,
+    required this.from,
+  });
 
-  final ui.Image snapshot;
-  final ui.Image? newSnapshot;
-  final bool newSnapshotPending;
-  final ui.ImageShader? newImageShader;
+  final bool top;
+  final double height;
+  final Size size;
   final Offset origin;
-  final Animation<double> progress;
-
-  /// Half the antialiased edge, in logical pixels (used by shader fallback).
-  final double edge;
-
-  /// Reused compiled shader owned by [_RevealOverlayState] for fallback mode.
-  final ui.FragmentShader? shader;
+  final Animation<double> radius;
+  final Brightness from;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final dst = Offset.zero & size;
-    final radius = _RevealOverlayState._radiusFor(progress.value, size);
-    final oldSrc = Rect.fromLTWH(0, 0, snapshot.width.toDouble(), snapshot.height.toDouble());
+  State<_BarIcons> createState() => _BarIconsState();
+}
 
-    // Frame 0 (radius == 0) or the single frame while async `newSnapshot` is
-    // materializing on the raster thread: hold the opaque old snapshot with
-    // zero hole (never exposing the skipped live subtree underneath).
-    if (radius <= 0.001 || newSnapshotPending) {
-      canvas.drawImageRect(
-        snapshot,
-        oldSrc,
-        dst,
-        Paint()
-          ..blendMode = BlendMode.src
-          ..filterQuality = FilterQuality.none,
-      );
-      return;
-    }
+class _BarIconsState extends State<_BarIcons> {
+  late bool _reached = _isReached;
 
-    final newImg = newSnapshot;
-    final imgShader = newImageShader;
-    if (newImg != null && imgShader != null) {
-      final dx = math.max(origin.dx, size.width - origin.dx);
-      final dy = math.max(origin.dy, size.height - origin.dy);
-      final maxCornerDist = math.sqrt(dx * dx + dy * dy);
-      if (radius >= maxCornerDist + 1.0) {
-        canvas.drawImageRect(
-          newImg,
-          Rect.fromLTWH(0, 0, newImg.width.toDouble(), newImg.height.toDouble()),
-          dst,
-          Paint()
-            ..blendMode = BlendMode.src
-            ..filterQuality = FilterQuality.none,
-        );
-        return;
-      }
+  bool get _isReached {
+    final y = widget.top ? widget.height / 2 : widget.size.height - widget.height / 2;
+    return (Offset(widget.size.width / 2, y) - widget.origin).distance <= widget.radius.value;
+  }
 
-      final oldPaint = Paint()
-        ..blendMode = BlendMode.src
-        ..filterQuality = FilterQuality.none;
-      final sx = snapshot.width / size.width;
-      final sy = snapshot.height / size.height;
-      void drawOldStrip(Rect r) {
-        if (r.width <= 0 || r.height <= 0) return;
-        canvas.drawImageRect(
-          snapshot,
-          Rect.fromLTRB(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy),
-          r,
-          oldPaint,
-        );
-      }
-
-      // Skip painting `snapshot` inside the circle's inscribed square (with a
-      // 2 logical px safety margin inside the circle edge so zero seams can
-      // appear), cutting overdraw to ~1.1× without any stencil or clip pass.
-      final halfSide = radius * math.sqrt1_2 - 2.0;
-      if (halfSide > 4.0) {
-        final inner = Rect.fromLTRB(
-          origin.dx - halfSide,
-          origin.dy - halfSide,
-          origin.dx + halfSide,
-          origin.dy + halfSide,
-        ).intersect(dst);
-        if (!inner.isEmpty) {
-          drawOldStrip(Rect.fromLTRB(dst.left, dst.top, dst.right, inner.top));
-          drawOldStrip(Rect.fromLTRB(dst.left, inner.bottom, dst.right, dst.bottom));
-          drawOldStrip(Rect.fromLTRB(dst.left, inner.top, inner.left, inner.bottom));
-          drawOldStrip(Rect.fromLTRB(inner.right, inner.top, dst.right, inner.bottom));
-        } else {
-          drawOldStrip(dst);
-        }
-      } else {
-        drawOldStrip(dst);
-      }
-
-      canvas.drawCircle(
-        origin,
-        radius,
-        Paint()
-          ..isAntiAlias = true
-          ..shader = imgShader,
-      );
-      return;
-    }
-
-    // Fallback when newSnapshot is unavailable: single-snapshot hole mode.
-    final activeShader = shader;
-    if (activeShader != null) {
-      activeShader
-        ..setFloat(0, size.width)
-        ..setFloat(1, size.height)
-        ..setFloat(2, origin.dx)
-        ..setFloat(3, origin.dy)
-        ..setFloat(4, radius)
-        ..setFloat(5, edge)
-        ..setFloat(6, 0.0);
-      canvas.drawRect(dst, Paint()..shader = activeShader);
-      return;
-    }
-    final hole = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(dst)
-      ..addOval(Rect.fromCircle(center: origin, radius: radius));
-    canvas
-      ..save()
-      ..clipPath(hole)
-      ..drawImageRect(
-        snapshot,
-        oldSrc,
-        dst,
-        Paint()..filterQuality = FilterQuality.low,
-      )
-      ..restore();
+  void _check() {
+    if (_isReached != _reached) setState(() => _reached = !_reached);
   }
 
   @override
-  bool shouldRepaint(_HolePainter old) =>
-      !identical(old.snapshot, snapshot) ||
-      !identical(old.newSnapshot, newSnapshot) ||
-      old.newSnapshotPending != newSnapshotPending ||
-      !identical(old.newImageShader, newImageShader) ||
-      old.origin != origin ||
-      old.edge != edge ||
-      !identical(old.shader, shader) ||
-      !identical(old.progress, progress);
+  void initState() {
+    super.initState();
+    widget.radius.addListener(_check);
+  }
+
+  @override
+  void dispose() {
+    widget.radius.removeListener(_check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        top: widget.top ? 0 : null,
+        bottom: widget.top ? null : 0,
+        left: 0,
+        right: 0,
+        height: math.max(widget.height, 1),
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemOverlays.forBackground(dark: (widget.from == Brightness.dark) != _reached),
+          child: const SizedBox.expand(),
+        ),
+      );
+}
+
+/// The old picture with a circle of the new one. No clip and no blend: each
+/// pixel is drawn about once.
+class _CirclePainter extends CustomPainter {
+  _CirclePainter({required this.old, required this.next, required this.origin, required this.radius}) : super(repaint: radius);
+
+  final ui.Image old;
+  final ui.Image? next;
+  final Offset origin;
+  final Animation<double> radius;
+
+  static final _copy = Paint()
+    ..blendMode = BlendMode.src
+    ..filterQuality = FilterQuality.none;
+
+  Paint? _circle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final screen = Offset.zero & size;
+    final sx = old.width / size.width;
+    final sy = old.height / size.height;
+    void strip(Rect r) {
+      if (r.width <= 0 || r.height <= 0) return;
+      canvas.drawImageRect(old, Rect.fromLTRB(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy), r, _copy);
+    }
+
+    final r = radius.value;
+    final next = this.next;
+    if (next == null || r <= 0) return strip(screen);
+
+    // The old theme only around the square inside the circle, 2 px in so no
+    // seam can show.
+    final half = math.max(0.0, r * math.sqrt1_2 - 2);
+    final inner = Rect.fromCircle(center: origin, radius: half).intersect(screen);
+    if (half < 4 || inner.isEmpty) {
+      strip(screen);
+    } else {
+      strip(Rect.fromLTRB(0, 0, size.width, inner.top));
+      strip(Rect.fromLTRB(0, inner.bottom, size.width, size.height));
+      strip(Rect.fromLTRB(0, inner.top, inner.left, inner.bottom));
+      strip(Rect.fromLTRB(inner.right, inner.top, size.width, inner.bottom));
+    }
+    final circle = _circle ??= Paint()
+      ..shader = ui.ImageShader(
+        next,
+        TileMode.clamp,
+        TileMode.clamp,
+        Float64List.fromList([1 / sx, 0, 0, 0, 0, 1 / sy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+        filterQuality: FilterQuality.none,
+      );
+    canvas.drawCircle(origin, r, circle);
+  }
+
+  @override
+  bool shouldRepaint(_CirclePainter before) =>
+      !identical(before.old, old) || !identical(before.next, next) || before.origin != origin;
 }

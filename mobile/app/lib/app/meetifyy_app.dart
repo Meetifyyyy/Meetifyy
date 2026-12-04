@@ -14,7 +14,7 @@ import '../core/theme/theme_reveal.dart';
 import '../features/instant_match/instant_match.dart';
 import '../features/messages/messages.dart';
 import '../shared/gates/gate_host.dart';
-import '../shared/island/notification_island.dart';
+import '../shared/banner/notification_banner.dart';
 import '../shared/share/share_sheet.dart';
 import 'navigation/intent_router_host.dart';
 import 'router/app_router.dart';
@@ -79,9 +79,9 @@ class _LabTextScale extends ConsumerWidget {
   }
 }
 
-/// The theme, chosen from the running reveal or the preference: the device's
-/// setting is followed live while the user has not chosen; a running reveal
-/// holds the theme it is revealing. Only this subtree rebuilds on a switch.
+/// The theme, chosen from the preference: the device's setting is followed live
+/// while the user has not chosen. On a switch only what reads the theme
+/// rebuilds; the app's own frame is built once.
 /// Toasts are drawn here, over the navigator (every page and sheet) and
 /// inside the theme.
 class _ThemedApp extends ConsumerWidget {
@@ -91,8 +91,6 @@ class _ThemedApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reveal = ref.watch(themeRevealProvider);
-    final preference = ref.watch(themeControllerProvider);
     final toasts = ref.watch(toastsProvider);
     final appChrome = IntentRouterHost(
       router: ref.read(appRouterProvider),
@@ -115,16 +113,15 @@ class _ThemedApp extends ConsumerWidget {
               ),
             ),
           ),
-          const NotificationIsland(),
+          const NotificationBanner(),
           SignOutCover(router: ref.read(appRouterProvider)),
         ],
       ),
     );
-    return ListenableBuilder(
-      listenable: reveal,
+    return Consumer(
       child: appChrome,
-      builder: (context, appChrome) {
-        final brightness = reveal.displayedBrightness ?? preference.resolve(MediaQuery.platformBrightnessOf(context));
+      builder: (context, ref, appChrome) {
+        final brightness = ref.watch(themeControllerProvider).resolve(MediaQuery.platformBrightnessOf(context));
         final theme = MeetifyyThemeData.of(brightness);
         return MeetifyyTheme(
           data: theme,

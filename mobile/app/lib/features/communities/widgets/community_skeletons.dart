@@ -18,7 +18,7 @@ class CommunityRowSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Column(
+    return RepaintBoundary(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < count; i++) ...[
@@ -54,7 +54,7 @@ class CommunityRowSkeleton extends StatelessWidget {
           ),
         ],
       ],
-    );
+    ));
   }
 }
 

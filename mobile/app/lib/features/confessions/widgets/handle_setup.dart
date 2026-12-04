@@ -63,7 +63,6 @@ class _HandleSetupState extends ConsumerState<HandleSetup> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final padding = MediaQuery.paddingOf(context);
-    final kbBottom = MediaQuery.viewInsetsOf(context).bottom;
     final state = ref.watch(handleSetupProvider);
     final user = ref.watch(sessionControllerProvider).user;
     final affEmail = ref.watch(
@@ -447,13 +446,9 @@ class _HandleSetupState extends ConsumerState<HandleSetup> {
           ),
 
           // Pinned footer w/ domino mask "Slip in unseen" button.
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              8,
-              20,
-              (kbBottom > 0 ? kbBottom : padding.bottom) + 16,
-            ),
+          KeyboardPadding(
+            base: padding.bottom,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: Pressable(
               onTap: state.canSubmit ? () => unawaited(_submit()) : null,
               enabled: state.canSubmit,

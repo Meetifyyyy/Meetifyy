@@ -37,6 +37,8 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
   late int _tabIndex;
   late final PageController _pageController;
   late bool _exploreWanted;
+  bool _panesMounted = true;
+  bool _checkedDeferredPanes = false;
 
   @override
   void initState() {
@@ -54,6 +56,27 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
         }
       }),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_checkedDeferredPanes) {
+      _checkedDeferredPanes = true;
+      final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      final anim = ModalRoute.of(context)?.animation;
+      if (!reduce &&
+          anim != null &&
+          anim.status == AnimationStatus.forward &&
+          anim.value == 0.0) {
+        _panesMounted = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_panesMounted) {
+            setState(() => _panesMounted = true);
+          }
+        });
+      }
+    }
   }
 
   @override
@@ -298,26 +321,32 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
             ),
           ),
           Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (index) {
-                setState(() {
-                  _tabIndex = index;
-                  if (index == 1) _exploreWanted = true;
-                });
-                if (index == 1) {
-                  unawaited(
-                    ref.read(exploreCommunitiesProvider.notifier).ensureLoaded(),
-                  );
-                }
-              },
-              children: [
-                _YoursCommunitiesPane(bottomClearance: bottomClearance),
-                _exploreWanted
-                    ? _ExploreCommunitiesPane(bottomClearance: bottomClearance)
-                    : const SizedBox.shrink(),
-              ],
-            ),
+            child: _panesMounted
+                ? PageView(
+                    controller: _pageController,
+                    onPageChanged: (index) {
+                      setState(() {
+                        _tabIndex = index;
+                        if (index == 1) _exploreWanted = true;
+                      });
+                      if (index == 1) {
+                        unawaited(
+                          ref
+                              .read(exploreCommunitiesProvider.notifier)
+                              .ensureLoaded(),
+                        );
+                      }
+                    },
+                    children: [
+                      _YoursCommunitiesPane(bottomClearance: bottomClearance),
+                      _exploreWanted
+                          ? _ExploreCommunitiesPane(
+                              bottomClearance: bottomClearance,
+                            )
+                          : const SizedBox.shrink(),
+                    ],
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),

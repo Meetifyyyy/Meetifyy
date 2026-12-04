@@ -65,10 +65,12 @@ class _MentionInputState extends ConsumerState<MentionInput> {
   String? _activeQuery;
   int _triggerIndex = -1;
   Offset? _downPosition;
+  bool _wasEmpty = true;
 
   @override
   void initState() {
     super.initState();
+    _wasEmpty = widget.controller.text.isEmpty;
     widget.controller.addListener(_handleControllerChange);
   }
 
@@ -78,6 +80,7 @@ class _MentionInputState extends ConsumerState<MentionInput> {
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_handleControllerChange);
       widget.controller.addListener(_handleControllerChange);
+      _wasEmpty = widget.controller.text.isEmpty;
     }
   }
 
@@ -90,7 +93,11 @@ class _MentionInputState extends ConsumerState<MentionInput> {
 
   void _handleControllerChange() {
     if (!mounted) return;
-    setState(() {});
+    final isEmpty = widget.controller.text.isEmpty;
+    if (isEmpty != _wasEmpty) {
+      _wasEmpty = isEmpty;
+      setState(() {});
+    }
     _detectMentionQuery();
   }
 

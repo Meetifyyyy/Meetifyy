@@ -23,6 +23,7 @@ import '../../../shared/share/share_sheet.dart';
 import '../../../shared/social/follow_button.dart';
 import '../../../shared/social/user_list_sheet.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
+import '../../../shared/widgets/cover_header_bar.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../auth/auth.dart';
 import '../../messages/messages.dart';
@@ -30,7 +31,6 @@ import '../../posts/posts.dart';
 import '../application/profile_controller.dart';
 import '../sheets/cover_editor_sheet.dart';
 import '../widgets/profile_skeleton.dart';
-import '../../../shared/icons/menu_lines_icon.dart';
 
 /// User profile screen for both `/profile` (tab root) and `/profile/:username`
 /// (`features/profile/pages/ProfilePage.jsx` + `ProfilePage.module.css` +
@@ -256,6 +256,79 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  final GlobalKey _headerKey = GlobalKey();
+
+  /// Null [profile]: still loading. The menu is there already, with what needs
+  /// the profile greyed out.
+  Widget _headerBar({
+    UserProfile? profile,
+    required bool isOwnProfile,
+    double pinAt = 0,
+    double titleSpan = 1,
+    Widget? title,
+  }) {
+    return CoverHeaderBar(
+      key: _headerKey,
+      onBack: _goBack,
+      menuLabel: 'Profile options',
+      menuButtonLabel: 'More options',
+      menuIconSize: 19,
+      scroll: _scrollOffset,
+      pull: _pullController.pullDistance,
+      pinAt: pinAt,
+      titleSpan: titleSpan,
+      title: title,
+      onTitleTap: () => scrollToTop(_scrollController),
+      menuChildren: [
+        PopoverMenuItem(
+          label: 'Settings',
+          icon: MeetifyyIcons.settings,
+          onSelected: () => unawaited(context.openPage<void>(Routes.settings)),
+        ),
+        PopoverMenuItem(
+          label: 'Share profile',
+          icon: MeetifyyIcons.share,
+          enabled: profile != null,
+          onSelected: () => unawaited(showShareProfileSheet(context: context, profile: profile!)),
+        ),
+        PopoverMenuItem(
+          label: 'Saved',
+          icon: MeetifyyIcons.bookmark,
+          onSelected: () => unawaited(context.openPage<void>(Routes.saved)),
+        ),
+        if (!isOwnProfile) ...[
+          const PopoverMenuSeparator(),
+          PopoverMenuItem(
+            label: 'Report',
+            icon: MeetifyyIcons.flag,
+            danger: true,
+            enabled: profile != null,
+            onSelected: () => _openReport(profile!),
+          ),
+          PopoverMenuItem(
+            label: 'Block',
+            icon: MeetifyyIcons.ban,
+            danger: true,
+            enabled: profile != null,
+            onSelected: () => unawaited(
+              _confirmBlock(ref.read(profileControllerProvider(_resolvedUsername()).notifier), profile!),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _underHeader(Widget body, {required bool isOwnProfile}) => ColoredBox(
+        color: context.colors.bgMain,
+        child: Stack(
+          children: [
+            Positioned.fill(child: body),
+            Positioned(top: 0, left: 0, right: 0, child: _headerBar(isOwnProfile: isOwnProfile)),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(sessionControllerProvider.select((s) => s.user));
@@ -272,10 +345,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             targetUsername.toLowerCase() == authUser.username.toLowerCase());
 
     if (targetUsername.isEmpty) {
-      return ColoredBox(
-        color: colors.bgMain,
-        child: ProfilePageSkeleton(seedUser: authUser),
-      );
+      return _underHeader(ProfilePageSkeleton(seedUser: authUser), isOwnProfile: true);
     }
 
     final state = ref.watch(profileControllerProvider(targetUsername));
@@ -284,21 +354,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     // Show skeleton on cold load (using signed-in user's real identity for own).
     if (fetchedProfile == null && state.loadingProfile) {
-      return ColoredBox(
-        color: colors.bgMain,
-        child: ProfilePageSkeleton(seedUser: isOwnUrl ? authUser : null),
-      );
+      return _underHeader(ProfilePageSkeleton(seedUser: isOwnUrl ? authUser : null), isOwnProfile: isOwnUrl);
     }
 
     // Offline with no cached profile.
     if (fetchedProfile == null && !online) {
-      return ColoredBox(
-        color: colors.bgMain,
-        child: const Center(
+      return _underHeader(
+        const Center(
           child: OfflineState(
             message: 'This profile will load when you are back online.',
           ),
         ),
+        isOwnProfile: isOwnUrl,
       );
     }
 
@@ -306,14 +373,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     // is not "this user does not exist": say it failed and offer Try Again.
     // The website shows "not found" for both.
     if (!state.notFound && fetchedProfile == null && state.error != null) {
-      return ColoredBox(
-        color: colors.bgMain,
-        child: Center(
+      return _underHeader(
+        Center(
           child: ErrorState(
             message: "We couldn't load this profile.",
             onRetry: () => unawaited(notifier.refresh()),
           ),
         ),
+        isOwnProfile: isOwnUrl,
       );
     }
 
@@ -1093,90 +1160,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               ),
 
-              // ── Header Controls & Handover Title (sits directly over the single cover) ──
+              // ── Back, the title the folded cover shows, and the menu ──
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
-                height: headerHeight,
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([
-                    _scrollOffset,
-                    _pullController.pullDistance,
-                  ]),
-                  builder: (context, _) {
-                    final scroll = math.max(0.0, _scrollOffset.value);
-                    final pull = _pullController.pullDistance.value
-                        .clamp(0.0, PullMetrics.maxPull);
-                    final titleOpacity = ((scroll - boxPinAt) /
-                            math.max(1.0, avatarOverlap + 16))
-                        .clamp(0.0, 1.0);
-                    final isPinned = scroll >= boxPinAt - 1.0;
-
-                    return Transform.translate(
-                      offset: Offset(0, -pull),
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: topInset,
-                          left: 12 + viewPadding.left,
-                          right: 12 + viewPadding.right,
-                        ),
-                        child: Row(
-                          children: [
-                            MeetifyyTheme(
-                              data: MeetifyyTheme.of(context),
-                              child: Pressable(
-                                onTap: _goBack,
-                                semanticLabel: 'Go back',
-                                child: const GlassSurface(
-                                  shape: GlassShape.circle,
-                                  tone: GlassTone.translucent,
-                                  child: SizedBox(
-                                    width: 36,
-                                    height: 36,
-                                    child: Center(
-                                      child: MeetifyyIcon(
-                                        MeetifyyIcons.chevronLeft,
-                                        size: 20,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: GestureDetector(
-                                behavior: isPinned
-                                    ? HitTestBehavior.opaque
-                                    : HitTestBehavior.translucent,
-                                onTap: isPinned
-                                    ? () {
-                                        if (_scrollController.hasClients) {
-                                          unawaited(
-                                            _scrollController.animateTo(
-                                              0,
-                                              duration: const Duration(
-                                                milliseconds: 300,
-                                              ),
-                                              curve: Curves.easeOutCubic,
-                                            ),
-                                          );
-                                        }
-                                      }
-                                    : null,
-                                child: IgnorePointer(
-                                  ignoring: !isPinned,
-                                  child: Opacity(
-                                    key: const ValueKey('profile-header-title'),
-                                    opacity: titleOpacity,
-                                    child: Transform.translate(
-                                      offset: Offset(0, (1 - titleOpacity) * 6),
-                                      // The pinned bar's title is capped at
-                                      // 1.5x, as Android caps app-bar titles:
-                                      // the bar's height is fixed, and the
-                                      // full name is on the page (D-099).
-                                      child: MediaQuery.withClampedTextScaling(
+                child: _headerBar(
+                  profile: effectiveProfile,
+                  isOwnProfile: isOwnProfile,
+                  pinAt: boxPinAt,
+                  titleSpan: math.max(1.0, avatarOverlap + 16),
+                  // The pinned bar's title is capped at 1.5x, as Android caps
+                  // app-bar titles: the bar's height is fixed, and the full
+                  // name is on the page (D-099).
+                  title: MediaQuery.withClampedTextScaling(
                                         maxScaleFactor: 1.5,
                                         child: Column(
                                         mainAxisAlignment:
@@ -1211,85 +1208,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                           ),
                                         ],
                                       )),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            PopoverMenuAnchor(
-                              semanticLabel: 'Profile options',
-                              menuChildren: [
-                                PopoverMenuItem(
-                                  label: 'Settings',
-                                  icon: MeetifyyIcons.settings,
-                                  onSelected: () => unawaited(
-                                    context.openPage<void>(Routes.settings),
-                                  ),
-                                ),
-                                PopoverMenuItem(
-                                  label: 'Share profile',
-                                  icon: MeetifyyIcons.share,
-                                  onSelected: () => unawaited(
-                                    showShareProfileSheet(
-                                      context: context,
-                                      profile: effectiveProfile,
-                                    ),
-                                  ),
-                                ),
-                                PopoverMenuItem(
-                                  label: 'Saved',
-                                  icon: MeetifyyIcons.bookmark,
-                                  onSelected: () => unawaited(
-                                    context.openPage<void>(Routes.saved),
-                                  ),
-                                ),
-                                if (!isOwnProfile) ...[
-                                  const PopoverMenuSeparator(),
-                                  PopoverMenuItem(
-                                    label: 'Report',
-                                    icon: MeetifyyIcons.flag,
-                                    danger: true,
-                                    onSelected: () =>
-                                        _openReport(effectiveProfile),
-                                  ),
-                                  PopoverMenuItem(
-                                    label: 'Block',
-                                    icon: MeetifyyIcons.ban,
-                                    danger: true,
-                                    onSelected: () => unawaited(
-                                      _confirmBlock(notifier, effectiveProfile),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                              builder: (context, menu) => MeetifyyTheme(
-                                data: MeetifyyTheme.of(context),
-                                child: Pressable(
-                                  onTap: menu.toggle,
-                                  semanticLabel: 'More options',
-                                  child: const GlassSurface(
-                                    shape: GlassShape.circle,
-                                    tone: GlassTone.translucent,
-                                    child: SizedBox(
-                                      width: 36,
-                                      height: 36,
-                                      child: Center(
-                                        child: MeetifyyIcon(
-                                          menuLinesIcon,
-                                          size: 19,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
                 ),
               ),
             ],

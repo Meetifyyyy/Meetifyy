@@ -101,9 +101,8 @@ class BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final media = MediaQuery.of(context);
-    final compact = media.size.width <= 480;
-    final inset = media.padding.bottom;
+    final compact = MediaQuery.sizeOf(context).width <= 480;
+    final inset = MediaQuery.paddingOf(context).bottom;
     final horizontal = compact ? Space.x1 : Space.x2;
     return Container(
       height: heightFor(inset),
@@ -238,20 +237,26 @@ class _NavItem extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            AnimatedDefaultTextStyle(
+            // Faded over, not animated: every weight in between is its own
+            // version of the font, laid out again on each frame.
+            AnimatedSwitcher(
+              // The tab being left goes grey at once, as its icon does.
               duration: active ? const Duration(milliseconds: 220) : Duration.zero,
-              curve: Curves.easeOut,
-              style: MeetifyyFonts.interStyle(
-                size: 11,
-                weight: active ? FontWeight.w700 : FontWeight.w500,
-                height: 1.1,
-                color: active ? colors.primaryInk : colors.textMuted,
-              ),
+              reverseDuration: active ? Duration.zero : const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
               child: Text(
                 tab.label,
+                key: ValueKey(active),
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 textScaler: TextScaler.noScaling,
+                style: MeetifyyFonts.interStyle(
+                  size: 11,
+                  weight: active ? FontWeight.w700 : FontWeight.w500,
+                  height: 1.1,
+                  color: active ? colors.primaryInk : colors.textMuted,
+                ),
               ),
             ),
           ],

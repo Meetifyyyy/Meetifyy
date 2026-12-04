@@ -190,14 +190,14 @@ class CampusRowSkeletonList extends StatelessWidget {
   static const _widths = <double>[130, 96, 150, 112, 140, 104];
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => RepaintBoundary(child: Column(
         children: [
           for (var i = 0; i < count; i++) ...[
             if (i > 0) const SizedBox(height: 10),
             CampusRowSkeleton(nameWidth: _widths[i % _widths.length]),
           ],
         ],
-      );
+      ));
 }
 
 /// A Student Directory card: avatar, name, course line, year chip.

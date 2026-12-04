@@ -576,6 +576,13 @@ Future<
   );
 }
 
+/// Plays [ms] as a phone does, a frame at a time: one long pump is a stall.
+Future<void> _frames(WidgetTester tester, int ms) async {
+  for (var t = 0; t < ms; t += 16) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
 void main() {
   testWidgets('Home feed renders composer, sorted communities strip, rep badge, and posts; unverified sees VerificationBanner', (tester) async {
     final env = await _pumpApp(tester);
@@ -1101,7 +1108,7 @@ void main() {
     expect(tester.getSize(find.byType(PostComposer)).height, closeTo(collapsedHeight, 1.0));
 
     // Mid-open frame: smoothly grown between collapsed and full
-    await tester.pump(const Duration(milliseconds: 90));
+    await _frames(tester, 90);
     final midOpenHeight = tester.getSize(find.byType(PostComposer)).height;
     final midCommunitiesTop = tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy;
     expect(midOpenHeight, greaterThan(collapsedHeight + 10));
@@ -1117,13 +1124,58 @@ void main() {
     await tester.pump();
     expect(tester.getSize(find.byType(PostComposer)).height, closeTo(expandedHeight, 1.0));
 
-    await tester.pump(const Duration(milliseconds: 90));
+    await _frames(tester, 90);
     final midCloseHeight = tester.getSize(find.byType(PostComposer)).height;
     expect(midCloseHeight, inExclusiveRange(collapsedHeight, expandedHeight));
 
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(PostComposer)).height, closeTo(collapsedHeight, 0.5));
     expect(tester.getTopLeft(find.byType(HomeCommunitiesStrip)).dy, closeTo(communitiesStartTop, 0.5));
+  });
+
+  testWidgets('PostComposer mid-open reversal and poll toggle stay smooth and overflow-free', (tester) async {
+    final env = await _pumpApp(tester);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    final collapsedHeight = tester.getSize(find.byType(PostComposer)).height;
+
+    // Open and interrupt mid-flight: must reverse cleanly without snapping up.
+    await tester.tap(find.byType(PostComposer));
+    await tester.pump();
+    await _frames(tester, 80);
+    final midOpenHeight = tester.getSize(find.byType(PostComposer)).height;
+    expect(midOpenHeight, greaterThan(collapsedHeight + 8));
+
+    await tester.tap(find.text('Your communities'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    final reversingHeight = tester.getSize(find.byType(PostComposer)).height;
+    expect(reversingHeight, lessThanOrEqualTo(midOpenHeight + 4.0));
+
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(PostComposer)).height, closeTo(collapsedHeight, 0.5));
+
+    // Re-open, toggle poll on and off, and verify clean text entry.
+    await tester.tap(find.byType(PostComposer));
+    await tester.pumpAndSettle();
+    final expandedNoPoll = tester.getSize(find.byType(PostComposer)).height;
+    await tester.tap(find.bySemanticsLabel('Toggle poll'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(PostComposer)).height, greaterThan(expandedNoPoll + 40));
+    await tester.tap(find.bySemanticsLabel('Toggle poll'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(PostComposer)).height, closeTo(expandedNoPoll, 1.0));
+
+    // Verify 1.3x and 2.0x text scaling with expanded composer has no overflow.
+    for (final scale in [1.3, 2.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'no overflow at text scale $scale');
+    }
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
 
   testWidgets('HomeScreen keeps an 8 px vertical gap between HomeHeader buttons and PostComposer', (tester) async {
@@ -1435,5 +1487,45 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(BottomNav), matching: find.bySemanticsLabel('Home')));
     await tester.pumpAndSettle();
     expect(env.container.read(feedTopProvider), beforeTick + 1);
+  });
+
+  testWidgets('PostComposer action buttons stagger in smoothly instead of appearing instantly', (tester) async {
+    final env = await _pumpApp(tester);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    env.router.go('/home');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PostComposer));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    final image = find.bySemanticsLabel('Attach image', skipOffstage: false);
+    double shown() => tester.widget<FadeTransition>(find.ancestor(of: find.text('Post'), matching: find.byType(FadeTransition)).first).opacity.value;
+    expect(shown(), 0, reason: 'not there at once');
+    var last = 0.0;
+    var between = 0;
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(shown(), greaterThanOrEqualTo(last));
+      last = shown();
+      if (last > 0.05 && last < 0.95) between++;
+    }
+    expect(last, 1);
+    expect(between, greaterThan(4), reason: 'they come in over several frames');
+    expect(image, findsOneWidget);
+
+    // Closing is opening played backwards.
+    await tester.tap(find.text('Your communities'));
+    await tester.pump();
+    between = 0;
+    for (var i = 0; i < 40 && find.text('Post').evaluate().isNotEmpty; i++) {
+      if (shown() > 0.05 && shown() < 0.95) between++;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(between, greaterThan(3));
+    expect(find.text('Post'), findsNothing);
   });
 }

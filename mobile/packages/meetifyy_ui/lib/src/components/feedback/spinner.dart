@@ -74,16 +74,19 @@ class _MeetifyySpinnerState extends State<MeetifyySpinner> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final size = widget.size ?? MeetifyySpinner.sizeFor(MediaQuery.sizeOf(context).width);
-    final ring = SizedBox.square(
-      dimension: size,
-      child: RotationTransition(
-        turns: _turn,
-        // The ring is drawn once; each frame only turns it.
-        child: RepaintBoundary(
-          child: CustomPaint(
-            painter: SpinnerRingPainter(
-              color: widget.color ?? context.colors.primaryInk,
-              track: widget.trackColor ?? MeetifyySpinner._track,
+    // A layer of its own, or each turn paints the page around it again.
+    final ring = RepaintBoundary(
+      child: SizedBox.square(
+        dimension: size,
+        child: RotationTransition(
+          turns: _turn,
+          // The ring is drawn once; each frame only turns it.
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: SpinnerRingPainter(
+                color: widget.color ?? context.colors.primaryInk,
+                track: widget.trackColor ?? MeetifyySpinner._track,
+              ),
             ),
           ),
         ),

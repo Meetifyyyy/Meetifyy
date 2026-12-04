@@ -65,6 +65,7 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
   VoidCallback? _unregisterVideo;
   ScrollPosition? _scrollPosition;
   Timer? _visibilityDebounce;
+  bool _visibilityRecheck = false;
 
   bool _initializing = false;
   bool _initialized = false;
@@ -297,17 +298,23 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
         _failed = true;
         _initialized = false;
       });
-      return;
     }
-    _safeSetState(() {});
   }
 
   void _scheduleVisibilityCheck() {
     if (widget.previewOnly) return;
-    _visibilityDebounce?.cancel();
-    _visibilityDebounce = Timer(const Duration(milliseconds: 45), () {
+    if (_visibilityDebounce?.isActive ?? false) {
+      _visibilityRecheck = true;
+      return;
+    }
+    _visibilityRecheck = false;
+    _visibilityDebounce = Timer(const Duration(milliseconds: 60), () {
       if (!mounted) return;
       _checkVisibility();
+      if (_visibilityRecheck) {
+        _visibilityRecheck = false;
+        _scheduleVisibilityCheck();
+      }
     });
   }
 
@@ -522,12 +529,6 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
       );
     }
 
-    final duration = isReady ? value.duration : Duration.zero;
-    final position = isReady ? value.position : Duration.zero;
-    final progress = duration.inMilliseconds > 0
-        ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
-        : 0.0;
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _openFullscreen,
@@ -594,69 +595,111 @@ class _FeedVideoPlayerState extends ConsumerState<FeedVideoPlayer>
                 ),
               ),
             ),
-            // Clean bottom-left timer pill + bottom-right mute/unmute icon
-            // (matches Capacitor MediaGrid.jsx inlineBottomBadges; tapping
-            // anywhere else on the video opens fullscreen MediaViewer).
-            Positioned(
-              left: 10,
-              right: 10,
-              bottom: 10,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (duration.inMilliseconds > 0)
-                    IgnorePointer(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color.fromRGBO(15, 23, 42, 0.66),
-                          borderRadius: BorderRadius.circular(Radii.full),
-                        ),
-                        child: Text(
-                          formatVideoDuration(position),
-                          style: MeetifyyFonts.interStyle(
-                            size: 11.5,
-                            weight: FontWeight.w600,
-                            height: 1.0,
-                            color: const Color(0xFFFFFFFF),
-                          ).copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
-                  _InlineMuteBadge(
-                    muted: _muted,
-                    onTap: _toggleMute,
-                  ),
-                ],
-              ),
-            ),
-            // Slim bottom playback progress hairline
+            // Isolated RepaintBoundary HUD driven directly by `ctrl` so
+            // playback position ticks never rebuild FeedVideoPlayer or its poster.
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              height: 2.5,
-              child: IgnorePointer(
-                child: ColoredBox(
-                  color: const Color.fromRGBO(255, 255, 255, 0.22),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: progress,
-                      child: const ColoredBox(color: Color(0xFFFFFFFF)),
-                    ),
-                  ),
-                ),
+              height: 52,
+              child: _FeedVideoPlaybackHud(
+                controller: ctrl,
+                muted: _muted,
+                onToggleMute: _toggleMute,
               ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _FeedVideoPlaybackHud extends StatelessWidget {
+  const _FeedVideoPlaybackHud({
+    required this.controller,
+    required this.muted,
+    required this.onToggleMute,
+  });
+
+  final VideoPlayerController controller;
+  final bool muted;
+  final VoidCallback onToggleMute;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          final duration = value.duration;
+          final position = value.position;
+          final progress = duration.inMilliseconds > 0
+              ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+              : 0.0;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 10,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (duration.inMilliseconds > 0)
+                      IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color.fromRGBO(15, 23, 42, 0.66),
+                            borderRadius: BorderRadius.circular(Radii.full),
+                          ),
+                          child: Text(
+                            formatVideoDuration(position),
+                            style: MeetifyyFonts.interStyle(
+                              size: 11.5,
+                              weight: FontWeight.w600,
+                              height: 1.0,
+                              color: const Color(0xFFFFFFFF),
+                            ).copyWith(
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    _InlineMuteBadge(
+                      muted: muted,
+                      onTap: onToggleMute,
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 2.5,
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: const Color.fromRGBO(255, 255, 255, 0.22),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: progress,
+                        child: const ColoredBox(color: Color(0xFFFFFFFF)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

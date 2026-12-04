@@ -56,11 +56,6 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_onFocus);
-    _chrome.addListener(_onChromeChanged);
-  }
-
-  void _onChromeChanged() {
-    if (mounted) setState(() {});
   }
 
   @override
@@ -102,10 +97,11 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
   bool _onScroll(ScrollNotification n) {
     final acceptDepth = n.depth == 0 || (n.depth == 1 && _path == Routes.communities);
     if (acceptDepth && n.metrics.axis == Axis.vertical && n is ScrollUpdateNotification) {
+      final viewInsetBottom = View.maybeOf(context)?.viewInsets.bottom ?? 0.0;
       _chrome.onScroll(
         y: n.metrics.pixels,
         scrollable: n.metrics.maxScrollExtent,
-        keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0 || _textFieldFocused,
+        keyboardOpen: viewInsetBottom > 0 || _textFieldFocused,
       );
     }
     return false;
@@ -113,7 +109,6 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
 
   @override
   void dispose() {
-    _chrome.removeListener(_onChromeChanged);
     FocusManager.instance.removeListener(_onFocus);
     _router?.routerDelegate.removeListener(_onRoute);
     _chrome.dispose();
@@ -135,7 +130,6 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
     final launcher = widget.launcher;
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final unreadMessages = ref.watch(unreadMessagesCountProvider);
-    final navVisible = !_chrome.hidden || _chrome.progress.value < 0.5;
 
     final bodyWithClearance = MediaQuery.removePadding(
       context: context,
@@ -156,7 +150,8 @@ class _NavChromeState extends ConsumerState<NavChrome> with SingleTickerProvider
     // and dim with Home's feed). Only BottomNav stays outside CentreContent so
     // two aligned BottomNavs cross-fade in place when both routes show one.
     final page = CentreContent(
-      navVisible: navVisible,
+      navVisibleListenable: _chrome,
+      isNavVisible: () => !_chrome.hidden || _chrome.progress.value < 0.5,
       bottomClearance: navHeight,
       child: launcher == null
           ? bodyWithClearance
@@ -227,17 +222,20 @@ class PageChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final router = GoRouter.of(context);
+    final hidesNav = Routes.hidesBottomNav(location);
     return PopScope(
       canPop: router.canPop(),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) router.go(Routes.backFallbackFor(location));
       },
-      child: NavChrome(
-        activeIndex: Routes.tabIndexFor(location),
-        showNav: !Routes.hidesBottomNav(location),
-        onTab: (index) => context.go(Routes.tabRoots[index]),
-        child: child,
-      ),
+      child: hidesNav
+          ? child
+          : NavChrome(
+              activeIndex: Routes.tabIndexFor(location),
+              showNav: true,
+              onTab: (index) => context.go(Routes.tabRoots[index]),
+              child: child,
+            ),
     );
   }
 }

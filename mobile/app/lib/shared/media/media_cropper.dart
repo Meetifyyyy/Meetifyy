@@ -34,7 +34,7 @@ Future<PickedImage?> showMediaCropper({
   );
 }
 
-class _MediaCropperRoute extends PopupRoute<PickedImage?> {
+class _MediaCropperRoute extends PopupRoute<PickedImage?> with SteadyRoute<PickedImage?> {
   _MediaCropperRoute({
     required this.imageBytes,
     required this.aspect,

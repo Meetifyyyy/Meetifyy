@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +19,8 @@ import '../../shared/widgets/user_avatar.dart';
 class AppDrawerController extends ChangeNotifier {
   bool _open = false;
   bool _instant = false;
+  bool _warmRequested = false;
+  bool _quickClose = false;
 
   bool get isOpen => _open;
 
@@ -27,14 +31,50 @@ class AppDrawerController extends ChangeNotifier {
     return value;
   }
 
+  /// True once after [warmUp] asks the drawer to pre-inflate offstage on
+  /// pointer-down before [open] fires on tap-up.
+  bool get takeWarmUp {
+    final value = _warmRequested;
+    _warmRequested = false;
+    return value;
+  }
+
+  /// True once after [closeForNavigation] requests a brisk 200 ms ease-out
+  /// close timed for handing off to an incoming route.
+  bool get takeQuickClose {
+    final value = _quickClose;
+    _quickClose = false;
+    return value;
+  }
+
+  /// Pre-inflates the drawer subtree offstage (invisible) on pointer-down so
+  /// Frame 0 of the very first [open] has zero widget-inflation hitch.
+  void warmUp() {
+    if (_open || _warmRequested) return;
+    _warmRequested = true;
+    notifyListeners();
+  }
+
   void open() => _set(true);
 
   void close() => _set(false);
+
+  /// Closes briskly (200 ms on the same ease-out curve) when handing off to a
+  /// destination route like Communities.
+  void closeForNavigation() {
+    if (!_open && !_warmRequested) return;
+    _open = false;
+    _warmRequested = false;
+    _instant = false;
+    _quickClose = true;
+    notifyListeners();
+  }
 
   /// Closes with no motion: the drawer was already hidden under a new page.
   void closeInstantly() {
     if (!_open) return;
     _instant = true;
+    _quickClose = false;
     _set(false);
   }
 
@@ -78,8 +118,8 @@ class AppDrawerActions {
 
 /// The phone navigation drawer (Header.jsx `mobileDrawer`, measured in the
 /// shipped app): a `min(300, 84 %)` panel from the left with a 22 px rounded
-/// edge over a scrim, opening in 0.34 s (`cubic(0.2, 0, 0, 1)`), closing in
-/// 0.25 s (`cubic(0.4, 0, 1, 1)`, the scrim linear). It sits above the bottom
+/// edge over a scrim, sliding in and out
+/// on one soft curve, the scrim with it. It sits above the bottom
 /// nav inside the shell's own page, so a page opened from it slides over the
 /// screen with the drawer still on it, as the Capacitor app's window snapshot
 /// does.
@@ -88,39 +128,47 @@ class AppDrawer extends StatefulWidget {
     super.key,
     required this.controller,
     required this.actions,
-    this.onVisibilityChanged,
   });
 
   final AppDrawerController controller;
   final AppDrawerActions actions;
-
-  /// Fired when the drawer enters or completely leaves the screen (including
-  /// its slide animation) so the shell can freeze the static background tab.
-  final ValueChanged<bool>? onVisibilityChanged;
 
   @override
   State<AppDrawer> createState() => _AppDrawerState();
 }
 
 class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMixin {
-  static const _openCurve = Cubic(0.2, 0, 0, 1);
-  static const _closeCurve = Cubic(0.4, 0, 1, 1);
+  // Slower and softer (owner, 2026-12-03). The old curves covered three
+  // quarters of the way in the first four frames, which reads as a jump however
+  // steady the frames are; this one gathers speed, glides and settles.
+  static const _curve = Cubic(0.32, 0.72, 0.0, 1.0);
+  static const _openTime = Duration(milliseconds: 460);
+  static const _closeTime = Duration(milliseconds: 380);
+
+  /// Closing on the way to another page, which waits for it.
+  static const _quickCurve = Cubic(0.22, 0.86, 0.26, 1.0);
+  static const _quickTime = Duration(milliseconds: 200);
+  static const _dragSpringTolerance = Tolerance(distance: 0.001, velocity: 0.005);
 
   late final AnimationController _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
-    reverseDuration: const Duration(milliseconds: 250),
+    duration: _openTime,
+    reverseDuration: _closeTime,
   );
-  late final Animation<double> _panel =
-      CurvedAnimation(parent: _motion, curve: _openCurve, reverseCurve: _closeCurve.flipped);
-  late final Animation<Offset> _slide = Tween<Offset>(
-    begin: const Offset(-1, 0),
-    end: Offset.zero,
-  ).animate(_panel);
-  late final Animation<double> _scrim = CurvedAnimation(parent: _motion, curve: _openCurve);
+  late final CurvedAnimation _panelCurve = CurvedAnimation(
+    parent: _motion,
+    curve: _curve,
+    reverseCurve: _curve.flipped,
+  );
+  late final _DrawerProgressAnimation _progress = _DrawerProgressAnimation(
+    raw: _motion,
+    curved: _panelCurve,
+    useRaw: () => _dragging || _springDriven,
+  );
 
   final SnapshotController _panelSnapshot = SnapshotController();
   PerformanceModeRequestHandle? _perfHandle;
+  bool? _lastDark;
   bool _visible = false;
   bool _everOpened = false;
 
@@ -129,11 +177,16 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
 
   /// A finger is sliding the open panel (owner, 2026-11-25: slide to close).
   bool _dragging = false;
+  bool _springDriven = false;
+  double? _springTarget;
+  double? _pendingDragVelocity;
   double _panelWidth = 300;
 
   void _onSlideStart(DragStartDetails _) {
     if (!widget.controller.isOpen) return;
     _dragging = true;
+    _springDriven = false;
+    _springTarget = null;
     _motion.stop();
     if (_settledOpenOnce && !_panelSnapshot.allowSnapshotting) _panelSnapshot.allowSnapshotting = true;
     _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
@@ -149,11 +202,25 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
     if (!_dragging) return;
     _dragging = false;
     final v = d.velocity.pixelsPerSecond.dx;
+    final normalizedV = (v / math.max(1.0, _panelWidth)).clamp(-8.0, 8.0);
     if (v < -350 || (_motion.value < 0.65 && v <= 350)) {
+      _pendingDragVelocity = math.min(0.0, normalizedV);
       widget.controller.close();
     } else {
-      unawaited(_motion.forward());
+      _runDragSpring(target: 1.0, velocity: math.max(0.0, normalizedV));
     }
+  }
+
+  void _runDragSpring({required double target, required double velocity}) {
+    _springDriven = true;
+    _springTarget = target;
+    final spring = SpringDescription.withDampingRatio(mass: 1.0, stiffness: 260.0, ratio: 1.0);
+    unawaited(
+      _motion.animateWith(
+        SpringSimulation(spring, _motion.value, target, velocity, tolerance: _dragSpringTolerance),
+      ),
+    );
+    _syncPerfAndSnapshot(target == 0.0 ? AnimationStatus.reverse : AnimationStatus.forward);
   }
 
   @override
@@ -165,33 +232,69 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
     widget.controller.addListener(_sync);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isDark = context.colors.isDark;
+    if (_lastDark != null && _lastDark != isDark) {
+      // Theme flipped: discard any warm offstage panel texture so the next
+      // open/close never paints the previous theme.
+      _panelSnapshot.clear();
+    }
+    _lastDark = isDark;
+  }
+
   void _syncPerfAndSnapshot(AnimationStatus status) {
-    final sliding = status == AnimationStatus.forward || status == AnimationStatus.reverse;
+    final bool closing;
+    final bool opening;
+    if (_springDriven) {
+      closing = _springTarget == 0.0;
+      opening = _springTarget == 1.0;
+    } else {
+      closing = status == AnimationStatus.reverse;
+      opening = status == AnimationStatus.forward;
+    }
+    final sliding = opening || closing || _dragging;
+    final closedWarm = status == AnimationStatus.dismissed && _settledOpenOnce;
     // Slide the panel as one texture (no re-rasterising its shadow, glass
     // card and lists every frame; Impeller has no raster cache). Always on the
-    // way out; on the way in once it has been fully open before (it is kept
-    // built offstage after that), so only the very first open stays live for
-    // the avatars and communities filling in.
-    final shouldSnap = status == AnimationStatus.reverse ||
-        (status == AnimationStatus.forward && _settledOpenOnce);
+    // way out; kept warm while closed offstage so subsequent opens reuse the
+    // exact same GPU texture without a re-capture spike; live while open at
+    // rest and during the very first open while content fills in.
+    final shouldSnap = closing || closedWarm || (opening && _settledOpenOnce) || (_dragging && _settledOpenOnce);
     if (_panelSnapshot.allowSnapshotting != shouldSnap) {
       _panelSnapshot.allowSnapshotting = shouldSnap;
     }
     if (sliding) {
       _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
     } else {
-      _perfHandle?.dispose();
+      final handle = _perfHandle;
       _perfHandle = null;
+      if (handle != null) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => handle.dispose());
+      }
     }
   }
 
   void _onMotionStatus(AnimationStatus status) {
+    if (_springDriven && !_motion.isAnimating) {
+      final target = _springTarget;
+      _springDriven = false;
+      _springTarget = null;
+      if (target == 0.0) {
+        _motion.value = 0.0;
+        return;
+      }
+      if (target == 1.0) {
+        _motion.value = 1.0;
+        return;
+      }
+    }
     if (status == AnimationStatus.completed) _settledOpenOnce = true;
     _syncPerfAndSnapshot(status);
     final nextVisible = status != AnimationStatus.dismissed;
     if (nextVisible != _visible && mounted) {
       setState(() => _visible = nextVisible);
-      widget.onVisibilityChanged?.call(nextVisible);
     }
   }
 
@@ -205,30 +308,49 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
   }
 
   void _sync() {
+    if (widget.controller.takeWarmUp && !widget.controller.isOpen) {
+      if (!_everOpened && mounted) {
+        setState(() => _everOpened = true);
+      }
+      return;
+    }
     final instant = widget.controller.takeInstant || MediaQuery.disableAnimationsOf(context);
+    final quickClose = widget.controller.takeQuickClose;
+    final dragVelocity = _pendingDragVelocity;
+    _pendingDragVelocity = null;
     if (widget.controller.isOpen) {
+      _springDriven = false;
+      _springTarget = null;
       _everOpened = true;
       if (!_visible) {
         _visible = true;
-        widget.onVisibilityChanged?.call(true);
       }
       if (instant) {
         _motion.value = 1;
       } else {
         unawaited(_motion.forward());
       }
+      _syncPerfAndSnapshot(_motion.status);
     } else {
       if (instant) {
+        _springDriven = false;
+        _springTarget = null;
         _motion.value = 0;
         if (_visible) {
           _visible = false;
-          widget.onVisibilityChanged?.call(false);
         }
+        _syncPerfAndSnapshot(_motion.status);
+      } else if (dragVelocity != null) {
+        _runDragSpring(target: 0.0, velocity: dragVelocity);
       } else {
+        _springDriven = false;
+        _springTarget = null;
+        _motion.reverseDuration = quickClose ? _quickTime : _closeTime;
+        _panelCurve.reverseCurve = (quickClose ? _quickCurve : _curve).flipped;
         unawaited(_motion.reverse());
+        _syncPerfAndSnapshot(_motion.status);
       }
     }
-    _syncPerfAndSnapshot(_motion.status);
     setState(() {});
   }
 
@@ -238,6 +360,8 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
     _perfHandle?.dispose();
     _perfHandle = null;
     _panelSnapshot.dispose();
+    _progress.dispose();
+    _panelCurve.dispose();
     _motion
       ..removeStatusListener(_onMotionStatus)
       ..dispose();
@@ -246,10 +370,11 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    // Never inflate the drawer at app launch before the user opens it once.
+    // Never inflate the drawer at app launch before pointer-down warm-up or open.
     if (!_everOpened) return const SizedBox.shrink();
     final colors = context.colors;
     final width = math.min(300.0, MediaQuery.sizeOf(context).width * 0.84);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     _panelWidth = width;
     final open = widget.controller.isOpen;
 
@@ -259,46 +384,221 @@ class _AppDrawerState extends State<AppDrawer> with SingleTickerProviderStateMix
       offstage: !_visible,
       child: TickerMode(
         enabled: _visible,
-        child: GestureDetector(
-          // Slide the panel (or the dim) left to close it.
-          onHorizontalDragStart: open ? _onSlideStart : null,
-          onHorizontalDragUpdate: open ? _onSlideUpdate : null,
-          onHorizontalDragEnd: open ? _onSlideEnd : null,
-          onHorizontalDragCancel: open ? () => _onSlideEnd(DragEndDetails()) : null,
-          child: Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: open ? widget.controller.close : null,
-                child: CustomPaint(
-                  painter: _DrawerScrimPainter(progress: _scrim, isDark: colors.isDark),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: width,
-              child: SlideTransition(
-                position: _slide,
-                child: RepaintBoundary(
-                  child: SnapshotWidget(
-                    controller: _panelSnapshot,
-                    mode: SnapshotMode.permissive,
-                    child: IgnorePointer(
-                      ignoring: !open,
-                      child: _Panel(controller: widget.controller, actions: widget.actions),
+        child: RepaintBoundary(
+          child: GestureDetector(
+            // Slide the panel (or the dim) left to close it.
+            onHorizontalDragStart: open ? _onSlideStart : null,
+            onHorizontalDragUpdate: open ? _onSlideUpdate : null,
+            onHorizontalDragEnd: open ? _onSlideEnd : null,
+            onHorizontalDragCancel: open ? () => _onSlideEnd(DragEndDetails()) : null,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: open ? widget.controller.close : null,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _DrawerScrimPainter(progress: _progress, isDark: colors.isDark),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: 0,
+                  width: width,
+                  child: _DrawerSlideTransform(
+                    progress: _progress,
+                    devicePixelRatio: dpr,
+                    child: RepaintBoundary(
+                      child: SnapshotWidget(
+                        controller: _panelSnapshot,
+                        mode: SnapshotMode.permissive,
+                        child: IgnorePointer(
+                          ignoring: !open,
+                          child: _Panel(controller: widget.controller, actions: widget.actions),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Exposes the drawer's exact spatial progress (`0..1`), using raw [_raw] while
+/// dragging or settling on a velocity-preserving drag spring and [_curved] on
+/// tap open/close so scrim and panel stay 1:1 locked.
+class _DrawerProgressAnimation extends Animation<double>
+    with AnimationEagerListenerMixin, AnimationLocalListenersMixin, AnimationLocalStatusListenersMixin {
+  _DrawerProgressAnimation({
+    required this.raw,
+    required this.curved,
+    required this.useRaw,
+  }) {
+    raw.addListener(notifyListeners);
+  }
+
+  final Animation<double> raw;
+  final Animation<double> curved;
+  final bool Function() useRaw;
+
+  @override
+  double get value => (useRaw() ? raw.value : curved.value).clamp(0.0, 1.0);
+
+  @override
+  AnimationStatus get status => raw.status;
+
+  @override
+  void dispose() {
+    raw.removeListener(notifyListeners);
+    clearListeners();
+    clearStatusListeners();
+    super.dispose();
+  }
+}
+
+/// Hardware-composited drawer slide (`TransformLayer` snapped to device pixels)
+/// replacing non-composited `SlideTransition` (`RenderFractionalTranslation`).
+class _DrawerSlideTransform extends SingleChildRenderObjectWidget {
+  const _DrawerSlideTransform({
+    required this.progress,
+    required this.devicePixelRatio,
+    required super.child,
+  });
+
+  final Animation<double> progress;
+  final double devicePixelRatio;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderDrawerSlideTransform(
+        progress: progress,
+        devicePixelRatio: devicePixelRatio,
+      );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDrawerSlideTransform renderObject) => renderObject
+    ..progress = progress
+    ..devicePixelRatio = devicePixelRatio;
+}
+
+class _RenderDrawerSlideTransform extends RenderProxyBox {
+  _RenderDrawerSlideTransform({
+    required this._progress,
+    required this._devicePixelRatio,
+  });
+
+  Animation<double> _progress;
+  set progress(Animation<double> value) {
+    if (identical(_progress, value)) return;
+    if (attached) _progress.removeListener(_onTick);
+    _progress = value;
+    if (attached) _progress.addListener(_onTick);
+    _onTick();
+  }
+
+  double _devicePixelRatio;
+  set devicePixelRatio(double value) {
+    if (_devicePixelRatio == value || value <= 0) return;
+    _devicePixelRatio = value;
+    markNeedsPaint();
+  }
+
+  final Matrix4 _matrix = Matrix4.identity();
+  final LayerHandle<TransformLayer> _transformLayer = LayerHandle<TransformLayer>();
+  bool _wasCompositing = false;
+
+  bool get _needsTransform => _progress.value < 0.9999;
+
+  @override
+  bool get alwaysNeedsCompositing => _needsTransform;
+
+  void _onTick() {
+    final next = _needsTransform;
+    if (next != _wasCompositing) {
+      _wasCompositing = next;
+      markNeedsCompositingBitsUpdate();
+    }
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _wasCompositing = _needsTransform;
+    _progress.addListener(_onTick);
+  }
+
+  @override
+  void detach() {
+    _progress.removeListener(_onTick);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _transformLayer.layer = null;
+    super.dispose();
+  }
+
+  double _dx() {
+    if (!hasSize || size.width <= 0) return 0.0;
+    final p = _progress.value.clamp(0.0, 1.0);
+    if (p >= 0.9999) return 0.0;
+    final raw = (p - 1.0) * size.width;
+    return (raw * _devicePixelRatio).roundToDouble() / _devicePixelRatio;
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final dx = _dx();
+    if (dx != 0.0) transform.translateByDouble(dx, 0, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    final dx = _dx();
+    if (dx == 0.0) return child.hitTest(result, position: position);
+    return result.addWithPaintOffset(
+      offset: Offset(dx, 0),
+      position: position,
+      hitTest: (res, transformed) => child.hitTest(res, position: transformed),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final p = _progress.value.clamp(0.0, 1.0);
+    if (p <= 0.0005) {
+      _transformLayer.layer = null;
+      return;
+    }
+    final dx = _dx();
+    if (dx == 0.0) {
+      _transformLayer.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    _matrix
+      ..setIdentity()
+      ..translateByDouble(dx, 0, 0, 1);
+    _transformLayer.layer = context.pushTransform(
+      true,
+      offset,
+      _matrix,
+      (ctx, off) => ctx.paintChild(child, off),
+      oldLayer: _transformLayer.layer,
     );
   }
 }
@@ -344,31 +644,22 @@ class _DrawerPanelShellPainter extends CustomPainter {
   final MeetifyyColors? pageColors;
   final Size? screen;
 
-  static final _shadowsDark = [
-    cssShadow(0, 12, 32, rgba(0, 0, 0, 0.6)),
-    cssShadow(0, 2, 6, rgba(0, 0, 0, 0.4)),
-  ];
-  static final _shadowsLight = [
-    cssShadow(0, 12, 32, rgba(15, 23, 42, 0.08)),
-    cssShadow(0, 2, 6, rgba(15, 23, 42, 0.04)),
-  ];
-
   @override
   void paint(Canvas canvas, Size size) {
-    // Extend left by 22 px off-screen so all 4 corners share uniform radius 22,
-    // allowing Impeller to use its single-pass analytic RRect blur shader.
-    final uniformShadow = RRect.fromRectAndRadius(
-      Rect.fromLTWH(-22, 0, size.width + 22, size.height),
-      const Radius.circular(22),
+    // Extend left by 30 px off-screen so the 9-slice outer shadow draws only
+    // along the right edge and top-right/bottom-right 22 px corners with zero
+    // live `MaskFilter.blur` passes on Impeller.
+    canvas
+      ..save()
+      ..translate(-30, 0);
+    paintCachedOuterShadows(
+      canvas,
+      Size(size.width + 30, size.height),
+      22,
+      Shadows.lg(isDark ? MeetifyyColors.dark : MeetifyyColors.light),
     );
-    for (final s in (isDark ? _shadowsDark : _shadowsLight)) {
-      canvas.drawRRect(
-        uniformShadow.shift(s.offset).inflate(s.spreadRadius),
-        Paint()
-          ..color = s.color
-          ..maskFilter = s.blurSigma > 0 ? MaskFilter.blur(BlurStyle.normal, s.blurSigma) : null,
-      );
-    }
+    canvas.restore();
+
     final panelRRect = RRect.fromRectAndCorners(
       Offset.zero & size,
       topRight: const Radius.circular(22),
@@ -436,99 +727,97 @@ class _Panel extends ConsumerWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.only(right: 1),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(21)),
-            child: Padding(
-              padding: EdgeInsets.only(top: padding.top),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: 56,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 20, right: 8),
-                      child: Row(
-                        children: [
-                          Pressable(
-                            // Closes the menu only; it no longer refreshes the
-                            // feed (owner, 2026-11-25).
-                            onTap: controller.close,
-                            semanticLabel: 'Meetifyy, close menu',
-                            pressedScale: 1,
-                            pressedOpacity: 0.7,
-                            // The brand gradient Ys in both themes, as the header draws it.
-                            child: const Wordmark(height: 16, semanticLabel: null),
+          child: Padding(
+            padding: EdgeInsets.only(top: padding.top),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 56,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 20, right: 8),
+                    child: Row(
+                      children: [
+                        Pressable(
+                          // Closes the menu only; it no longer refreshes the
+                          // feed (owner, 2026-11-25).
+                          onTap: controller.close,
+                          semanticLabel: 'Meetifyy, close menu',
+                          pressedScale: 1,
+                          pressedOpacity: 0.7,
+                          // The brand gradient Ys in both themes, as the header draws it.
+                          child: const Wordmark(height: 16, semanticLabel: null),
+                        ),
+                        const Spacer(),
+                        Pressable(
+                          onTap: controller.close,
+                          semanticLabel: 'Close menu',
+                          pressedScale: 1,
+                          pressedOpacity: 1,
+                          builder: (context, pressed) => Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: pressed ? colors.borderLight : const Color(0x00000000),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: MeetifyyIcon(MeetifyyIcons.x, size: 18, strokeWidth: 2, color: colors.iconBase),
                           ),
-                          const Spacer(),
-                          Pressable(
-                            onTap: controller.close,
-                            semanticLabel: 'Close menu',
-                            pressedScale: 1,
-                            pressedOpacity: 1,
-                            builder: (context, pressed) => Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: pressed ? colors.borderLight : const Color(0x00000000),
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: MeetifyyIcon(MeetifyyIcons.x, size: 18, strokeWidth: 2, color: colors.iconBase),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                    children: [
+                      _ProfileCard(
+                        name: user?.displayName ?? '',
+                        username: user?.username ?? '',
+                        avatar: user?.avatar,
+                        followers: followers,
+                        following: following,
+                        onOpen: actions.onProfile,
+                      ),
+                      const SizedBox(height: 16),
+                      CommunitiesBox(
+                        onCommunity: (c) => actions.onCommunity(c.id),
+                        onAll: actions.onAllCommunities,
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + padding.bottom),
+                  decoration: BoxDecoration(
+                    color: colors.isDark ? colors.surfaceScreenCompact : const Color(0xFFFFFFFF),
+                    border: Border(top: BorderSide(color: colors.borderLight)),
+                    borderRadius: const BorderRadius.only(bottomRight: Radius.circular(21)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (actions.onComponentLab case final openLab?)
+                        _FooterRow(icon: MeetifyyIcons.grid, label: 'Component Lab', onTap: openLab),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _FooterRow(
+                              icon: MeetifyyIcons.heroCog6ToothOutline,
+                              label: 'Settings',
+                              onTap: actions.onSettings,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          const _ThemeToggle(),
                         ],
                       ),
-                    ),
+                    ],
                   ),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                      children: [
-                        _ProfileCard(
-                          name: user?.displayName ?? '',
-                          username: user?.username ?? '',
-                          avatar: user?.avatar,
-                          followers: followers,
-                          following: following,
-                          onOpen: actions.onProfile,
-                        ),
-                        const SizedBox(height: 16),
-                        CommunitiesBox(
-                          onCommunity: (c) => actions.onCommunity(c.id),
-                          onAll: actions.onAllCommunities,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + padding.bottom),
-                    decoration: BoxDecoration(
-                      color: colors.isDark ? colors.surfaceScreenCompact : const Color(0xFFFFFFFF),
-                      border: Border(top: BorderSide(color: colors.borderLight)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (actions.onComponentLab case final openLab?)
-                          _FooterRow(icon: MeetifyyIcons.grid, label: 'Component Lab', onTap: openLab),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _FooterRow(
-                                icon: MeetifyyIcons.heroCog6ToothOutline,
-                                label: 'Settings',
-                                onTap: actions.onSettings,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const _ThemeToggle(),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -724,9 +1013,8 @@ class _ThemeToggle extends ConsumerWidget {
     // dirties the drawer or root RepaintBoundary during the 800 ms theme reveal.
     return RepaintBoundary(
       child: Pressable(
-        // The reveal grows from the toggle's centre; pass a live 40 × 40 disc
-        // overlay so the moon/sun spin plays smoothly at 120 Hz over the
-        // single-pass dual-snapshot reveal shader.
+        // The circle grows from the toggle's centre; a live disc over it keeps
+        // the icon turning while pictures stand in for the app.
         onTap: () {
           final box = context.findRenderObject();
           final origin = box is RenderBox ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
@@ -734,11 +1022,7 @@ class _ThemeToggle extends ConsumerWidget {
                 origin: origin,
                 platformBrightness: MediaQuery.platformBrightnessOf(context),
                 originOverlaySize: const Size(40, 40),
-                originOverlay: (ctx, from, target) => _ThemeToggleDisc(
-                  initialDark: from == Brightness.dark,
-                  dark: target == Brightness.dark,
-                  opaqueFill: true,
-                ),
+                originOverlay: _ThemeToggleDisc(initialDark: dark, dark: !dark, opaqueFill: true),
               );
         },
         semanticLabel: dark ? 'Switch to light mode' : 'Switch to dark mode',

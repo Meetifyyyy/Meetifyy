@@ -271,12 +271,20 @@ class CentreContent extends StatefulWidget {
     super.key,
     required this.child,
     this.navVisible = true,
+    this.navVisibleListenable,
+    this.isNavVisible,
     this.bottomClearance = 0,
   });
 
   /// Whether this page's `BottomNav` is currently visible on screen (not hidden
   /// by route config or scroll auto-hide).
   final bool navVisible;
+
+  /// Optional listenable + predicate for live chrome auto-hide updates so
+  /// `NavChrome` can sync `CentreNavPair` claims on scroll without calling
+  /// `setState()`.
+  final Listenable? navVisibleListenable;
+  final bool Function()? isNavVisible;
 
   /// Height of the fixed `BottomNav` strip at the bottom of the screen. During
   /// a shared-nav close, the closing content snapshot crops this bottom strip
@@ -296,8 +304,17 @@ class _CentreContentState extends State<CentreContent> {
   bool _claimedUnder = false;
   ValueListenable<PageMotion>? _ownMotion;
 
+  bool get _navVisible => widget.isNavVisible?.call() ?? widget.navVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.navVisibleListenable?.addListener(_syncClaims);
+  }
+
   void _syncClaims() {
-    final wantTop = widget.navVisible && _topPair != null;
+    final visible = _navVisible;
+    final wantTop = visible && _topPair != null;
     if (wantTop != _claimedTop) {
       if (wantTop) {
         _topPair!._claimTop();
@@ -307,7 +324,7 @@ class _CentreContentState extends State<CentreContent> {
       _claimedTop = wantTop;
     }
 
-    final wantUnder = widget.navVisible && _underPair != null;
+    final wantUnder = visible && _underPair != null;
     if (wantUnder != _claimedUnder) {
       if (wantUnder) {
         _underPair!._claimUnder();
@@ -354,13 +371,19 @@ class _CentreContentState extends State<CentreContent> {
   @override
   void didUpdateWidget(CentreContent oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.navVisible != widget.navVisible) {
+    if (!identical(oldWidget.navVisibleListenable, widget.navVisibleListenable)) {
+      oldWidget.navVisibleListenable?.removeListener(_syncClaims);
+      widget.navVisibleListenable?.addListener(_syncClaims);
+    }
+    if (oldWidget.navVisible != widget.navVisible ||
+        oldWidget.isNavVisible != widget.isNavVisible) {
       _syncClaims();
     }
   }
 
   @override
   void dispose() {
+    widget.navVisibleListenable?.removeListener(_syncClaims);
     _ownMotion?.removeListener(_onOwnMotionChanged);
     if (_claimedTop) _topPair?._releaseTop();
     if (_claimedUnder) _underPair?._releaseUnder();
@@ -568,6 +591,15 @@ class _CentreTopState extends State<CentreTop> {
   late final _CentreTopPainter _painter;
   bool? _lastDark;
   bool _keyboardOpen = false;
+  ValueListenable<double>? _kbListenable;
+
+  void _onKeyboardChanged() {
+    final kbOpen = (_kbListenable?.value ?? 0.0) > 0.0;
+    if (kbOpen != _keyboardOpen) {
+      _keyboardOpen = kbOpen;
+      _syncSnapshotting();
+    }
+  }
 
   void _listen(CentreTop w) {
     w.motion.addListener(_syncSnapshotting);
@@ -606,10 +638,28 @@ class _CentreTopState extends State<CentreTop> {
     // If the IME is currently open/animating down while closing, keep live
     // paint so keyboard-lifted docks (ReplyDock, ChatInputBar) track the
     // descending keyboard instead of freezing 300 px up in mid-air.
-    final kbOpen = (MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0.0) > 0.0;
-    if (kbOpen != _keyboardOpen) {
-      _keyboardOpen = kbOpen;
-      _syncSnapshotting();
+    // Subscribe directly to KeyboardInset.listenableOf so keyboard frames never
+    // trigger StatefulElement.didChangeDependencies -> build() in the live app.
+    final kbListenable = KeyboardInset.listenableOf(context);
+    if (kbListenable != null) {
+      if (!identical(kbListenable, _kbListenable)) {
+        _kbListenable?.removeListener(_onKeyboardChanged);
+        _kbListenable = kbListenable;
+        kbListenable.addListener(_onKeyboardChanged);
+      }
+      final kbOpen = kbListenable.value > 0.0;
+      if (kbOpen != _keyboardOpen) {
+        _keyboardOpen = kbOpen;
+        _syncSnapshotting();
+      }
+    } else {
+      _kbListenable?.removeListener(_onKeyboardChanged);
+      _kbListenable = null;
+      final kbOpen = (MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0.0) > 0.0;
+      if (kbOpen != _keyboardOpen) {
+        _keyboardOpen = kbOpen;
+        _syncSnapshotting();
+      }
     }
   }
 
@@ -656,6 +706,7 @@ class _CentreTopState extends State<CentreTop> {
   @override
   void dispose() {
     _unlisten(widget);
+    _kbListenable?.removeListener(_onKeyboardChanged);
     _painter.dispose();
     _snapshot.dispose();
     super.dispose();

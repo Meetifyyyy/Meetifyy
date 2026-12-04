@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 /// The user's theme choice, as the web stores it (`theme` +
 /// `theme_preference_set`, shared/context/ThemeContext.jsx): [system] until
@@ -49,7 +48,7 @@ final systemThemeStoreProvider = Provider<SystemThemeStore>((ref) => const Syste
 /// The stored preference, read by bootstrap before the first frame.
 final initialThemePreferenceProvider = Provider<ThemePreference>((ref) => ThemePreference.system);
 
-/// A monotonic clock for the press gap (overridable in tests).
+/// A monotonic clock (overridable in tests).
 final monotonicClockProvider = Provider<Duration Function()>((ref) {
   final stopwatch = Stopwatch()..start();
   return () => stopwatch.elapsed;
@@ -61,22 +60,11 @@ final themeControllerProvider = NotifierProvider<ThemeController, ThemePreferenc
 /// preference resolved against the device's, so a user who has not chosen
 /// follows the device automatically.
 class ThemeController extends Notifier<ThemePreference> {
-  Duration? _lastPress;
-
   @override
   ThemePreference build() => ref.watch(initialThemePreferenceProvider);
 
-  /// The toggle in the drawer: flips the theme the user currently sees (or
-  /// last asked for) and records it as their choice. Presses closer together
-  /// than [Motion.themeRevealPressGap] are one press, as on the web, so a
-  /// bouncing tap cannot turn the switch round within a frame.
-  ///
-  /// Returns whether the press was taken.
-  bool toggle({required Brightness platformBrightness}) {
-    final now = ref.read(monotonicClockProvider)();
-    final last = _lastPress;
-    if (last != null && now - last < Motion.themeRevealPressGap) return false;
-    _lastPress = now;
+  /// Flips the theme the user currently sees and records it as their choice.
+  void toggle({required Brightness platformBrightness}) {
     final next = state.resolve(platformBrightness) == Brightness.light ? ThemePreference.dark : ThemePreference.light;
     state = next;
     // Fire-and-forget on purpose: the choice applies now, and the store only
@@ -85,6 +73,5 @@ class ThemeController extends Notifier<ThemePreference> {
     unawaited(ref.read(systemThemeStoreProvider).write(next).catchError((Object error) {
       debugPrint('Theme preference not saved for the next launch: $error');
     }));
-    return true;
   }
 }

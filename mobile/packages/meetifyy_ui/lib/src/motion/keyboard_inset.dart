@@ -23,6 +23,12 @@ class KeyboardInset extends InheritedNotifier<ValueListenable<double>> {
     if (predicted != null) return predicted.value;
     return MediaQuery.viewInsetsOf(context).bottom;
   }
+
+  /// The raw keyboard inset listenable without registering a widget build
+  /// dependency. Stateful widgets and render objects can subscribe directly so
+  /// keyboard animation frames never trigger `build()`.
+  static ValueListenable<double>? listenableOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<KeyboardInset>()?.notifier;
 }
 
 /// Lifts a bottom-docked [child] (a composer, a chat input) so it stays on
@@ -41,5 +47,81 @@ class KeyboardLift extends StatelessWidget {
     final clear = base ?? MediaQuery.viewPaddingOf(context).bottom;
     final lift = math.max(0.0, KeyboardInset.of(context) - clear);
     return Transform.translate(offset: Offset(0, -lift), child: child);
+  }
+}
+
+/// Keeps [child] clear of the keyboard: padded at the bottom by the keyboard
+/// or by [base], whichever is taller, plus [padding].
+///
+/// Use this instead of reading [KeyboardInset.of] in a page's `build`: the
+/// keyboard moves on every frame, and a page that reads it there rebuilds on
+/// every frame, even a tab that is not on screen. Here only the padding does.
+class KeyboardPadding extends StatelessWidget {
+  const KeyboardPadding({super.key, required this.base, this.padding = EdgeInsets.zero, required this.child})
+    : _less = 0;
+
+  /// Only what the keyboard covers beyond [base], for a list whose own padding
+  /// already has [base] in it.
+  const KeyboardPadding.beyond({super.key, required this.base, required this.child})
+    : padding = EdgeInsets.zero,
+      _less = base;
+
+  final double base;
+  final EdgeInsets padding;
+  final double _less;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget padded(double keyboard, Widget child) => Padding(
+      padding: padding.copyWith(bottom: padding.bottom + math.max(base, keyboard) - _less),
+      child: child,
+    );
+    final inset = KeyboardInset.listenableOf(context);
+    if (inset == null) return padded(MediaQuery.viewInsetsOf(context).bottom, child);
+    return ValueListenableBuilder<double>(
+      valueListenable: inset,
+      builder: (context, keyboard, child) => padded(keyboard, child!),
+      child: child,
+    );
+  }
+}
+
+/// Tells a page when the keyboard opens or closes, and nothing in between.
+mixin KeyboardWatcher<T extends StatefulWidget> on State<T> {
+  ValueListenable<double>? _inset;
+
+  bool get keyboardOpen => _open;
+  bool _open = false;
+
+  /// The keyboard started to open, or finished closing. Call `setState` here
+  /// if what is drawn depends on [keyboardOpen].
+  void onKeyboardChanged() {}
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inset = KeyboardInset.listenableOf(context);
+    if (!identical(inset, _inset)) {
+      _inset?.removeListener(_read);
+      _inset = inset;
+      inset?.addListener(_read);
+    }
+    _update(inset?.value ?? MediaQuery.viewInsetsOf(context).bottom);
+  }
+
+  void _read() => _update(_inset!.value);
+
+  void _update(double keyboard) {
+    final open = keyboard > 0;
+    if (open == _open) return;
+    _open = open;
+    onKeyboardChanged();
+  }
+
+  @override
+  void dispose() {
+    _inset?.removeListener(_read);
+    super.dispose();
   }
 }

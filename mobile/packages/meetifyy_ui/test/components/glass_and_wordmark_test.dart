@@ -178,13 +178,57 @@ void main() {
         final live = await pills(tester, brightness, cached: false);
         final cached = await pills(tester, brightness, cached: true);
         expect(cached.length, live.length);
-        var worst = 0;
+        // Whole-pixel placement: the same pixels, give or take rounding. The
+        // baked image holds the box's own soft edge, which rounds once more:
+        // one pixel of the half million may be 3 off.
+        final off = <int>{};
         for (var i = 0; i < live.length; i++) {
           final d = (live[i] - cached[i]).abs();
-          if (d > worst) worst = d;
+          if (d > 2) off.add(i ~/ 4);
+          if (d > 3) fail('pixel ${i ~/ 4}: ${live[i]} drawn live, ${cached[i]} cached');
         }
-        // Whole-pixel placement: the same pixels, give or take rounding.
-        expect(worst, lessThanOrEqualTo(2));
+        expect(off.length, lessThanOrEqualTo(1));
+      });
+    }
+
+    for (final brightness in Brightness.values) {
+      testWidgets('a menu has no shape of its own inside it (${brightness.name})', (tester) async {
+        // The tile's corners were once drawn at the screen's density: a soft
+        // circle showed inside every menu.
+        final colors = MeetifyyThemeData.of(brightness).colors;
+        addTearDown(() => GlassPainter.cacheEnabled = true);
+        Future<Uint8List> menu(Size size, double dpr, {required bool cached}) async {
+          GlassPainter.cacheEnabled = cached;
+          final recorder = ui.PictureRecorder();
+          final canvas = Canvas(recorder)
+            ..scale(dpr)
+            ..drawColor(const Color(0xFFEFF3FA), BlendMode.src);
+          GlassPainter(
+            spec: GlassSpec.menu(colors),
+            shape: GlassShape.pill,
+            radius: 18,
+            devicePixelRatio: dpr,
+            resizable: true,
+          ).paint(canvas, size);
+          final picture = recorder.endRecording();
+          final image = picture.toImageSync((size.width * dpr).round(), (size.height * dpr).round());
+          final bytes = await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba));
+          return bytes!.buffer.asUint8List();
+        }
+
+        for (final dpr in [1.0, 2.0, 3.0]) {
+          for (final size in const [Size(184, 52), Size(184, 64), Size(184, 148), Size(240, 320)]) {
+            final live = await menu(size, dpr, cached: false);
+            final cached = await menu(size, dpr, cached: true);
+            var worst = 0;
+            for (var i = 0; i < live.length; i++) {
+              final d = (live[i] - cached[i]).abs();
+              if (d > worst) worst = d;
+            }
+            // The dark rim rounds once more when baked.
+            expect(worst, lessThanOrEqualTo(5), reason: '$size at $dpr');
+          }
+        }
       });
     }
   });

@@ -552,7 +552,7 @@ class CommentsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
+    return RepaintBoundary(child: Semantics(
       label: 'Loading comments',
       liveRegion: true,
       child: ExcludeSemantics(
@@ -618,6 +618,6 @@ class CommentsSkeleton extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

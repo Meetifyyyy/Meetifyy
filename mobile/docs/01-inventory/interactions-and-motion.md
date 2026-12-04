@@ -3,7 +3,7 @@
 The "feel" of the app. Each entry names the motion, its numbers where they are
 short enough to quote, and the file that holds the full specification. The
 codebase has ~220 `@keyframes` across its CSS modules and a handful of
-framer-motion components (the notification island, the FAQ accordion). Every
+framer-motion components (the notification banner, the FAQ accordion). Every
 duration and curve is copied from source into the design system's motion tokens
 (`packages/meetifyy_ui/lib/src/tokens/motion.dart`) when the component is built.
 
@@ -32,7 +32,7 @@ the raster thread.
 | Home chrome auto-hide | Scrolling down slides the header **and** the status-bar strip up together; the bottom nav hides with its own strip. `transform 0.26s cubic-bezier(0.22, 0.9, 0.3, 1)`. They come back on scroll up. The strip never fades on a delay. | `shared/hooks/useAutoHideChrome.js`, `mobile/mobile.css` (~line 146–170) |
 | Collapsing cover headers | Profile and Community covers collapse into a compact header, driven by the scroll offset (scroll timelines stall flings in the WebView; in Flutter a scroll listener / `SliverPersistentHeader`). | `shared/hooks/useCollapsingHeader.js` |
 | Header scroll edge | An edge appears under the header once content scrolls beneath it. | `ui/HeaderScrollEdge` |
-| Theme switch | A circle of the new theme grows out of the toggle, **800 ms linear**, until it covers the screen. Pressing again mid-switch **reverses** from where it is. Status/navigation icons switch as the circle reaches them. A 50 ms press gap before the reveal starts. | `shared/theme/themeTransition.js`, `platform/capacitor/themeReveal.js`, `ThemeRevealPlugin.java` |
+| Theme switch | A circle of the new theme grows out of the toggle, **800 ms linear**, until it covers the screen. A press during a switch is **ignored** (D-117). Status/navigation icons switch as the circle reaches them. | `shared/theme/themeTransition.js`, `platform/capacitor/themeReveal.js`, `ThemeRevealPlugin.java` |
 
 ## 3. Sheets, dialogs, menus
 
@@ -45,7 +45,7 @@ the raster thread.
 | Menu (popover) | Anchored, positioned to stay on screen; scale/fade in (4 keyframes). | `ui/Menu/Menu.jsx`, `useMenuPosition.js`, `Menu.module.css` |
 | Confirm dialog | Fade/scale in, backdrop. | `modals/ConfirmModal.jsx` |
 | Toasts | sonner enter/exit and stacking. | `mobile/main.jsx` (Toaster config) |
-| Notification island | Dynamic-island style banner that expands from the top, framer-motion springs, swipe to dismiss, tap to open. | `shared/notifications/island/NotificationIsland.jsx`, `islandStore.js` |
+| Notification banner | Comes from above the top centre and expands as it moves down (D-118), framer-motion springs, swipe to dismiss, tap to open. | `shared/notifications/banner/NotificationBanner.jsx`, `bannerStore.js` |
 
 ## 4. Lists and content
 

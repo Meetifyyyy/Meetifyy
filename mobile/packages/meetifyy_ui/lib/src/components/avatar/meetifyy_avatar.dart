@@ -6,6 +6,7 @@ import 'package:path_parsing/path_parsing.dart';
 
 import '../../icons/meetifyy_icon.dart';
 import '../../icons/meetifyy_icons.g.dart';
+import '../../primitives/rounded_image.dart';
 import '../../theme/theme_x.dart';
 
 /// A person's or group's picture (shared/components/avatar/Avatar.jsx +
@@ -80,14 +81,17 @@ class _MeetifyyAvatarState extends State<MeetifyyAvatar> {
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    final radius = widget.group ? BorderRadius.circular(size * 0.24) : BorderRadius.circular(size / 2);
+    final radius = widget.group ? size * 0.24 : size / 2;
+    // The picture rounds itself (RoundedImage) and the default glyph is a disc;
+    // only the square stand-ins need a clip.
+    Widget clipped(Widget child) => ClipRRect(borderRadius: BorderRadius.circular(radius), child: child);
     final image = widget.image;
 
     Widget body;
     if (widget.loading) {
-      body = const _Skeleton();
+      body = clipped(const _Skeleton());
     } else if (image == null) {
-      body = widget.group ? _GroupGlyph(size: size) : const DefaultAvatarGlyph();
+      body = widget.group ? clipped(_GroupGlyph(size: size)) : const DefaultAvatarGlyph();
     } else {
       body = Image(
         image: image,
@@ -103,19 +107,19 @@ class _MeetifyyAvatarState extends State<MeetifyyAvatar> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              if (!shown && _skeleton) const _Skeleton(),
+              if (!shown && _skeleton) clipped(const _Skeleton()),
               AnimatedOpacity(
                 opacity: shown ? 1 : 0,
                 duration: instant ? Duration.zero : const Duration(milliseconds: 250),
                 curve: Curves.ease,
-                child: child,
+                child: RoundedImage.of(child, radius: radius),
               ),
             ],
           );
         },
         errorBuilder: (context, error, stack) {
           _hold?.cancel();
-          return widget.group ? _GroupGlyph(size: size) : const DefaultAvatarGlyph();
+          return widget.group ? clipped(_GroupGlyph(size: size)) : const DefaultAvatarGlyph();
         },
       );
     }
@@ -125,7 +129,7 @@ class _MeetifyyAvatarState extends State<MeetifyyAvatar> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned.fill(child: ClipRRect(borderRadius: radius, child: body)),
+          Positioned.fill(child: body),
           if (widget.online && !widget.group) _OnlineDot(size: size),
         ],
       ),
@@ -197,7 +201,7 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
   Widget build(BuildContext context) {
     final colors = context.colors;
     final color = colors.isDark ? const Color(0xFF334155) : colors.borderLight;
-    return AnimatedBuilder(
+    return RepaintBoundary(child: AnimatedBuilder(
       animation: _pulse,
       builder: (context, _) {
         // 0 → 50 % → 100 %: 1 → 0.45 → 1, ease-in-out each half.
@@ -206,7 +210,7 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
         final opacity = 1 - 0.55 * Curves.easeInOut.transform(half);
         return ColoredBox(color: color.withValues(alpha: color.a * opacity));
       },
-    );
+    ));
   }
 }
 

@@ -951,14 +951,14 @@ void main() {
     expect(find.text('Replying to Alice Verma'), findsOneWidget);
     // The list (and its jump-to-latest button) clears the reply dock: no
     // message sits behind it.
-    final screenH = tester.view.physicalSize.height / tester.view.devicePixelRatio;
     final dockTop = tester.getRect(find.byType(ComposerReplyBar)).top;
+    final listBottom = tester.getRect(find.byType(MessageList)).bottom;
     final clearanceWithReply = tester.widget<MessageList>(find.byType(MessageList)).bottomClearance;
     expect(clearanceWithReply, greaterThan(clearanceBefore));
-    expect(clearanceWithReply, greaterThanOrEqualTo(screenH - dockTop));
+    expect(clearanceWithReply, greaterThanOrEqualTo(listBottom - dockTop));
     // ...and no more: the keyboard and the nav bar are not both added (that
     // left a 48 px gap under the newest message while typing).
-    expect(clearanceWithReply, lessThan(screenH - dockTop + 20));
+    expect(clearanceWithReply, lessThan(listBottom - dockTop + 20));
 
     await tester.tap(find.bySemanticsLabel('Cancel reply'));
     await tester.pumpAndSettle();

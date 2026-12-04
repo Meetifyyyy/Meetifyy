@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -136,7 +135,6 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
     final loading = _isTabLoading(search);
 
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final kbInset = KeyboardInset.of(context);
 
     final q = search.query.trim();
     final sectionLabel = q.isNotEmpty
@@ -232,12 +230,12 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
           ),
 
           Expanded(
-            child: ListView(
+            child: KeyboardPadding.beyond(base: bottomInset, child: ListView(
               padding: EdgeInsets.fromLTRB(
                 CrewSpace.gutter,
                 CrewSpace.gutter + 4,
                 CrewSpace.gutter,
-                math.max(bottomInset, kbInset) + 24,
+                bottomInset + 24,
               ),
               children: [
                 Text(sectionLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: campusHeading(20, colors.textMain)),
@@ -334,7 +332,7 @@ class _CrewSearchScreenState extends ConsumerState<CrewSearchScreen> {
                     ),
                   ),
               ],
-            ),
+            ),),
           ),
         ],
       ),

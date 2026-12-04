@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -28,7 +27,8 @@ class ConversationsScreen extends ConsumerStatefulWidget {
       _ConversationsScreenState();
 }
 
-class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
+class _ConversationsScreenState extends ConsumerState<ConversationsScreen>
+    with KeyboardWatcher {
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
@@ -36,7 +36,6 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
   List<ConversationSummary>? _serverSearchResults;
   bool _searchingServer = false;
   int _searchSeq = 0;
-  double _lastKeyboardInset = 0;
 
   @override
   void initState() {
@@ -130,20 +129,17 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen> {
   }
 
   @override
+  void onKeyboardChanged() {
+    if (keyboardOpen || !_searchFocus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _unfocusSearch();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final padding = MediaQuery.paddingOf(context);
-    final keyboardInset = math.max(
-      KeyboardInset.of(context),
-      MediaQuery.viewInsetsOf(context).bottom,
-    );
-    if (_lastKeyboardInset > 0 && keyboardInset == 0 && _searchFocus.hasFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _unfocusSearch();
-      });
-    }
-    _lastKeyboardInset = keyboardInset;
-
     final state = ref.watch(
       conversationsProvider.select(
         (s) => (

@@ -117,6 +117,10 @@ class _ProfileMockAdapter implements HttpClientAdapter {
   final Set<String> failingProfiles = <String>{};
   String? lastSearchQuery;
 
+  /// Holds the answers to a profile's fetch, and to its posts, until completed.
+  Completer<void>? holdProfile;
+  Completer<void>? holdPosts;
+
   ResponseBody _json(int status, Object body) => ResponseBody.fromString(
         jsonEncode(body),
         status,
@@ -216,6 +220,7 @@ class _ProfileMockAdapter implements HttpClientAdapter {
       return _json(200, {'declined': true});
     }
     if (method == 'GET' && path.startsWith('/api/posts/user/')) {
+      await holdPosts?.future;
       final username = path.split('/').last;
       return _json(200, {
         'posts': userPosts[username] ?? const <Object?>[],
@@ -224,6 +229,7 @@ class _ProfileMockAdapter implements HttpClientAdapter {
     }
     if (method == 'GET' && path.startsWith('/api/users/')) {
       final username = path.split('/').last;
+      await holdProfile?.future;
       if (failingProfiles.contains(username)) return _json(500, {'message': 'Server error'});
       final found = profiles[username];
       if (found == null) return _json(404, {'message': 'User not found'});
@@ -632,7 +638,7 @@ void main() {
     final coverFinder = find.byKey(const ValueKey('profile-cover-container'));
     final blurFinder = find.byKey(const ValueKey('profile-cover-blur'));
     final avatarOpacityFinder = find.byKey(const ValueKey('profile-avatar-collapse'));
-    final headerTitleFinder = find.byKey(const ValueKey('profile-header-title'));
+    final headerTitleFinder = find.byKey(const ValueKey('cover-header-title'));
     final cardIdentityFinder = find.byKey(const ValueKey('profile-card-identity'));
 
     // At rest: full cover height, no blur mounted, full-size visible avatar,
@@ -683,6 +689,38 @@ void main() {
     expect(tester.widget<Opacity>(avatarOpacityFinder).opacity, 0.0);
     expect(tester.widget<Opacity>(headerTitleFinder).opacity, 1.0);
     expect(tester.widget<Opacity>(cardIdentityFinder).opacity, 0.0);
+  });
+
+  testWidgets('Scrolled while its posts load, a profile with none unfolds its cover again', (tester) async {
+    final env = await _pumpProfileApp(tester);
+    final holdProfile = env.adapter.holdProfile = Completer<void>();
+    final holdPosts = env.adapter.holdPosts = Completer<void>();
+    Future<void> settle() async {
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    env.router.go('/profile/meera');
+    await settle();
+    // Leaving and the menu never wait for the server.
+    expect(find.bySemanticsLabel('Go back').hitTestable(), findsOneWidget);
+    expect(find.bySemanticsLabel('More options').hitTestable(), findsOneWidget);
+
+    holdProfile.complete();
+    await settle();
+    final cover = find.byKey(const ValueKey('profile-cover-container'));
+    final rest = tester.getSize(cover).height;
+    final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+    expect(tester.getSize(cover).height, 86, reason: 'folded into the header');
+
+    holdPosts.complete();
+    await settle();
+    expect(find.text('No posts yet'), findsOneWidget);
+    expect(scroll.offset, scroll.position.maxScrollExtent);
+    expect(tester.getSize(cover).height, closeTo(rest - scroll.offset, 1));
   });
 
   testWidgets('ProfileScreen resets initialListTab and clears ?tab= query param when sheet closes', (tester) async {

@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../motion/keyboard_inset.dart';
+import '../../motion/page_transition_scope.dart';
+import '../../motion/steady_simulation.dart';
 import '../../theme/meetifyy_theme.dart';
 import '../../theme/system_overlay.dart';
 import '../../theme/theme_x.dart';
@@ -350,7 +352,7 @@ class DragSheetController {
 }
 
 /// The route behind [showDragSheet], for a caller that pushes it itself.
-class DragSheetRoute<T> extends PopupRoute<T> {
+class DragSheetRoute<T> extends PopupRoute<T> with SteadyRoute<T> {
   DragSheetRoute({
     required this.builder,
     this.style = const DragSheetStyle(),
@@ -478,8 +480,28 @@ class DragSheetRoute<T> extends PopupRoute<T> {
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
       _DragSheetScope(
         controller: _controller,
-        child: _DragSheetFrame<T>(route: this),
+        child: PageTransitionScope(
+          effect: PageEffect.none,
+          progress: animation,
+          motion: _motion,
+          child: _DragSheetFrame<T>(route: this),
+        ),
       );
+
+  /// Lets what is in the sheet hold its own animations until it has arrived.
+  final ValueNotifier<PageMotion> _motion = ValueNotifier(PageMotion.settled);
+
+  void _onStatus(AnimationStatus status) => _motion.value = switch (status) {
+    AnimationStatus.forward => PageMotion.opening,
+    AnimationStatus.reverse => PageMotion.closing,
+    _ => PageMotion.settled,
+  };
+
+  @override
+  void install() {
+    super.install();
+    controller?.addStatusListener(_onStatus);
+  }
 
   /// The frame draws its own entrance and exit.
   @override

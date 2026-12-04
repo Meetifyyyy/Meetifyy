@@ -84,7 +84,7 @@ Future<void> showConfessionComposerSheet(BuildContext context) {
   );
 }
 
-class _ConfessionComposerRoute extends PageRoute<void> {
+class _ConfessionComposerRoute extends PageRoute<void> with SteadyRoute<void> {
   @override
   bool get opaque => false;
 
@@ -246,11 +246,9 @@ class _ConfessionComposerSheetBodyState
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final mq = MediaQuery.of(context);
-    final topInset = mq.padding.top;
-    final kbBottom = mq.viewInsets.bottom;
-    final bottomInset = mq.padding.bottom;
-    final sheetHeight = math.max(320.0, mq.size.height - topInset - 10);
+    final padding = MediaQuery.paddingOf(context);
+    final bottomInset = padding.bottom;
+    final sheetHeight = math.max(320.0, MediaQuery.sizeOf(context).height - padding.top - 10);
     final len = confessionRuneLength(_ctrl.text);
     final over = len > confessionMaxLength;
     final tooShort = len < confessionMinLength;
@@ -467,18 +465,12 @@ class _ConfessionComposerSheetBodyState
 
                 // Footer w/ circular SVG-style ring + counter docked cleanly above keyboard.
                 Container(
-                  padding: EdgeInsets.fromLTRB(
-                    18,
-                    10,
-                    18,
-                    math.max(kbBottom, bottomInset) + 12,
-                  ),
                   decoration: BoxDecoration(
                     border: Border(
                       top: BorderSide(color: colors.borderLight),
                     ),
                   ),
-                  child: Row(
+                  child: KeyboardPadding(base: bottomInset, padding: const EdgeInsets.fromLTRB(18, 10, 18, 12), child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       SizedBox.square(
@@ -503,7 +495,7 @@ class _ConfessionComposerSheetBodyState
                         ),
                       ),
                     ],
-                  ),
+                  ),),
                 ),
               ],
             ),

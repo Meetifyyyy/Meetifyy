@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -24,6 +23,7 @@ import '../../../core/system_ui/system_bars.dart';
 import '../../../shared/covers/activity_covers.dart';
 import '../../../shared/gates/verification_sheet.dart';
 import '../../../shared/widgets/activity_cover.dart';
+import '../../../shared/widgets/blurred_image.dart';
 import '../../campus/campus.dart';
 import '../application/crew_controller.dart';
 import '../domain/activity_date_options.dart';
@@ -1120,44 +1120,28 @@ class _CreateAmbientCanvas extends ConsumerWidget {
         children: [
           ColoredBox(color: solid ?? const Color(0xFF0B0D14)),
           if (coverUploadBytes != null && !coverUploadIsGif)
-            ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
-              child: Transform.scale(
-                scale: 1.18,
-                child: Image.memory(
-                  coverUploadBytes!,
-                  cacheWidth: 200,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  color: const Color.fromRGBO(255, 255, 255, 0.78),
-                  colorBlendMode: BlendMode.modulate,
-                ),
-              ),
+            BlurredImage(
+              image: ResizeImage(MemoryImage(coverUploadBytes!), width: 200),
+              sigma: 36,
+              scale: 1.18,
+              opacity: 0.78,
             )
           else if (sources.isNotEmpty)
-            ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
-              child: Transform.scale(
-                scale: 1.18,
-                child: Image(
-                  image: ResizeImage(
-                    MediaImage(
-                      ref: ambientImageRef!,
-                      variant: 'activity-create-ambient',
-                      sources: sources,
-                      loader: loader,
-                    ),
-                    width: 200,
-                    height: 200,
-                    policy: ResizeImagePolicy.fit,
-                  ),
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  color: const Color.fromRGBO(255, 255, 255, 0.78),
-                  colorBlendMode: BlendMode.modulate,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            BlurredImage(
+              image: ResizeImage(
+                MediaImage(
+                  ref: ambientImageRef!,
+                  variant: 'activity-create-ambient',
+                  sources: sources,
+                  loader: loader,
                 ),
+                width: 200,
+                height: 200,
+                policy: ResizeImagePolicy.fit,
               ),
+              sigma: 36,
+              scale: 1.18,
+              opacity: 0.78,
             ),
           DecoratedBox(
             decoration: BoxDecoration(

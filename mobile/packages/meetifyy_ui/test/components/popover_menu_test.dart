@@ -88,6 +88,38 @@ Rect _menuRect(WidgetTester tester) => tester.getRect(
 void main() {
   setUpAll(loadInter);
 
+  group('a card about its trigger', () {
+    const card = Size(240, 60);
+    const screen = Size(_width, _height);
+    ({Offset position, Offset origin}) place(Offset badge) => placePopoverCard(
+          anchor: Rect.fromCenter(center: badge, width: 18, height: 18),
+          card: card,
+          viewport: screen,
+          safeTop: 30,
+        );
+
+    test('sits centred above it and grows out of it', () {
+      final p = place(const Offset(200, 400));
+      expect(p.position, const Offset(200 - 120, 391 - 6 - 60));
+      expect(p.origin, const Offset(120, 60));
+    });
+
+    test('goes below where the status bar would cover it', () {
+      final p = place(const Offset(200, 80));
+      expect(p.position.dy, 89 + 6);
+      expect(p.origin.dy, 0);
+    });
+
+    test('stays on the screen at either side, still pointing at the badge', () {
+      final left = place(const Offset(20, 400));
+      expect(left.position.dx, 8);
+      expect(left.position.dx + left.origin.dx, 20);
+      final right = place(const Offset(_width - 20, 400));
+      expect(right.position.dx + card.width, closeTo(_width - 8, 0.01));
+      expect(right.position.dx + right.origin.dx, closeTo(_width - 20, 0.01));
+    });
+  });
+
   group('placement (useMenuPosition)', () {
     test("the shipped app's post menu: left of the trigger's right edge, 6 px below, from its top-right", () {
       final placed = placePopoverMenu(
@@ -204,6 +236,29 @@ void main() {
       expect(menu.width, greaterThan(140));
       await tester.pumpAndSettle();
       expect(_menuRect(tester).width, 140);
+    });
+
+    testWidgets('closing mid-open shrinks smoothly from the in-flight pose without snapping', (tester) async {
+      _phone(tester);
+      await _app(tester, _Harness(onSave: () {}, onDelete: () {}, onUnderneath: () {}));
+      await tester.tap(find.byKey(const Key('trigger')));
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      final inFlight = _menuRect(tester);
+      expect(inFlight.height, lessThan(136));
+
+      // Dismiss mid-open by tapping outside: menu must not jump up to full height.
+      await tester.tap(find.byKey(const Key('underneath')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final closing = _menuRect(tester);
+      expect(closing.height, lessThanOrEqualTo(inFlight.height + 0.5));
+
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsNothing);
+      expect(PopoverMenuRoute.hasActiveMenu, isFalse);
     });
 
     for (final scale in [1.3, 2.0]) {

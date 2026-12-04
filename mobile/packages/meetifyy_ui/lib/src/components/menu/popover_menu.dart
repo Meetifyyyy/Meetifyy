@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../icons/icon_path_data.dart';
 import '../../icons/meetifyy_icon.dart';
 import '../../motion/keyboard_inset.dart';
 import '../../motion/sampled_curve.dart';
+import '../../motion/steady_simulation.dart';
 import '../../primitives/pressable.dart';
 import '../../theme/theme_x.dart';
 import '../../tokens/motion.dart';
@@ -15,7 +19,8 @@ import '../../tokens/typography.dart';
 import '../glass/glass_surface.dart';
 
 /// Which edge of the trigger the menu lines up with (Menu.jsx `align`).
-enum PopoverMenuAlign { start, end }
+/// [center] is for a card about its trigger: see [placePopoverCard].
+enum PopoverMenuAlign { start, end, center }
 
 /// The menu's minimum width (`.sm/.md/.lg`); it grows to fit its longest label.
 enum PopoverMenuSize {
@@ -59,6 +64,25 @@ const double _edge = 8;
   return (position: Offset(x, y), origin: Offset(originX, originY));
 }
 
+/// Where a card of [card] size goes about its trigger at [anchor]: centred on
+/// it and kept on the screen; above it where that fits under [safeTop] (the
+/// status bar), else below. It grows out of the trigger's middle.
+({Offset position, Offset origin}) placePopoverCard({
+  required Rect anchor,
+  required Size card,
+  required Size viewport,
+  double safeTop = 0,
+}) {
+  final w = card.width;
+  final h = card.height;
+  final x = math.max(_edge, math.min(anchor.center.dx - w / 2, viewport.width - w - _edge));
+  final top = safeTop + _edge;
+  final above = anchor.top - _gap - h;
+  final fitsAbove = above >= top;
+  final y = fitsAbove ? above : math.max(top, math.min(anchor.bottom + _gap, viewport.height - h - _edge));
+  return (position: Offset(x, y), origin: Offset((anchor.center.dx - x).clamp(0.0, w), fitsAbove ? h : 0));
+}
+
 /// Opens a menu at a press location ([point], a long-press) or hanging off a
 /// trigger ([anchor], its rectangle in global coordinates), above everything
 /// (shared/components/ui/Menu). Completes once it has closed.
@@ -91,6 +115,7 @@ Future<void> showPopoverMenu({
   final route = PopoverMenuRoute(
     point: point ?? Offset(align == PopoverMenuAlign.start ? anchor!.left - _gap : anchor!.right - _gap, anchor.bottom),
     flipY: anchor?.top,
+    card: align == PopoverMenuAlign.center ? anchor : null,
     exclude: trigger,
     size: size,
     semanticLabel: semanticLabel,
@@ -123,10 +148,11 @@ abstract final class PopoverMenu {
 
 /// The menu's route: not modal (the page underneath keeps taking presses),
 /// on the root navigator so Back closes it first.
-class PopoverMenuRoute extends TransitionRoute<void> {
+class PopoverMenuRoute extends TransitionRoute<void> with SteadyRoute<void> {
   PopoverMenuRoute({
     required this.point,
     this.flipY,
+    this.card,
     this.exclude,
     this.size = PopoverMenuSize.md,
     this.semanticLabel = 'Menu',
@@ -146,6 +172,9 @@ class PopoverMenuRoute extends TransitionRoute<void> {
 
   final Offset point;
   final double? flipY;
+
+  /// The trigger of a card about it ([placePopoverCard]); null for a menu.
+  final Rect? card;
   final Rect? exclude;
   final PopoverMenuSize size;
   final String semanticLabel;
@@ -153,6 +182,8 @@ class PopoverMenuRoute extends TransitionRoute<void> {
   final List<Widget> children;
 
   bool _counted = false;
+  PerformanceModeRequestHandle? _perfHandle;
+  _MenuMotionController? _motionController;
 
   @override
   void install() {
@@ -162,10 +193,30 @@ class PopoverMenuRoute extends TransitionRoute<void> {
       _activeMenus++;
     }
     _latest = this;
+    final anim = animation;
+    if (anim != null) {
+      _motionController = _MenuMotionController(anim, onAnimatingChanged: _syncPerfMode);
+    }
+  }
+
+  void _syncPerfMode(bool animating) {
+    if (animating) {
+      _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    } else {
+      final handle = _perfHandle;
+      _perfHandle = null;
+      if (handle != null) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => handle.dispose());
+      }
+    }
   }
 
   @override
   void dispose() {
+    _motionController?.dispose();
+    _motionController = null;
+    _perfHandle?.dispose();
+    _perfHandle = null;
     if (_counted) {
       _counted = false;
       _activeMenus = math.max(0, _activeMenus - 1);
@@ -223,6 +274,9 @@ class _MenuOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final exclude = route.exclude;
+    final kbListenable = KeyboardInset.listenableOf(context);
+    final fallbackKb = kbListenable == null ? MediaQuery.viewInsetsOf(context).bottom : 0.0;
+    final motion = route._motionController!;
     return _MenuScope(
       route: route,
       child: Stack(
@@ -239,9 +293,12 @@ class _MenuOverlay extends StatelessWidget {
           _MenuPlacement(
             point: route.point,
             flipY: route.flipY,
-            keyboard: KeyboardInset.of(context),
-            animation: route.animation!,
-            child: RepaintBoundary(child: _MenuSurface(route: route)),
+            card: route.card,
+            safeTop: View.of(context).viewPadding.top / View.of(context).devicePixelRatio,
+            keyboardListenable: kbListenable,
+            fallbackKeyboard: fallbackKb,
+            motion: motion,
+            child: RepaintBoundary(child: _MenuSurface(route: route, motion: motion)),
           ),
         ],
       ),
@@ -249,21 +306,84 @@ class _MenuOverlay extends StatelessWidget {
   }
 }
 
-/// The open and close motion at the route's animation value: scale (x, y) and
-/// opacity of the whole menu, and the opacity of its items.
-({double sx, double sy, double opacity, double content}) _menuMotion(Animation<double> animation) {
-  final t = animation.value;
-  final status = animation.status;
-  if (status == AnimationStatus.forward || status == AnimationStatus.completed) {
-    final spring = _spring.transform(t);
-    final opacity = Motion.cssEaseOut.transform(math.min(1, t * Motion.menuOpen.inMicroseconds / Motion.menuFadeIn.inMicroseconds));
-    return (sx: 0.95 + 0.05 * spring, sy: 0.78 + 0.22 * spring, opacity: opacity, content: 1);
+typedef _MenuPose = ({double sx, double sy, double opacity, double content});
+
+/// Tracks the menu's open/close pose, latching the in-flight pose whenever
+/// close begins mid-open so interrupting an opening spring shrinks smoothly
+/// from its exact current scale and opacity instead of snapping.
+class _MenuMotionController {
+  _MenuMotionController(this.animation, {required this.onAnimatingChanged}) {
+    animation.addStatusListener(_onStatus);
+    _onStatus(animation.status);
   }
-  // Closing: the exit's own clock runs forward from when it started.
-  final p = 1 - t;
-  final e = Motion.menuCloseCurve.transform(p);
-  final contentGone = math.min(1.0, p * Motion.menuClose.inMicroseconds / Motion.menuContentOut.inMicroseconds);
-  return (sx: 1 - 0.05 * e, sy: 1 - 0.2 * e, opacity: 1 - e, content: 1 - Motion.cssEaseOut.transform(contentGone));
+
+  final Animation<double> animation;
+  final ValueChanged<bool> onAnimatingChanged;
+
+  double _closeStartT = 1.0;
+  double _closeStartSx = 1.0;
+  double _closeStartSy = 1.0;
+  double _closeStartOpacity = 1.0;
+  bool _animating = false;
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) {
+      final t = animation.value.clamp(0.0, 1.0);
+      if (t >= 0.999) {
+        _closeStartT = 1.0;
+        _closeStartSx = 1.0;
+        _closeStartSy = 1.0;
+        _closeStartOpacity = 1.0;
+      } else {
+        final spring = _spring.transform(t);
+        final fadeT = math.min(1.0, t * Motion.menuOpen.inMicroseconds / Motion.menuFadeIn.inMicroseconds);
+        _closeStartT = math.max(t, 1e-4);
+        _closeStartSx = 0.95 + 0.05 * spring;
+        _closeStartSy = 0.78 + 0.22 * spring;
+        _closeStartOpacity = Motion.cssEaseOut.transform(fadeT);
+      }
+    }
+    final nextAnimating = status == AnimationStatus.forward || status == AnimationStatus.reverse;
+    if (nextAnimating != _animating) {
+      _animating = nextAnimating;
+      onAnimatingChanged(nextAnimating);
+    }
+  }
+
+  _MenuPose evaluate() {
+    final t = animation.value.clamp(0.0, 1.0);
+    final status = animation.status;
+    if (status == AnimationStatus.completed) {
+      return (sx: 1.0, sy: 1.0, opacity: 1.0, content: 1.0);
+    }
+    if (status == AnimationStatus.forward) {
+      final spring = _spring.transform(t);
+      final opacity = Motion.cssEaseOut.transform(
+        math.min(1.0, t * Motion.menuOpen.inMicroseconds / Motion.menuFadeIn.inMicroseconds),
+      );
+      return (sx: 0.95 + 0.05 * spring, sy: 0.78 + 0.22 * spring, opacity: opacity, content: 1.0);
+    }
+    // Closing: normalize elapsed exit progress `p` from latched start pose so
+    // both full-open closes (identical to `1 - t`) and mid-open reversals are
+    // 100% continuous.
+    final p = ((_closeStartT - t) / _closeStartT).clamp(0.0, 1.0);
+    final e = Motion.menuCloseCurve.transform(p);
+    final contentGone = math.min(1.0, p * Motion.menuClose.inMicroseconds / Motion.menuContentOut.inMicroseconds);
+    return (
+      sx: _closeStartSx + (0.95 - _closeStartSx) * e,
+      sy: _closeStartSy + (0.80 - _closeStartSy) * e,
+      opacity: _closeStartOpacity * (1.0 - e),
+      content: 1.0 - Motion.cssEaseOut.transform(contentGone),
+    );
+  }
+
+  void dispose() {
+    animation.removeStatusListener(_onStatus);
+    if (_animating) {
+      _animating = false;
+      onAnimatingChanged(false);
+    }
+  }
 }
 
 final _spring = SampledCurve(Motion.menuSpringSamples);
@@ -275,34 +395,53 @@ class _MenuPlacement extends SingleChildRenderObjectWidget {
   const _MenuPlacement({
     required this.point,
     required this.flipY,
-    required this.keyboard,
-    required this.animation,
+    required this.card,
+    required this.safeTop,
+    required this.keyboardListenable,
+    required this.fallbackKeyboard,
+    required this.motion,
     required super.child,
   });
 
   final Offset point;
   final double? flipY;
-  final double keyboard;
-  final Animation<double> animation;
+  final Rect? card;
+  final double safeTop;
+  final ValueListenable<double>? keyboardListenable;
+  final double fallbackKeyboard;
+  final _MenuMotionController motion;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderMenuPlacement(point: point, flipY: flipY, keyboard: keyboard, animation: animation);
+  RenderObject createRenderObject(BuildContext context) => _RenderMenuPlacement(
+        point: point,
+        flipY: flipY,
+        card: card,
+        safeTop: safeTop,
+        keyboardListenable: keyboardListenable,
+        fallbackKeyboard: fallbackKeyboard,
+        motion: motion,
+      );
 
   @override
   void updateRenderObject(BuildContext context, _RenderMenuPlacement renderObject) => renderObject
     ..point = point
     ..flipY = flipY
-    ..keyboard = keyboard
-    ..animation = animation;
+    ..card = card
+    ..safeTop = safeTop
+    ..keyboardListenable = keyboardListenable
+    ..fallbackKeyboard = fallbackKeyboard
+    ..motion = motion;
 }
 
 class _RenderMenuPlacement extends RenderShiftedBox {
   _RenderMenuPlacement({
     required this._point,
     required this._flipY,
-    required this._keyboard,
-    required this._animation,
+    required this._card,
+    required this._safeTop,
+    required this._keyboardListenable,
+    required this._fallbackKeyboard,
+    required this._motion,
   }) : super(null);
 
   Offset _point;
@@ -319,40 +458,72 @@ class _RenderMenuPlacement extends RenderShiftedBox {
     markNeedsLayout();
   }
 
-  double _keyboard;
-  set keyboard(double value) {
-    if (value == _keyboard) return;
-    _keyboard = value;
+  Rect? _card;
+  set card(Rect? value) {
+    if (value == _card) return;
+    _card = value;
     markNeedsLayout();
   }
 
-  Animation<double> _animation;
-  set animation(Animation<double> value) {
-    if (identical(value, _animation)) return;
-    if (attached) _animation.removeListener(markNeedsPaint);
-    _animation = value;
-    if (attached) _animation.addListener(markNeedsPaint);
+  double _safeTop;
+  set safeTop(double value) {
+    if (value == _safeTop) return;
+    _safeTop = value;
+    markNeedsLayout();
+  }
+
+  ValueListenable<double>? _keyboardListenable;
+  set keyboardListenable(ValueListenable<double>? value) {
+    if (identical(value, _keyboardListenable)) return;
+    if (attached) _keyboardListenable?.removeListener(_onKeyboardChanged);
+    _keyboardListenable = value;
+    if (attached) _keyboardListenable?.addListener(_onKeyboardChanged);
+    markNeedsLayout();
+  }
+
+  double _fallbackKeyboard;
+  set fallbackKeyboard(double value) {
+    if (value == _fallbackKeyboard) return;
+    _fallbackKeyboard = value;
+    if (_keyboardListenable == null) markNeedsLayout();
+  }
+
+  double get _keyboard => _keyboardListenable?.value ?? _fallbackKeyboard;
+
+  _MenuMotionController _motion;
+  set motion(_MenuMotionController value) {
+    if (identical(value, _motion)) return;
+    if (attached) _motion.animation.removeListener(markNeedsPaint);
+    _motion = value;
+    if (attached) _motion.animation.addListener(markNeedsPaint);
     markNeedsPaint();
   }
 
+  void _onKeyboardChanged() => markNeedsLayout();
+
   Offset _origin = Offset.zero;
+  final Matrix4 _matrix = Matrix4.identity();
   final _transform = LayerHandle<TransformLayer>();
+  final _opacity = LayerHandle<OpacityLayer>();
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _animation.addListener(markNeedsPaint);
+    _motion.animation.addListener(markNeedsPaint);
+    _keyboardListenable?.addListener(_onKeyboardChanged);
   }
 
   @override
   void detach() {
-    _animation.removeListener(markNeedsPaint);
+    _motion.animation.removeListener(markNeedsPaint);
+    _keyboardListenable?.removeListener(_onKeyboardChanged);
     super.detach();
   }
 
   @override
   void dispose() {
     _transform.layer = null;
+    _opacity.layer = null;
     super.dispose();
   }
 
@@ -373,28 +544,30 @@ class _RenderMenuPlacement extends RenderShiftedBox {
       BoxConstraints(maxWidth: math.max(0, size.width - 2 * _edge), maxHeight: size.height),
       parentUsesSize: true,
     );
-    final placed = placePopoverMenu(
-      point: _point,
-      flipY: _flipY,
-      menu: child.size,
-      viewport: Size(size.width, math.max(0, size.height - _keyboard)),
-    );
+    final viewport = Size(size.width, math.max(0, size.height - _keyboard));
+    final card = _card;
+    final placed = card == null
+        ? placePopoverMenu(point: _point, flipY: _flipY, menu: child.size, viewport: viewport)
+        : placePopoverCard(anchor: card, card: child.size, viewport: viewport, safeTop: _safeTop);
     (child.parentData! as BoxParentData).offset = placed.position;
     _origin = placed.origin;
   }
 
   /// From the child's coordinates to this box's, at this frame: placed,
   /// then scaled about the point it grows from.
-  Matrix4 _childTransform(({double sx, double sy, double opacity, double content}) motion) {
+  Matrix4 _childTransform(_MenuPose pose) {
     final at = (child!.parentData! as BoxParentData).offset;
-    return Matrix4.translationValues(at.dx + _origin.dx, at.dy + _origin.dy, 0)
-      ..scaleByDouble(motion.sx, motion.sy, 1, 1)
+    _matrix
+      ..setIdentity()
+      ..translateByDouble(at.dx + _origin.dx, at.dy + _origin.dy, 0, 1)
+      ..scaleByDouble(pose.sx, pose.sy, 1, 1)
       ..translateByDouble(-_origin.dx, -_origin.dy, 0, 1);
+    return _matrix;
   }
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) =>
-      transform.multiply(_childTransform(_menuMotion(_animation)));
+      transform.multiply(_childTransform(_motion.evaluate()));
 
   @override
   bool hitTestSelf(Offset position) => false;
@@ -404,10 +577,10 @@ class _RenderMenuPlacement extends RenderShiftedBox {
     final child = this.child;
     if (child == null) return false;
     // While it shrinks away a press goes to the page (`pointer-events: none`).
-    final status = _animation.status;
+    final status = _motion.animation.status;
     if (status == AnimationStatus.reverse || status == AnimationStatus.dismissed) return false;
     return result.addWithPaintTransform(
-      transform: _childTransform(_menuMotion(_animation)),
+      transform: _childTransform(_motion.evaluate()),
       position: position,
       hitTest: (result, position) => child.hitTest(result, position: position),
     );
@@ -417,24 +590,44 @@ class _RenderMenuPlacement extends RenderShiftedBox {
   void paint(PaintingContext context, Offset offset) {
     final child = this.child;
     if (child == null) return;
-    final motion = _menuMotion(_animation);
-    final alpha = Color.getAlphaFromOpacity(motion.opacity.clamp(0.0, 1.0));
+    final pose = _motion.evaluate();
+    final alpha = Color.getAlphaFromOpacity(pose.opacity.clamp(0.0, 1.0));
     if (alpha == 0) {
-      layer = null;
+      _opacity.layer = null;
       _transform.layer = null;
       return;
     }
-    layer = context.pushOpacity(
+
+    final isRestScale = (pose.sx - 1.0).abs() < 1e-4 && (pose.sy - 1.0).abs() < 1e-4;
+    void paintBody(PaintingContext ctx, Offset off) {
+      if (isRestScale) {
+        _transform.layer = null;
+        final at = (child.parentData! as BoxParentData).offset;
+        ctx.paintChild(child, off + at);
+        return;
+      }
+      _transform.layer = ctx.pushTransform(
+        true,
+        off,
+        _childTransform(pose),
+        (c, o) => c.paintChild(child, o),
+        oldLayer: _transform.layer,
+      );
+    }
+
+    // Skip the offscreen OpacityLayer FBO whenever fully opaque (the entire
+    // second 62% of open and at rest).
+    if (alpha == 255) {
+      _opacity.layer = null;
+      paintBody(context, offset);
+      return;
+    }
+
+    _opacity.layer = context.pushOpacity(
       offset,
       alpha,
-      (context, offset) => _transform.layer = context.pushTransform(
-        true,
-        offset,
-        _childTransform(motion),
-        (context, offset) => context.paintChild(child, offset),
-        oldLayer: _transform.layer,
-      ),
-      oldLayer: layer as OpacityLayer?,
+      paintBody,
+      oldLayer: _opacity.layer,
     );
   }
 }
@@ -444,9 +637,10 @@ class _RenderMenuPlacement extends RenderShiftedBox {
 /// large drop shadow), 4 px of padding, 18 px corners; scrolls inside itself
 /// past `min(70 % of the screen, 26rem)`.
 class _MenuSurface extends StatelessWidget {
-  const _MenuSurface({required this.route});
+  const _MenuSurface({required this.route, required this.motion});
 
   final PopoverMenuRoute route;
+  final _MenuMotionController motion;
 
   static const double _border = 1;
   static const double _padding = 4;
@@ -468,23 +662,22 @@ class _MenuSurface extends StatelessWidget {
           shape: GlassShape.pill,
           radius: 18,
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          resizable: true,
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: route.size.minWidth, maxHeight: maxHeight),
           child: Padding(
             padding: const EdgeInsets.all(inset),
-            child: AnimatedBuilder(
-              animation: route.animation!,
-              builder: (context, child) {
-                final content = _menuMotion(route.animation!).content;
-                return content >= 1 ? child! : Opacity(opacity: content.clamp(0.0, 1.0), child: child);
-              },
-              child: SingleChildScrollView(
-                child: IntrinsicWidth(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: route.children,
+            child: _MenuContentOpacity(
+              motion: motion,
+              child: RepaintBoundary(
+                child: SingleChildScrollView(
+                  child: IntrinsicWidth(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: route.children,
+                    ),
                   ),
                 ),
               ),
@@ -492,6 +685,91 @@ class _MenuSurface extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Fades menu rows ahead of the glass slab on close without dirtying or
+/// repainting the enclosing [GlassPainter] (its own [isRepaintBoundary] traps
+/// repaint invalidation to the compositor layer alpha alone).
+class _MenuContentOpacity extends SingleChildRenderObjectWidget {
+  const _MenuContentOpacity({required this.motion, required super.child});
+
+  final _MenuMotionController motion;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMenuContentOpacity(motion);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMenuContentOpacity renderObject) =>
+      renderObject.motion = motion;
+}
+
+class _RenderMenuContentOpacity extends RenderProxyBox {
+  _RenderMenuContentOpacity(this._motion);
+
+  _MenuMotionController _motion;
+  set motion(_MenuMotionController value) {
+    if (identical(_motion, value)) return;
+    if (attached) _motion.animation.removeListener(_onTick);
+    _motion = value;
+    if (attached) _motion.animation.addListener(_onTick);
+    _lastAlpha = -1;
+    markNeedsPaint();
+  }
+
+  int _lastAlpha = 255;
+  final LayerHandle<OpacityLayer> _opacityLayer = LayerHandle<OpacityLayer>();
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  void _onTick() {
+    final alpha = Color.getAlphaFromOpacity(_motion.evaluate().content.clamp(0.0, 1.0));
+    if (alpha == _lastAlpha) return;
+    _lastAlpha = alpha;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _lastAlpha = Color.getAlphaFromOpacity(_motion.evaluate().content.clamp(0.0, 1.0));
+    _motion.animation.addListener(_onTick);
+  }
+
+  @override
+  void detach() {
+    _motion.animation.removeListener(_onTick);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _opacityLayer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final alpha = Color.getAlphaFromOpacity(_motion.evaluate().content.clamp(0.0, 1.0));
+    _lastAlpha = alpha;
+    if (alpha == 0) {
+      _opacityLayer.layer = null;
+      return;
+    }
+    if (alpha == 255) {
+      _opacityLayer.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    _opacityLayer.layer = context.pushOpacity(
+      offset,
+      alpha,
+      (ctx, off) => ctx.paintChild(child, off),
+      oldLayer: _opacityLayer.layer,
     );
   }
 }

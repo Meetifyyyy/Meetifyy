@@ -18,10 +18,11 @@ abstract final class Motion {
 
   // -- Page transitions -------------------------------------------------------
 
-  /// slideTransition.js: open 380 ms, close 340 ms, cubic-bezier(0.3, 0.6, 0.2, 1).
-  static const slideOpen = Duration(milliseconds: 380);
-  static const slideClose = Duration(milliseconds: 340);
-  static const slideCurve = Cubic(0.3, 0.6, 0.2, 1);
+  /// Slide page transition tuned for silky 60–120 Hz Flutter/Impeller motion:
+  /// prompt ~10% first-frame start without jumping, smooth decelerating settle.
+  static const slideOpen = Duration(milliseconds: 330);
+  static const slideClose = Duration(milliseconds: 280);
+  static const slideCurve = Cubic(0.25, 0.80, 0.22, 1.0);
 
   /// The page beneath drifts by this share of the width.
   static const double slideParallax = 0.3;
@@ -59,9 +60,6 @@ abstract final class Motion {
 
   /// themeTransition.js: the circle reveal, 800 ms linear.
   static const themeReveal = Duration(milliseconds: 800);
-
-  /// The press-to-reveal gap before the circle starts (startup pass 2026-10-26).
-  static const themeRevealPressGap = Duration(milliseconds: 50);
 
   // -- Sheets -------------------------------------------------------------------
 

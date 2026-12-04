@@ -53,6 +53,10 @@ class LinkPreviewCard extends ConsumerWidget {
         ? loader.signedSources(imageUrl)
         : const <MediaSource>[];
 
+    final cacheW = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(1, 1600);
+
     return Pressable(
       onTap: () => unawaited(_open(context)),
       pressedScale: 0.99,
@@ -72,11 +76,15 @@ class LinkPreviewCard extends ConsumerWidget {
                 SizedBox(
                   height: 156,
                   child: Image(
-                    image: MediaImage(
-                      ref: imageUrl!,
-                      variant: 'signed',
-                      sources: sources,
-                      loader: loader,
+                    image: ResizeImage.resizeIfNeeded(
+                      cacheW,
+                      null,
+                      MediaImage(
+                        ref: imageUrl!,
+                        variant: 'signed',
+                        sources: sources,
+                        loader: loader,
+                      ),
                     ),
                     fit: BoxFit.cover,
                     gaplessPlayback: true,

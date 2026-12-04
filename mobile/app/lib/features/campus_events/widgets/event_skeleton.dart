@@ -18,7 +18,7 @@ class CampusEventCarouselSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return RepaintBoundary(child: SizedBox(
       height: 220 * 5 / 4,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
@@ -27,14 +27,16 @@ class CampusEventCarouselSkeleton extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (_, _) => const CampusEventCardSkeleton(),
       ),
-    );
+    ));
   }
 }
 
 /// The event page while it loads: the full-width 4:5 poster with the back
 /// button where the real one sits, the title, two fact cards and "About".
 class CampusEventDetailSkeleton extends StatelessWidget {
-  const CampusEventDetailSkeleton({super.key});
+  const CampusEventDetailSkeleton({super.key, required this.onBack});
+
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +82,13 @@ class CampusEventDetailSkeleton extends StatelessWidget {
           ],
         ),
         // Where the real back button is (16 in, 12 under the status bar).
-        Positioned(top: topInset + 12, left: 16, child: const Skeleton.circle(size: 40)),
+        Positioned(top: topInset + 12, left: 16, 
+          child: CampusHeaderSquareButton(
+            icon: MeetifyyIcons.chevronLeft,
+            semanticLabel: 'Back to Events',
+            onTap: onBack,
+          ),
+        ),
       ],
     );
   }

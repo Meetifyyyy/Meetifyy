@@ -47,6 +47,10 @@ class CollegeRepresentativeBadge extends StatelessWidget {
   static const double inlineMargin = 2.5 * 0.97;
   static const double inlineLift = 1;
 
+  /// The picture in the card, decoded as the finger lands so it is there in
+  /// the card's first frame.
+  static const double _cardEmblem = 32;
+
   String get _title {
     final trimmed = collegeName?.trim() ?? '';
     return trimmed.isEmpty ? 'Campus Representative' : '$trimmed Representative';
@@ -61,7 +65,7 @@ class CollegeRepresentativeBadge extends StatelessWidget {
       showPopoverMenu(
         context: context,
         anchor: anchor,
-        align: PopoverMenuAlign.start,
+        align: PopoverMenuAlign.center,
         size: PopoverMenuSize.lg,
         semanticLabel: _title,
         children: [
@@ -70,7 +74,7 @@ class CollegeRepresentativeBadge extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const BadgeEmblem(size: 32),
+                const BadgeEmblem(size: _cardEmblem),
                 const SizedBox(width: 10),
                 Flexible(
                   child: Column(
@@ -114,16 +118,19 @@ class CollegeRepresentativeBadge extends StatelessWidget {
     return Semantics(
       button: true,
       label: '$_title, Verified campus representative',
-      child: Pressable(
-        onTap: () => _showPopover(context),
-        pressedScale: 1.05,
-        pressedOpacity: 1,
-        child: inline
-            ? Padding(
-                padding: const EdgeInsets.only(left: inlineMargin),
-                child: lift ? Transform.translate(offset: const Offset(0, -inlineLift), child: emblem) : emblem,
-              )
-            : emblem,
+      child: Listener(
+        onPointerDown: (_) => unawaited(precacheImage(BadgeEmblem.image(context, _cardEmblem), context)),
+        child: Pressable(
+          onTap: () => _showPopover(context),
+          pressedScale: 1.05,
+          pressedOpacity: 1,
+          child: inline
+              ? Padding(
+                  padding: const EdgeInsets.only(left: inlineMargin),
+                  child: lift ? Transform.translate(offset: const Offset(0, -inlineLift), child: emblem) : emblem,
+                )
+              : emblem,
+        ),
       ),
     );
   }
@@ -135,15 +142,19 @@ class BadgeEmblem extends StatelessWidget {
 
   final double size;
 
+  /// The picture decoded for [size] on this screen.
+  static ImageProvider image(BuildContext context, double size) => ResizeImage(
+        const AssetImage(CollegeRepresentativeBadge.asset),
+        width: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final px = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     return ClipOval(
-      child: Image.asset(
-        CollegeRepresentativeBadge.asset,
+      child: Image(
+        image: image(context, size),
         width: size,
         height: size,
-        cacheWidth: px,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.medium,
         excludeFromSemantics: true,

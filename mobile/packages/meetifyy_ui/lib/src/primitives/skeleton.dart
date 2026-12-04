@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../motion/page_transition_scope.dart';
@@ -50,17 +54,72 @@ class Skeleton extends StatefulWidget {
   State<Skeleton> createState() => _SkeletonState();
 }
 
-class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
-  late final AnimationController _sweep = AnimationController(vsync: this, duration: Skeleton.period);
+/// The one clock every [Skeleton] shimmers by.
+///
+/// A loading page has twenty or more of them. Moving together, and only as
+/// often as a soft band needs, they paint their page once every other frame
+/// instead of each asking for every frame there is. Nothing runs while no
+/// skeleton is shown or the app is in the background.
+class _ShimmerClock extends ChangeNotifier {
+  static final _ShimmerClock instance = _ShimmerClock();
+
+  static const _step = Duration(milliseconds: 25);
+
+  double value = 0;
+  Timer? _timer;
+  int? _frame;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _next();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (hasListeners) return;
+    _timer?.cancel();
+    _timer = null;
+    final frame = _frame;
+    if (frame != null) SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
+    _frame = null;
+  }
+
+  void _next() {
+    if (!hasListeners || _timer != null || _frame != null) return;
+    _timer = Timer(_step, () {
+      _timer = null;
+      _frame = SchedulerBinding.instance.scheduleFrameCallback(_tick);
+    });
+  }
+
+  void _tick(Duration now) {
+    _frame = null;
+    final period = Skeleton.period.inMicroseconds;
+    value = (now.inMicroseconds % period) / period;
+    notifyListeners();
+    _next();
+  }
+}
+
+class _SkeletonState extends State<Skeleton> {
+  final ValueNotifier<double> _sweep = ValueNotifier(0);
   ValueListenable<PageMotion>? _routeMotion;
   bool _reduced = false;
+  bool _visible = true;
+  bool _running = false;
+
+  void _onClock() => _sweep.value = _ShimmerClock.instance.value;
 
   void _syncSweep() {
-    final paused = _reduced || (_routeMotion != null && _routeMotion!.value != PageMotion.settled);
-    if (paused) {
-      if (_sweep.isAnimating) _sweep.stop();
-    } else if (!_sweep.isAnimating) {
-      _sweep.repeat();
+    final run = !_reduced && _visible && (_routeMotion == null || _routeMotion!.value == PageMotion.settled);
+    if (run == _running) return;
+    _running = run;
+    if (run) {
+      _ShimmerClock.instance.addListener(_onClock);
+    } else {
+      _ShimmerClock.instance.removeListener(_onClock);
     }
   }
 
@@ -68,6 +127,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduced = MediaQuery.disableAnimationsOf(context);
+    _visible = TickerMode.valuesOf(context).enabled;
     final nextMotion = PageTransitionScope.maybeOf(context)?.motion;
     if (nextMotion != _routeMotion) {
       _routeMotion?.removeListener(_syncSweep);
@@ -80,6 +140,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
   @override
   void dispose() {
     _routeMotion?.removeListener(_syncSweep);
+    if (_running) _ShimmerClock.instance.removeListener(_onClock);
     _sweep.dispose();
     super.dispose();
   }
@@ -123,7 +184,13 @@ class _SkeletonPainter extends CustomPainter {
     required this.radius,
   }) : super(repaint: animate ? sweep : null);
 
-  final Animation<double> sweep;
+  static const _bandStops = [0.0, 0.5, 1.0];
+  final Paint _basePaint = Paint();
+  final Paint _bandPaint = Paint();
+  double? _bandWidth;
+  late final List<Color> _bandColors = [band.withValues(alpha: 0), band, band.withValues(alpha: 0)];
+
+  final ValueListenable<double> sweep;
   final Color base;
   final Color band;
   final bool animate;
@@ -135,35 +202,40 @@ class _SkeletonPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final box = Offset.zero & size;
-    final basePaint = Paint()..color = base;
     final double? r = radius;
-    final RRect? rrect = r == null
-        ? null
-        : (r <= 0 ? null : RRect.fromRectAndRadius(box, Radius.circular(r)));
-
-    void drawShape(Paint paint) {
-      if (r == null) {
-        canvas.drawOval(box, paint);
-      } else if (rrect != null) {
-        canvas.drawRRect(rrect, paint);
-      } else {
-        canvas.drawRect(box, paint);
-      }
-    }
-
+    final RRect? rrect = r == null || r <= 0 ? null : RRect.fromRectAndRadius(box, Radius.circular(r));
+    _basePaint.color = base;
     // Paint base and shimmer directly onto the analytic shape (zero ClipPath
     // tessellation and zero stencil pass on Impeller).
-    drawShape(basePaint);
+    if (r == null) {
+      canvas.drawOval(box, _basePaint);
+    } else if (rrect != null) {
+      canvas.drawRRect(rrect, _basePaint);
+    } else {
+      canvas.drawRect(box, _basePaint);
+    }
     if (!animate) return;
     // The band is as wide as the block and crosses it, from -100 % to 100 %.
     final shift = (sweep.value * 2 - 1) * size.width;
-    final bandBox = box.shift(Offset(shift, 0));
-    if (!bandBox.overlaps(box)) return;
-    final bandPaint = Paint()
-      ..shader = LinearGradient(
-        colors: [band.withValues(alpha: 0), band, band.withValues(alpha: 0)],
-      ).createShader(bandBox);
-    drawShape(bandPaint);
+    if (shift.abs() >= size.width) return;
+    // The canvas moves and the shape stays: the gradient is made once, not for
+    // every block on every frame.
+    if (_bandWidth != size.width) {
+      _bandWidth = size.width;
+      _bandPaint.shader = ui.Gradient.linear(Offset.zero, Offset(size.width, 0), _bandColors, _bandStops);
+    }
+    canvas
+      ..save()
+      ..translate(shift, 0);
+    final still = box.shift(Offset(-shift, 0));
+    if (r == null) {
+      canvas.drawOval(still, _bandPaint);
+    } else if (rrect != null) {
+      canvas.drawRRect(rrect.shift(Offset(-shift, 0)), _bandPaint);
+    } else {
+      canvas.drawRect(still, _bandPaint);
+    }
+    canvas.restore();
   }
 
   @override

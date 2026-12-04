@@ -34,6 +34,8 @@ class ProfilePageSkeleton extends StatelessWidget {
       label: 'Loading profile',
       liveRegion: true,
       child: ListView(
+        // The real page opens at its top: a scroll made here would be lost.
+        physics: const NeverScrollableScrollPhysics(),
         padding: EdgeInsets.only(bottom: bottomClearance),
         children: [
           // Profile card

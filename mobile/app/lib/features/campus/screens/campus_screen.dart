@@ -325,7 +325,9 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+                        // Each its own layer: one that changes (a placeholder's
+                        // shimmer, a picture fading in) repaints itself only.
+                        children: _layers([
                           const SizedBox(height: 12),
                           _HubGrid(
                             upcomingCount: upcomingEvents.events.length,
@@ -397,7 +399,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
                                 onTap: () => unawaited(context.openPage<void>(Routes.activity(hub.activities[i].id))),
                               ),
                             ],
-                        ],
+                        ]),
                       ),
                     ),
                   ],
@@ -937,3 +939,7 @@ class _ActivityTile extends StatelessWidget {
     );
   }
 }
+
+List<Widget> _layers(List<Widget> sections) => [
+      for (final section in sections) section is SizedBox ? section : RepaintBoundary(child: section),
+    ];

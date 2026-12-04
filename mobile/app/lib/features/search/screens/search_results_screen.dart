@@ -484,21 +484,15 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               ),
             ),
             Expanded(
-              child: Builder(
-                builder: (context) {
-                  final bottomSpace = 8.0 +
-                      math.max(
-                        viewPadding.bottom,
-                        MediaQuery.viewInsetsOf(context).bottom,
-                      );
-                  return _buildBody(
-                    context,
-                    state: state,
-                    recentCtrl: recentCtrl,
-                    online: online,
-                    bottomSpace: bottomSpace,
-                  );
-                },
+              child: KeyboardPadding.beyond(
+                base: viewPadding.bottom,
+                child: _buildBody(
+                  context,
+                  state: state,
+                  recentCtrl: recentCtrl,
+                  online: online,
+                  bottomSpace: 8 + viewPadding.bottom,
+                ),
               ),
             ),
           ],

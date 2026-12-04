@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy/app/meetifyy_app.dart';
 import 'package:meetifyy/app/router/app_router.dart';
 import 'package:meetifyy/app/router/routes.dart';
+import 'package:meetifyy/app/router/transitions/meetifyy_page.dart';
 import 'package:meetifyy/app/shell/bottom_nav.dart';
 import 'package:meetifyy/core/config/app_config.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
@@ -107,6 +108,29 @@ void main() {
 
     // Drawer closed, on Home: back is no longer taken (it leaves the app).
     expect(await tester.binding.handlePopRoute(), isFalse);
+  });
+
+  testWidgets('a page opening over the tabs rebuilds no screen beneath it', (tester) async {
+    final router = await pumpApp(tester, SessionStatus.signedIn);
+    for (final tab in Routes.tabRoots) {
+      router.go(tab);
+      await tester.pumpAndSettle();
+    }
+    const tabs = {HomeScreen, CampusScreen, ConversationsScreen, CrewScreen, ProfileScreen};
+    final rebuilt = <Type>[];
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (builtOnce && tabs.contains(element.widget.runtimeType)) rebuilt.add(element.widget.runtimeType);
+    };
+    try {
+      unawaited(router.openPage<void>('/settings', effect: PageEffect.slide));
+      await tester.pumpAndSettle();
+      expect(rebuilt, isEmpty, reason: 'opening');
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(rebuilt, isEmpty, reason: 'closing');
+    } finally {
+      debugOnRebuildDirtyWidget = null;
+    }
   });
 
   testWidgets('back from a deep-linked page with nothing beneath goes to its fallback', (tester) async {

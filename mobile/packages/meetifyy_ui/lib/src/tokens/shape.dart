@@ -45,6 +45,23 @@ abstract final class Shadows {
   /// global.css `.custom-toast`: a close, light shadow (black in dark).
   static List<BoxShadow> toast(MeetifyyColors c) => c.isDark ? _toastDark : _toastLight;
 
+  /// Soft floating outer drop shadows for light-mode feed cards
+  /// (`FloatingGlassCard`), cached via 9-slice image tile so scrolling cards
+  /// never run live `MaskFilter.blur` passes.
+  static const List<BoxShadow> floatingCardLight = [
+    BoxShadow(
+      offset: Offset(0, 1),
+      blurRadius: 2,
+      color: Color.fromRGBO(41, 37, 36, 0.03),
+    ),
+    BoxShadow(
+      offset: Offset(0, 4),
+      blurRadius: 14,
+      spreadRadius: -8,
+      color: Color.fromRGBO(41, 37, 36, 0.08),
+    ),
+  ];
+
   static final _toastLight = [
     cssShadow(0, 1, 2, rgba(15, 23, 42, 0.06)),
     cssShadow(0, 3, 8, rgba(15, 23, 42, 0.08)),

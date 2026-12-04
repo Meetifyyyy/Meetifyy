@@ -22,8 +22,8 @@ import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
 import 'package:meetifyy/features/notifications/notifications.dart';
 import 'package:meetifyy/features/notifications/widgets/notification_tile.dart';
-import 'package:meetifyy/shared/island/island_controller.dart';
-import 'package:meetifyy/shared/island/notification_island.dart';
+import 'package:meetifyy/shared/banner/banner_controller.dart';
+import 'package:meetifyy/shared/banner/notification_banner.dart';
 import 'package:meetifyy/shared/widgets/activity_cover.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -536,7 +536,7 @@ void main() {
     });
   });
 
-  group('NotificationsScreen, NotificationIsland, and PushController', () {
+  group('NotificationsScreen, NotificationBanner, and PushController', () {
     testWidgets(
         'NotificationsScreen renders tabs, follow requests row, grouped rows, push opt-in, and invitation acceptance',
         (tester) async {
@@ -943,7 +943,7 @@ void main() {
     });
 
     testWidgets(
-        'Instant Match alerts: the socket alert shows an island, and its push opens the sheet',
+        'Instant Match alerts: the socket alert shows a banner, and its push opens the sheet',
         (tester) async {
       usePhone(tester, top: 30, bottom: 48);
       tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -1041,8 +1041,8 @@ void main() {
       ]);
       await tester.pump();
       final shown = [
-        ...container.read(islandControllerProvider).visible,
-        ...container.read(islandControllerProvider).queued,
+        ...container.read(bannerControllerProvider).visible,
+        ...container.read(bannerControllerProvider).queued,
       ];
       expect(shown.map((i) => i.body), ['Meera is looking for an Instant Match!']);
 
@@ -1053,8 +1053,8 @@ void main() {
       ]);
       await tester.pump();
       final after = [
-        ...container.read(islandControllerProvider).visible,
-        ...container.read(islandControllerProvider).queued,
+        ...container.read(bannerControllerProvider).visible,
+        ...container.read(bannerControllerProvider).queued,
       ];
       expect(after, hasLength(1));
       container.read(instantMatchProvider.notifier).closeSheet();
@@ -1069,7 +1069,7 @@ void main() {
     });
 
     testWidgets(
-        'NotificationIsland groups by groupKey, dismisses by path, and swipes cleanly',
+        'NotificationBanner groups by groupKey, dismisses by path, and swipes cleanly',
         (tester) async {
       usePhone(tester, top: 30, bottom: 48);
       tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -1092,7 +1092,7 @@ void main() {
                 child: const Stack(
                   children: [
                     Positioned.fill(child: ColoredBox(color: Color(0xFFFFFFFF))),
-                    NotificationIsland(),
+                    NotificationBanner(),
                   ],
                 ),
               ),
@@ -1102,9 +1102,9 @@ void main() {
       );
       await tester.pump();
 
-      final ctrl = container.read(islandControllerProvider.notifier);
+      final ctrl = container.read(bannerControllerProvider.notifier);
       ctrl.notify(
-        IslandItem(
+        BannerItem(
           id: 'message:m1',
           key: 'message:m1',
           groupKey: 'conversation:c1',
@@ -1120,7 +1120,7 @@ void main() {
 
       // Group update increments badge count in place and separates actor with a colon.
       ctrl.notify(
-        IslandItem(
+        BannerItem(
           id: 'message:m2',
           key: 'message:m2',
           groupKey: 'conversation:c1',
@@ -1136,15 +1136,15 @@ void main() {
       expect(find.textContaining('Priya: ', findRichText: true), findsOneWidget);
       expect(find.textContaining('Where are you?', findRichText: true), findsOneWidget);
 
-      // Pressing down & cancelling on a single-row island pauses/resumes without firing onTap or throwing.
+      // Pressing down & cancelling on a single-row banner pauses/resumes without firing onTap or throwing.
       final downGesture = await tester.startGesture(
         tester.getCenter(find.textContaining('Where are you?', findRichText: true)),
       );
       await tester.pump();
-      expect(container.read(islandControllerProvider).paused, isTrue);
+      expect(container.read(bannerControllerProvider).paused, isTrue);
       await downGesture.cancel();
       await tester.pump();
-      expect(container.read(islandControllerProvider).paused, isFalse);
+      expect(container.read(bannerControllerProvider).paused, isFalse);
 
       // Horizontal swipe flings it away.
       await tester.fling(
@@ -1157,7 +1157,7 @@ void main() {
 
       // Path dismissal strips #fragment before comparing.
       ctrl.notify(
-        IslandItem(
+        BannerItem(
           id: 'notification:n1',
           key: 'notification:n1',
           title: 'Kabir',
@@ -1172,6 +1172,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Kabir'), findsNothing);
       expect(tappedCount, 0);
+    });
+
+    testWidgets('The notification banner comes down from the top centre, growing, and leaves the same way', (tester) async {
+      usePhone(tester, top: 30, bottom: 48);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MediaQuery(
+            data: MediaQueryData.fromView(tester.view),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: MeetifyyTheme(data: MeetifyyThemeData.light, child: const Stack(children: [NotificationBanner()])),
+            ),
+          ),
+        ),
+      );
+      BannerItem item(String id, String title) =>
+          BannerItem(id: id, key: id, title: title, body: 'Hello', onOpen: () {});
+      RRect shape() {
+        final clip = find.byType(ClipRRect).evaluate().first;
+        final box = clip.renderObject! as RenderBox;
+        return (clip.widget as ClipRRect).clipper!.getClip(box.size).shift(box.localToGlobal(Offset.zero));
+      }
+
+      container.read(bannerControllerProvider.notifier).notify(item('a', 'Priya'));
+      await tester.pump();
+      expect(shape().bottom, lessThanOrEqualTo(0), reason: 'starts above the screen');
+
+      var last = shape();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = shape();
+        expect(now.center.dx, closeTo(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2, 0.01));
+        expect(now.top, greaterThanOrEqualTo(last.top));
+        expect(now.width, greaterThanOrEqualTo(last.width));
+        last = now;
+      }
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(shape().top, closeTo(36, 0.5));
+      expect(shape().height, 64);
+
+      // A second one pushes the first down; swiping it off leaves the first.
+      container.read(bannerControllerProvider.notifier).notify(item('b', 'Kabir'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(shape().height, 128);
+      await tester.fling(find.text('Kabir'), const Offset(220, 0), 900);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Kabir'), findsNothing);
+      expect(find.text('Priya'), findsOneWidget);
+
+      // Its time runs out: it goes, and nothing is left behind.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Priya'), findsNothing);
+      expect(container.read(bannerControllerProvider).phase, BannerPhase.hidden);
     });
 
     test('PushController degrades safely, skips markAllRead while backgrounded, and handles errors',

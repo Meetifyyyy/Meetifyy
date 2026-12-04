@@ -21,6 +21,14 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 /// - `Nav ↔ No-Nav` and `No-Nav ↔ Nav`: no detached `BottomNav` floats over a
 ///   mismatched route; route-level `CentreTop`/`CentreUnder` own the full-screen
 ///   geometry directly (zero offscreen `OpacityLayer` on close).
+/// [ms] of motion in 14 ms frames, as a screen plays it. One long frame is a
+/// stall, which page motions do not play (SteadySimulation).
+Future<void> _play(WidgetTester tester, int ms) async {
+  for (var i = 0; i < ms ~/ 14; i++) {
+    await tester.pump(const Duration(milliseconds: 14));
+  }
+}
+
 void main() {
   const width = 400.0;
   const height = 800.0;
@@ -135,7 +143,7 @@ void main() {
     );
     unawaited(router.openPage<void>('/b', effect: PageEffect.centre));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 56));
+    await _play(tester, 56);
 
     // Content AND Home's launcher move inside CentreContent; only BottomNav stays outside.
     expect(find.ancestor(of: find.text('A body'), matching: find.byType(CentreContent)), findsOneWidget);

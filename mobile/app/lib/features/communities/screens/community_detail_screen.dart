@@ -31,7 +31,7 @@ import '../widgets/community_avatar.dart';
 import '../../../shared/covers/profile_covers.dart' show coverTitleShadows;
 import '../widgets/community_skeletons.dart';
 import 'community_about_page.dart';
-import '../../../shared/icons/menu_lines_icon.dart';
+import '../../../shared/widgets/cover_header_bar.dart';
 
 /// `/communities/:id` (`CommunityView.jsx`):
 /// Single collapsing cover header with smoothstep blur & pull-zoom, mobile
@@ -331,6 +331,70 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     }
   }
 
+  final GlobalKey _headerKey = GlobalKey();
+
+  /// Null [comm]: still loading. The menu is there already, with what needs the
+  /// community greyed out.
+  Widget _headerBar({
+    CommunityDetail? comm,
+    bool isOwner = false,
+    bool isMod = false,
+    bool onDarkCover = false,
+    double pinAt = 0,
+    Widget? title,
+  }) {
+    return CoverHeaderBar(
+      key: _headerKey,
+      onBack: _goBack,
+      menuLabel: 'Community options',
+      onDarkCover: onDarkCover,
+      scroll: _scrollOffset,
+      pull: _pullController.pullDistance,
+      pinAt: pinAt,
+      title: title,
+      onTitleTap: () => scrollToTop(_scrollController),
+      menuChildren: [
+        PopoverMenuItem(
+          label: 'Share',
+          icon: MeetifyyIcons.share,
+          enabled: comm != null,
+          onSelected: () => unawaited(showShareCommunitySheet(context: context, community: comm!.toSummary())),
+        ),
+        PopoverMenuItem(
+          label: 'Members',
+          icon: MeetifyyIcons.users,
+          enabled: comm != null,
+          onSelected: () => unawaited(showCommunityMembersSheet(context, communityId: comm!.id)),
+        ),
+        if (isOwner)
+          PopoverMenuItem(
+            label: 'Settings',
+            icon: MeetifyyIcons.settings,
+            onSelected: () => unawaited(showCommunityAdminSheet(context, communityId: comm!.id)),
+          )
+        else if (isMod && comm!.isPrivate)
+          PopoverMenuItem(
+            label: 'Join requests',
+            icon: MeetifyyIcons.userPlus,
+            onSelected: () => unawaited(
+              showCommunityAdminSheet(
+                context,
+                communityId: comm.id,
+                initialTab: CommunityAdminTab.requests,
+              ),
+            ),
+          ),
+        if (!isOwner)
+          PopoverMenuItem(
+            label: _hasReported ? 'Reported' : 'Report',
+            icon: MeetifyyIcons.flag,
+            enabled: comm != null && !_hasReported,
+            onSelected: () => unawaited(_openReport(comm!)),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -354,7 +418,14 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     }
 
     if (state.loadingCommunity && comm == null) {
-      return const SystemBarsRegion(child: CommunityDetailSkeleton());
+      return SystemBarsRegion(
+        child: Stack(
+          children: [
+            const Positioned.fill(child: CommunityDetailSkeleton()),
+            Positioned(top: 0, left: 0, right: 0, child: _headerBar()),
+          ],
+        ),
+      );
     }
 
     if (state.notFound || (comm == null && state.error == null)) {
@@ -374,10 +445,17 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       return SystemBarsRegion(
         child: ColoredBox(
           color: colors.bgMain,
-          child: Center(
-            child: ErrorState(
-              onRetry: () => unawaited(ctrl.loadInitial(background: false)),
-            ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Center(
+                  child: ErrorState(
+                    onRetry: () => unawaited(ctrl.loadInitial(background: false)),
+                  ),
+                ),
+              ),
+              Positioned(top: 0, left: 0, right: 0, child: _headerBar()),
+            ],
           ),
         ),
       );
@@ -795,170 +873,13 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 top: 0,
                 left: 0,
                 right: 0,
-                height: headerHeight,
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([
-                    _scrollOffset,
-                    _pullController.pullDistance,
-                  ]),
-                  builder: (context, _) {
-                    final scroll = math.max(0.0, _scrollOffset.value);
-                    final pull = _pullController.pullDistance.value
-                        .clamp(0.0, PullMetrics.maxPull);
-                    final titleOpacity =
-                        ((scroll - boxPinAt) / 40.0).clamp(0.0, 1.0);
-                    final isPinned = scroll >= boxPinAt - 1.0;
-
-                    final backButton = Pressable(
-                      onTap: _goBack,
-                      semanticLabel: 'Go back',
-                      child: GlassSurface(
-                        shape: GlassShape.circle,
-                        tone: GlassTone.translucent,
-                        child: SizedBox(
-                          width: 36,
-                          height: 36,
-                          child: Center(
-                            child: MeetifyyIcon(
-                              MeetifyyIcons.chevronLeft,
-                              size: 20,
-                              color: onCoverColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                    final menuAnchor = PopoverMenuAnchor(
-                      semanticLabel: 'Community options',
-                      menuChildren: [
-                        PopoverMenuItem(
-                          label: 'Share',
-                          icon: MeetifyyIcons.share,
-                          onSelected: () => unawaited(
-                            showShareCommunitySheet(
-                              context: context,
-                              community: activeComm.toSummary(),
-                            ),
-                          ),
-                        ),
-                        PopoverMenuItem(
-                          label: 'Members',
-                          icon: MeetifyyIcons.users,
-                          onSelected: () => unawaited(
-                            showCommunityMembersSheet(
-                              context,
-                              communityId: activeComm.id,
-                            ),
-                          ),
-                        ),
-                        if (isOwner)
-                          PopoverMenuItem(
-                            label: 'Settings',
-                            icon: MeetifyyIcons.settings,
-                            onSelected: () => unawaited(
-                              showCommunityAdminSheet(
-                                context,
-                                communityId: activeComm.id,
-                              ),
-                            ),
-                          )
-                        else if (isMod && activeComm.isPrivate)
-                          PopoverMenuItem(
-                            label: 'Join requests',
-                            icon: MeetifyyIcons.userPlus,
-                            onSelected: () => unawaited(
-                              showCommunityAdminSheet(
-                                context,
-                                communityId: activeComm.id,
-                                initialTab: CommunityAdminTab.requests,
-                              ),
-                            ),
-                          ),
-                        if (!isOwner)
-                          PopoverMenuItem(
-                            label: _hasReported ? 'Reported' : 'Report',
-                            icon: MeetifyyIcons.flag,
-                            enabled: !_hasReported,
-                            onSelected: () => unawaited(_openReport(activeComm)),
-                          ),
-                      ],
-                      builder: (context, menu) {
-                        final menuButton = Pressable(
-                          onTap: menu.toggle,
-                          semanticLabel: 'Community options',
-                          child: GlassSurface(
-                            shape: GlassShape.circle,
-                            tone: GlassTone.translucent,
-                            child: SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: Center(
-                                child: MeetifyyIcon(
-                                  menuLinesIcon,
-                                  size: 20,
-                                  color: onCoverColor,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                        return hasCoverImage
-                            ? MeetifyyTheme(
-                                data: MeetifyyThemeData.dark,
-                                child: menuButton,
-                              )
-                            : menuButton;
-                      },
-                    );
-
-                    return Transform.translate(
-                      offset: Offset(0, -pull),
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: topInset,
-                          left: 12 + viewPadding.left,
-                          right: 12 + viewPadding.right,
-                        ),
-                        child: Row(
-                          children: [
-                            if (hasCoverImage)
-                              MeetifyyTheme(
-                                data: MeetifyyThemeData.dark,
-                                child: backButton,
-                              )
-                            else
-                              backButton,
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: GestureDetector(
-                                behavior: isPinned
-                                    ? HitTestBehavior.opaque
-                                    : HitTestBehavior.translucent,
-                                onTap: isPinned
-                                    ? () {
-                                        if (_scrollController.hasClients) {
-                                          unawaited(
-                                            _scrollController.animateTo(
-                                              0,
-                                              duration: const Duration(
-                                                milliseconds: 300,
-                                              ),
-                                              curve: Curves.easeOutCubic,
-                                            ),
-                                          );
-                                        }
-                                      }
-                                    : null,
-                                child: IgnorePointer(
-                                  ignoring: !isPinned,
-                                  child: Transform.translate(
-                                    offset: Offset(
-                                      0,
-                                      6.0 * (1.0 - titleOpacity),
-                                    ),
-                                    child: Opacity(
-                                      opacity: titleOpacity,
-                                      child: Column(
+                child: _headerBar(
+                  comm: activeComm,
+                  isOwner: isOwner,
+                  isMod: isMod,
+                  onDarkCover: hasCoverImage,
+                  pinAt: boxPinAt,
+                  title: Column(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         crossAxisAlignment:
@@ -993,18 +914,6 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                                           ),
                                         ],
                                       ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            menuAnchor,
-                          ],
-                        ),
-                      ),
-                    );
-                  },
                 ),
               ),
             ],

@@ -13,9 +13,10 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 /// hitch for a fling in the first second. So the first frame also draws a
 /// small scene of the same kinds of drawing (each glass tone and shape,
 /// gradients, a rounded clip, an opacity layer, a backdrop blur, an image,
-/// text, a shadow) into the real render target, so the variants match. It
-/// sits off screen but for its corner pixel (the screen's rounded corner
-/// hides it): off-screen drawing would be culled. It is gone two frames later.
+/// `ImageShader` `drawRRect`, `drawImageNine`, `drawDRRect`, text, a shadow)
+/// into the real render target, so the variants match. It sits off screen but
+/// for its corner pixel (the screen's rounded corner hides it): off-screen
+/// drawing would be culled. It is gone two frames later.
 class RasterWarmUp extends StatefulWidget {
   const RasterWarmUp({super.key, required this.child});
 
@@ -28,6 +29,7 @@ class RasterWarmUp extends StatefulWidget {
 class _RasterWarmUpState extends State<RasterWarmUp> {
   static const double _size = 16;
   bool _done = false;
+  bool _cachesWarmed = false;
   ui.Image? _image;
 
   @override
@@ -48,6 +50,21 @@ class _RasterWarmUpState extends State<RasterWarmUp> {
         })
         ..scheduleFrame();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_cachesWarmed && !_done) {
+      _cachesWarmed = true;
+      final colors = context.colors;
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      GlassPainter.warmUpMenu(colors, dpr);
+      warmUpOuterShadows(22, Shadows.lg(colors));
+      if (!colors.isDark) {
+        warmUpOuterShadows(Radii.postCard, Shadows.floatingCardLight);
+      }
+    }
   }
 
   @override
@@ -86,11 +103,17 @@ class _RasterWarmUpState extends State<RasterWarmUp> {
           borderRadius: BorderRadius.circular(2),
           child: Opacity(opacity: 0.5, child: image == null ? box : RawImage(image: image, width: 4, height: 4, fit: BoxFit.cover)),
         ),
+        if (image != null)
+          SizedBox.square(
+            dimension: 4,
+            child: CustomPaint(painter: _PipelineWarmUpPainter(image)),
+          ),
         ClipRRect(
           borderRadius: BorderRadius.circular(2),
           child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6), child: box),
         ),
         const Text('Aa', style: TextStyle(fontSize: 4)),
+        Text('Communities', style: MeetifyyFonts.changaOneStyle(size: 8)),
       ],
     );
     scene = IgnorePointer(child: ExcludeSemantics(child: scene));
@@ -102,4 +125,47 @@ class _RasterWarmUpState extends State<RasterWarmUp> {
       ],
     );
   }
+}
+
+/// Exercises Impeller's `ImageShader` `drawRRect` (used by `SlideTop`/`CentreTop`
+/// close snapshots), `drawImageNine` (used by 9-slice glass & outer shadows),
+/// and `drawDRRect` (used by `FloatingGlassCard` rims) during splash.
+class _PipelineWarmUpPainter extends CustomPainter {
+  const _PipelineWarmUpPainter(this.image);
+
+  final ui.Image image;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final shader = ui.ImageShader(
+      image,
+      ui.TileMode.clamp,
+      ui.TileMode.clamp,
+      Matrix4.identity().storage,
+      filterQuality: ui.FilterQuality.low,
+    );
+    try {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(1.5)),
+        Paint()..shader = shader,
+      );
+    } finally {
+      shader.dispose();
+    }
+    canvas.drawImageNine(
+      image,
+      const Rect.fromLTRB(1, 1, 3, 3),
+      rect,
+      Paint()..filterQuality = ui.FilterQuality.low,
+    );
+    canvas.drawDRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(1.5)),
+      RRect.fromRectAndRadius(rect.deflate(0.5), const Radius.circular(1.0)),
+      Paint()..color = const Color(0x33FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PipelineWarmUpPainter old) => !identical(old.image, image);
 }

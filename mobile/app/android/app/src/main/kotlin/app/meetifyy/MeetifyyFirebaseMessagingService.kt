@@ -7,7 +7,7 @@ import com.google.firebase.messaging.RemoteMessage
  * Handles FCM token rotation (`onNewToken`) so the Dart layer can re-register
  * immediately against the active session. Foreground push notifications are
  * intentionally not surfaced as OS tray banners because live Socket.IO drives
- * the in-app NotificationIsland and unread counters.
+ * the in-app NotificationBanner and unread counters.
  */
 class MeetifyyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
@@ -16,6 +16,6 @@ class MeetifyyFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        // Foreground alerts arrive over Socket.IO with full visual island UI.
+        // Foreground alerts arrive over Socket.IO with the in-app notification banner.
     }
 }

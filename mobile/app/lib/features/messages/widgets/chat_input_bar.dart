@@ -103,7 +103,8 @@ class ChatInputBar extends ConsumerStatefulWidget {
   ConsumerState<ChatInputBar> createState() => _ChatInputBarState();
 }
 
-class _ChatInputBarState extends ConsumerState<ChatInputBar> {
+class _ChatInputBarState extends ConsumerState<ChatInputBar>
+    with KeyboardWatcher {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final Map<String, PostAuthor> _mentionedUsers = <String, PostAuthor>{};
@@ -125,7 +126,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   /// When the composer last took focus on purpose (a reply).
   DateTime? _focusRequestedAt;
 
-  double _lastKeyboardInset = 0.0;
 
   @override
   void initState() {
@@ -418,6 +418,19 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     }
   }
 
+  /// The keyboard was closed by the system (Back): drop focus. Not within a
+  /// moment of focusing on purpose (a reply), when an earlier close may
+  /// still be finishing and would close the keyboard straight away again.
+  @override
+  void onKeyboardChanged() {
+    if (keyboardOpen || !_focusNode.hasFocus) return;
+    final asked = _focusRequestedAt;
+    if (asked != null && DateTime.now().difference(asked) < const Duration(milliseconds: 800)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focusNode.hasFocus) _focusNode.unfocus();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -436,21 +449,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     final pillBorder = colors.isDark
         ? const Color(0x22FFFFFF)
         : const Color(0x1C0F172A);
-
-    final kbInset = KeyboardInset.of(context);
-    // The keyboard was closed by the system (Back): drop focus. Not within a
-    // moment of focusing on purpose (a reply), when an earlier close may
-    // still be finishing and would close the keyboard straight away again.
-    final justFocused = _focusRequestedAt != null &&
-        DateTime.now().difference(_focusRequestedAt!) < const Duration(milliseconds: 800);
-    if (kbInset <= 0 && _lastKeyboardInset > 0 && _focusNode.hasFocus && !justFocused) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _focusNode.hasFocus) {
-          _focusNode.unfocus();
-        }
-      });
-    }
-    _lastKeyboardInset = kbInset;
 
     final isRequest = widget.onDeleteRequest != null;
     if (isRequest || (!widget.canSend && widget.disabledReason != null)) {

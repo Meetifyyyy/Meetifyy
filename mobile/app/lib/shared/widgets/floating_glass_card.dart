@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
@@ -82,79 +85,20 @@ class _FloatingGlassCardPainter extends CustomPainter {
     );
 
     if (showShadow && !isDark) {
-      paintOuterShadows(
+      paintCachedOuterShadows(
         canvas,
-        outer,
-        const [
-          // A very subtle lift (owner, 2026-11-25), was 0 10 28 -18 at 22%.
-          BoxShadow(
-            offset: Offset(0, 1),
-            blurRadius: 2,
-            color: Color.fromRGBO(41, 37, 36, 0.03),
-          ),
-          BoxShadow(
-            offset: Offset(0, 4),
-            blurRadius: 14,
-            spreadRadius: -8,
-            color: Color.fromRGBO(41, 37, 36, 0.08),
-          ),
-        ],
-        cutOut: false,
+        size,
+        radius,
+        Shadows.floatingCardLight,
       );
     }
 
     canvas.drawRRect(outer, Paint()..color = bgWhite);
 
-    final sheenStop = fixedSheenHeight != null && size.height > 0
-        ? (fixedSheenHeight! / size.height).clamp(0.05, 1.0)
-        : 0.30;
-    final sheenPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: [0.0, sheenStop],
-        colors: isDark
-            ? const [
-                Color.fromRGBO(255, 255, 255, 0.045),
-                Color.fromRGBO(255, 255, 255, 0.0),
-              ]
-            : const [
-                Color.fromRGBO(255, 255, 255, 0.90),
-                Color.fromRGBO(255, 255, 255, 0.0),
-              ],
-      ).createShader(rect);
-    canvas.drawRRect(outer, sheenPaint);
-
-    // The `inset 0 1px 0` top highlight, drawn as `box − (box shifted 1 px
-    // down)` directly: inside the box that region is exactly the box minus a
-    // rect 1 px shorter at the top with the same corner radii, so one
-    // drawDRRect replaces a save + clipRRect + restore on every card, every
-    // scroll frame.
-    if (size.height > 2 * radius + 1) {
-      canvas.drawDRRect(
-        outer,
-        RRect.fromLTRBR(rect.left, rect.top + 1, rect.right, rect.bottom, Radius.circular(radius)),
-        Paint()
-          ..color = isDark
-              ? const Color.fromRGBO(255, 255, 255, 0.08)
-              : const Color.fromRGBO(255, 255, 255, 0.95),
-      );
-    } else {
-      paintInsetShadows(
-        canvas,
-        outer,
-        [
-          InsetShadow(
-            0,
-            1,
-            0,
-            isDark
-                ? const Color.fromRGBO(255, 255, 255, 0.08)
-                : const Color.fromRGBO(255, 255, 255, 0.95),
-          ),
-        ],
-      );
-    }
+    // In light mode the sheen and the top highlight are white on a white card:
+    // no pixel changes, so neither is drawn (each shaded the whole card again,
+    // a quarter of Home's frame on the GPU).
+    if (isDark) _paintLight(canvas, rect, outer);
 
     canvas.drawRRect(
       inner,
@@ -165,6 +109,33 @@ class _FloatingGlassCardPainter extends CustomPainter {
             ? const Color.fromRGBO(255, 255, 255, 0.07)
             : const Color.fromRGBO(41, 37, 36, 0.06),
     );
+  }
+
+  /// The dark card's sheen and `inset 0 1px 0` highlight, inside the band at
+  /// the top they reach (a rectangle clip is a scissor, not a stencil pass).
+  void _paintLight(Canvas canvas, Rect rect, RRect outer) {
+    final height = rect.height;
+    if (height <= 0) return;
+    final stop = fixedSheenHeight == null ? 0.30 : (fixedSheenHeight! / height).clamp(0.05, 1.0);
+    final band = math.max(stop * height, radius + 1).ceilToDouble();
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTWH(0, 0, rect.width, math.min(band, height)), doAntiAlias: false)
+      ..drawRRect(
+        outer,
+        Paint()
+          ..shader = ui.Gradient.linear(rect.topCenter, Offset(rect.center.dx, stop * height), const [
+            Color.fromRGBO(255, 255, 255, 0.045),
+            Color.fromRGBO(255, 255, 255, 0.0),
+          ]),
+      )
+      // The box minus the box moved 1 px down.
+      ..drawDRRect(
+        outer,
+        RRect.fromLTRBR(0, 1, rect.width, height + radius + 1, Radius.circular(radius)),
+        Paint()..color = const Color.fromRGBO(255, 255, 255, 0.08),
+      )
+      ..restore();
   }
 
   @override

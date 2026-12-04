@@ -59,7 +59,8 @@ class _NewMessageSheetBody extends ConsumerStatefulWidget {
       _NewMessageSheetBodyState();
 }
 
-class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
+class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody>
+    with KeyboardWatcher {
   static final RegExp _wsRegex = RegExp(r'\s+');
 
   final TextEditingController _searchController = TextEditingController();
@@ -74,7 +75,6 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
   String? _loadError;
   String _createError = '';
   String? _noticeForUserId;
-  double _lastKeyboardInset = 0;
   int _loadSeq = 0;
 
   List<ConnectionUser> _serverUsers = const <ConnectionUser>[];
@@ -330,22 +330,19 @@ class _NewMessageSheetBodyState extends ConsumerState<_NewMessageSheetBody> {
   }
 
   @override
+  void onKeyboardChanged() {
+    if (keyboardOpen) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _unfocusInputs();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
     final size = MediaQuery.sizeOf(context);
     final self = ref.watch(sessionControllerProvider.select((s) => s.user));
-
-    final keyboardInset = math.max(
-      KeyboardInset.of(context),
-      MediaQuery.viewInsetsOf(context).bottom,
-    );
-    if (_lastKeyboardInset > 0 && keyboardInset == 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _unfocusInputs();
-      });
-    }
-    _lastKeyboardInset = keyboardInset;
 
     final preferredHeight = math.min(680.0, size.height * 0.84);
     final visibleUsers = _eligibleUsers(self);

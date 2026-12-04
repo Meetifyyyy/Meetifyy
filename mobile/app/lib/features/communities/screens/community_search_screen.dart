@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -100,7 +99,6 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
     final colors = context.colors;
     final width = MediaQuery.sizeOf(context).width;
     final viewPadding = MediaQuery.viewPaddingOf(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
     final surface = colors.surfaceScreen(width);
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
@@ -115,7 +113,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
         : state.loading;
     final isUpdating =
         !showingSuggestions && state.searching && state.results.isNotEmpty;
-    final bottomInset = math.max(viewPadding.bottom, viewInsets.bottom) + 24;
+    final bottomInset = viewPadding.bottom + 24;
 
     return ColoredBox(
       color: surface,
@@ -285,7 +283,9 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
               ),
             ),
             Expanded(
-              child: AppPullToRefresh(
+              child: KeyboardPadding.beyond(
+                base: viewPadding.bottom,
+                child: AppPullToRefresh(
                 surface: PullSurface.sheet,
                 onRefresh: () async {
                   if (showingSuggestions) {
@@ -431,6 +431,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                           );
                         },
                       ),
+              ),
               ),
             ),
           ],

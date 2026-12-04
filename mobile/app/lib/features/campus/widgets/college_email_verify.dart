@@ -210,7 +210,6 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final padding = MediaQuery.paddingOf(context);
-    final kbBottom = MediaQuery.viewInsetsOf(context).bottom;
     final busy = _sending || _verifying;
     final surface =
         colors.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
@@ -235,13 +234,9 @@ class _CollegeEmailVerifyState extends ConsumerState<CollegeEmailVerify>
           dark: colors.isDark,
           child: ColoredBox(
             color: surface,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                padding.top + 8,
-                20,
-                math.max(padding.bottom, kbBottom) + 20,
-              ),
+            child: KeyboardPadding(
+              base: padding.bottom,
+              padding: EdgeInsets.fromLTRB(20, padding.top + 8, 20, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

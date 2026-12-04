@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -59,9 +60,37 @@ class RichTextView extends StatefulWidget {
   State<RichTextView> createState() => _RichTextViewState();
 }
 
+enum _TokenKind { plain, mention, hashtag, url }
+
+@immutable
+class _RichToken {
+  const _RichToken(this.kind, this.display, [this.target = '']);
+
+  final _TokenKind kind;
+  final String display;
+  final String target;
+}
+
 class _RichTextViewState extends State<RichTextView> {
   bool _expanded = false;
   final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
+
+  // Memoized parse state so parent rebuilds (likes, scroll, theme) skip
+  // re-normalizing, re-running regexes, and reallocating TapGestureRecognizers.
+  String? _cachedText;
+  List<PostMention>? _cachedMentions;
+  bool? _cachedLinkHashtags;
+  bool? _cachedTruncate;
+  int? _cachedMaxChars;
+  int? _cachedMaxLines;
+  bool? _cachedExpanded;
+  bool _cachedMentionPill = false;
+
+  bool _isEmpty = true;
+  bool _needsTruncation = false;
+  List<_RichToken> _tokens = const [];
+  List<TapGestureRecognizer?> _tokenRecognizers = const [];
+  TapGestureRecognizer? _toggleRecognizer;
 
   @override
   void didUpdateWidget(covariant RichTextView oldWidget) {
@@ -82,6 +111,8 @@ class _RichTextViewState extends State<RichTextView> {
       recognizer.dispose();
     }
     _recognizers.clear();
+    _tokenRecognizers = const [];
+    _toggleRecognizer = null;
   }
 
   TapGestureRecognizer _makeRecognizer(VoidCallback onTap) {
@@ -120,11 +151,81 @@ class _RichTextViewState extends State<RichTextView> {
     }
   }
 
+  void _ensureParsed() {
+    final hasMentionPill = widget.mentionPillBackground != null;
+    if (_cachedText == widget.text &&
+        listEquals(_cachedMentions, widget.mentions) &&
+        _cachedLinkHashtags == widget.linkHashtags &&
+        _cachedTruncate == widget.truncate &&
+        _cachedMaxChars == widget.maxChars &&
+        _cachedMaxLines == widget.maxLines &&
+        _cachedExpanded == _expanded &&
+        _cachedMentionPill == hasMentionPill) {
+      return;
+    }
+
+    _cachedText = widget.text;
+    _cachedMentions = widget.mentions == null ? null : List.of(widget.mentions!);
+    _cachedLinkHashtags = widget.linkHashtags;
+    _cachedTruncate = widget.truncate;
+    _cachedMaxChars = widget.maxChars;
+    _cachedMaxLines = widget.maxLines;
+    _cachedExpanded = _expanded;
+    _cachedMentionPill = hasMentionPill;
+
+    _disposeRecognizers();
+
+    final normalized = normalizeBodyText(widget.text);
+    if (normalized.isEmpty) {
+      _isEmpty = true;
+      _needsTruncation = false;
+      _tokens = const [];
+      return;
+    }
+    _isEmpty = false;
+
+    final truncation = widget.truncate
+        ? truncateBodyText(
+            normalized,
+            BodyTextLimits(
+              maxChars: widget.maxChars,
+              maxLines: widget.maxLines,
+            ),
+          )
+        : (text: normalized, needsTruncation: false);
+    _needsTruncation = truncation.needsTruncation;
+
+    var clippedText = truncation.text;
+    if (clippedText.endsWith('...')) {
+      clippedText = clippedText.substring(0, clippedText.length - 3);
+    }
+
+    final shownText = (!widget.truncate || _expanded || !truncation.needsTruncation)
+        ? normalized
+        : clippedText;
+
+    _tokens = _parseTokens(shownText, mentions: widget.mentions);
+    _tokenRecognizers = [
+      for (final token in _tokens)
+        switch (token.kind) {
+          _TokenKind.plain => null,
+          _TokenKind.mention => hasMentionPill
+              ? null
+              : _makeRecognizer(() => _openMention(token.target)),
+          _TokenKind.hashtag => _makeRecognizer(() => _openHashtag(token.target)),
+          _TokenKind.url => _makeRecognizer(() => unawaited(_openUrl(token.target))),
+        },
+    ];
+    if (widget.truncate && _needsTruncation) {
+      final targetExpanded = !_expanded;
+      _toggleRecognizer = _makeRecognizer(() => setState(() => _expanded = targetExpanded));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    _disposeRecognizers();
-    final normalized = normalizeBodyText(widget.text);
-    if (normalized.isEmpty) return const SizedBox.shrink();
+    _ensureParsed();
+    if (_isEmpty) return const SizedBox.shrink();
 
     final colors = context.colors;
     final baseStyle = widget.style ??
@@ -142,41 +243,64 @@ class _RichTextViewState extends State<RichTextView> {
         );
     // "See more" / "See less": link blue, the body's own weight.
     final toggleStyle = baseStyle.copyWith(color: accentColor);
+    final pillBg = widget.mentionPillBackground;
 
-    final truncation = widget.truncate
-        ? truncateBodyText(
-            normalized,
-            BodyTextLimits(
-              maxChars: widget.maxChars,
-              maxLines: widget.maxLines,
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < _tokens.length; i++) {
+      final token = _tokens[i];
+      switch (token.kind) {
+        case _TokenKind.plain:
+          spans.add(TextSpan(text: token.display, style: baseStyle));
+        case _TokenKind.mention:
+          if (pillBg == null) {
+            spans.add(
+              TextSpan(
+                text: token.display,
+                style: tokenStyle,
+                recognizer: _tokenRecognizers[i],
+              ),
+            );
+          } else {
+            spans.add(
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: GestureDetector(
+                  onTap: () => _openMention(token.target),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: pillBg,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      token.display,
+                      style: widget.mentionPillStyle ?? tokenStyle,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+        case _TokenKind.hashtag || _TokenKind.url:
+          spans.add(
+            TextSpan(
+              text: token.display,
+              style: tokenStyle,
+              recognizer: _tokenRecognizers[i],
             ),
-          )
-        : (text: normalized, needsTruncation: false);
-
-    var clippedText = truncation.text;
-    if (clippedText.endsWith('...')) {
-      clippedText = clippedText.substring(0, clippedText.length - 3);
+          );
+      }
     }
 
-    final shownText = (!widget.truncate || _expanded || !truncation.needsTruncation)
-        ? normalized
-        : clippedText;
-
-    final spans = _buildSpans(
-      shownText,
-      baseStyle: baseStyle,
-      tokenStyle: tokenStyle,
-      mentions: widget.mentions,
-    );
-
-    if (widget.truncate && truncation.needsTruncation) {
+    if (widget.truncate && _needsTruncation) {
       if (!_expanded) {
         spans.add(TextSpan(text: '… ', style: baseStyle));
         spans.add(
           TextSpan(
             text: 'See more',
             style: toggleStyle,
-            recognizer: _makeRecognizer(() => setState(() => _expanded = true)),
+            recognizer: _toggleRecognizer,
           ),
         );
       } else {
@@ -185,7 +309,7 @@ class _RichTextViewState extends State<RichTextView> {
           TextSpan(
             text: 'See less',
             style: toggleStyle,
-            recognizer: _makeRecognizer(() => setState(() => _expanded = false)),
+            recognizer: _toggleRecognizer,
           ),
         );
       }
@@ -220,60 +344,29 @@ class _RichTextViewState extends State<RichTextView> {
     caseSensitive: false,
   );
 
-  void _appendPlainChunk(
-    List<InlineSpan> spans,
-    String chunk, {
-    required TextStyle baseStyle,
-    required TextStyle tokenStyle,
-  }) {
+  void _appendPlainChunk(List<_RichToken> tokens, String chunk) {
     if (chunk.isEmpty) return;
-    final bgTap = widget.onTapBackground;
-    void addPlainSpan(String text) {
-      if (text.isEmpty) return;
-      spans.add(
-        TextSpan(
-          text: text,
-          style: baseStyle,
-          recognizer: bgTap == null ? null : _makeRecognizer(bgTap),
-        ),
-      );
-    }
-
     if (!widget.linkHashtags || !chunk.contains('#')) {
-      addPlainSpan(chunk);
+      tokens.add(_RichToken(_TokenKind.plain, chunk));
       return;
     }
 
     for (final part in splitHashtags(chunk)) {
       final tag = part.tag;
       if (tag == null) {
-        addPlainSpan(part.text);
+        if (part.text.isNotEmpty) {
+          tokens.add(_RichToken(_TokenKind.plain, part.text));
+        }
       } else {
-        spans.add(
-          TextSpan(
-            text: part.text,
-            style: tokenStyle,
-            recognizer: _makeRecognizer(() => _openHashtag(tag)),
-          ),
-        );
+        tokens.add(_RichToken(_TokenKind.hashtag, part.text, tag));
       }
     }
   }
 
-  List<InlineSpan> _buildSpans(
-    String input, {
-    required TextStyle baseStyle,
-    required TextStyle tokenStyle,
-    List<PostMention>? mentions,
-  }) {
-    final spans = <InlineSpan>[];
+  List<_RichToken> _parseTokens(String input, {List<PostMention>? mentions}) {
+    final tokens = <_RichToken>[];
 
-    void addPlain(String chunk) => _appendPlainChunk(
-          spans,
-          chunk,
-          baseStyle: baseStyle,
-          tokenStyle: tokenStyle,
-        );
+    void addPlain(String chunk) => _appendPlainChunk(tokens, chunk);
 
     void addUrlsAndHashtags(String chunk) {
       if (chunk.isEmpty) return;
@@ -282,7 +375,7 @@ class _RichTextViewState extends State<RichTextView> {
         if (match.start > c) addPlain(chunk.substring(c, match.start));
         final urlMatch = match.group(1);
         if (urlMatch != null) {
-          _appendUrl(spans, urlMatch, tokenStyle: tokenStyle, addPlain: addPlain);
+          _appendUrl(tokens, urlMatch, addPlain: addPlain);
         } else {
           addPlain(match.group(0)!);
         }
@@ -315,19 +408,13 @@ class _RichTextViewState extends State<RichTextView> {
             addUrlsAndHashtags(input.substring(pos, m.start));
           }
           final label = input.substring(m.start, m.end);
-          spans.add(
-            _buildMentionSpan(
-              label: label,
-              username: m.username,
-              tokenStyle: tokenStyle,
-            ),
-          );
+          tokens.add(_RichToken(_TokenKind.mention, label, m.username));
           pos = m.end;
         }
         if (pos < input.length) {
           addUrlsAndHashtags(input.substring(pos));
         }
-        return spans;
+        return tokens;
       }
 
       // If text normalisation shifted offsets, match verified usernames by name.
@@ -335,40 +422,18 @@ class _RichTextViewState extends State<RichTextView> {
         for (final m in mentions)
           if (m.username.isNotEmpty) m.username.toLowerCase(),
       };
-      return _buildRegexSpans(
-        input,
-        baseStyle: baseStyle,
-        tokenStyle: tokenStyle,
-        addPlain: addPlain,
-        verifiedNames: verifiedNames,
-      );
+      return _parseRegexTokens(input, verifiedNames: verifiedNames);
     }
 
     // 2. Fallback regex matching when no structured mentions were provided.
-    return _buildRegexSpans(
-      input,
-      baseStyle: baseStyle,
-      tokenStyle: tokenStyle,
-      addPlain: addPlain,
-    );
+    return _parseRegexTokens(input);
   }
 
-  List<InlineSpan> _buildRegexSpans(
-    String input, {
-    required TextStyle baseStyle,
-    required TextStyle tokenStyle,
-    required void Function(String chunk) addPlain,
-    Set<String>? verifiedNames,
-  }) {
-    final spans = <InlineSpan>[];
+  List<_RichToken> _parseRegexTokens(String input, {Set<String>? verifiedNames}) {
+    final tokens = <_RichToken>[];
     var cursor = 0;
 
-    void addPlainLocal(String chunk) => _appendPlainChunk(
-          spans,
-          chunk,
-          baseStyle: baseStyle,
-          tokenStyle: tokenStyle,
-        );
+    void addPlainLocal(String chunk) => _appendPlainChunk(tokens, chunk);
 
     for (final match in _tokenRegex.allMatches(input)) {
       if (match.start > cursor) {
@@ -379,7 +444,7 @@ class _RichTextViewState extends State<RichTextView> {
       final mentionMatch = match.group(2);
 
       if (urlMatch != null) {
-        _appendUrl(spans, urlMatch, tokenStyle: tokenStyle, addPlain: addPlainLocal);
+        _appendUrl(tokens, urlMatch, addPlain: addPlainLocal);
       } else if (mentionMatch != null) {
         final rawHandle = mentionMatch.substring(1);
         final split = splitTrailingMentionDots(rawHandle);
@@ -399,14 +464,7 @@ class _RichTextViewState extends State<RichTextView> {
         }
 
         if (resolvedHandle != null) {
-          final target = resolvedHandle;
-          spans.add(
-            _buildMentionSpan(
-              label: '@$target',
-              username: target,
-              tokenStyle: tokenStyle,
-            ),
-          );
+          tokens.add(_RichToken(_TokenKind.mention, '@$resolvedHandle', resolvedHandle));
           if (trailing.isNotEmpty) {
             addPlainLocal(trailing);
           }
@@ -422,46 +480,12 @@ class _RichTextViewState extends State<RichTextView> {
     if (cursor < input.length) {
       addPlainLocal(input.substring(cursor));
     }
-    return spans;
-  }
-
-  InlineSpan _buildMentionSpan({
-    required String label,
-    required String username,
-    required TextStyle tokenStyle,
-  }) {
-    final pillBg = widget.mentionPillBackground;
-    if (pillBg == null) {
-      return TextSpan(
-        text: label,
-        style: tokenStyle,
-        recognizer: _makeRecognizer(() => _openMention(username)),
-      );
-    }
-    return WidgetSpan(
-      alignment: PlaceholderAlignment.baseline,
-      baseline: TextBaseline.alphabetic,
-      child: GestureDetector(
-        onTap: () => _openMention(username),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(
-            color: pillBg,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            label,
-            style: widget.mentionPillStyle ?? tokenStyle,
-          ),
-        ),
-      ),
-    );
+    return tokens;
   }
 
   void _appendUrl(
-    List<InlineSpan> spans,
+    List<_RichToken> tokens,
     String urlMatch, {
-    required TextStyle tokenStyle,
     required void Function(String chunk) addPlain,
   }) {
     var cleanUrl = urlMatch;
@@ -471,13 +495,7 @@ class _RichTextViewState extends State<RichTextView> {
       cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
     }
     final display = shortenDisplayUrl(cleanUrl);
-    spans.add(
-      TextSpan(
-        text: display,
-        style: tokenStyle,
-        recognizer: _makeRecognizer(() => unawaited(_openUrl(cleanUrl))),
-      ),
-    );
+    tokens.add(_RichToken(_TokenKind.url, display, cleanUrl));
     if (trailing.isNotEmpty) {
       addPlain(trailing);
     }

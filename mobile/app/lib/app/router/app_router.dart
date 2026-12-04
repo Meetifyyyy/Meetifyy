@@ -114,7 +114,7 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
       // The five tabs.
       StatefulShellRoute.indexedStack(
         pageBuilder: (context, state, navigationShell) =>
-            MeetifyyPage.of(state, AppShell(navigationShell: navigationShell)),
+            MeetifyyPage.shell(state, AppShell(navigationShell: navigationShell)),
         branches: [
           StatefulShellBranch(
             routes: [
@@ -122,7 +122,12 @@ List<RouteBase> buildAppRoutes({bool devTools = false}) => [
                 path: Routes.home,
                 pageBuilder: (context, state) => MeetifyyPage.of(
                   state,
-                  Builder(builder: (context) => HomeScreen(onMenu: () => AppDrawerScope.maybeOf(context)?.open())),
+                  Builder(
+                    builder: (context) => HomeScreen(
+                      onMenu: () => AppDrawerScope.maybeOf(context)?.open(),
+                      onMenuPressDown: () => AppDrawerScope.maybeOf(context)?.warmUp(),
+                    ),
+                  ),
                 ),
               ),
             ],

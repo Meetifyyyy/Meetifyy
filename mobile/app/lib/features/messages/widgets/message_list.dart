@@ -1003,7 +1003,7 @@ class _InTimelineTypingRowState extends State<_InTimelineTypingRow>
               color: bubbleBg,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: AnimatedBuilder(
+            child: RepaintBoundary(child: AnimatedBuilder(
               animation: _ctrl,
               builder: (context, _) {
                 return Row(
@@ -1019,7 +1019,7 @@ class _InTimelineTypingRowState extends State<_InTimelineTypingRow>
                   ],
                 );
               },
-            ),
+            )),
           ),
           if (label != null && label.isNotEmpty) ...[
             const SizedBox(width: 8),

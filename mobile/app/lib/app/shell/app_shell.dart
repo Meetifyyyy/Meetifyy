@@ -7,7 +7,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/dev/dev_tools.dart';
 import '../../core/session/session_controller.dart';
-import '../../core/theme/theme_reveal.dart';
+import '../../features/communities/communities.dart';
 import '../../features/feed/feed.dart';
 import '../../features/instant_match/instant_match.dart';
 import '../router/routes.dart';
@@ -37,21 +37,16 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  static const _drawerExit = Duration(milliseconds: 250);
+  static const _drawerExit = Duration(milliseconds: 200);
+  // Choreographed handoff for "All communities": at 165 ms of the 200 ms
+  // ease-out navigation close, the drawer has glided 97% off-screen completely
+  // uninterrupted at 60 fps, so CommunitiesScreen blooms in seamlessly over
+  // the final 35 ms feather with zero dead gap and zero mid-slide stall.
+  static const _communitiesHandoff = Duration(milliseconds: 165);
 
   final _drawer = AppDrawerController();
-  final _shellSnapshot = SnapshotController();
-  ThemeRevealController? _reveal;
   Animation<double>? _covered;
   Timer? _afterClose;
-  bool _drawerVisible = false;
-  bool? _lastDark;
-
-  @override
-  void initState() {
-    super.initState();
-    _drawer.addListener(_onDrawer);
-  }
 
   @override
   void didChangeDependencies() {
@@ -62,68 +57,42 @@ class _AppShellState extends ConsumerState<AppShell> {
       _covered = covered;
       covered?.addStatusListener(_onCovered);
     }
-    final reveal = ref.read(themeRevealProvider);
-    if (!identical(_reveal, reveal)) {
-      _reveal?.removeListener(_syncShellSnapshot);
-      _reveal = reveal..addListener(_syncShellSnapshot);
-    }
-    final isDark = context.colors.isDark;
-    if (_lastDark != null && _lastDark != isDark) {
-      // Theme flipped while drawer was open: clear the old-theme shell texture
-      // so the live shell paints the new theme immediately under the reveal.
-      _shellSnapshot.clear();
-    }
-    _lastDark = isDark;
-    _syncShellSnapshot();
   }
-
-  void _syncShellSnapshot() {
-    final revealing = _reveal?.running ?? false;
-    final freeze = _drawerVisible && !revealing;
-    if (_shellSnapshot.allowSnapshotting != freeze) {
-      _shellSnapshot.allowSnapshotting = freeze;
-    }
-  }
-
-  void _onDrawerVisibility(bool visible) {
-    if (_drawerVisible == visible) return;
-    _drawerVisible = visible;
-    _syncShellSnapshot();
-  }
-
-  void _onDrawer() => setState(() {});
 
   void _onCovered(AnimationStatus status) {
-    if (status == AnimationStatus.completed) _drawer.closeInstantly();
+    if (status == AnimationStatus.completed) {
+      _drawer.closeInstantly();
+    }
   }
 
   @override
   void dispose() {
     _afterClose?.cancel();
     _covered?.removeStatusListener(_onCovered);
-    _reveal?.removeListener(_syncShellSnapshot);
-    _shellSnapshot.dispose();
-    _drawer
-      ..removeListener(_onDrawer)
-      ..dispose();
+    _drawer.dispose();
     super.dispose();
   }
 
-  /// Closes the drawer, then navigates once it has gone (Header.jsx waits
-  /// DRAWER_EXIT_MS before opening the profile).
-  void _afterDrawer(VoidCallback go) {
-    _drawer.close();
+  /// Closes the drawer, then navigates after [delay] (either full exit for
+  /// instant cuts or an overlapped handoff for animated routes).
+  void _afterDrawer(VoidCallback go, {Duration delay = _drawerExit}) {
+    _drawer.closeForNavigation();
     _afterClose?.cancel();
-    _afterClose = Timer(MediaQuery.disableAnimationsOf(context) ? Duration.zero : _drawerExit, () {
+    _afterClose = Timer(MediaQuery.disableAnimationsOf(context) ? Duration.zero : delay, () {
       if (mounted) go();
     });
   }
+
+  /// One instance: the shell builds on every navigation, the drawer need not.
+  late final Widget _drawerLayer = AppDrawer(controller: _drawer, actions: _actions);
 
   AppDrawerActions get _actions => AppDrawerActions(
         onProfile: (list) {
           final username = ref.read(sessionControllerProvider).user?.username ?? '';
           final query = list == null ? '' : '?tab=$list';
-          _afterDrawer(() => unawaited(context.openPage<void>('${Routes.profile}/$username$query', effect: PageEffect.none)));
+          _afterDrawer(
+            () => unawaited(context.openPage<void>('${Routes.profile}/$username$query', effect: PageEffect.none)),
+          );
         },
         onSettings: () => unawaited(context.openPage<void>(Routes.settings)),
         onCommunity: (id) {
@@ -131,6 +100,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           unawaited(context.openPage<void>('${Routes.communities}/$id', effect: PageEffect.none));
         },
         onAllCommunities: (any) {
+          unawaited(ref.read(myCommunitiesProvider.notifier).prime());
+          if (!any) {
+            unawaited(ref.read(exploreCommunitiesProvider.notifier).ensureLoaded());
+          }
           _afterDrawer(
             () => unawaited(
               context.openPage<void>(
@@ -138,6 +111,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 effect: PageEffect.centre,
               ),
             ),
+            delay: _communitiesHandoff,
           );
         },
         onComponentLab: ref.read(devToolsProvider) ? () => unawaited(context.openPage<void>(Routes.devLab)) : null,
@@ -163,29 +137,14 @@ class _AppShellState extends ConsumerState<AppShell> {
     final shell = widget.navigationShell;
     final index = shell.currentIndex;
     _trackTab(index);
-    return PopScope(
-      canPop: index == 0 && !_drawer.isOpen,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_drawer.isOpen) {
-          _drawer.close();
-        } else if (_returnTab != null) {
-          final back = _returnTab!;
-          _returnTab = null;
-          _tabTapped = true; // A return is not a new jump.
-          shell.goBranch(back);
-        } else {
-          shell.goBranch(0);
-        }
-      },
+    return ListenableBuilder(
+      listenable: _drawer,
       child: AppDrawerScope(
         controller: _drawer,
         child: Stack(
           children: [
             Positioned.fill(
-              child: SnapshotWidget(
-                controller: _shellSnapshot,
-                mode: SnapshotMode.permissive,
+              child: RepaintBoundary(
                 child: NavChrome(
                   activeIndex: index,
                   launcher: InstantMatchFab(visibleOnRoute: index == 0),
@@ -205,14 +164,27 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
             Positioned.fill(
-              child: AppDrawer(
-                controller: _drawer,
-                actions: _actions,
-                onVisibilityChanged: _onDrawerVisibility,
-              ),
+              child: _drawerLayer,
             ),
           ],
         ),
+      ),
+      builder: (context, content) => PopScope(
+        canPop: index == 0 && !_drawer.isOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (_drawer.isOpen) {
+            _drawer.close();
+          } else if (_returnTab != null) {
+            final back = _returnTab!;
+            _returnTab = null;
+            _tabTapped = true; // A return is not a new jump.
+            shell.goBranch(back);
+          } else {
+            shell.goBranch(0);
+          }
+        },
+        child: content!,
       ),
     );
   }

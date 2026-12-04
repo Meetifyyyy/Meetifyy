@@ -43,6 +43,16 @@ class HomeCommunitiesStrip extends ConsumerStatefulWidget {
 }
 
 class _HomeCommunitiesStripState extends ConsumerState<HomeCommunitiesStrip> {
+  List<CommunitySummary>? _lastSource;
+  List<CommunitySummary> _sortedItems = const [];
+
+  List<CommunitySummary> _memoizedSort(List<CommunitySummary> source) {
+    if (identical(source, _lastSource)) return _sortedItems;
+    _lastSource = source;
+    _sortedItems = sortCommunitiesForHome(source);
+    return _sortedItems;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -94,7 +104,7 @@ class _HomeCommunitiesStripState extends ConsumerState<HomeCommunitiesStrip> {
   Widget? _card(BuildContext context) {
     final state = ref.watch(myCommunitiesProvider);
     final colors = context.colors;
-    final items = sortCommunitiesForHome(state.communities);
+    final items = _memoizedSort(state.communities);
 
     if (state.error != null && items.isEmpty) {
       return null;
@@ -202,6 +212,7 @@ class _HomeCommunitiesStripState extends ConsumerState<HomeCommunitiesStrip> {
 
     return _CommunitiesCardShell(
       onSeeAll: _openAllCommunities,
+      clip: items.length * (62.08 + 3.88) + 2 * 9.7 > MediaQuery.sizeOf(context).width - 2 * 8,
       child: SizedBox(
         // 70.81 at the default font size, plus what the one-line name grows
         // by, so a larger font never clips it (D-099).
@@ -259,7 +270,11 @@ class _CommunitiesCardShell extends StatelessWidget {
   const _CommunitiesCardShell({
     required this.onSeeAll,
     required this.child,
+    this.clip = true,
   });
+
+  /// Off when nothing in the card can scroll under its corners.
+  final bool clip;
 
   final VoidCallback onSeeAll;
   final Widget child;
@@ -268,6 +283,7 @@ class _CommunitiesCardShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return FloatingGlassCard(
+      clipChild: clip,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 11.64),
         child: Column(

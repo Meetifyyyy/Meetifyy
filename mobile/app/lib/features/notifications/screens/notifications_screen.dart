@@ -10,6 +10,7 @@ import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/push/push_controller.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
+import '../../../shared/widgets/page_gradient.dart';
 import '../../instant_match/instant_match.dart';
 import '../../profile/profile.dart';
 import '../application/notifications_controller.dart';
@@ -35,6 +36,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   final ScrollController _scrollController = ScrollController();
   late final NotificationsController _ctrl =
       ref.read(notificationsControllerProvider.notifier);
+  Animation<double>? _routeAnim;
+  AnimationStatusListener? _routeListener;
 
   @override
   void initState() {
@@ -42,18 +45,40 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _ctrl.setScreenVisible(true);
-      _ctrl.setTab(widget.initialTab);
-      if (widget.initialTab != 'invitations') {
-        unawaited(_ctrl.markAllReadIfNeeded());
+      final normalized =
+          widget.initialTab == 'invitations' ? 'invitations' : 'all';
+      if (ref.read(notificationsControllerProvider).activeTab != normalized) {
+        _ctrl.setTab(widget.initialTab);
       }
-      final push = ref.read(pushControllerProvider);
-      if (!push.available &&
-          push.unavailableReason != PushUnavailableReason.notConfigured &&
-          !push.loading) {
-        unawaited(ref.read(pushControllerProvider.notifier).refreshStatus());
+      final anim = ModalRoute.of(context)?.animation;
+      if (anim != null && !anim.isCompleted) {
+        void onStatus(AnimationStatus status) {
+          if (status == AnimationStatus.completed) {
+            anim.removeStatusListener(onStatus);
+            _routeAnim = null;
+            _routeListener = null;
+            _activateScreen();
+          }
+        }
+
+        _routeAnim = anim;
+        _routeListener = onStatus;
+        anim.addStatusListener(onStatus);
+        return;
       }
+      _activateScreen();
     });
+  }
+
+  void _activateScreen() {
+    if (!mounted) return;
+    _ctrl.setScreenVisible(true);
+    final push = ref.read(pushControllerProvider);
+    if (!push.available &&
+        push.unavailableReason != PushUnavailableReason.notConfigured &&
+        !push.loading) {
+      unawaited(ref.read(pushControllerProvider.notifier).refreshStatus());
+    }
   }
 
   @override
@@ -69,6 +94,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   @override
   void dispose() {
+    if (_routeAnim != null && _routeListener != null) {
+      _routeAnim!.removeStatusListener(_routeListener!);
+    }
+    _routeAnim = null;
+    _routeListener = null;
     _ctrl.setScreenVisible(false);
     _scrollController
       ..removeListener(_onScroll)
@@ -121,7 +151,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final followReqs = ref.watch(followRequestsProvider);
     final online = ref.watch(onlineProvider);
     final colors = context.colors;
-    final screenSize = MediaQuery.sizeOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
 
     final isAllTab = state.activeTab != 'invitations';
@@ -212,8 +241,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
     ];
 
-    return CustomPaint(
-      painter: _PageGradientPainter(colors: colors, screen: screenSize),
+    return PageGradient(
       child: AppPullToRefresh(
         surface: PullSurface.canvas,
         onRefresh: _ctrl.refreshAll,
@@ -639,27 +667,6 @@ class _LoadMoreButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _PageGradientPainter extends CustomPainter {
-  const _PageGradientPainter({required this.colors, required this.screen});
-
-  final MeetifyyColors colors;
-  final Size screen;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader =
-            Gradients.page(colors, screen).createShader(Offset.zero & screen),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PageGradientPainter old) =>
-      old.colors != colors || old.screen != screen;
 }
 
 class _TabPill extends StatelessWidget {

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -31,7 +30,7 @@ Future<CampusEvent?> showCampusEventFormSheet(
   );
 }
 
-class _EventFormRoute extends PageRoute<CampusEvent?> {
+class _EventFormRoute extends PageRoute<CampusEvent?> with SteadyRoute<CampusEvent?> {
   _EventFormRoute({this.event});
 
   final CampusEvent? event;
@@ -394,7 +393,6 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final padding = MediaQuery.paddingOf(context);
-    final kbBottom = MediaQuery.viewInsetsOf(context).bottom;
     final todayIso = toIsoDateString(DateTime.now());
     final surface =
         colors.isDark ? const Color(0xFF000000) : colors.bgWhite;
@@ -570,17 +568,11 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
 
             // Pinned footer with inline error + submit button.
             Container(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                10,
-                16,
-                math.max(padding.bottom, kbBottom) + 12,
-              ),
               decoration: BoxDecoration(
                 color: surface,
                 border: Border(top: BorderSide(color: colors.borderLight)),
               ),
-              child: Column(
+              child: KeyboardPadding(base: padding.bottom, padding: const EdgeInsets.fromLTRB(16, 10, 16, 12), child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -602,7 +594,7 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
                     onPressed: _submitting ? null : () => unawaited(_submit()),
                   ),
                 ],
-              ),
+              ),),
             ),
           ],
         ),

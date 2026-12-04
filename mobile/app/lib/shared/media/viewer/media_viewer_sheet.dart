@@ -52,7 +52,7 @@ Future<void> showMediaViewer({
   return Navigator.of(context, rootNavigator: true).push(route);
 }
 
-class _MediaViewerRoute extends PageRoute<void> {
+class _MediaViewerRoute extends PageRoute<void> with SteadyRoute<void> {
   _MediaViewerRoute({
     required this.items,
     required this.initialIndex,

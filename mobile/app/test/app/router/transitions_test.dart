@@ -11,6 +11,14 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 const _width = 400.0;
 
+/// [ms] of motion in 14 ms frames, as a screen plays it. One long frame is a
+/// stall, which page motions do not play (SteadySimulation).
+Future<void> _play(WidgetTester tester, int ms) async {
+  for (var i = 0; i < ms ~/ 14; i++) {
+    await tester.pump(const Duration(milliseconds: 14));
+  }
+}
+
 void main() {
   group('geometry matches the native effects', () {
     test('slide corners settle over the last quarter', () {
@@ -113,46 +121,112 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  double dxOf(WidgetTester tester, Type effect) {
-    final transform = tester.widget<Transform>(find.descendant(of: find.byType(effect), matching: find.byType(Transform)).first);
-    return transform.transform.getTranslation().x;
-  }
+  double pageLeftDx(WidgetTester tester, String label) =>
+      tester.getTopLeft(find.ancestor(of: find.text(label), matching: find.byType(_Page)).first).dx;
 
   void push(PageEffect effect, [String path = '/b']) =>
       unawaited(router.push<void>(path, extra: PageOpen(effect: effect)));
 
-  testWidgets('slide opens in 380 ms on its curve, drifting the page beneath', (tester) async {
+  testWidgets('slide opens in 330 ms on its curve, snapshots SlideUnder, and settles cleanly', (tester) async {
     await pumpApp(tester);
     push(PageEffect.slide);
     await tester.pump();
     // Frame 0: no HeroController offstage slam — top page starts at right edge (width),
-    // and the page beneath stays at dx = 0 with zero dim flicker.
-    expect(dxOf(tester, SlideTop), closeTo(_width, 0.5));
-    expect(dxOf(tester, SlideUnder), closeTo(0, 0.5));
-    await tester.pump(const Duration(milliseconds: 190));
+    // page beneath stays at dx = 0 and immediately captures its GPU snapshot.
+    expect(pageLeftDx(tester, 'B'), closeTo(_width, 0.5));
+    expect(pageLeftDx(tester, 'A'), closeTo(0, 0.5));
+    final openUnder = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(SlideUnder), matching: find.byType(SnapshotWidget)).first,
+    );
+    final openTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(SlideTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(openUnder.controller.allowSnapshotting, isTrue);
+    expect(openTop.controller.allowSnapshotting, isFalse);
+    expect(openUnder.mode, SnapshotMode.permissive);
+    expect(openTop.mode, SnapshotMode.permissive);
+
+    await tester.pump(const Duration(milliseconds: 165));
     final s = Motion.slideCurve.transform(0.5);
-    expect(dxOf(tester, SlideTop), closeTo(_width * (1 - s), 0.5));
-    expect(dxOf(tester, SlideUnder), closeTo(-0.3 * _width * s, 0.5));
-    await tester.pump(const Duration(milliseconds: 189));
+    expect(pageLeftDx(tester, 'B'), closeTo(_width * (1 - s), 0.5));
+    expect(pageLeftDx(tester, 'A'), closeTo(-0.3 * _width * s, 0.5));
+    await tester.pump(const Duration(milliseconds: 164));
     expect(find.byType(SlideTop), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2));
     await tester.pump();
-    // Fully open: the page is drawn as is, with no transform or clip left.
-    expect(find.descendant(of: find.byType(SlideTop), matching: find.byType(Transform)), findsNothing);
+    // Fully open: at x = 0 and snapshot released.
+    expect(pageLeftDx(tester, 'B'), closeTo(0, 0.5));
+    expect(openTop.controller.allowSnapshotting, isFalse);
   });
 
-  testWidgets('slide closes in 340 ms, the same motion reversed', (tester) async {
+  testWidgets('slide closes in 280 ms snapshotting SlideTop while SlideUnder stays warm', (tester) async {
     await pumpApp(tester);
     push(PageEffect.slide);
     await tester.pumpAndSettle();
     router.pop();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 170));
-    // Closing runs s = 1 − curve(t): the edge is at width × curve(t).
-    expect(dxOf(tester, SlideTop), closeTo(_width * Motion.slideCurve.transform(0.5), 0.5));
-    await tester.pump(const Duration(milliseconds: 171));
+    final closeTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(SlideTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    final closeUnder = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(SlideUnder), matching: find.byType(SnapshotWidget)).first,
+    );
+    // Frame 0 of close: SlideTop snapshots while SlideUnder stays live & warm.
+    expect(closeTop.controller.allowSnapshotting, isTrue);
+    expect(closeUnder.controller.allowSnapshotting, isFalse);
+
+    await _play(tester, 140);
+    expect(closeTop.controller.allowSnapshotting, isTrue);
+    expect(closeUnder.controller.allowSnapshotting, isFalse);
+    expect(pageLeftDx(tester, 'B'), closeTo(_width * Motion.slideCurve.transform(0.5), 0.5));
+    await _play(tester, 154);
     await tester.pump();
     expect(find.text('B'), findsNothing);
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('slide: mid-open reversal, stacked A → B → C pop, and keyboard-open close stay safe', (tester) async {
+    await pumpApp(tester);
+    push(PageEffect.slide);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    // Reversal mid-open stays live (does not flip to closing snapshot).
+    router.pop();
+    await tester.pump();
+    final top = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(SlideTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(top.controller.allowSnapshotting, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+
+    // Stacked A → B → C rapid double-Back.
+    push(PageEffect.slide, '/b');
+    await tester.pumpAndSettle();
+    push(PageEffect.slide, '/c');
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    router.pop();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('C'), findsNothing);
+    expect(find.text('B'), findsNothing);
+    expect(find.text('A'), findsOneWidget);
+
+    // Keyboard open when closing: SlideTop stays live instead of freezing keyboard-lifted docks.
+    push(PageEffect.slide, '/b');
+    await tester.pumpAndSettle();
+    keyboardInset.value = 300;
+    await tester.pump();
+    router.pop();
+    await tester.pump();
+    final kbCloseTop = tester.widget<SnapshotWidget>(
+      find.descendant(of: find.byType(SlideTop), matching: find.byType(SnapshotWidget)).first,
+    );
+    expect(kbCloseTop.controller.allowSnapshotting, isFalse);
+    await tester.pumpAndSettle();
     expect(find.text('A'), findsOneWidget);
   });
 

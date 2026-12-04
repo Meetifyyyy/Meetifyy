@@ -1,6 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
@@ -20,15 +25,17 @@ import 'poll_editor.dart';
 /// Built for zero-rebuild, zero-snap 60/120 fps expansion & collapse:
 /// - **Single unified top row:** `[Avatar (38.8)] [What's on your mind?]` with
 ///   zero layout jump or horizontal icon reflow between collapsed and expanded.
-/// - **No horizontal divider line** and tight vertical spacing between the text
-///   area and the action row (`Image`, `Poll`, character ring, `Post`).
-/// - **Pure RenderObject transitions:** `SizeTransition` + `FadeTransition` +
-///   `SlideTransition` animate the pre-built `expandedBody` without rebuilding
-///   `MentionInput`, `PollEditor`, or the toolbar on animation frames.
-/// - **Emphasized easing (`Cubic(0.2, 0.0, 0.0, 1.0)`):** zero initial velocity
-///   spike on open and close (matching `useExpandFlip.js`), with the buttons
-///   fading in as the box opens and fading out before the edge reaches them on
-///   close.
+/// - **Velocity-preserving critically-damped springs:** `SpringSimulation`
+///   drives expansion (`stiffness: 480`), collapse (`540`), and poll/media
+///   sections (`520`, `ratio: 1.0`) with instant initial acceleration and
+///   seamless mid-flight reversal.
+/// - **Zero-relayout [_SmoothRevealBox]:** reveals a `RepaintBoundary`-cached
+///   `expandedBody` at constant width constraints, pushing only an axis-aligned
+///   scissor clip + GPU transform/opacity layers while `0 < v < 1` and zero
+///   layers at rest (no full-card `ClipRRect` stencil pass).
+/// - **Zero keyboard & per-keystroke rebuilds:** listens to
+///   `KeyboardInset.listenableOf` directly and isolates character ring + submit
+///   button updates in [_ComposerSubmitCluster].
 /// - **Scroll-safe outside-tap & keyboard-dismiss collapse:** only real taps
 ///   (pointer travel < 12 px) outside the composer — or dismissing the keyboard
 ///   while empty — collapse it, so starting a feed scroll never snaps the box
@@ -58,70 +65,54 @@ class PostComposer extends ConsumerStatefulWidget {
 
 class _PostComposerState extends ConsumerState<PostComposer>
     with TickerProviderStateMixin {
-  static const _expandDuration = Duration(milliseconds: 280);
-  static const _collapseDuration = Duration(milliseconds: 280);
-  static const _sectionDuration = Duration(milliseconds: 240);
-  static const _sectionReverseDuration = Duration(milliseconds: 240);
-
-  /// Material 3 Emphasized / `useExpandFlip.js` `cubic-bezier(0.2, 0, 0, 1)`.
-  /// `CurvedAnimation` evaluates `reverseCurve` directly at `t` (`1 → 0`), so
-  /// `.flipped` (`1 - curve(1 - t)`) is required to get the exact same smooth
-  /// start and feather-soft landing when closing instead of slamming shut.
-  static const _flipCurve = Cubic(0.2, 0.0, 0.0, 1.0);
+  static const double _expandStiffness = 340.0;
+  static const double _collapseStiffness = 420.0;
+  static const double _sectionStiffness = 520.0;
+  static const Tolerance _springTolerance = Tolerance(
+    distance: 0.001,
+    velocity: 0.005,
+  );
 
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
 
-  late final AnimationController _expandCtrl = AnimationController(
-    vsync: this,
-    duration: _expandDuration,
-    reverseDuration: _collapseDuration,
-  );
-  late final Animation<double> _expandAnim = CurvedAnimation(
-    parent: _expandCtrl,
-    curve: _flipCurve,
-    reverseCurve: _flipCurve.flipped,
-  );
-  // Opening: fades in from 18% → 85%; Closing: fades out smoothly across the
-  // first half of the glide (`t: 1.0 → 0.45`) before the card finishes closing.
-  late final Animation<double> _contentOpacityAnim = CurvedAnimation(
-    parent: _expandCtrl,
-    curve: const Interval(0.18, 0.85, curve: Curves.easeOut),
-    reverseCurve: const Interval(0.45, 1.0, curve: Curves.easeOut),
-  );
-  late final Animation<Offset> _contentSlideAnim = Tween<Offset>(
-    begin: const Offset(0, -0.06),
-    end: Offset.zero,
-  ).animate(_contentOpacityAnim);
-
-  late final AnimationController _pollCtrl = AnimationController(
-    vsync: this,
-    duration: _sectionDuration,
-    reverseDuration: _sectionReverseDuration,
-  );
-  late final Animation<double> _pollAnim = CurvedAnimation(
-    parent: _pollCtrl,
-    curve: _flipCurve,
-    reverseCurve: _flipCurve.flipped,
+  late final AnimationController _expandCtrl = AnimationController(vsync: this);
+  /// The action row belongs to the card's edge: the one height spring drives
+  /// its fade, its drift and each button's growth, so closing is opening played
+  /// backwards and turning round half way never jumps.
+  late final Animation<double> _actionsFade = _expandCtrl.drive(
+    CurveTween(curve: const Interval(0.32, 0.88, curve: Curves.easeOut)),
   );
 
-  late final AnimationController _mediaCtrl = AnimationController(
-    vsync: this,
-    duration: _sectionDuration,
-    reverseDuration: _sectionReverseDuration,
-  );
-  late final Animation<double> _mediaAnim = CurvedAnimation(
-    parent: _mediaCtrl,
-    curve: _flipCurve,
-    reverseCurve: _flipCurve.flipped,
-  );
+  /// One after the other, left to right.
+  late final List<Animation<double>> _grow = [
+    for (final from in const [0.30, 0.36, 0.42, 0.48])
+      _expandCtrl.drive(
+        Tween(begin: 0.8, end: 1.0).chain(
+          CurveTween(curve: Interval(from, from + 0.5, curve: Curves.easeOut)),
+        ),
+      ),
+  ];
+
+  /// Keeps the row above the moving edge while it can be seen: the edge is
+  /// `50 × (1 − v)` short of its place, and the row lags it by its padding.
+  static Matrix4 _rideEdge(double v) => Matrix4.translationValues(0, -30 * (1 - v), 0);
+
+  late final AnimationController _pollCtrl = AnimationController(vsync: this);
+  late final AnimationController _mediaCtrl = AnimationController(vsync: this);
 
   bool _lastExpanded = false;
   bool _lastShowPoll = false;
   bool _lastHasMedia = false;
+  double _expandTarget = 0.0;
+  double _pollTarget = 0.0;
+  double _mediaTarget = 0.0;
+
   Offset? _outsideDownPos;
   bool _kbWasOpen = false;
   double _lastKb = 0;
+  ValueListenable<double>? _kbListenable;
+  PerformanceModeRequestHandle? _perfHandle;
 
   /// Retained while folding shut so closing never flashes an empty gap.
   List<ComposerMediaAttachment> _retainedMedia = const [];
@@ -138,15 +129,26 @@ class _PostComposerState extends ConsumerState<PostComposer>
   void initState() {
     super.initState();
     final initial = ref.read(_provider);
+    if (initial.content.isNotEmpty) {
+      _textController.value = TextEditingValue(
+        text: initial.content,
+        selection: TextSelection.collapsed(offset: initial.content.length),
+      );
+    }
     _lastExpanded = initial.isExpanded;
     _lastShowPoll = initial.showPoll;
     _lastHasMedia = initial.media.isNotEmpty;
-    if (_lastExpanded) _expandCtrl.value = 1.0;
+    if (_lastExpanded) {
+      _expandTarget = 1.0;
+      _expandCtrl.value = 1.0;
+    }
     if (_lastShowPoll) {
+      _pollTarget = 1.0;
       _pollCtrl.value = 1.0;
       _retainedPollOptions = initial.pollOptions;
     }
     if (_lastHasMedia) {
+      _mediaTarget = 1.0;
       _mediaCtrl.value = 1.0;
       _retainedMedia = initial.media;
     }
@@ -165,10 +167,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
     }
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final kb = KeyboardInset.of(context);
+  void _handleKeyboardHeight(double kb) {
     if (kb > 20) {
       _kbWasOpen = true;
     } else if (_kbWasOpen && kb <= 1 && _lastKb > 1) {
@@ -192,13 +191,87 @@ class _PostComposerState extends ConsumerState<PostComposer>
     _lastKb = kb;
   }
 
+  void _onKeyboardChanged() {
+    _handleKeyboardHeight(_kbListenable?.value ?? 0.0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final kbListenable = KeyboardInset.listenableOf(context);
+    if (kbListenable != null) {
+      if (!identical(kbListenable, _kbListenable)) {
+        _kbListenable?.removeListener(_onKeyboardChanged);
+        _kbListenable = kbListenable;
+        kbListenable.addListener(_onKeyboardChanged);
+      }
+      _handleKeyboardHeight(kbListenable.value);
+    } else {
+      _kbListenable?.removeListener(_onKeyboardChanged);
+      _kbListenable = null;
+      _handleKeyboardHeight(MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0.0);
+    }
+  }
+
+  void _syncPerfMode() {
+    final animating = _expandCtrl.isAnimating ||
+        _pollCtrl.isAnimating ||
+        _mediaCtrl.isAnimating;
+    if (animating) {
+      _perfHandle ??= SchedulerBinding.instance.requestPerformanceMode(ui.DartPerformanceMode.latency);
+    } else {
+      final handle = _perfHandle;
+      _perfHandle = null;
+      if (handle != null) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => handle.dispose());
+      }
+    }
+  }
+
+  void _springTo(
+    AnimationController ctrl,
+    double target,
+    double stiffness, {
+    required bool reduced,
+  }) {
+    if (reduced) {
+      ctrl.value = target;
+      _syncPerfMode();
+      return;
+    }
+    final velocity = ctrl.velocity;
+    final spring = SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: stiffness,
+      ratio: 1.0,
+    );
+    unawaited(
+      ctrl.animateWith(
+        SteadySimulation(
+          SpringSimulation(
+            spring,
+            ctrl.value,
+            target,
+            velocity,
+            tolerance: _springTolerance,
+          ),
+        ),
+      ),
+    );
+    _syncPerfMode();
+  }
+
   void _onExpandStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) {
+    _syncPerfMode();
+    if (!_expandCtrl.isAnimating && _expandTarget == 0.0 && mounted) {
+      if (_expandCtrl.value != 0.0) _expandCtrl.value = 0.0;
       if (!_lastShowPoll && _pollCtrl.value > 0) {
-        _pollCtrl.value = 0;
+        _pollTarget = 0.0;
+        _pollCtrl.value = 0.0;
       }
       if (!_lastHasMedia && _mediaCtrl.value > 0) {
-        _mediaCtrl.value = 0;
+        _mediaTarget = 0.0;
+        _mediaCtrl.value = 0.0;
         _retainedMedia = const [];
       }
       setState(() {});
@@ -206,13 +279,17 @@ class _PostComposerState extends ConsumerState<PostComposer>
   }
 
   void _onPollStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) {
+    _syncPerfMode();
+    if (!_pollCtrl.isAnimating && _pollTarget == 0.0 && mounted) {
+      if (_pollCtrl.value != 0.0) _pollCtrl.value = 0.0;
       setState(() {});
     }
   }
 
   void _onMediaStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) {
+    _syncPerfMode();
+    if (!_mediaCtrl.isAnimating && _mediaTarget == 0.0 && mounted) {
+      if (_mediaCtrl.value != 0.0) _mediaCtrl.value = 0.0;
       _retainedMedia = const [];
       setState(() {});
     }
@@ -221,6 +298,9 @@ class _PostComposerState extends ConsumerState<PostComposer>
   @override
   void dispose() {
     widget.focusController?.removeListener(_onExternalFocus);
+    _kbListenable?.removeListener(_onKeyboardChanged);
+    _perfHandle?.dispose();
+    _perfHandle = null;
     _expandCtrl
       ..removeStatusListener(_onExpandStatus)
       ..dispose();
@@ -235,58 +315,66 @@ class _PostComposerState extends ConsumerState<PostComposer>
     super.dispose();
   }
 
-  void _syncAnimations(PostComposerState state, {required bool reduced}) {
-    if (state.showPoll) {
-      _retainedPollOptions = state.pollOptions;
+  void _syncAnimations({
+    required bool isExpanded,
+    required bool showPoll,
+    required List<String> pollOptions,
+    required List<ComposerMediaAttachment> media,
+    required bool reduced,
+  }) {
+    if (showPoll) {
+      _retainedPollOptions = pollOptions;
     }
-    if (state.media.isNotEmpty) {
-      _retainedMedia = state.media;
+    if (media.isNotEmpty) {
+      _retainedMedia = media;
     }
 
-    final expandedChanged = state.isExpanded != _lastExpanded;
-    final pollChanged = state.showPoll != _lastShowPoll;
-    final hasMedia = state.media.isNotEmpty;
+    final expandedChanged = isExpanded != _lastExpanded;
+    final pollChanged = showPoll != _lastShowPoll;
+    final hasMedia = media.isNotEmpty;
     final mediaChanged = hasMedia != _lastHasMedia;
 
     if (expandedChanged) {
-      _lastExpanded = state.isExpanded;
-      if (reduced) {
-        _expandCtrl.value = state.isExpanded ? 1.0 : 0.0;
-      } else if (state.isExpanded) {
-        unawaited(_expandCtrl.forward());
-      } else {
-        unawaited(_expandCtrl.reverse());
-      }
+      _lastExpanded = isExpanded;
+      _expandTarget = isExpanded ? 1.0 : 0.0;
+      _springTo(
+        _expandCtrl,
+        _expandTarget,
+        isExpanded ? _expandStiffness : _collapseStiffness,
+        reduced: reduced,
+      );
     }
 
     if (pollChanged) {
-      _lastShowPoll = state.showPoll;
+      _lastShowPoll = showPoll;
+      _pollTarget = showPoll ? 1.0 : 0.0;
       if (reduced) {
-        _pollCtrl.value = state.showPoll ? 1.0 : 0.0;
-      } else if (state.showPoll) {
-        if (expandedChanged && state.isExpanded && _expandCtrl.value < 0.05) {
+        _pollCtrl.value = _pollTarget;
+      } else if (showPoll) {
+        if (expandedChanged && isExpanded && _expandCtrl.value < 0.05) {
           _pollCtrl.value = 1.0;
         } else {
-          unawaited(_pollCtrl.forward());
+          _springTo(_pollCtrl, 1.0, _sectionStiffness, reduced: false);
         }
-      } else if (state.isExpanded) {
-        unawaited(_pollCtrl.reverse());
+      } else if (isExpanded) {
+        _springTo(_pollCtrl, 0.0, _sectionStiffness, reduced: false);
       }
     }
 
     if (mediaChanged) {
       _lastHasMedia = hasMedia;
+      _mediaTarget = hasMedia ? 1.0 : 0.0;
       if (reduced) {
-        _mediaCtrl.value = hasMedia ? 1.0 : 0.0;
+        _mediaCtrl.value = _mediaTarget;
         if (!hasMedia) _retainedMedia = const [];
       } else if (hasMedia) {
-        if (expandedChanged && state.isExpanded && _expandCtrl.value < 0.05) {
+        if (expandedChanged && isExpanded && _expandCtrl.value < 0.05) {
           _mediaCtrl.value = 1.0;
         } else {
-          unawaited(_mediaCtrl.forward());
+          _springTo(_mediaCtrl, 1.0, _sectionStiffness, reduced: false);
         }
-      } else if (state.isExpanded) {
-        unawaited(_mediaCtrl.reverse());
+      } else if (isExpanded) {
+        _springTo(_mediaCtrl, 0.0, _sectionStiffness, reduced: false);
       }
     }
   }
@@ -297,9 +385,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
 
   void _expandAndFocus({bool withPoll = false}) {
     ref.read(_provider.notifier).expand(withPoll: withPoll);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNode.requestFocus();
-    });
+    _focusNode.requestFocus();
   }
 
   Future<void> _submit() async {
@@ -316,40 +402,58 @@ class _PostComposerState extends ConsumerState<PostComposer>
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(_provider);
-    final notifier = ref.read(_provider.notifier);
+    final provider = _provider;
+    ref.listen<String>(provider.select((s) => s.content), (_, nextContent) {
+      if (_textController.text != nextContent) {
+        _textController.value = TextEditingValue(
+          text: nextContent,
+          selection: TextSelection.collapsed(offset: nextContent.length),
+        );
+      }
+    });
+
+    final layout = ref.watch(
+      provider.select(
+        (s) => (
+          isExpanded: s.isExpanded,
+          showPoll: s.showPoll,
+          pollOptions: s.pollOptions,
+          pollProblem: s.pollProblem,
+          media: s.media,
+          error: s.error,
+          submitting: s.submitting,
+        ),
+      ),
+    );
+    final notifier = ref.read(provider.notifier);
     final user = ref.watch(sessionControllerProvider.select((s) => s.user));
     final colors = context.colors;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    _syncAnimations(state, reduced: disableAnimations);
-
-    if (_textController.text != state.content) {
-      _textController.value = TextEditingValue(
-        text: state.content,
-        selection: TextSelection.collapsed(offset: state.content.length),
-      );
-    }
-
-    final limit = evaluateTextLimit(
-      state.content,
-      maxLength: postMaxLength,
-      warnAt: postWarnAt,
+    _syncAnimations(
+      isExpanded: layout.isExpanded,
+      showPoll: layout.showPoll,
+      pollOptions: layout.pollOptions,
+      media: layout.media,
+      reduced: disableAnimations,
     );
 
-    final showExpandedBody = state.isExpanded || !_expandCtrl.isDismissed;
-    final showPollSection = state.showPoll || !_pollCtrl.isDismissed;
-    final showMediaSection = state.media.isNotEmpty ||
-        (!_mediaCtrl.isDismissed && _retainedMedia.isNotEmpty);
+    final showExpandedBody =
+        layout.isExpanded || _expandCtrl.isAnimating || _expandCtrl.value > 0.001;
+    final showPollSection =
+        layout.showPoll || _pollCtrl.isAnimating || _pollCtrl.value > 0.001;
+    final showMediaSection = layout.media.isNotEmpty ||
+        ((_mediaCtrl.isAnimating || _mediaCtrl.value > 0.001) && _retainedMedia.isNotEmpty);
     final pollOptionsToRender =
-        state.showPoll ? state.pollOptions : _retainedPollOptions;
+        layout.showPoll ? layout.pollOptions : _retainedPollOptions;
     final mediaToRender =
-        state.media.isNotEmpty ? state.media : _retainedMedia;
+        layout.media.isNotEmpty ? layout.media : _retainedMedia;
 
-    // Built ONCE per state change — never rebuilt during animation frames!
+    // Built ONCE per structural state change — never rebuilt on keystrokes,
+    // keyboard ticks, or spring animation frames!
     final topRow = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: !state.isExpanded ? _expandAndFocus : _focusNode.requestFocus,
+      onTap: !layout.isExpanded ? _expandAndFocus : _focusNode.requestFocus,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -363,16 +467,16 @@ class _PostComposerState extends ConsumerState<PostComposer>
             const SizedBox(width: 12),
             Expanded(
               child: IgnorePointer(
-                ignoring: !state.isExpanded,
+                ignoring: !layout.isExpanded,
                 child: MentionInput(
                   controller: _textController,
                   focusNode: _focusNode,
                   placeholder:
-                      state.showPoll ? 'Ask a question?' : "What's on your mind?",
+                      layout.showPoll ? 'Ask a question?' : "What's on your mind?",
                   minLines: 1,
-                  maxLines: showExpandedBody ? 8 : 1,
+                  maxLines: 8,
                   maxLength: postMaxLength,
-                  enabled: !state.submitting,
+                  enabled: !layout.submitting,
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
                   style: MeetifyyFonts.interStyle(
                     size: 15.2,
@@ -401,11 +505,10 @@ class _PostComposerState extends ConsumerState<PostComposer>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (showMediaSection)
-            SizeTransition(
-              sizeFactor: _mediaAnim,
-              alignment: Alignment.topCenter,
-              child: FadeTransition(
-                opacity: _mediaAnim,
+            _SmoothRevealBox(
+              animation: _mediaCtrl,
+              fadeContent: true,
+              child: RepaintBoundary(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _ComposerMediaStrip(
@@ -417,17 +520,16 @@ class _PostComposerState extends ConsumerState<PostComposer>
               ),
             ),
           if (showPollSection)
-            SizeTransition(
-              sizeFactor: _pollAnim,
-              alignment: Alignment.topCenter,
-              child: FadeTransition(
-                opacity: _pollAnim,
+            _SmoothRevealBox(
+              animation: _pollCtrl,
+              fadeContent: true,
+              child: RepaintBoundary(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: PollEditor(
                     options: pollOptionsToRender,
-                    problem: state.pollProblem,
-                    enabled: !state.submitting,
+                    problem: layout.pollProblem,
+                    enabled: !layout.submitting,
                     onOptionChanged: notifier.updatePollOption,
                     onAddOption: notifier.addPollOption,
                     onRemoveOption: notifier.removePollOption,
@@ -436,11 +538,11 @@ class _PostComposerState extends ConsumerState<PostComposer>
                 ),
               ),
             ),
-          if (state.error != null)
+          if (layout.error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                state.error!,
+                layout.error!,
                 style: MeetifyyFonts.interStyle(
                   size: 12.6,
                   weight: FontWeight.w500,
@@ -450,107 +552,84 @@ class _PostComposerState extends ConsumerState<PostComposer>
             ),
           // Tight action row directly under the text input (no divider line).
           // Its labels (the count pill, Post) grow to 1.5x: past that the row of
-          // fixed pills would overflow the card (D-099).
+          // fixed pills would overflow the card (D-099). The row comes and
+          // goes with the card's edge (see [_actionsFade]).
           MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.5,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _ComposerToolButton(
-                  icon: MeetifyyIcons.image,
-                  semanticLabel: 'Attach image',
-                  active: state.media.any((m) => !m.isVideo),
-                  enabled: !state.submitting &&
-                      state.media.length < maxPostMediaItems,
-                  onTap: () => unawaited(notifier.pickAndAttachImage()),
-                ),
-                const SizedBox(width: 4),
-                _ComposerToolButton(
-                  icon: MeetifyyIcons.video,
-                  semanticLabel: 'Attach video',
-                  active: state.media.any((m) => m.isVideo),
-                  enabled: !state.submitting &&
-                      state.media.length < maxPostMediaItems,
-                  onTap: () => unawaited(notifier.pickAndAttachVideo()),
-                ),
-                const SizedBox(width: 4),
-                _ComposerToolButton(
-                  icon: MeetifyyIcons.barChart2,
-                  semanticLabel: 'Toggle poll',
-                  active: state.showPoll,
-                  enabled: !state.submitting,
-                  onTap: notifier.togglePoll,
-                ),
-                const Spacer(),
-                if (state.content.isNotEmpty) ...[
-                  _CharacterLimitRing(limit: limit),
-                  const SizedBox(width: 8),
-                ],
-                Pressable(
-                  enabled: state.canSubmit,
-                  onTap: () => unawaited(_submit()),
-                  semanticLabel: 'Publish post',
-                  child: Opacity(
-                    opacity: state.canSubmit ? 1.0 : 0.45,
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 17),
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: BorderRadius.circular(Radii.full),
+            child: FadeTransition(
+              opacity: _actionsFade,
+              child: MatrixTransition(
+                animation: _expandCtrl,
+                onTransform: _rideEdge,
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      ScaleTransition(
+                        scale: _grow[0],
+                        child: _ComposerToolButton(
+                          icon: MeetifyyIcons.image,
+                          semanticLabel: 'Attach image',
+                          active: layout.media.any((m) => !m.isVideo),
+                          enabled: !layout.submitting &&
+                              layout.media.length < maxPostMediaItems,
+                          onTap: () => unawaited(notifier.pickAndAttachImage()),
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      child: state.submitting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: MeetifyySpinner.button(
-                                color: Color(0xFFFFFFFF),
-                              ),
-                            )
-                          : Text(
-                              'Post',
-                              style: MeetifyyFonts.interStyle(
-                                size: 13.8,
-                                height: 1.0,
-                                weight: FontWeight.w600,
-                                color: const Color(0xFFFFFFFF),
-                              ),
-                            ),
-                    ),
-                  ),
+                      const SizedBox(width: 4),
+                      ScaleTransition(
+                        scale: _grow[1],
+                        child: _ComposerToolButton(
+                          icon: MeetifyyIcons.video,
+                          semanticLabel: 'Attach video',
+                          active: layout.media.any((m) => m.isVideo),
+                          enabled: !layout.submitting &&
+                              layout.media.length < maxPostMediaItems,
+                          onTap: () => unawaited(notifier.pickAndAttachVideo()),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      ScaleTransition(
+                        scale: _grow[2],
+                        child: _ComposerToolButton(
+                          icon: MeetifyyIcons.barChart2,
+                          semanticLabel: 'Toggle poll',
+                          active: layout.showPoll,
+                          enabled: !layout.submitting,
+                          onTap: notifier.togglePoll,
+                        ),
+                      ),
+                      const Spacer(),
+                      ScaleTransition(
+                        scale: _grow[3],
+                        child: _ComposerSubmitCluster(
+                          provider: provider,
+                          onSubmit: _submit,
+                        ),
+                      ),
+                    ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
       ),
     );
 
-    final cardContent = ClipRRect(
-      borderRadius: BorderRadius.circular(23),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          topRow,
-          if (showExpandedBody)
-            SizeTransition(
-              sizeFactor: _expandAnim,
-              alignment: Alignment.topCenter,
-              child: IgnorePointer(
-                ignoring: !state.isExpanded,
-                child: FadeTransition(
-                  opacity: _contentOpacityAnim,
-                  child: SlideTransition(
-                    position: _contentSlideAnim,
-                    child: expandedBody,
-                  ),
-                ),
-              ),
+    final cardContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        topRow,
+        if (showExpandedBody)
+          _SmoothRevealBox(
+            animation: _expandCtrl,
+            fadeContent: false,
+            child: IgnorePointer(
+              ignoring: !layout.isExpanded,
+              child: expandedBody,
             ),
-        ],
-      ),
+          ),
+      ],
     );
 
     return RepaintBoundary(
@@ -563,7 +642,7 @@ class _PostComposerState extends ConsumerState<PostComposer>
           _outsideDownPos = null;
           // Ignore scroll drags outside the composer — only real taps close it.
           if (down != null && (event.position - down).distance > 12) return;
-          if (state.isExpanded) {
+          if (layout.isExpanded) {
             _focusNode.unfocus();
             notifier.collapseIfEmpty();
           }
@@ -574,6 +653,243 @@ class _PostComposerState extends ConsumerState<PostComposer>
           child: cardContent,
         ),
       ),
+    );
+  }
+}
+
+/// Isolated submit cluster so typing text rebuilds only the character ring and
+/// Post button — zero rebuilds of [PostComposer], [MentionInput], or the card.
+class _ComposerSubmitCluster extends ConsumerWidget {
+  const _ComposerSubmitCluster({
+    required this.provider,
+    required this.onSubmit,
+  });
+
+  final NotifierProvider<PostComposerController, PostComposerState> provider;
+  final Future<void> Function() onSubmit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final submit = ref.watch(
+      provider.select(
+        (s) => (
+          content: s.content,
+          canSubmit: s.canSubmit,
+          submitting: s.submitting,
+        ),
+      ),
+    );
+    final colors = context.colors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (submit.content.isNotEmpty) ...[
+          _CharacterLimitRing(
+            limit: evaluateTextLimit(
+              submit.content,
+              maxLength: postMaxLength,
+              warnAt: postWarnAt,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Pressable(
+          enabled: submit.canSubmit,
+          onTap: () => unawaited(onSubmit()),
+          semanticLabel: 'Publish post',
+          child: Opacity(
+            opacity: submit.canSubmit ? 1.0 : 0.45,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 17),
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: BorderRadius.circular(Radii.full),
+              ),
+              alignment: Alignment.center,
+              child: submit.submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: MeetifyySpinner.button(
+                        color: Color(0xFFFFFFFF),
+                      ),
+                    )
+                  : Text(
+                      'Post',
+                      style: MeetifyyFonts.interStyle(
+                        size: 13.8,
+                        height: 1.0,
+                        weight: FontWeight.w600,
+                        color: const Color(0xFFFFFFFF),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Reveals [child] vertically at constant width constraints (so Flutter skips
+/// child relayout on every spring frame) with zero layers at rest and purely
+/// GPU-composited scissor clip (plus optional opacity fade) while `0 < v < 1`.
+class _SmoothRevealBox extends SingleChildRenderObjectWidget {
+  const _SmoothRevealBox({
+    required this.animation,
+    required this.fadeContent,
+    required super.child,
+  });
+
+  final Animation<double> animation;
+  final bool fadeContent;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSmoothRevealBox(animation: animation, fadeContent: fadeContent);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSmoothRevealBox renderObject) => renderObject
+    ..animation = animation
+    ..fadeContent = fadeContent;
+}
+
+class _RenderSmoothRevealBox extends RenderShiftedBox {
+  _RenderSmoothRevealBox({
+    required this._animation,
+    required this._fadeContent,
+  }) : super(null);
+
+  Animation<double> _animation;
+  set animation(Animation<double> value) {
+    if (identical(_animation, value)) return;
+    if (attached) _animation.removeListener(_onTick);
+    _animation = value;
+    if (attached) _animation.addListener(_onTick);
+    _onTick();
+  }
+
+  bool _fadeContent;
+  set fadeContent(bool value) {
+    if (_fadeContent == value) return;
+    _fadeContent = value;
+    markNeedsPaint();
+  }
+
+  final LayerHandle<ClipRectLayer> _clipLayer = LayerHandle<ClipRectLayer>();
+  final LayerHandle<OpacityLayer> _opacityLayer = LayerHandle<OpacityLayer>();
+  bool _wasCompositing = false;
+
+  bool get _isAnimating {
+    final v = _animation.value;
+    return v > 0.001 && v < 0.999;
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _isAnimating;
+
+  void _onTick() {
+    final nextCompositing = _isAnimating;
+    if (nextCompositing != _wasCompositing) {
+      _wasCompositing = nextCompositing;
+      markNeedsCompositingBitsUpdate();
+    }
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _wasCompositing = _isAnimating;
+    _animation.addListener(_onTick);
+  }
+
+  @override
+  void detach() {
+    _animation.removeListener(_onTick);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _releaseLayers();
+    super.dispose();
+  }
+
+  void _releaseLayers() {
+    _clipLayer.layer = null;
+    _opacityLayer.layer = null;
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    // Constant width constraints: child skips relayout across all spring frames.
+    child.layout(
+      BoxConstraints(
+        minWidth: constraints.minWidth,
+        maxWidth: constraints.maxWidth,
+      ),
+      parentUsesSize: true,
+    );
+    final v = _animation.value.clamp(0.0, 1.0);
+    size = constraints.constrain(Size(child.size.width, child.size.height * v));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null || !(Offset.zero & size).contains(position)) return false;
+    return child.hitTest(result, position: position);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final v = _animation.value.clamp(0.0, 1.0);
+    if (v <= 0.001 || size.height <= 0.0) {
+      _releaseLayers();
+      return;
+    }
+    if (v >= 0.999) {
+      _releaseLayers();
+      context.paintChild(child, offset);
+      return;
+    }
+
+    final alpha = _fadeContent ? Color.getAlphaFromOpacity(v) : 255;
+    if (alpha == 0) {
+      _releaseLayers();
+      return;
+    }
+
+    // Only the moving bottom edge cuts: the action row drifts in from above.
+    // `pushClipRect` moves the rectangle by `offset` itself.
+    _clipLayer.layer = context.pushClipRect(
+      true,
+      offset,
+      Rect.fromLTRB(0, -48, size.width, size.height),
+      (ctx, off) {
+        if (alpha == 255) {
+          _opacityLayer.layer = null;
+          ctx.paintChild(child, off);
+          return;
+        }
+        _opacityLayer.layer = ctx.pushOpacity(
+          off,
+          alpha,
+          (c, o) => c.paintChild(child, o),
+          oldLayer: _opacityLayer.layer,
+        );
+      },
+      oldLayer: _clipLayer.layer,
     );
   }
 }

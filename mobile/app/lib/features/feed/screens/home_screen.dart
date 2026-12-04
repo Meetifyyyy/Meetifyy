@@ -7,10 +7,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/dev/dev_tools.dart';
+import '../../../core/lifecycle/app_idle.dart';
 import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/verification_state.dart';
+import '../../../core/system_ui/text_input_warm_up.dart';
 import '../../../shared/gates/verification_gate.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../../shared/widgets/page_gradient.dart';
@@ -30,10 +32,13 @@ import '../widgets/home_skeleton.dart';
 ///   - [HomeCommunitiesStrip] (`"Your communities"`).
 ///   - Ranked `"For You"` post cards ([PostCard]) or loading/empty/error states.
 class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key, required this.onMenu});
+  const HomeScreen({super.key, required this.onMenu, this.onMenuPressDown});
 
   /// Opens the drawer (the shell owns it).
   final VoidCallback onMenu;
+
+  /// Pre-warms the drawer subtree offstage on pointer-down.
+  final VoidCallback? onMenuPressDown;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -57,6 +62,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (_markedDrawn) return;
     _markedDrawn = true;
     LaunchMarks.fullyDrawn('home');
+    unawaited(
+      ref.read(appIdleProvider.future).then((_) {
+        if (mounted) warmUpTextInput(viewId: View.of(context).viewId);
+      }),
+    );
   }
 
   void _onScrollChanged() {
@@ -234,6 +244,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: ListView.builder(
                   controller: _scroll,
                   physics: const AlwaysScrollableScrollPhysics(),
+                  addAutomaticKeepAlives: false,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                   padding: EdgeInsets.fromLTRB(
                     8,
@@ -253,6 +264,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             right: 0,
             child: HomeHeader(
               onMenu: widget.onMenu,
+              onMenuPressDown: widget.onMenuPressDown,
               onSearch: () => unawaited(
                 context.openPage<void>(
                   Routes.search,
@@ -294,7 +306,7 @@ class _HomePostRow extends ConsumerWidget {
     final card = ViewedPostDetector(
       postId: postId,
       onViewed: onViewed,
-      child: PostCard(post: post),
+      child: PostCard(post: post, watchEntity: false),
     );
     if (topGap <= 0) return card;
     return Padding(

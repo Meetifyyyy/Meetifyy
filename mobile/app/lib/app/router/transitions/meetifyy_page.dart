@@ -79,7 +79,7 @@ bool sameLocation(Uri a, Uri b) {
 /// interactions-and-motion.md). The effect is chosen by the navigation, not
 /// the route (`PageOpen`); a plain `go` or a deep link opens with none.
 class MeetifyyPage<T> extends Page<T> {
-  const MeetifyyPage({required this.effect, required this.child, super.key, super.name, super.arguments});
+  const MeetifyyPage({required this.effect, required this.child, this.keep, super.key, super.name, super.arguments});
 
   /// The page for a go_router state: its key, and the effect its push asked for.
   factory MeetifyyPage.of(GoRouterState state, Widget child) => MeetifyyPage(
@@ -87,8 +87,24 @@ class MeetifyyPage<T> extends Page<T> {
         name: state.name ?? state.path,
         arguments: PageOpen.dataOf(state.extra),
         effect: PageOpen.effectOf(state.extra),
+        keep: (state.uri, state.extra),
         child: child,
       );
+
+  /// The page that holds the tabs. Its child carries go_router's live
+  /// navigation state, so it is always the newest one.
+  factory MeetifyyPage.shell(GoRouterState state, Widget child) => MeetifyyPage(
+        key: state.pageKey,
+        name: state.name ?? state.path,
+        arguments: PageOpen.dataOf(state.extra),
+        effect: PageOpen.effectOf(state.extra),
+        child: child,
+      );
+
+  /// What [child] was built from. go_router builds every page on the stack
+  /// again for every navigation; while this stays equal the route keeps the
+  /// child it has, so the screens beneath are not rebuilt. Null never keeps.
+  final Object? keep;
 
   final PageEffect effect;
   final Widget child;
@@ -100,7 +116,10 @@ class MeetifyyPage<T> extends Page<T> {
       );
 }
 
-class _MeetifyyPageRoute<T> extends PageRoute<T> {
+/// The motion of a page nothing is moving.
+final ValueNotifier<PageMotion> _still = ValueNotifier(PageMotion.settled);
+
+class _MeetifyyPageRoute<T> extends PageRoute<T> with SteadyRoute<T> {
   _MeetifyyPageRoute(MeetifyyPage<T> page, {required this.reduceMotion}) : super(settings: page);
 
   final bool reduceMotion;
@@ -195,6 +214,7 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     _progress.dispose();
     _motion.dispose();
     _centrePair.dispose();
+    _idlePair.dispose();
     super.dispose();
   }
 
@@ -236,6 +256,18 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
   @override
   String? get barrierLabel => null;
 
+  Object? _keep;
+  Widget? _kept;
+
+  Widget get _child {
+    final page = _page;
+    if (_kept == null || page.keep == null || page.keep != _keep) {
+      _keep = page.keep;
+      _kept = page.child;
+    }
+    return _kept!;
+  }
+
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {
     return PageTransitionScope(
@@ -243,12 +275,41 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
       progress: _progress,
       linear: _linear,
       motion: _motion,
-      child: CentreTopClaimScope(pair: _centrePair, child: _page.child),
+      child: CentreTopClaimScope(pair: _centrePair, child: _child),
     );
   }
 
-  /// This page's own motion. The page beneath moves through
-  /// [delegatedTransition], so the secondary animation is not used here.
+  /// The page opening or closing over this one, if it moves this one.
+  _MeetifyyPageRoute<dynamic>? _over;
+
+  void _setOver(Route<dynamic>? next) =>
+      _over = next is _MeetifyyPageRoute && next._effect != PageEffect.none ? next : null;
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    _setOver(nextRoute);
+    super.didChangeNext(nextRoute);
+  }
+
+  @override
+  void didPopNext(Route<dynamic> nextRoute) {
+    _setOver(nextRoute);
+    super.didPopNext(nextRoute);
+  }
+
+  final CentreNavPair _idlePair = CentreNavPair();
+  Widget? _moving;
+  Widget? _movingPage;
+  _MeetifyyPageRoute<dynamic>? _movingOver;
+
+  /// This page's own motion, and around it the motion of being beneath another.
+  ///
+  /// Both are always there, idle or not. The framework's own way for a page to
+  /// move the one beneath (`delegatedTransition`) wraps that page while moving
+  /// and unwraps it after. Each time the whole page is taken out of the tree
+  /// and put back, and every widget in it that reads a theme, a size or a
+  /// provider builds again: 40 to 90 ms on the first frame of every opening
+  /// and the last of every closing.
   @override
   Widget buildTransitions(
     BuildContext context,
@@ -256,9 +317,16 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return switch (_effect) {
+    final over = secondaryAnimation.isDismissed ? null : _over;
+    // Called on every frame of a motion, and nothing here depends on the frame.
+    final page = child is ListenableBuilder ? child.child : null;
+    if (page != null && identical(page, _movingPage) && identical(over, _movingOver)) return _moving!;
+    _movingPage = page;
+    _movingOver = over;
+
+    final own = switch (_effect) {
       PageEffect.none => child,
-      PageEffect.slide => SlideTop(progress: _progress, child: child),
+      PageEffect.slide => SlideTop(progress: _progress, linear: _linear, motion: _motion, child: child),
       PageEffect.centre => CentreTop(
           progress: _progress,
           linear: _linear,
@@ -267,25 +335,21 @@ class _MeetifyyPageRoute<T> extends PageRoute<T> {
           child: child,
         ),
     };
+    final slide = over?._effect == PageEffect.slide ? over : null;
+    final centre = over?._effect == PageEffect.centre ? over : null;
+    return _moving = SlideUnder(
+      progress: slide?._progress ?? kAlwaysDismissedAnimation,
+      linear: slide?._linear ?? kAlwaysDismissedAnimation,
+      motion: slide?._motion ?? _still,
+      child: CentreUnder(
+        progress: centre?._progress ?? kAlwaysDismissedAnimation,
+        linear: centre?._linear ?? kAlwaysDismissedAnimation,
+        motion: centre?._motion ?? _still,
+        pair: centre?._centrePair ?? _idlePair,
+        child: own,
+      ),
+    );
   }
-
-  /// The page beneath, while this one opens or closes over it. A closure per
-  /// route instance: the framework applies a received transition only when it
-  /// differs from the lower route's own, and two slide pages must still hand
-  /// the motion down.
-  @override
-  late final DelegatedTransitionBuilder? delegatedTransition = switch (_effect) {
-    PageEffect.none => null,
-    PageEffect.slide => (context, animation, secondaryAnimation, allowSnapshotting, child) =>
-        SlideUnder(progress: _progress, child: child ?? const SizedBox.shrink()),
-    PageEffect.centre => (context, animation, secondaryAnimation, allowSnapshotting, child) => CentreUnder(
-          progress: _progress,
-          linear: _linear,
-          motion: _motion,
-          pair: _centrePair,
-          child: child ?? const SizedBox.shrink(),
-        ),
-  };
 
   @override
   String get debugLabel => '${super.debugLabel}(${_effect.name})';

@@ -125,7 +125,8 @@ class _InstantMatchSheetContent extends ConsumerStatefulWidget {
   ConsumerState<_InstantMatchSheetContent> createState() => _InstantMatchSheetContentState();
 }
 
-class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetContent> {
+class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetContent>
+    with KeyboardWatcher {
   final TextEditingController _detailCtrl = TextEditingController();
   final FocusNode _detailFocus = FocusNode();
 
@@ -340,10 +341,12 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
   }
 
   @override
+  void onKeyboardChanged() => setState(() {});
+
+  @override
   Widget build(BuildContext context) {
     final im = ref.watch(instantMatchProvider);
     final colors = context.colors;
-    final kbInset = KeyboardInset.of(context);
 
     if (_detailCtrl.text != im.optionalDetail && !_detailFocus.hasFocus) {
       _detailCtrl.text = im.optionalDetail;
@@ -360,7 +363,7 @@ class _InstantMatchSheetContentState extends ConsumerState<_InstantMatchSheetCon
     final roster = ref.watch(searchingNowProvider);
     final cue = _mascotCue(im, panel, roster);
     // While the keyboard is up the hero shrinks to its header row.
-    final compactHero = kbInset > 0;
+    final compactHero = keyboardOpen;
 
     Widget hero(String line) => ImMascotHero(
       cue: cue.cue,

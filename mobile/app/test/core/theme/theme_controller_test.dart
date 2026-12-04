@@ -17,19 +17,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late _RecordingStore store;
-  late Duration now;
 
   ProviderContainer container(ThemePreference initial) => ProviderContainer.test(
         overrides: [
           initialThemePreferenceProvider.overrideWithValue(initial),
           systemThemeStoreProvider.overrideWithValue(store),
-          monotonicClockProvider.overrideWithValue(() => now),
         ],
       );
 
   setUp(() {
     store = _RecordingStore();
-    now = const Duration(seconds: 10);
   });
 
   test('resolve: an explicit choice wins, system follows the device', () {
@@ -51,24 +48,11 @@ void main() {
     final c = container(ThemePreference.system);
     final controller = c.read(themeControllerProvider.notifier);
     // Following a dark device: the first press chooses light.
-    expect(controller.toggle(platformBrightness: Brightness.dark), isTrue);
+    controller.toggle(platformBrightness: Brightness.dark);
     expect(c.read(themeControllerProvider), ThemePreference.light);
-    now += const Duration(milliseconds: 400);
-    expect(controller.toggle(platformBrightness: Brightness.dark), isTrue);
+    controller.toggle(platformBrightness: Brightness.dark);
     expect(c.read(themeControllerProvider), ThemePreference.dark);
     expect(store.writes, [ThemePreference.light, ThemePreference.dark]);
-  });
-
-  test('presses within 50 ms are one press', () {
-    final c = container(ThemePreference.light);
-    final controller = c.read(themeControllerProvider.notifier);
-    expect(controller.toggle(platformBrightness: Brightness.light), isTrue);
-    now += const Duration(milliseconds: 30);
-    expect(controller.toggle(platformBrightness: Brightness.light), isFalse);
-    expect(c.read(themeControllerProvider), ThemePreference.dark);
-    now += const Duration(milliseconds: 30);
-    expect(controller.toggle(platformBrightness: Brightness.light), isTrue);
-    expect(c.read(themeControllerProvider), ThemePreference.light);
   });
 
   test('the stored preference is the starting state', () {

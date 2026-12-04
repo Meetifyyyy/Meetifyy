@@ -18,17 +18,17 @@ import '../../features/instant_match/instant_match.dart';
 import '../../features/messages/messages.dart';
 import '../../features/notifications/notifications.dart';
 import '../../features/posts/posts.dart';
-import '../../shared/island/island_controller.dart';
+import '../../shared/banner/banner_controller.dart';
 import '../router/transitions/meetifyy_page.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 /// App-level coordinator wiring:
 /// - Push notification taps (cold start + warm) and Android App Links (`app.meetifyy/deep_links`)
 /// - Push permission prompt (`1500 ms`), token sync (`4000 ms`), token rotation, and lifecycle refresh
-/// - Realtime `NotificationIsland` alerts & notifications list sync (`notification:new`,
+/// - Realtime `NotificationBanner` alerts & notifications list sync (`notification:new`,
 ///   `notification:updated`, `notification:cancelled`, `invitation:new`, `invitation:updated`,
 ///   `message:new`) with suppression for muted/active chats
-/// - Auto-dismissing matching `NotificationIsland` rows when navigating to their target route
+/// - Auto-dismissing matching `NotificationBanner` rows when navigating to their target route
 class IntentRouterHost extends ConsumerStatefulWidget {
   const IntentRouterHost({
     super.key,
@@ -165,7 +165,7 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
     if (!mounted) return;
     final path = widget.router.routerDelegate.currentConfiguration.uri.path;
     if (path.isEmpty) return;
-    ref.read(islandControllerProvider.notifier).dismissForPath(path);
+    ref.read(bannerControllerProvider.notifier).dismissForPath(path);
   }
 
   void _onUserChanged(String? nextUserId) {
@@ -173,8 +173,8 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
     _activeUserId = nextUserId;
     _cancelTimers();
     if (nextUserId == null || nextUserId.isEmpty) {
-      if (ref.read(islandControllerProvider.exists)) {
-        ref.read(islandControllerProvider.notifier).clear();
+      if (ref.read(bannerControllerProvider.exists)) {
+        ref.read(bannerControllerProvider.notifier).clear();
       }
       return;
     }
@@ -218,7 +218,7 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
     switch (event.name) {
       case 'notification:new':
         notifCtrl.onNotificationNew(event.data);
-        _maybeShowNotificationIsland(event.data);
+        _maybeShowNotificationBanner(event.data);
       case 'notification:updated':
         notifCtrl.onNotificationUpdated(event.data);
       case 'notification:cancelled':
@@ -233,7 +233,7 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
         }
         _removeDeletedPosts(evName, JsonReader.mapOrNull(evMap?['data']));
       case 'message:new':
-        _maybeShowMessageIsland(event.data);
+        _maybeShowMessageBanner(event.data);
       case 'instant_match:alert':
         _maybeShowInstantMatchAlert(event.data);
     }
@@ -270,22 +270,22 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
     final searcher = JsonReader.mapOrNull(map['searcher']);
     final who = searcher == null ? 'college' : (JsonReader.stringOrNull(searcher, 'username') ?? 'someone');
     final id = 'im-alert:$who:${map['searchStartedAt']}';
-    ref.read(islandControllerProvider.notifier).notify(
-          IslandItem(
+    ref.read(bannerControllerProvider.notifier).notify(
+          BannerItem(
             id: id,
             key: id,
             groupKey: 'im-alert',
-            variant: IslandVariant.person,
+            variant: BannerVariant.person,
             avatar: searcher == null ? null : JsonReader.stringOrNull(searcher, 'avatar'),
             title: 'Instant Match',
             body: text,
-            priority: IslandPriority.important,
+            priority: BannerPriority.important,
             onOpen: () => ref.read(instantMatchProvider.notifier).openSheet(),
           ),
         );
   }
 
-  void _maybeShowNotificationIsland(Object? payload) {
+  void _maybeShowNotificationBanner(Object? payload) {
     final map = JsonReader.mapOrNull(payload);
     if (map == null) return;
     final AppNotification notif;
@@ -357,18 +357,18 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
       final body = notif.type == 'ACTIVITY_INVITE'
           ? '$actorName invited you to join.'
           : '$actorName joined the activity.';
-      ref.read(islandControllerProvider.notifier).notify(
-            IslandItem(
+      ref.read(bannerControllerProvider.notifier).notify(
+            BannerItem(
               id: 'notification:${notif.id}',
               key: 'notification:${notif.id}',
-              variant: IslandVariant.activity,
+              variant: BannerVariant.activity,
               avatar: metaStr('coverImage') ?? metaStr('activityImage'),
               title: actTitle,
               body: body,
               activityDate: metaStr('activityDate') ?? metaStr('startDate'),
               priority: notif.type == 'ACTIVITY_INVITE'
-                  ? IslandPriority.important
-                  : IslandPriority.normal,
+                  ? BannerPriority.important
+                  : BannerPriority.normal,
               relevantPath: target,
               onOpen: openTarget,
             ),
@@ -377,24 +377,24 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
     }
 
     final actionBody = notificationActionText(notif, actorName: actorName);
-    ref.read(islandControllerProvider.notifier).notify(
-          IslandItem(
+    ref.read(bannerControllerProvider.notifier).notify(
+          BannerItem(
             id: 'notification:${notif.id}',
             key: 'notification:${notif.id}',
-            variant: IslandVariant.person,
+            variant: BannerVariant.person,
             avatar: moderation
                 ? metaStr('communityAvatar')
                 : (notif.actor?.avatar ?? metaStr('actorAvatar')),
             title: moderation ? actorName : (notif.actor?.shownName ?? actorName),
             body: actionBody,
-            priority: IslandPriority.normal,
+            priority: BannerPriority.normal,
             relevantPath: target,
             onOpen: openTarget,
           ),
         );
   }
 
-  void _maybeShowMessageIsland(Object? payload) {
+  void _maybeShowMessageBanner(Object? payload) {
     final map = JsonReader.mapOrNull(payload);
     if (map == null) return;
     final msgRaw = JsonReader.mapOrNull(map['message']) ?? map;
@@ -431,16 +431,16 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
             ? 'message:$msgId'
             : 'instant:${DateTime.now().millisecondsSinceEpoch}';
         final groupKey = convId.isNotEmpty ? 'instant:$convId' : 'instant:chat';
-        ref.read(islandControllerProvider.notifier).notify(
-              IslandItem(
+        ref.read(bannerControllerProvider.notifier).notify(
+              BannerItem(
                 id: itemId,
                 key: itemId,
                 groupKey: groupKey,
-                variant: IslandVariant.person,
+                variant: BannerVariant.person,
                 title: actorName.isNotEmpty ? actorName : 'Your match',
                 body: text.isNotEmpty ? text : 'New message',
                 avatar: avatar,
-                priority: IslandPriority.message,
+                priority: BannerPriority.message,
                 onOpen: () =>
                     ref.read(instantMatchProvider.notifier).openMatchChat(),
               ),
@@ -530,18 +530,18 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
         .trim();
     final targetPath = '/messages/${Uri.encodeComponent(convId)}';
 
-    ref.read(islandControllerProvider.notifier).notify(
-          IslandItem(
+    ref.read(bannerControllerProvider.notifier).notify(
+          BannerItem(
             id: 'message:$msgId',
             key: 'message:$msgId',
             groupKey: 'conversation:$convId',
-            variant: IslandVariant.person,
+            variant: BannerVariant.person,
             isGroup: isGroup,
             avatar: isGroup ? (groupAvatar ?? actorAvatar) : actorAvatar,
             title: isGroup ? groupName : actorName,
             actor: (isGroup && !isSystem) ? actorName : null,
             body: snippet,
-            priority: IslandPriority.message,
+            priority: BannerPriority.message,
             relevantPath: targetPath,
             onOpen: () => unawaited(widget.router.openPage<void>(targetPath, effect: PageEffect.none)),
           ),

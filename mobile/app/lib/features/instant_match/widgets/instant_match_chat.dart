@@ -54,7 +54,9 @@ class _InstantMatchChatOverlayState
           unawaited(ref.read(instantMatchProvider.notifier).refreshChatState());
         }
       }
-      setState(() {});
+      // Only the open chat's countdown needs it: closed, this drew a frame a
+      // second on every screen.
+      if (ref.read(instantMatchProvider).chatOverlayOpen) setState(() {});
     });
   }
 
@@ -126,7 +128,6 @@ class _InstantMatchChatOverlayState
 
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final kbInset = KeyboardInset.of(context);
     final starters = getConversationStarters(activityId);
 
     return PopScope(
@@ -435,10 +436,8 @@ class _InstantMatchChatOverlayState
               ),
 
             // Bottom composer OR ended card (lifts smoothly with keyboard).
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: kbInset > 0 ? kbInset : bottomInset,
-              ),
+            KeyboardPadding(
+              base: bottomInset,
               child: isActive
                   ? Container(
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),

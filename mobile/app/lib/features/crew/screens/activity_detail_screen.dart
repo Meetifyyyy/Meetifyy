@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +16,7 @@ import '../../../core/system_ui/system_bars.dart';
 import '../../../shared/covers/activity_covers.dart';
 import '../../../shared/share/share_sheet.dart';
 import '../../../shared/widgets/activity_cover.dart';
+import '../../../shared/widgets/blurred_image.dart';
 import '../../../shared/widgets/calendar_badge.dart';
 import '../../../shared/badges/college_rep_badge.dart';
 import '../../../shared/widgets/user_avatar.dart';
@@ -39,7 +39,8 @@ class ActivityDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<ActivityDetailScreen> createState() => _ActivityDetailScreenState();
 }
 
-class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
+class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen>
+    with KeyboardWatcher {
   late final String _cleanId = cleanActivityId(widget.activityId);
 
   void _goBack() {
@@ -86,6 +87,9 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
   }
 
   @override
+  void onKeyboardChanged() => setState(() {});
+
+  @override
   Widget build(BuildContext context) {
     final state = ref.watch(activityDetailProvider(_cleanId));
     final online = ref.watch(onlineProvider);
@@ -119,14 +123,10 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
       return OfflineScreen(message: 'Connect to the internet to see this activity.', onBack: _goBack);
     }
 
-    if (state.error != null && state.activity == null && !state.loading) {
-      return ErrorState(onRetry: () => unawaited(ref.read(activityDetailProvider(_cleanId).notifier).refresh()));
-    }
-
     final activity = state.activity;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final kbInset = KeyboardInset.of(context);
+    final bodyBottom = math.max(150.0, bottomInset + 116);
 
     final ambientColor = resolveActivityAmbientColor(
       coverImage: activity?.coverImage,
@@ -167,11 +167,12 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                         onTap: _goBack,
                       ),
                       const Spacer(),
-                      if (activity != null) ...[
+                      // There from the first frame; sharing waits for the activity.
+                      if (activity != null || state.loading) ...[
                         _GlassTopIconButton(
                           icon: MeetifyyIcons.share2,
                           semanticLabel: 'Share activity',
-                          onTap: () => unawaited(
+                          onTap: activity == null ? () {} : () => unawaited(
                             showShareActivitySheet(
                               context: context,
                               activityId: activity.id,
@@ -189,7 +190,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                           icon: MeetifyyIcons.bookmark,
                           semanticLabel: isSaved ? 'Remove bookmark' : 'Bookmark activity',
                           iconColor: isSaved ? const Color(0xFF60A5FA) : const Color(0xFFFFFFFF),
-                          onTap: () => unawaited(ref.read(savedActivitiesProvider.notifier).toggle(activity.id)),
+                          onTap: () => unawaited(ref.read(savedActivitiesProvider.notifier).toggle(_cleanId)),
                         ),
                         if (canManageLive) ...[
                           const SizedBox(width: 10),
@@ -212,10 +213,16 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                 ),
 
                 Expanded(
-                  child: activity == null
+                  child: activity == null && state.error != null && !state.loading
+                      ? Center(
+                          child: ErrorState(
+                            onRetry: () => unawaited(ref.read(activityDetailProvider(_cleanId).notifier).refresh()),
+                          ),
+                        )
+                      : activity == null
                       ? const _ActivityDetailSkeleton()
-                      : SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(20, 8, 20, math.max(150.0, kbInset + bottomInset + 116)),
+                      : KeyboardPadding.beyond(base: bodyBottom - bottomInset - 116, child: SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(20, 8, 20, bodyBottom),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -409,7 +416,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                               ),
                             ],
                           ),
-                        ),
+                        ),),
                 ),
               ],
             ),
@@ -435,7 +442,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
               ),
 
             // Sticky bottom action bar (hidden behind keyboard).
-            if (activity != null && kbInset <= 1)
+            if (activity != null && !keyboardOpen)
               Positioned(
                 left: 16,
                 right: 16,
@@ -552,25 +559,16 @@ class _AmbientDarkCanvas extends ConsumerWidget {
         children: [
           ColoredBox(color: solid ?? const Color(0xFF0B0D14)),
           if (sources.isNotEmpty)
-            Opacity(
-              opacity: 0.72,
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                child: Transform.scale(
-                  scale: 1.12,
-                  child: Image(
-                    image: ResizeImage(
-                      MediaImage(ref: imgRef!, variant: 'activity-ambient', sources: sources, loader: loader),
-                      width: 240,
-                      height: 240,
-                      policy: ResizeImagePolicy.fit,
-                    ),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                ),
+            BlurredImage(
+              image: ResizeImage(
+                MediaImage(ref: imgRef!, variant: 'activity-ambient', sources: sources, loader: loader),
+                width: 240,
+                height: 240,
+                policy: ResizeImagePolicy.fit,
               ),
+              sigma: 28,
+              scale: 1.12,
+              opacity: 0.72,
             ),
           // Dual radial ambient glow + dark scrim.
           DecoratedBox(

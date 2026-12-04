@@ -174,22 +174,22 @@ class MediaGrid extends StatelessWidget {
               width: desiredW,
               height: desiredH,
               foregroundDecoration: mediaBorder,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(_tileRadius),
-                child: item.isVideo
-                    ? FeedVideoPlayer(
+              child: item.isVideo
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(_tileRadius),
+                      child: FeedVideoPlayer(
                         tileId: '$postId:0',
                         item: item,
                         onOpenViewer: (pos) =>
                             _openViewer(context, 0, initialVideoPosition: pos),
-                      )
-                    : _ImageTile(
-                        item: item,
-                        displayWidth: desiredW,
-                        fit: frame.crop ? BoxFit.cover : BoxFit.contain,
-                        onTap: () => _openViewer(context, 0),
                       ),
-              ),
+                    )
+                  : _ImageTile(
+                      item: item,
+                      displayWidth: desiredW,
+                      fit: frame.crop ? BoxFit.cover : BoxFit.contain,
+                      onTap: () => _openViewer(context, 0),
+                    ),
             ),
           );
         },
@@ -225,10 +225,10 @@ class MediaGrid extends StatelessWidget {
                   width: tileWidth,
                   height: rowHeight,
                   foregroundDecoration: mediaBorder,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(_tileRadius),
-                    child: item.isVideo
-                        ? FeedVideoPlayer(
+                  child: item.isVideo
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(_tileRadius),
+                          child: FeedVideoPlayer(
                             tileId: '$postId:$index',
                             item: item,
                             previewOnly: true,
@@ -237,14 +237,14 @@ class MediaGrid extends StatelessWidget {
                               index,
                               initialVideoPosition: pos,
                             ),
-                          )
-                        : _ImageTile(
-                            item: item,
-                            displayWidth: tileWidth,
-                            fit: BoxFit.cover,
-                            onTap: () => _openViewer(context, index),
                           ),
-                  ),
+                        )
+                      : _ImageTile(
+                          item: item,
+                          displayWidth: tileWidth,
+                          fit: BoxFit.cover,
+                          onTap: () => _openViewer(context, index),
+                        ),
                 );
               },
             ),
@@ -326,6 +326,9 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
     }
   }
 
+  Widget _clipped(Widget child) =>
+      ClipRRect(borderRadius: BorderRadius.circular(MediaGrid._tileRadius), child: child);
+
   Widget _buildUnavailablePlaceholder(MeetifyyColors colors) {
     return ColoredBox(
       color: colors.bgSoft,
@@ -376,9 +379,11 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
 
     Widget content;
     if (sources.isEmpty) {
-      content = _placeholderImage != null
-          ? _buildLoadingLayer()
-          : _buildUnavailablePlaceholder(colors);
+      content = _clipped(
+        _placeholderImage != null
+            ? _buildLoadingLayer()
+            : _buildUnavailablePlaceholder(colors),
+      );
     } else {
       final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
       final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -403,6 +408,7 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
         width: double.infinity,
         height: double.infinity,
         gaplessPlayback: true,
+        excludeFromSemantics: true,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           final isLoaded = wasSynchronouslyLoaded || frame != null;
           if (isLoaded && !_loaded) {
@@ -416,9 +422,9 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
             }
           }
           if (wasSynchronouslyLoaded || (_loaded && _placeholderGone)) {
-            return child;
+            return RoundedImage.of(child, radius: MediaGrid._tileRadius);
           }
-          return Stack(
+          return _clipped(Stack(
             fit: StackFit.expand,
             children: [
               _buildLoadingLayer(),
@@ -431,11 +437,12 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
                 child: child,
               ),
             ],
-          );
+          ));
         },
         errorBuilder: (context, error, stack) =>
-            _buildUnavailablePlaceholder(colors),
+            _clipped(_buildUnavailablePlaceholder(colors)),
       );
+      content = Semantics(image: true, child: content);
     }
 
     return GestureDetector(

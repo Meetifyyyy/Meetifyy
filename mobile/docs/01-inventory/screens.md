@@ -31,7 +31,7 @@ XL (> 1500 or many sub-views). Used to plan phases, not to estimate days.
 | Drawer | `layout/Header.jsx` (mobile drawer), `layout/CommunitiesBox.jsx` | Slides in from the left over a scrim; profile card (avatar, name, @username, Followers / Following counts → user lists), "Your communities" box, Settings, theme toggle (light/dark with the circle reveal). Back closes it. Scroll lock while open. |
 | Bottom nav | `layout/BottomNav.jsx`, `NavIcon.jsx`, `CampusIcon.jsx`, `CrewIcon.jsx`, `MessageIcon.jsx` | 5 icon-only tabs: Home, Campus, Messages (unread dot), Crew, Profile (avatar when available). Outline/solid icon pairs with per-icon stroke widths. Hides with the chrome on Home. Paints its own strip under the system navigation bar. |
 | Instant Match FAB | `features/instant-match/components/InstantMatchFAB.jsx` | Blue circular lightning button above the bottom nav on Home (and where the FAB applies); opens the Instant Match sheet. |
-| Global mounts | `App.jsx` root | Socket manager, offline notice, push sync, sign-out overlay, campus warm-up, notification island, toasts, media viewer host, gates. |
+| Global mounts | `App.jsx` root | Socket manager, offline notice, push sync, sign-out overlay, campus warm-up, notification banner, toasts, media viewer host, gates. |
 | Tab prefetch | `layout/tabPrefetch.js` | Warms tab data on idle. |
 
 ## 3. Main screens
@@ -139,7 +139,7 @@ XL (> 1500 or many sub-views). Used to plan phases, not to estimate days.
 | Profile completion prompt | `shared/components/ProfileCompletion` | Needs personal email or gender; "Later" snoozes. |
 | Offline notice / online-only page | `shared/components/OfflineNotice.jsx`, `OnlineOnlyPage.jsx` | Network lost; campus sub-pages need the network. |
 | Sign-out cover | `shared/components/SignOutOverlay` | While signing out; lands on the opening/login screen. |
-| Notification island | `shared/notifications/island/*` | In-app banner for live notifications/messages. |
+| Notification banner | `shared/notifications/banner/*` | In-app banner for live notifications/messages. |
 | Toasts | `sonner` via `shared/utils/toast.js` | Short confirmations and errors. |
 | Media viewer | `shared/components/MediaViewer/*`, `shared/context/MediaViewerContext.jsx` | Full-screen images/videos from any screen. |
 | Cookie preferences | `shared/components/CookieBanner` | Has an app-specific copy branch; to be confirmed on device whether it ever shows in the app (R-11). |

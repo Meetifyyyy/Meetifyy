@@ -22,11 +22,12 @@ class CommunityAvatar extends ConsumerWidget {
     final loader = ref.watch(mediaLoaderProvider);
     final sources = loader.communitySources(picture);
     final initial = community.name.trim().isEmpty ? '?' : community.name.trim().characters.first.toUpperCase();
+    final radius = Radii.communityAvatar(size);
     final fallbackGradient = parseCssLinearGradient(community.color);
     final fallback = DecoratedBox(
       decoration: fallbackGradient != null
-          ? BoxDecoration(gradient: fallbackGradient)
-          : BoxDecoration(color: parseCssColor(community.color) ?? colors.primary),
+          ? BoxDecoration(gradient: fallbackGradient, borderRadius: BorderRadius.circular(radius))
+          : BoxDecoration(color: parseCssColor(community.color) ?? colors.primary, borderRadius: BorderRadius.circular(radius)),
       child: Center(
         child: Text(
           initial,
@@ -35,35 +36,43 @@ class CommunityAvatar extends ConsumerWidget {
         ),
       ),
     );
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cachePx = (size * dpr).round().clamp(1, 512);
     return ExcludeSemantics(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.communityAvatar(size)),
-        child: SizedBox.square(
-          dimension: size,
-          child: sources.isEmpty
-              ? fallback
-              : ColoredBox(
-                  color: colors.bgSoft,
-                  child: Image(
-                    image: MediaImage(ref: picture!, variant: 'community', sources: sources, loader: loader),
-                    width: size,
-                    height: size,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (context, error, stack) => fallback,
+      child: SizedBox.square(
+        dimension: size,
+        child: sources.isEmpty
+            ? fallback
+            : DecoratedBox(
+                decoration: BoxDecoration(color: colors.bgSoft, borderRadius: BorderRadius.circular(radius)),
+                child: Image(
+                  image: ResizeImage.resizeIfNeeded(
+                    cachePx,
+                    cachePx,
+                    MediaImage(ref: picture!, variant: 'community', sources: sources, loader: loader),
                   ),
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  excludeFromSemantics: true,
+                  frameBuilder: (context, child, frame, synchronous) => RoundedImage.of(child, radius: radius),
+                  errorBuilder: (context, error, stack) => fallback,
                 ),
-        ),
+              ),
       ),
     );
   }
 }
 
+final _cssHexColorRe = RegExp(r'^([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$');
+final _cssGradientStopRe = RegExp(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b');
+
 /// `#rgb`, `#rrggbb` or `#rrggbbaa`; anything else is null.
 Color? parseCssColor(String? value) {
   if (value == null) return null;
   final hex = value.trim().replaceFirst('#', '');
-  if (!RegExp(r'^([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(hex)) return null;
+  if (!_cssHexColorRe.hasMatch(hex)) return null;
   final full = hex.length == 3 ? hex.split('').map((c) => '$c$c').join() : hex;
   final rgb = int.parse(full.substring(0, 6), radix: 16);
   final alpha = full.length == 8 ? int.parse(full.substring(6), radix: 16) : 0xFF;
@@ -74,7 +83,7 @@ Color? parseCssColor(String? value) {
 /// `linear-gradient(135deg, #cc2b5e, #753a88)`).
 LinearGradient? parseCssLinearGradient(String? value) {
   if (value == null || !value.trim().toLowerCase().startsWith('linear-gradient(')) return null;
-  final matches = RegExp(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b').allMatches(value);
+  final matches = _cssGradientStopRe.allMatches(value);
   final stops = [
     for (final m in matches) ?parseCssColor(m.group(0)),
   ];

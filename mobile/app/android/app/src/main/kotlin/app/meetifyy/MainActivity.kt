@@ -2,8 +2,10 @@ package app.meetifyy
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Display
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -52,8 +54,40 @@ class MainActivity : FlutterActivity() {
         }
         splash.setOnExitAnimationListener(SplashExit::play)
         super.onCreate(savedInstanceState)
+        requestHighestRefreshRate()
         PushChannel.handleIntent(intent)
         DeepLinkChannel.handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestHighestRefreshRate()
+    }
+
+    /**
+     * Asks the platform compositor for the display's highest same-resolution
+     * refresh mode (90/120 Hz on high-refresh panels) so OEMs that default
+     * non-whitelisted apps to 60 Hz run at the device's native rate.
+     */
+    private fun requestHighestRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val activeDisplay: Display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display ?: return
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay ?: return
+        }
+        val current = activeDisplay.mode
+        val best = activeDisplay.supportedModes
+            .asSequence()
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+        val attrs = window.attributes
+        if (attrs.preferredDisplayModeId != best.modeId) {
+            attrs.preferredDisplayModeId = best.modeId
+            window.attributes = attrs
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

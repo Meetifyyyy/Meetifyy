@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -230,12 +229,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final mq = MediaQuery.of(context);
-    final topInset = mq.padding.top;
-    final bottomInset = mq.padding.bottom;
-    final kbInset = KeyboardInset.of(context);
-    final effectiveBottom = math.max(bottomInset, kbInset);
-    final surface = colors.surfaceScreen(mq.size.width);
+    final padding = MediaQuery.paddingOf(context);
+    final topInset = padding.top;
+    final bottomInset = padding.bottom;
+    final surface = colors.surfaceScreen(MediaQuery.sizeOf(context).width);
 
     return PopScope(
       canPop: !_dirty && _deletionScheduled == null,
@@ -280,14 +277,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   // Body
                   Expanded(
-                    child: SingleChildScrollView(
+                    child: KeyboardPadding.beyond(
+                      base: bottomInset,
+                      child: SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(
                         0,
                         10,
                         0,
-                        effectiveBottom + 32,
+                        bottomInset + 32,
                       ),
                       child: _buildBody(),
+                    ),
                     ),
                   ),
                 ],

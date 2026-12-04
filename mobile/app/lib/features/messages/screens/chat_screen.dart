@@ -815,10 +815,11 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
                 m.id,
           };
 
-    final kb = KeyboardInset.of(context);
     return ValueListenableBuilder<double>(
       valueListenable: composerHeight,
-      builder: (context, composer, _) => MessageList(
+      builder: (context, composer, _) => KeyboardPadding.beyond(
+        base: bottomInset,
+        child: MessageList(
           key: listKey,
           messages: msgState.messages,
           viewerId: viewerId,
@@ -835,7 +836,7 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
           // The composer's measured height already includes its own bottom
           // padding (the nav bar when the keyboard is down): take that out
           // so the nav bar is not counted twice.
-          bottomClearance: math.max(kb, bottomInset) + math.max(72.0, composer - bottomInset + 12),
+          bottomClearance: bottomInset + math.max(72.0, composer - bottomInset + 12),
           topClearance: topClearance,
           swipeEnabled: canSend,
           online: online,
@@ -878,7 +879,7 @@ class _ChatThreadMessageSlot extends ConsumerWidget {
                   }
                 }
               : null,
-      ),
+      ),),
     );
   }
 }
