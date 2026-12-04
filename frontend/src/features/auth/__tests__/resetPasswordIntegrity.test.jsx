@@ -20,42 +20,20 @@ if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventLis
  */
 
 const updates = [];
-let authCallback = null;
 
 vi.mock('@shared/context/AuthContext', () => ({
-  supabase: {
-    auth: {
-      updateUser: async (payload) => { updates.push(payload); return { data: { user: { email: 'a@b.edu' } }, error: null }; },
-      getSession: async () => ({ data: { session: null } }),
-      onAuthStateChange: (cb) => { authCallback = cb; return { data: { subscription: { unsubscribe() {} } } }; },
-      signOut: async () => ({}),
-    },
-  },
-  isSupabaseConfigured: true,
+  supabase: { auth: { signOut: async () => ({}) } },
 }));
 vi.mock('@shared/api/apiClient', () => ({
-  // Added with the cookie migration: AuthContext reads these to decide whether
-  // a cookie session is worth recovering, and to carry the CSRF token the
-  // server returns in the body of every session-issuing response.
-  readCsrfCookie: () => '',
-  mayHaveCookieSession: () => false,
-  rememberCsrfToken: () => {},
-  forgetCsrfToken: () => {},
-  authApi: {
-    currentSession: async () => ({ user: null }),
-    adoptSession: async () => ({}),
-    logoutSession: async () => ({}),
-  }, getBackendUrl: () => 'http://api.test' }));
+  apiClient: { post: async (_url, body) => { updates.push(body); return { success: true }; } },
+}));
 
 const { default: ResetPasswordPage } = await import('@features/auth/pages/ResetPasswordPage');
 
 /** Bring the page to its "valid token, show the form" state. */
 async function renderAtForm() {
+  window.location.hash = '#token=tok';
   const utils = render(<MemoryRouter><ResetPasswordPage /></MemoryRouter>);
-  await act(async () => {
-    authCallback?.('PASSWORD_RECOVERY', { access_token: 'tok' });
-    await new Promise((r) => setTimeout(r, 20));
-  });
   return { ...utils, q: within(utils.container) };
 }
 
@@ -71,12 +49,13 @@ const submitForm = async (container) => {
 };
 
 describe('Reset password stores exactly what was entered', () => {
-  beforeEach(() => { updates.length = 0; authCallback = null; window.sessionStorage.clear(); });
+  beforeEach(() => { updates.length = 0; window.sessionStorage.clear(); });
   afterEach(() => cleanup());
 
-  it('shows the form once the recovery token validates', async () => {
+  it('shows the form, and takes the token out of the address', async () => {
     const { container } = await renderAtForm();
     expect(container.querySelectorAll('input').length).toBeGreaterThanOrEqual(2);
+    expect(window.location.hash).toBe('');
   });
 
   it('keeps a trailing space instead of silently dropping it', async () => {
@@ -144,7 +123,7 @@ describe('Reset password stores exactly what was entered', () => {
 describe('an over-long password is refused, never silently shortened', () => {
   // Scoped per describe: `updates` is module-level, so without this the counts
   // carry over from the block above.
-  beforeEach(() => { updates.length = 0; authCallback = null; window.sessionStorage.clear(); });
+  beforeEach(() => { updates.length = 0; window.sessionStorage.clear(); });
   afterEach(() => cleanup());
 
   it('keeps all 150 characters in the field instead of cutting to the limit', async () => {

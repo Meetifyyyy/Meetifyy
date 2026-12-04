@@ -28,7 +28,6 @@ import { AllowPendingDeletion } from '../common/decorators/allow-pending-deletio
 import { AllowPendingLegalAck } from '../common/decorators/allow-pending-legal-ack.decorator';
 import { AllowBearerToken } from '../common/decorators/allow-bearer-token.decorator';
 import { AuthRateLimitGuard } from '../common/guards/auth-ratelimit.guard';
-import { RecoveryTokenGuard } from '../common/guards/recovery-token.guard';
 import {
   LoginRateLimitGuard,
   loginAccountKey,
@@ -63,13 +62,11 @@ import {
   TriggerPasswordChangedEmailDto,
   CreateCollegeRequestDto,
   VerifyPasswordDto,
-  RequestPasswordResetDto,
   SignUpDto,
   ResendSignupOtpDto,
   ChangePasswordDto,
   AdoptSessionDto,
   RevokeAllSessionsDto,
-  FinalizePasswordResetDto,
 } from './dto/auth.dto';
 import { formatEmailTime } from '../common/utils/email-time.util';
 import { constantTimeEquals } from '../common/utils/constant-time.util';
@@ -878,21 +875,6 @@ export class AuthController {
   }
 
   /**
-   * Request a password-reset link.
-   *
-   * Replaces the pair the forgot-password screen used to make — an
-   * `account-exists` probe followed by `resetPasswordForEmail` fired straight
-   * at Supabase from the browser. Only the first half was ever rate-limited,
-   * which left the half that actually sends mail unmetered.
-   */
-  @Post('request-password-reset')
-  @UseGuards(AuthRateLimitGuard, RateLimitPolicyGuard)
-  @RateLimit('auth.passwordreset.account')
-  async requestPasswordReset(@Body() body: RequestPasswordResetDto) {
-    return this.authService.requestPasswordReset(body.email);
-  }
-
-  /**
    * Confirm the caller knows their current password.
    *
    * Behind JwtGuard because it verifies the password of the account making the
@@ -1106,66 +1088,6 @@ export class AuthController {
       ip,
     );
     return { success: true };
-  }
-
-  /**
-   * Completes a password reset: ends EVERY session of the account, then emails
-   * the owner.
-   *
-   * The reset page has only the recovery token — a fresh browser with no cookie
-   * and no `x-session-id` — so `JwtGuard` (rightly) refuses it, and the two
-   * calls the page used to make here (`events/password-changed` and
-   * `sessions/revoke-all`) failed silently: no session was revoked and no email
-   * was sent. `RecoveryTokenGuard` admits this one route to a fresh recovery
-   * token, verified locally. Nothing else accepts a bare bearer.
-   *
-   * No session is spared: a reset is what someone does when they fear the
-   * account is compromised, and the device finishing it may be the culprit.
-   * The recipient is the verified token's own address — never the request's —
-   * and a failed email never undoes the revocation.
-   */
-  @Post('password-reset/finalize')
-  @HttpCode(HttpStatus.OK)
-  @UseGuards(RecoveryTokenGuard, RateLimitPolicyGuard)
-  @RateLimit('auth.emailtrigger.user', 'auth.passwordreset.finalize.ip')
-  async finalizePasswordReset(
-    @CurrentUser() user: AuthenticatedUser,
-    @Req() req: Request,
-    @Body() body: FinalizePasswordResetDto,
-  ) {
-    const revoked = await this.sessions.revokeAllForUser(
-      user.id,
-      UserSessionRevokedReason.PASSWORD_CHANGED,
-    );
-
-    let emailSent = true;
-    try {
-      const name =
-        typeof user.user_metadata.displayName === 'string' &&
-        user.user_metadata.displayName
-          ? user.user_metadata.displayName
-          : 'User';
-      const parsed = new UAParser(req.headers['user-agent'] || '').getResult();
-      const browser = parsed.browser?.name || 'Unknown Browser';
-      const os = parsed.os?.name || 'Unknown OS';
-      const time = body.timezone
-        ? formatEmailTime(new Date(), body.timezone)
-        : formatEmailTime(new Date());
-      await this.emailService.sendPasswordChangedEmail(
-        user.email,
-        name,
-        time,
-        `${browser} on ${os}`,
-        clientIp(req) || 'Unknown',
-      );
-    } catch (err) {
-      emailSent = false;
-      this.logger.warn(
-        `password_reset.email_failed ${JSON.stringify({ userId: user.id, reason: err instanceof Error ? err.name : 'unknown' })}`,
-      );
-    }
-
-    return { success: true, revoked, emailSent };
   }
 
   /**

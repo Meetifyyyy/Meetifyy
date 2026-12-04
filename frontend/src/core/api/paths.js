@@ -38,6 +38,7 @@ export const PUBLIC_PATHS = [
   // this entry `request` refuses the call before a byte reaches the network and
   // the reset screen fails for everyone who actually needs it.
   '/api/auth/request-password-reset',
+  '/api/auth/password-reset',
   '/api/auth/account-exists',
   // The help centre and the support-request form. These have to work for a
   // signed-out visitor — someone locked out of their account is exactly the

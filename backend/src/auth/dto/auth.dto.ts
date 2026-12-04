@@ -363,7 +363,16 @@ export class RevokeAllSessionsDto {
  * emailed — that comes from the verified recovery token alone. The zone only
  * lets the email show the person's own local time.
  */
-export class FinalizePasswordResetDto {
+export class ResetPasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1024)
+  token!: string;
+
+  @IsString()
+  @MaxLength(200, { message: 'Password is too long' })
+  password!: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(64)

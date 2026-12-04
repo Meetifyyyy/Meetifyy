@@ -10,7 +10,6 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common';
-import { config } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveSignInEligibility } from './sign-in-eligibility';
 import {
@@ -1543,61 +1542,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
 
     return { sent: true };
-  }
-
-  /**
-   * Sends a password-reset link, and says whether an account was there to send
-   * it to.
-   *
-   * One call where the forgot-password screen used to make two: an
-   * `account-exists` probe to decide whether to say "No account found",
-   * followed by `supabase.auth.resetPasswordForEmail` fired from the browser.
-   * That second call never reached this backend, so the mail-sending half of
-   * the flow was governed only by Supabase's per-project ceiling — which is
-   * shared platform-wide, meaning one script pointed at one address could stop
-   * every other user receiving a reset link. `auth.passwordreset.account` on
-   * this route is the budget that was missing.
-   *
-   * `exists` is the same disclosure `accountExistsForEmail` already made, kept
-   * deliberately (see that method) and rate-limited the same way.
-   *
-   * The redirect target is built from FRONTEND_URL and the configured reset
-   * path rather than accepted from the caller: a client-supplied `redirectTo`
-   * on a reset link is an open redirect that carries a recovery token in its
-   * fragment.
-   */
-  async requestPasswordReset(
-    email: string,
-  ): Promise<{ exists: boolean; sent: boolean }> {
-    const trimmed = normalizeEmail(email || '');
-    if (!trimmed) return { exists: false, sent: false };
-
-    const { exists } = await this.accountExistsForEmail(trimmed);
-    if (!exists) return { exists: false, sent: false };
-
-    if (!this.supabaseService.isAnonConfigured) {
-      throw new UnauthorizedException('Authentication is not configured.');
-    }
-
-    // anonClient, not client — see SupabaseService. These calls have to look to
-    // GoTrue exactly like the browser calls they replaced.
-    const { error } =
-      await this.supabaseService.anonClient.auth.resetPasswordForEmail(
-        trimmed,
-        { redirectTo: config.auth.redirects.resetPasswordUrl },
-      );
-
-    if (error) {
-      // The account is known to exist, so this is a transport or upstream
-      // failure rather than a wrong address. Reported as `sent: false` so the
-      // screen can decide what to show; it is not something the user can act on.
-      this.logger.warn(
-        `password reset dispatch failed for a known account: ${error.message}`,
-      );
-      return { exists: true, sent: false };
-    }
-
-    return { exists: true, sent: true };
   }
 
   async checkUsernameAvailability(

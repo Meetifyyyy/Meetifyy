@@ -24,10 +24,7 @@ export interface SharedAuthClient {
   auth: Pick<SupabaseClient['auth'], 'admin' | 'getUser'>;
 }
 export interface PublicAuthClient {
-  auth: Pick<
-    SupabaseClient['auth'],
-    'signUp' | 'resend' | 'resetPasswordForEmail'
-  >;
+  auth: Pick<SupabaseClient['auth'], 'signUp' | 'resend'>;
 }
 
 @Injectable()

@@ -66,7 +66,7 @@ export class DevEmailController {
         await this.emailService.sendResetPasswordEmail(
           email,
           name,
-          `${config.auth.redirects.resetPasswordUrl}?token=dev-preview-token-abc123`,
+          `${config.auth.redirects.resetPasswordUrl}#token=dev-preview-token-abc123`,
         );
         break;
 

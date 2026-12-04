@@ -30,6 +30,11 @@ const VERSION = 'v1';
  * nothing and would have to be stored beside the ciphertext.
  */
 function key(): Buffer {
+  return deriveKey('meetifyy-secret-box', 'user-session-token');
+}
+
+/** A key for one purpose; keys for different purposes never match. */
+export function deriveKey(salt: string, purpose: string): Buffer {
   const material =
     config.auth.sessionSecret ||
     config.auth.supabase.serviceRoleKey ||
@@ -54,8 +59,8 @@ function key(): Buffer {
   return crypto.hkdfSync(
     'sha256',
     Buffer.from(material, 'utf8'),
-    Buffer.from('meetifyy-secret-box', 'utf8'),
-    Buffer.from('user-session-token', 'utf8'),
+    Buffer.from(salt, 'utf8'),
+    Buffer.from(purpose, 'utf8'),
     32,
   ) as unknown as Buffer;
 }

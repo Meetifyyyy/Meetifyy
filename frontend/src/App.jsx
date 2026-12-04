@@ -508,11 +508,8 @@ export default function App({ homeElement, rootExtras = null, feedRoute = null }
         {
           path: '/reset-password',
           element: (
-            // StaticRoute (not PublicRoute) — allows both logged-in and logged-out
-            // users through. PublicRoute would redirect authenticated users to /home
-            // before the Supabase PASSWORD_RECOVERY session can establish, breaking
-            // the reset link for users who were previously signed in on this browser.
-            // The page itself validates the PASSWORD_RECOVERY token.
+            // StaticRoute, not PublicRoute: the link must also work for someone
+            // who is signed in on this browser.
             <StaticRoute>
               <AuthShell>
                 {withBoundary(<ResetPasswordPage />)}

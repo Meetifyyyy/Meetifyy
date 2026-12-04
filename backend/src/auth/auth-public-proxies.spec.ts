@@ -26,22 +26,17 @@ import type { LegalConsentService } from '../common/legal/legal-consent.service'
  * Supabase key the calls are made with.
  */
 type SignUpCredentials = { email: string; password: string; options?: unknown };
-type ResetOptions = { redirectTo?: string };
 
 const makeAnonAuth = () => ({
   signUp: jest.fn<Promise<unknown>, [SignUpCredentials]>(),
   resend: jest
     .fn<Promise<unknown>, [unknown]>()
     .mockResolvedValue({ error: null }),
-  resetPasswordForEmail: jest
-    .fn<Promise<unknown>, [string, ResetOptions]>()
-    .mockResolvedValue({ error: null }),
 });
 
 const makeAdminAuth = () => ({
   signUp: jest.fn<Promise<unknown>, [SignUpCredentials]>(),
   resend: jest.fn<Promise<unknown>, [unknown]>(),
-  resetPasswordForEmail: jest.fn<Promise<unknown>, [string, ResetOptions]>(),
   signInWithPassword: jest.fn<Promise<unknown>, [unknown]>(),
   admin: {
     signOut: jest.fn<Promise<unknown>, [string, string?]>().mockResolvedValue({
@@ -155,12 +150,6 @@ describe('the public auth proxies', () => {
       await service.resendSignupOtp('student@college.edu');
       expect(anonAuth.resend).toHaveBeenCalledTimes(1);
       expect(adminAuth.resend).not.toHaveBeenCalled();
-    });
-
-    it('uses the anon client for the password-reset email', async () => {
-      await service.requestPasswordReset('student@college.edu');
-      expect(anonAuth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
-      expect(adminAuth.resetPasswordForEmail).not.toHaveBeenCalled();
     });
 
     it('refuses rather than falling back when no anon key is configured', async () => {
@@ -308,34 +297,6 @@ describe('the public auth proxies', () => {
         service.signUpWithEmail({ email: '', password: 'a-good-password' }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(anonAuth.signUp).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('password reset request', () => {
-    it('sends nothing when no account exists, and says so', async () => {
-      prisma.user.findFirst.mockResolvedValue(null);
-      const result = await service.requestPasswordReset('nobody@college.edu');
-      expect(result).toEqual({ exists: false, sent: false });
-      expect(anonAuth.resetPasswordForEmail).not.toHaveBeenCalled();
-    });
-
-    it('builds the redirect target itself rather than taking one from the caller', async () => {
-      // A caller-supplied redirectTo on a reset link is an open redirect that
-      // carries a recovery token in its fragment.
-      await service.requestPasswordReset('student@college.edu');
-      const [, options] = anonAuth.resetPasswordForEmail.mock.calls[0];
-      expect(options.redirectTo).toMatch(/^https?:\/\//);
-      expect(options.redirectTo).toContain('/reset-password');
-    });
-
-    it('reports a dispatch failure without claiming the account is missing', async () => {
-      anonAuth.resetPasswordForEmail.mockResolvedValue({
-        error: { message: 'smtp unavailable' },
-      });
-      const result = await service.requestPasswordReset('student@college.edu');
-      // `exists` stays true: an outage is not evidence the address is wrong,
-      // and the screen must not tell a real user they have no account.
-      expect(result).toEqual({ exists: true, sent: false });
     });
   });
 

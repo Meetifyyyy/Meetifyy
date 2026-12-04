@@ -13,7 +13,7 @@ import { AuthController } from './auth.controller';
 import { JwtGuard } from '../common/guards/jwt.guard';
 import { RateLimitPolicyGuard } from '../common/rate-limit/rate-limit-policy.guard';
 import { AuthRateLimitGuard } from '../common/guards/auth-ratelimit.guard';
-import { RecoveryTokenGuard } from '../common/guards/recovery-token.guard';
+import { PasswordResetController } from './password-reset.controller';
 import { RATE_LIMIT_POLICIES_KEY } from '../common/rate-limit/rate-limit.decorator';
 import { RATE_LIMIT_POLICIES } from '../config/rate-limit.config';
 import { ALLOW_PENDING_LEGAL_ACK_KEY } from '../common/decorators/allow-pending-legal-ack.decorator';
@@ -48,7 +48,6 @@ describe('AuthController — rate-limit wiring on the proxied auth routes', () =
   it.each([
     ['signUp', ['auth.signup.ip', 'auth.signup.account']],
     ['resendSignupOtp', ['auth.signup.ip', 'auth.signup.account']],
-    ['requestPasswordReset', ['auth.passwordreset.account']],
     ['verifyPassword', ['auth.verifypassword.user']],
   ])('%s declares %j', (method, expected) => {
     expect(policiesOn(method)).toEqual(expected);
@@ -57,12 +56,7 @@ describe('AuthController — rate-limit wiring on the proxied auth routes', () =
   it('every declared policy actually exists in the policy map', () => {
     // A typo in a policy name is not a compile error at the metadata layer, and
     // an unknown policy is one the guard cannot enforce.
-    for (const method of [
-      'signUp',
-      'resendSignupOtp',
-      'requestPasswordReset',
-      'verifyPassword',
-    ]) {
+    for (const method of ['signUp', 'resendSignupOtp', 'verifyPassword']) {
       for (const policy of policiesOn(method)) {
         // Object.keys, not toHaveProperty: policy names contain dots, which
         // toHaveProperty reads as a nested path.
@@ -72,12 +66,7 @@ describe('AuthController — rate-limit wiring on the proxied auth routes', () =
   });
 
   it('mounts RateLimitPolicyGuard on each of them', () => {
-    for (const method of [
-      'signUp',
-      'resendSignupOtp',
-      'requestPasswordReset',
-      'verifyPassword',
-    ]) {
+    for (const method of ['signUp', 'resendSignupOtp', 'verifyPassword']) {
       expect(guardsOn(method)).toContain(RateLimitPolicyGuard);
     }
   });
@@ -97,7 +86,11 @@ describe('AuthController — rate-limit wiring on the proxied auth routes', () =
   it('keeps the per-IP probe budget on the password-reset request', () => {
     // The per-account policy bounds mail to one address; this is what bounds
     // one host walking many addresses.
-    expect(guardsOn('requestPasswordReset')).toContain(AuthRateLimitGuard);
+    const guards: unknown = Reflect.getMetadata(
+      '__guards__',
+      Reflect.get(PasswordResetController.prototype, 'request'),
+    );
+    expect(guards).toEqual([AuthRateLimitGuard, RateLimitPolicyGuard]);
   });
 
   it('leaves signup and resend unauthenticated', () => {
@@ -194,46 +187,5 @@ describe('AuthController — routes a not-yet-consented account must reach', () 
       )
       .sort();
     expect(bearerRoutes).toEqual(['adoptSession']);
-  });
-});
-
-describe('AuthController — password-reset/finalize wiring', () => {
-  const handler = Reflect.get(
-    AuthController.prototype,
-    'finalizePasswordReset',
-  ) as (...args: never[]) => unknown;
-  const guards =
-    (Reflect.getMetadata('__guards__', handler) as unknown[]) ?? [];
-
-  it('is the only route behind RecoveryTokenGuard, and never behind JwtGuard', () => {
-    expect(guards).toContain(RecoveryTokenGuard);
-    expect(guards).not.toContain(JwtGuard);
-    const others = Object.getOwnPropertyNames(AuthController.prototype).filter(
-      (m) =>
-        m !== 'finalizePasswordReset' &&
-        m !== 'constructor' &&
-        (
-          (Reflect.getMetadata(
-            '__guards__',
-            Reflect.get(AuthController.prototype, m) as object,
-          ) as unknown[] | undefined) ?? []
-        ).includes(RecoveryTokenGuard),
-    );
-    expect(others).toEqual([]);
-  });
-
-  it('authenticates before it meters, and meters per user and per IP', () => {
-    expect(guards.indexOf(RecoveryTokenGuard)).toBeLessThan(
-      guards.indexOf(RateLimitPolicyGuard),
-    );
-    const policies: string[] =
-      new Reflector().get(RATE_LIMIT_POLICIES_KEY, handler) ?? [];
-    expect(policies).toEqual([
-      'auth.emailtrigger.user',
-      'auth.passwordreset.finalize.ip',
-    ]);
-    for (const p of policies) {
-      expect(Object.keys(RATE_LIMIT_POLICIES)).toContain(p);
-    }
   });
 });

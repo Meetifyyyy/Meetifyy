@@ -456,7 +456,7 @@ Two independent paths, two providers:
 
 | Path | What | Sent by | Provider |
 |---|---|---|---|
-| **Supabase Auth mail** | signup confirmation, password reset, magic link | Supabase itself | **Brevo** SMTP, configured in the Supabase dashboard (Authentication → SMTP Settings) |
+| **Supabase Auth mail** | signup confirmation (password reset is our own mail since 2026-12-04) | Supabase itself | **Brevo** SMTP, configured in the Supabase dashboard (Authentication → SMTP Settings) |
 | **Application mail** | OTP codes, welcome, new sign-in, password changed, security notices, support replies | the backend (`email` queue → `EmailProcessor`) | **Resend** API (primary), with **Brevo** SMTP relay as failover |
 
 Nothing in the backend environment affects the Supabase path, and the backend

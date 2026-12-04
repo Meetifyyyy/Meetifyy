@@ -18,41 +18,20 @@ if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventLis
  * goes to the shared auth alert.
  */
 
-let updateResult = { error: null };
-let authCallback = null;
+let failure = null;
 
 vi.mock('@shared/context/AuthContext', () => ({
-  supabase: {
-    auth: {
-      updateUser: async () => updateResult,
-      getSession: async () => ({ data: { session: null } }),
-      onAuthStateChange: (cb) => { authCallback = cb; return { data: { subscription: { unsubscribe() {} } } }; },
-      signOut: async () => ({}),
-    },
-  },
-  isSupabaseConfigured: true,
+  supabase: { auth: { signOut: async () => ({}) } },
 }));
 vi.mock('@shared/api/apiClient', () => ({
-  readCsrfCookie: () => '',
-  mayHaveCookieSession: () => false,
-  rememberCsrfToken: () => {},
-  forgetCsrfToken: () => {},
-  authApi: {
-    currentSession: async () => ({ user: null }),
-    adoptSession: async () => ({}),
-    logoutSession: async () => ({}),
-  },
-  getBackendUrl: () => 'http://api.test',
+  apiClient: { post: async () => { if (failure) throw failure; return { success: true }; } },
 }));
 
 const { default: ResetPasswordPage } = await import('@features/auth/pages/ResetPasswordPage');
 
 async function renderAtForm() {
+  window.location.hash = '#token=tok';
   const utils = render(<MemoryRouter><ResetPasswordPage /></MemoryRouter>);
-  await act(async () => {
-    authCallback?.('PASSWORD_RECOVERY', { access_token: 'tok' });
-    await new Promise((r) => setTimeout(r, 20));
-  });
   return { ...utils, q: within(utils.container) };
 }
 
@@ -75,11 +54,11 @@ const messageOf = (container, inputId) => {
 };
 
 describe('Reset password warnings', () => {
-  beforeEach(() => { updateResult = { error: null }; authCallback = null; window.sessionStorage.clear(); });
+  beforeEach(() => { failure = null; window.sessionStorage.clear(); });
   afterEach(() => cleanup());
 
   it('says "same as the old password" under the New Password field, in a few words', async () => {
-    updateResult = { error: { code: 'same_password', message: 'New password should be different from the old password.' } };
+    failure = { status: 400, code: 'same_password', message: 'x' };
     const { container } = await renderAtForm();
     fill(container, 'Brand-new-pass1', 'Brand-new-pass1');
     await submitForm(container);
@@ -100,7 +79,7 @@ describe('Reset password warnings', () => {
   });
 
   it('clears the warning as soon as the field is edited', async () => {
-    updateResult = { error: { code: 'same_password', message: 'New password should be different from the old password.' } };
+    failure = { status: 400, code: 'same_password', message: 'x' };
     const { container } = await renderAtForm();
     fill(container, 'Brand-new-pass1', 'Brand-new-pass1');
     await submitForm(container);
@@ -111,12 +90,20 @@ describe('Reset password warnings', () => {
   });
 
   it('puts any other failure in the shared auth alert, not under a field', async () => {
-    updateResult = { error: { message: 'Auth session missing!' } };
+    failure = { message: 'Network down' };
     const { container } = await renderAtForm();
     fill(container, 'Brand-new-pass1', 'Brand-new-pass1');
     await submitForm(container);
 
-    expect(within(document.body).getByRole('alert').textContent).toContain('Auth session missing!');
+    expect(within(document.body).getByRole('alert').textContent).toContain('Network down');
     expect(messageOf(container, 'reset-new-password')).toBe('');
+  });
+
+  it('shows the link as expired when the server says so', async () => {
+    failure = { status: 410 };
+    const { container, q } = await renderAtForm();
+    fill(container, 'Brand-new-pass1', 'Brand-new-pass1');
+    await submitForm(container);
+    expect(q.getByText('Reset link expired')).toBeTruthy();
   });
 });

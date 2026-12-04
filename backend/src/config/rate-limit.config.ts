@@ -426,10 +426,8 @@ export const RATE_LIMIT_POLICIES = {
   },
 
   /**
-   * Completing a password reset (`POST /api/auth/password-reset/finalize`):
-   * signs the account out everywhere and sends a security email. The per-user
-   * `auth.emailtrigger.user` budget bounds one account; this bounds one host
-   * presenting many recovery tokens.
+   * Setting a new password from an emailed link (`POST
+   * /api/auth/password-reset`): bounds one host presenting many tokens.
    */
   'auth.passwordreset.finalize.ip': {
     points: 20,

@@ -1133,8 +1133,7 @@ export class JwtGuard implements CanActivate {
    * the caller needs claims the cache does not keep (`amr`, `email`). Local
    * verification only — no network call, no session or account lookup — so it
    * proves who signed the token and nothing about whether the session behind it
-   * is still live. Only for the one route that deliberately accepts a bare
-   * recovery token (`RecoveryTokenGuard`).
+   * is still live.
    */
   public async peekClaims(
     token: string,

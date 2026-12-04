@@ -26,33 +26,15 @@ const signOut = vi.fn(async () => ({}));
 const cleared = { count: 0 };
 
 vi.mock('@shared/context/AuthContext', () => ({
-  supabase: {
-    auth: {
-      signOut: (...a) => signOut(...a),
-      getSession: async () => ({ data: { session: null } }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-      updateUser: async () => ({ data: { user: null }, error: null }),
-    },
-  },
-  isSupabaseConfigured: true,
+  supabase: { auth: { signOut: (...a) => signOut(...a) } },
 }));
 vi.mock('@shared/lib/supabase', () => ({
   isRecoveryTab: () => recoveryTab,
   clearRecoveryTab: () => { cleared.count += 1; recoveryTab = false; },
 }));
 vi.mock('@shared/api/apiClient', () => ({
-  // Added with the cookie migration: AuthContext reads these to decide whether
-  // a cookie session is worth recovering, and to carry the CSRF token the
-  // server returns in the body of every session-issuing response.
-  readCsrfCookie: () => '',
-  mayHaveCookieSession: () => false,
-  rememberCsrfToken: () => {},
-  forgetCsrfToken: () => {},
-  authApi: {
-    currentSession: async () => ({ user: null }),
-    adoptSession: async () => ({}),
-    logoutSession: async () => ({}),
-  }, getBackendUrl: () => 'http://api.test' }));
+  apiClient: { post: async () => ({}) },
+}));
 
 const { default: ResetPasswordPage } = await import('@features/auth/pages/ResetPasswordPage');
 

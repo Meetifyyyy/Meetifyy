@@ -65,6 +65,10 @@ Now:
   other session. That hand-over is the only thing a provider sign-in without one
   of our sessions can do, and only from an emailed code, within 10 minutes of
   the address being confirmed (`JwtGuard.assertSignUpHandover`).
+- **Password reset is ours** (`auth/password-reset.service.ts`): an emailed link
+  that lives 30 minutes and works once, because its token carries a fingerprint
+  of the password hash it replaces. It signs the account out everywhere.
+  Supabase's own reset links are not accepted.
 - Cookie settings: `COOKIE_SECURE` (forced true in production),
   `COOKIE_SAME_SITE` (default `strict`; local development uses `lax`),
   `COOKIE_DOMAIN` (`.meetifyy.app` when deployed, blank locally),
