@@ -82,6 +82,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('leaving the opening screen for good drops its pictures from memory', (tester) async {
+    final cache = PaintingBinding.instance.imageCache..clear();
+    await tester.runAsync(() async {
+      await pumpScreen(tester, reduceMotion: true);
+      await Future<void>.delayed(const Duration(seconds: 2));
+    });
+    await tester.pump();
+    expect(cache.currentSizeBytes, greaterThan(5 << 20));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(cache.currentSizeBytes, lessThan(1 << 20));
+  });
+
   testWidgets('renders grounded 3D mascot, initial speech bubble, and standalone Get started button',
       (tester) async {
     for (final brightness in Brightness.values) {

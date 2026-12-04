@@ -223,6 +223,11 @@ abstract class _GardenPartState<T extends _GardenPart> extends State<T> {
     for (final info in _infos.values) {
       info.dispose();
     }
+    // Signed in, nothing shows the garden again: its pictures would fill a
+    // fifth of the picture cache.
+    for (final provider in _providers.values) {
+      unawaited(provider.evict());
+    }
     super.dispose();
   }
 }
