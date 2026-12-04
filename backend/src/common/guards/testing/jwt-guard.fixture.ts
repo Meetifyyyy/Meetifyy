@@ -107,3 +107,27 @@ export function buildSessionGuard({
   });
   return guard;
 }
+
+/** Makes every bare bearer token come from a sign-up like this one. */
+export function arriveFromSignUp(
+  guard: JwtGuard,
+  { method = 'otp', confirmedMinutesAgo = 1 } = {},
+): void {
+  const email_confirmed_at = new Date(
+    Date.now() - confirmedMinutesAgo * 60_000,
+  ).toISOString();
+  Object.assign(guard, {
+    peekClaims: () => Promise.resolve({ amr: [{ method }] }),
+    supabaseService: {
+      isConfigured: true,
+      client: {
+        auth: {
+          admin: {
+            getUserById: () =>
+              Promise.resolve({ data: { user: { email_confirmed_at } } }),
+          },
+        },
+      },
+    },
+  });
+}

@@ -57,7 +57,7 @@ describe('AuthController — session lifecycle', () => {
     refreshProviderSession: jest.Mock;
     setSignUpPassword: jest.Mock;
   };
-  let jwtGuard: { validateToken: jest.Mock; peekClaims: jest.Mock };
+  let jwtGuard: { validateToken: jest.Mock };
   let sessions: {
     issue: jest.Mock;
     hashRefreshToken: jest.Mock;
@@ -107,7 +107,6 @@ describe('AuthController — session lifecycle', () => {
       }),
     };
     jwtGuard = {
-      peekClaims: jest.fn(),
       validateToken: jest.fn((token: string) =>
         Promise.resolve(
           token === 'rotated-access'
@@ -225,6 +224,7 @@ describe('AuthController — session lifecycle', () => {
       email: 'a@b.c',
       user_metadata: {},
       token: 'provider-access',
+      signUpHandover: true,
     };
     const adopt = (init: MockRequestInit = {}) =>
       controller.adoptSession(
@@ -234,35 +234,30 @@ describe('AuthController — session lifecycle', () => {
         res,
       );
 
-    describe('with the password typed at sign-up', () => {
-      const adoptWithPassword = (method: string) => {
-        jwtGuard.peekClaims.mockResolvedValueOnce({ amr: [{ method }] });
-        return controller.adoptSession(
+    it('sets the password typed at sign-up, ending every other session first', async () => {
+      await controller.adoptSession(
+        { refreshToken: 'provider-refresh', password: 'typed' },
+        user,
+        req(),
+        res,
+      );
+      expect(authService.setSignUpPassword).toHaveBeenCalledWith('u1', 'typed');
+      expect(
+        sessions.revokeAllForUser.mock.invocationCallOrder[0],
+      ).toBeLessThan(sessions.issue.mock.invocationCallOrder[0]);
+    });
+
+    it('refuses anything but the end of a sign-up', async () => {
+      await expect(
+        controller.adoptSession(
           { refreshToken: 'provider-refresh', password: 'typed' },
-          user,
+          { ...user, signUpHandover: undefined },
           req(),
           res,
-        );
-      };
-
-      it('sets it and ends every other session first', async () => {
-        await adoptWithPassword('otp');
-        expect(authService.setSignUpPassword).toHaveBeenCalledWith(
-          'u1',
-          'typed',
-        );
-        expect(
-          sessions.revokeAllForUser.mock.invocationCallOrder[0],
-        ).toBeLessThan(sessions.issue.mock.invocationCallOrder[0]);
-      });
-
-      it('never from a session that a password opened', async () => {
-        await expect(adoptWithPassword('password')).rejects.toBeInstanceOf(
-          UnauthorizedException,
-        );
-        expect(authService.setSignUpPassword).not.toHaveBeenCalled();
-        expectNothingCreated();
-      });
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(authService.setSignUpPassword).not.toHaveBeenCalled();
+      expectNothingCreated();
     });
 
     const expectNothingCreated = () => {

@@ -151,6 +151,7 @@ export class JwtGuard implements CanActivate {
    * the alternative turns one slow query into a total outage.
    */
   /** Methods that cannot change state, so cannot be a CSRF target. */
+  private static readonly SIGN_UP_HANDOVER_MS = 10 * 60 * 1000;
   private static readonly SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
   private static readonly SESSION_STATE_TTL_MS = 15 * 1000;
@@ -635,6 +636,8 @@ export class JwtGuard implements CanActivate {
      */
     const legacyBearerHandover = !usedCookie && !sessionBoundBearer;
 
+    if (legacyBearerHandover) await this.assertSignUpHandover(userPayload);
+
     // Our own token works only beside the session it was issued for, so a copy
     // taken from a signed-out device cannot borrow another session's id.
     // Provider tokens carry no session: they are accepted until every client
@@ -714,8 +717,31 @@ export class JwtGuard implements CanActivate {
       prefetchedLegal,
     );
 
-    request.user = userPayload;
+    request.user = legacyBearerHandover
+      ? { ...userPayload, signUpHandover: true }
+      : userPayload;
     return true;
+  }
+
+  /**
+   * A provider token with no session behind it is accepted for one thing: the
+   * end of a sign-up. It must come from an emailed code, for an address
+   * confirmed minutes ago; any other provider sign-in has to use our login.
+   */
+  private async assertSignUpHandover(user: AuthenticatedUser): Promise<void> {
+    const amr = (await this.peekClaims(user.token))?.amr;
+    const fromCode =
+      Array.isArray(amr) &&
+      amr.length > 0 &&
+      amr.every((entry: unknown) => isRecord(entry) && entry.method === 'otp');
+    const confirmedAt = fromCode
+      ? (await this.supabaseService.client.auth.admin.getUserById(user.id)).data
+          ?.user?.email_confirmed_at
+      : null;
+    const age = Date.now() - Date.parse(confirmedAt ?? '');
+    if (!(age < JwtGuard.SIGN_UP_HANDOVER_MS)) {
+      throw new UnauthorizedException('Session has been signed out');
+    }
   }
 
   /**

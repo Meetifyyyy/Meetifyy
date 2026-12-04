@@ -26,6 +26,8 @@ export interface AuthenticatedUser {
   token: string;
   /** The one session this token works with. Absent on provider tokens. */
   sessionId?: string;
+  /** Set by `JwtGuard` when this is the hand-over at the end of a sign-up. */
+  signUpHandover?: true;
 }
 
 /** A request that has passed `JwtGuard`. */

@@ -61,8 +61,10 @@ Now:
 - **A sign-up's password is its owner's.** Supabase keeps the first password
   typed for an unconfirmed address, so the API replaces it with the newest one
   before sending a code (`claimUnfinishedSignUp`), and sets it again at
-  `session/adopt` once the code is confirmed (`setSignUpPassword`: an emailed
-  code only, within 10 minutes), ending every other session.
+  `session/adopt` once the code is confirmed (`setSignUpPassword`), ending every
+  other session. That hand-over is the only thing a provider sign-in without one
+  of our sessions can do, and only from an emailed code, within 10 minutes of
+  the address being confirmed (`JwtGuard.assertSignUpHandover`).
 - Cookie settings: `COOKIE_SECURE` (forced true in production),
   `COOKIE_SAME_SITE` (default `strict`; local development uses `lax`),
   `COOKIE_DOMAIN` (`.meetifyy.app` when deployed, blank locally),

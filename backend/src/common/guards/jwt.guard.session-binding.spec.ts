@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtGuard, SESSION_ENDED_CODE } from './jwt.guard';
 import { stub } from '../testing/stub';
 import {
+  arriveFromSignUp,
   buildSessionGuard,
   httpContext,
   type SessionRow,
@@ -234,6 +235,7 @@ describe('JwtGuard — session binding', () => {
           ),
         }),
       });
+      arriveFromSignUp(guard);
       const ctx = httpContext({
         cookies: {},
         headers: { authorization: 'Bearer tok' },

@@ -205,30 +205,6 @@ describe('the public auth proxies', () => {
       );
     });
 
-    it('sets the sign-up password only for an address confirmed just now', async () => {
-      const confirmed = (minutesAgo: number) =>
-        adminAuth.admin.getUserById.mockResolvedValueOnce({
-          data: {
-            user: {
-              email_confirmed_at: new Date(
-                Date.now() - minutesAgo * 60_000,
-              ).toISOString(),
-            },
-          },
-        });
-      const { updateUserById } = adminAuth.admin;
-
-      confirmed(60);
-      await expect(service.setSignUpPassword('u1', 'pw')).rejects.toThrow();
-      // No record, or never confirmed.
-      await expect(service.setSignUpPassword('u1', 'pw')).rejects.toThrow();
-      expect(updateUserById).not.toHaveBeenCalled();
-
-      confirmed(1);
-      await service.setSignUpPassword('u1', 'pw');
-      expect(updateUserById).toHaveBeenCalledWith('u1', { password: 'pw' });
-    });
-
     it('reports an address already part-way through signup as a conflict', async () => {
       // Supabase answers this case with a user carrying an empty identities
       // array and NO error, so without the check the client saw a success and

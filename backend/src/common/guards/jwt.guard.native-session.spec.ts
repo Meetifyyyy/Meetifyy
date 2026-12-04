@@ -2,6 +2,7 @@ import { Reflector } from '@nestjs/core';
 import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { JwtGuard } from './jwt.guard';
 import {
+  arriveFromSignUp,
   buildSessionGuard,
   httpContext,
   type SessionRow,
@@ -209,13 +210,21 @@ describe('JwtGuard — native app session binding', () => {
      * exist yet, because the call is on its way to creating it. A bare bearer
      * has to keep working there and nowhere else.
      */
+    const bare = () =>
+      guard.canActivate(context({ headers: { authorization: 'Bearer tok' } }));
+
     it('accepts a bare bearer on a route that opted in', async () => {
       bearerAllowedOnRoute = true;
-      await expect(
-        guard.canActivate(
-          context({ headers: { authorization: 'Bearer tok' } }),
-        ),
-      ).resolves.toBe(true);
+      arriveFromSignUp(guard);
+      await expect(bare()).resolves.toBe(true);
+    });
+
+    it('refuses one from a password, or long after the address was confirmed', async () => {
+      bearerAllowedOnRoute = true;
+      arriveFromSignUp(guard, { method: 'password' });
+      await expect(bare()).rejects.toThrow('Session has been signed out');
+      arriveFromSignUp(guard, { confirmedMinutesAgo: 60 });
+      await expect(bare()).rejects.toThrow('Session has been signed out');
     });
   });
 });

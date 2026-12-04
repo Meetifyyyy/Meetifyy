@@ -397,9 +397,6 @@ export function isTransientProviderError(error: unknown): boolean {
   return status >= 500 || status === 429;
 }
 
-/** How long after its code is confirmed a sign-up may still set its password. */
-const SIGN_UP_HANDOVER_MS = 10 * 60 * 1000;
-
 @Injectable()
 export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuthService.name);
@@ -1509,20 +1506,15 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Sets the password typed at sign-up, once its emailed code is confirmed.
-   *
-   * Covers a sign-up by someone else between the owner's and the code. Only
-   * for an address confirmed minutes ago: it must never become a way to change
-   * the password of an account in use.
+   * Sets the password typed at sign-up, once its emailed code is confirmed:
+   * someone else may have signed up with the address since. Only for the
+   * sign-up hand-over, which `JwtGuard` verifies.
    */
   async setSignUpPassword(userId: string, password: string): Promise<void> {
-    const { admin } = this.supabaseService.client.auth;
-    const { data } = await admin.getUserById(userId);
-    const confirmedAt = Date.parse(data?.user?.email_confirmed_at ?? '');
-    if (!(Date.now() - confirmedAt < SIGN_UP_HANDOVER_MS)) {
-      throw new UnauthorizedException('Session could not be verified');
-    }
-    const { error } = await admin.updateUserById(userId, { password });
+    const { error } =
+      await this.supabaseService.client.auth.admin.updateUserById(userId, {
+        password,
+      });
     if (error) throw new BadRequestException(error.message);
   }
 
