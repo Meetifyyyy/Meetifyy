@@ -72,6 +72,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the mascot is built once: the end of the entrance does not restart its movement', (tester) async {
+    await pumpScreen(tester, reduceMotion: false);
+    final mascot = tester.state(find.byType(MeetifyyMascot));
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.state(find.byType(MeetifyyMascot)), same(mascot), reason: 'rebuilt at frame $i');
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('renders grounded 3D mascot, initial speech bubble, and standalone Get started button',
       (tester) async {
     for (final brightness in Brightness.values) {

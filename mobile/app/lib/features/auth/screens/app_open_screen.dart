@@ -1079,8 +1079,9 @@ class _AppOpenScreenState extends ConsumerState<AppOpenScreen>
                     child: AnimatedBuilder(
                       animation: _worldEnter,
                       builder: (context, child) {
-                        final v = _worldEnter.value;
-                        if (v >= 1.0 || _warmFrame) return child!;
+                        // Always the same wrapping: taking it away at the end would
+                        // build the mascot anew, and it would jump.
+                        final v = _warmFrame ? 1.0 : _worldEnter.value;
                         return Opacity(
                           opacity: v.clamp(0.0, 1.0),
                           child: Transform.scale(
@@ -1202,8 +1203,7 @@ class _AppOpenScreenState extends ConsumerState<AppOpenScreen>
                     child: AnimatedBuilder(
                       animation: _dockEnter,
                       builder: (context, child) {
-                        final v = _dockEnter.value;
-                        if (v >= 1.0 || _warmFrame) return child!;
+                        final v = _warmFrame ? 1.0 : _dockEnter.value;
                         return Opacity(
                           opacity: v.clamp(0.0, 1.0),
                           child: Transform.translate(
