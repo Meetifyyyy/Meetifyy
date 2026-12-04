@@ -1,5 +1,6 @@
 package app.meetifyy
 
+import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -16,24 +17,26 @@ import java.security.spec.ECGenParameterSpec
  * (backend/src/auth/session/device-proof.ts has the format and the rules).
  *
  * No user authentication, so a renewal can run while the screen is locked.
- * The key is never deleted on a failure: a busy Keystore recovers, and a new
- * key would sign the user out.
+ * The key is never replaced on a failure: a busy Keystore recovers, and a new
+ * key would sign the user out. Only a sign-in may make a second one.
  */
 object DeviceKey {
     private const val ALIAS = "meetifyy.device.v1"
     private const val STORE = "AndroidKeyStore"
+    private const val SIGN_IN = "sign-in"
+    private const val MADE = "made"
 
     /** `v1.<public key>.<nonce>.<signature>` over [subject]. */
     @Synchronized
-    fun prove(subject: String): String = try {
-        sign(subject)
+    fun prove(context: Context, subject: String): String = try {
+        sign(context, subject)
     } catch (_: Exception) {
         // The Keystore is a service and can fail once under load.
-        sign(subject)
+        sign(context, subject)
     }
 
-    private fun sign(subject: String): String {
-        val entry = entry() ?: create()
+    private fun sign(context: Context, subject: String): String {
+        val entry = entry() ?: create(context, subject)
         val nonce = encode(ByteArray(16).also { SecureRandom().nextBytes(it) })
         val signature = Signature.getInstance("SHA256withECDSA").run {
             initSign(entry.privateKey)
@@ -46,7 +49,9 @@ object DeviceKey {
     private fun entry(): KeyStore.PrivateKeyEntry? =
         KeyStore.getInstance(STORE).apply { load(null) }.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
 
-    private fun create(): KeyStore.PrivateKeyEntry {
+    private fun create(context: Context, subject: String): KeyStore.PrivateKeyEntry {
+        val prefs = context.getSharedPreferences(ALIAS, Context.MODE_PRIVATE)
+        check(subject == SIGN_IN || !prefs.getBoolean(MADE, false)) { "The device key is missing" }
         KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).run {
             initialize(
                 KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
@@ -56,7 +61,9 @@ object DeviceKey {
             )
             generateKeyPair()
         }
-        return checkNotNull(entry()) { "The device key could not be created" }
+        return checkNotNull(entry()) { "The device key could not be created" }.also {
+            prefs.edit().putBoolean(MADE, true).apply()
+        }
     }
 
     private fun encode(bytes: ByteArray) =

@@ -51,7 +51,7 @@ object SessionChannel {
                     }
                     "prove" -> {
                         val subject = call.argument<String>("subject") ?: throw IllegalArgumentException("prove needs a subject")
-                        result.success(DeviceKey.prove(subject))
+                        result.success(DeviceKey.prove(app, subject))
                     }
                     else -> result.notImplemented()
                 }

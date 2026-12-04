@@ -3,7 +3,7 @@ import type { UserSession } from '@prisma/client';
 import { stub } from '../../common/testing/stub';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { SIGN_IN_SUBJECT } from './device-proof';
-import { fakePhone } from './testing/phone';
+import { fakeBrowser, fakePhone } from './testing/phone';
 import {
   REFRESH_REUSE_GRACE_MS,
   UserSessionService,
@@ -471,6 +471,31 @@ describe('UserSessionService', () => {
       );
 
       await renewed(second.session.refreshToken);
+    });
+
+    it('ties a website session to its browser at the first renewal', async () => {
+      const owner = fakeBrowser();
+      const copy = fakeBrowser();
+      const csrfToken = 'csrf-1';
+      const renewFrom = (token: string, proof: string | null) =>
+        service.rotate(token, { ...device, csrfToken, proof });
+
+      const first = await service.issue('u1', device);
+      const second = await renewFrom(first.refreshToken, owner(csrfToken));
+      if (!second.ok) throw new Error(second.reason);
+      const token = second.session.refreshToken;
+
+      expect(await renewFrom(token, copy(csrfToken))).toEqual({
+        ok: false,
+        reason: 'wrong-device',
+      });
+      for (const proof of [null, owner('another-session'), 'nonsense']) {
+        expect(await renewFrom(token, proof)).toEqual({
+          ok: false,
+          reason: 'proof-required',
+        });
+      }
+      expect((await renewFrom(token, owner(csrfToken))).ok).toBe(true);
     });
 
     it('ties an older login to its phone at the first signed renewal', async () => {

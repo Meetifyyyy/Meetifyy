@@ -10,6 +10,7 @@ import {
   SIGN_IN_SUBJECT,
   verifyDeviceProof,
   type DeviceProof,
+  browserSubject,
 } from './device-proof';
 
 /** How long a refresh token stays usable before the user must sign in again. */
@@ -65,6 +66,8 @@ export interface DeviceInfo {
   native?: boolean;
   /** The app's `x-device-proof` header, unchecked (see device-proof.ts). */
   proof?: string | null;
+  /** Set for a browser's renewal: the CSRF token its proof signs. */
+  csrfToken?: string | null;
 }
 
 /** A renewal the server refused. */
@@ -288,9 +291,15 @@ export class UserSessionService {
 
     if (!existing) return { ok: false, reason: 'unknown' };
 
-    const proof = verifyDeviceProof(device.proof, refreshToken);
+    const proof = device.csrfToken
+      ? verifyDeviceProof(
+          device.proof,
+          browserSubject(device.csrfToken),
+          'ieee-p1363',
+        )
+      : verifyDeviceProof(device.proof, refreshToken);
     if (existing.deviceKey && proof?.publicKey !== existing.deviceKey) {
-      const reason = device.proof ? 'wrong-device' : 'proof-required';
+      const reason = proof ? 'wrong-device' : 'proof-required';
       this.logger.warn(
         `session.device_refused ${JSON.stringify({
           userId: existing.userId,

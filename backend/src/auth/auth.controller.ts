@@ -16,6 +16,7 @@ import {
   NotFoundException,
   BadRequestException,
   ServiceUnavailableException,
+  UnsupportedMediaTypeException,
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -409,6 +410,15 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    // A form on another site can post this type without asking first, and would
+    // sign the visitor in to an account they did not choose.
+    if (
+      req.headers?.['content-type']?.startsWith(
+        'application/x-www-form-urlencoded',
+      )
+    ) {
+      throw new UnsupportedMediaTypeException();
+    }
     let result: Awaited<ReturnType<typeof this.authService.login>>;
     try {
       result = await this.authService.login(body.identifier, body.password);
@@ -584,7 +594,19 @@ export class AuthController {
       throw new UnauthorizedException('Session expired');
     }
 
-    const rotated = await this.sessions.rotate(token, this.deviceOf(req));
+    const device = this.deviceOf(req);
+    const browserProof = (req.body as { deviceProof?: unknown } | undefined)
+      ?.deviceProof;
+    const rotated = await this.sessions.rotate(
+      token,
+      cookieToken
+        ? {
+            ...device,
+            proof: typeof browserProof === 'string' ? browserProof : null,
+            csrfToken: readCookie(req, USER_CSRF_COOKIE),
+          }
+        : device,
+    );
     if (!rotated.ok) {
       // Not a 401, which the app takes as "signed out": the phone could not
       // sign this time, and a later attempt still can.

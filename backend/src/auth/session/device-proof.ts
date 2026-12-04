@@ -17,6 +17,13 @@ export const DEVICE_PROOF_HEADER = 'x-device-proof';
 /** What a sign-in signs, where a renewal signs its refresh token. */
 export const SIGN_IN_SUBJECT = 'sign-in';
 
+/**
+ * What a browser signs at a renewal, with a key its page can use but not read.
+ * The page cannot see its refresh cookie, so it signs the CSRF token beside it.
+ * Sent in the body as `deviceProof`, with the raw signature WebCrypto makes.
+ */
+export const browserSubject = (csrfToken: string) => `renew:${csrfToken}`;
+
 export interface DeviceProof {
   publicKey: string;
   /** Random per request: a captured proof cannot be used a second time. */
@@ -35,6 +42,7 @@ export function deviceProofText(nonce: string, subject: string): string {
 export function verifyDeviceProof(
   header: string | null | undefined,
   subject: string,
+  dsaEncoding: 'der' | 'ieee-p1363' = 'der',
 ): DeviceProof | null {
   const match = header ? FORMAT.exec(header) : null;
   if (!match) return null;
@@ -54,7 +62,7 @@ export function verifyDeviceProof(
     const valid = crypto.verify(
       'sha256',
       Buffer.from(deviceProofText(nonce, subject)),
-      key,
+      { key, dsaEncoding },
       Buffer.from(signature, 'base64url'),
     );
     if (!valid) return null;

@@ -84,7 +84,15 @@ Now:
   being replayed. Each signature works once (`proofNonce` is unique). A missing
   signature answers 428, which the app treats as "try again later"; another
   phone's answers 401. Logins from older app versions are tied to their phone at
-  the first signed renewal. Browsers have no such key and keep the rules below.
+  the first signed renewal. A phone that still cannot sign after a minute of
+  trying asks for a new sign-in.
+- **Website sessions belong to one browser** in the same way. The page signs each
+  renewal with a key it can use but not read (`platform/web/browserKey.js`), sent
+  in the body as `deviceProof`, and the session is tied to it at the first
+  renewal. Apple's browsers are left out: they delete a site's stored data after
+  a week without a visit, which would sign people out. **Rolling the website back
+  past this without the API** leaves tied sessions unable to renew, so roll back
+  both.
 - **Lost-rotation recovery** (`user-session.service.ts`), added after the app
   was observed signing users out when the OS killed it between the server
   rotating and the app storing the new token: the old token is accepted again

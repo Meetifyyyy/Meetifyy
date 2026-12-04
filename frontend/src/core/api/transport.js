@@ -33,6 +33,7 @@ import { resolveForbiddenCode } from './verificationRequired';
  * @param {object} deps.hooks         TransportHooks: onApiErrorCode, onUnauthorized, onOriginChanged, onApiFailure
  * @param {object} [deps.idempotency] { enabled: boolean }
  * @param {Function} [deps.oneAtATime] runs a renewal while no other tab is renewing
+ * @param {Function} [deps.proveBrowser] signs a cookie renewal, given the CSRF token
  */
 export function createTransport({
   apiOrigin,
@@ -44,7 +45,11 @@ export function createTransport({
   hooks,
   idempotency = { enabled: false },
   oneAtATime = (run) => run(),
+  proveBrowser = async () => null,
 }) {
+  // Renewals in a row refused for want of a proof, and when that began.
+  let _unproven = { count: 0, since: 0 };
+
   /**
    * The CSRF token the server set alongside the session cookies.
    *
@@ -347,6 +352,7 @@ export function createTransport({
          * this cannot become a way for a web page to opt into the body path.
          */
         const storedRefresh = session.getRefreshToken?.();
+        const deviceProof = storedRefresh ? null : await proveBrowser(readCsrfCookie());
 
         /**
          * A deadline, because this sits in front of every request once it is
@@ -368,7 +374,7 @@ export function createTransport({
             ? JSON.stringify(includeProfile
               ? { refreshToken: storedRefresh, includeProfile: true }
               : { refreshToken: storedRefresh })
-            : undefined,
+            : deviceProof ? JSON.stringify({ deviceProof }) : undefined,
         });
 
         /**
@@ -387,7 +393,15 @@ export function createTransport({
          * what takes it back out.
          */
         if (res.status === 401) return 'expired';
+        // This browser could not prove itself. Once is a hiccup; a browser that
+        // never can has to sign in again.
+        if (res.status === 428) {
+          if (!_unproven.count) _unproven.since = Date.now();
+          _unproven.count += 1;
+          return _unproven.count >= 3 && Date.now() - _unproven.since > 60_000 ? 'expired' : 'unavailable';
+        }
         if (!res.ok) return 'unavailable';
+        _unproven.count = 0;
 
         const body = await res.json().catch(() => null);
         rememberCsrfToken(body?.csrfToken);

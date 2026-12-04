@@ -61,6 +61,18 @@ void main() {
     expect(credentials.tokens!.refreshToken, 'r1');
   });
 
+  test('a device that can never sign is asked to sign in again', () async {
+    credentials.tokens = tokens('a0');
+    canSign = false;
+    adapter.handler = (o) => jsonResponse(428, {'message': 'Device proof required'});
+    for (var i = 0; i < 3; i++) {
+      expect(await api.auth.refresh(), RefreshOutcome.unavailable);
+    }
+    now = now.add(const Duration(minutes: 2));
+    expect(await api.auth.refresh(), RefreshOutcome.expired);
+    expect(credentials.tokens, isNull);
+  });
+
   test('a login answered without native tokens stores nothing', () async {
     adapter.handler = (o) => jsonResponse(200, {'user': user, 'csrfToken': 'c'});
     await expectLater(api.auth.login(identifier: 'sam', password: 'pw'), throwsA(isA<DecodeFailure>()));

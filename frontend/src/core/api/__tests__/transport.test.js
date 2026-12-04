@@ -51,6 +51,7 @@ const build = (over = {}) => {
       get: () => '', set: () => {}, drop: () => {}, clear: () => {}, ...over.etags,
     },
     hooks: { ...over.hooks },
+    ...(over.proveBrowser ? { proveBrowser: over.proveBrowser } : {}),
   };
   return { t: createTransport(deps), deps, sessionStore, localStore };
 };
@@ -846,5 +847,37 @@ describe('createTransport — a keyed write still being processed', () => {
       t.apiClient.post('/api/communities', {}, { idempotencyKey: 'key-0000000010' }),
     ).rejects.toMatchObject({ status: 409, code: 'ALREADY_EXISTS' });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createTransport — a renewal proves which browser it comes from', () => {
+  const refuse = () => ({ status: 401, ok: false, headers: new Headers(), json: async () => ({}), text: async () => '{}', clone() { return this; } });
+
+  it('signs the CSRF token and sends the proof in the body', async () => {
+    const fetchMock = vi.fn(async () => refuse());
+    vi.stubGlobal('fetch', fetchMock);
+    const proveBrowser = vi.fn(async (csrf) => `proof:${csrf}`);
+    const { t } = build({ proveBrowser, cookies: { readCsrf: () => 'c1' } });
+    await t.apiClient.get('/api/posts').catch(() => {});
+    vi.unstubAllGlobals();
+
+    const renewal = fetchMock.mock.calls.find(([url]) => url.endsWith('/api/auth/session/refresh'));
+    expect(JSON.parse(renewal[1].body)).toEqual({ deviceProof: 'proof:c1' });
+  });
+
+  it('signs out a browser that can never prove itself, but not at the first refusal', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const fetchMock = vi.fn(async (url) => (
+      url.endsWith('/session/refresh') ? { ...refuse(), status: 428 } : refuse()));
+    vi.stubGlobal('fetch', fetchMock);
+    const onUnauthorized = vi.fn();
+    const { t } = build({ hooks: { onUnauthorized }, cookies: { readCsrf: () => 'c1' } });
+    for (let i = 0; i < 3; i += 1) await t.apiClient.get('/api/posts').catch(() => {});
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(120_000);
+    await t.apiClient.get('/api/posts').catch(() => {});
+    expect(onUnauthorized).toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 });

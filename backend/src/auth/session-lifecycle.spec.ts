@@ -148,6 +148,16 @@ describe('AuthController — session lifecycle', () => {
       expect((body as { session?: unknown }).session).toBeUndefined();
     });
 
+    it('refuses a form, which another site could post', async () => {
+      const form = req({
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      });
+      await expect(
+        controller.login({ identifier: 'a', password: 'p' }, form, res),
+      ).rejects.toMatchObject({ status: 415 });
+      expect(sessions.issue).not.toHaveBeenCalled();
+    });
+
     it('keeps the provider refresh token server-side, sealed into the session', async () => {
       await controller.login({ identifier: 'a', password: 'p' }, req(), res);
       expect(sessions.issue).toHaveBeenCalledWith(

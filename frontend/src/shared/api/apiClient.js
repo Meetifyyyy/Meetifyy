@@ -15,6 +15,7 @@
  * Everything below is re-exported under the name it has always had.
  */
 import { oneAtATime } from '@platform/web/oneAtATime';
+import { proveBrowser } from '@platform/web/browserKey';
 import { supabase, isRecoveryTab, clearRecoveryTab } from '@shared/lib/supabase';
 import { applyAccountStatusCorrection } from '@shared/lib/accountStatusCorrection';
 import {
@@ -125,6 +126,7 @@ const transport = createTransport({
   hooks,
   idempotency: { enabled: config.api.idempotencyKeys },
   oneAtATime,
+  proveBrowser,
 });
 
 export const apiClient = transport.apiClient;

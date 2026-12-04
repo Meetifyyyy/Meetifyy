@@ -54,6 +54,10 @@ class RefreshCoordinator {
   final DateTime Function() _clock;
 
   Future<RefreshOutcome>? _inFlight;
+
+  /// Renewals in a row refused because this phone could not sign (428).
+  int _unproven = 0;
+  DateTime? _unprovenSince;
   _BootProfile? _bootProfile;
 
   /// Rotates the session, or joins the rotation already running.
@@ -104,12 +108,21 @@ class RefreshCoordinator {
 
     final status = response.statusCode ?? 0;
     if (status == 401) return expire();
+    if (status == 428) {
+      // Once is a busy Keystore; a phone that never can has to sign in again.
+      final since = _unprovenSince ??= _clock();
+      _unproven++;
+      final lost = _unproven >= 3 && _clock().difference(since) > const Duration(minutes: 1);
+      return lost ? expire() : RefreshOutcome.unavailable;
+    }
     if (status < 200 || status >= 300) return RefreshOutcome.unavailable;
 
     final body = JsonReader.mapOrNull(response.data);
     final tokens = body == null ? null : SessionTokens.fromBody(body, _clock(), previousSessionId: stored.sessionId);
     if (body == null || tokens == null) return RefreshOutcome.unavailable;
     await _credentials.save(tokens);
+    _unproven = 0;
+    _unprovenSince = null;
     _bootProfile = includeProfile && JsonReader.mapOrNull(body['user']) != null
         ? _BootProfile(at: _clock(), forRefreshToken: tokens.refreshToken, body: body)
         : null;
@@ -119,6 +132,8 @@ class RefreshCoordinator {
   /// Ends the session here: credentials cleared, the app told to sign out.
   Future<RefreshOutcome> expire() async {
     _bootProfile = null;
+    _unproven = 0;
+    _unprovenSince = null;
     await _credentials.clear();
     _onExpired?.call();
     return RefreshOutcome.expired;
