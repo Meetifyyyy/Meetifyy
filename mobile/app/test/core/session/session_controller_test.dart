@@ -117,9 +117,9 @@ void main() {
     adapter = _Adapter((o) => _json(404, {}));
   });
 
-  SessionTokens storedTokens() => SessionTokens(
+  SessionTokens storedTokens({Duration left = const Duration(hours: 1)}) => SessionTokens(
         accessToken: 'a0',
-        accessExpiresAt: DateTime.now().add(const Duration(hours: 1)),
+        accessExpiresAt: DateTime.now().add(left),
         refreshToken: 'r0',
         sessionId: 's0',
       );
@@ -156,8 +156,18 @@ void main() {
     expect(store.profile, isNull);
   });
 
-  test('launch refresh replaces the saved profile with the server\'s', () async {
+  test('a launch with a good session reads the profile without renewing', () async {
     store.tokens = storedTokens();
+    adapter.handler = (o) => _json(200, {'user': {..._user, 'displayName': 'Sam R'}});
+    final c = container(initial: SessionState.signedIn(CurrentUser.fromJson(_user)));
+    await c.read(sessionControllerProvider.notifier).refreshOnLaunch();
+    expect(adapter.paths, ['/api/auth/session']);
+    expect(c.read(sessionControllerProvider).user!.displayName, 'Sam R');
+    expect(store.tokens!.refreshToken, 'r0');
+  });
+
+  test('launch refresh replaces the saved profile with the server\'s', () async {
+    store.tokens = storedTokens(left: Duration.zero);
     adapter.handler = (o) => _json(200, _session('a1', 'r1', user: {..._user, 'displayName': 'Sam R'}));
     final c = container(initial: SessionState.signedIn(CurrentUser.fromJson(_user)));
     await c.read(sessionControllerProvider.notifier).refreshOnLaunch();

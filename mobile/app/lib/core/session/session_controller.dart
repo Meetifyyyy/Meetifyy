@@ -64,8 +64,8 @@ final sessionStatusProvider = Provider<SessionStatus>((ref) => ref.watch(session
 /// Owns sign-in state (mobile/docs/03-architecture.md §7).
 ///
 /// - **Local-first launch:** a stored token pair and saved profile sign the
-///   user in at once (bootstrap); [refreshOnLaunch] then rotates the session
-///   in the foreground and replaces the saved profile with the server's.
+///   user in at once (bootstrap); [refreshOnLaunch] then replaces the saved
+///   profile with the server's, renewing the session first if it has run out.
 ///   Offline keeps the cached account; a refusal signs out.
 /// - **Login** stores the tokens (inside the API call) and the profile before
 ///   the state changes, so a kill right after never loses the session.
@@ -77,16 +77,22 @@ class SessionController extends Notifier<SessionState> {
 
   MeetifyyApi get _api => ref.read(apiProvider);
 
-  /// The launch refresh, after the first frame. With a saved profile the user
+  /// The launch refresh, after the first frame. A session that is still good
+  /// is not renewed: each renewal is a moment a kill can interrupt. With a saved profile the user
   /// is already signed in; without one ([SessionState.initializing]) this
   /// decides.
   Future<void> refreshOnLaunch() async {
     final starting = state.status;
     if (starting == SessionStatus.signedOut) return;
-    final outcome = await _api.auth.refresh(includeProfile: true);
-    if (outcome == RefreshOutcome.renewed) {
+    final stored = await ref.read(sessionStoreProvider).read();
+    final usable = (stored?.isAccessUsable(DateTime.now()) ?? false) ||
+        await _api.auth.refresh(includeProfile: true) == RefreshOutcome.renewed;
+    if (usable) {
       try {
-        await _adopt((await _api.auth.session()).user);
+        final profile = await _api.auth.session();
+        // Signed out while it was on its way.
+        if (state.status == SessionStatus.signedOut) return;
+        await _adopt(profile.user);
         return;
       } on ApiFailure {
         // Keep the cached account; the next request or launch tries again.

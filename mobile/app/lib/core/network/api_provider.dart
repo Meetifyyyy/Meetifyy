@@ -8,6 +8,7 @@ import '../config/app_config.dart';
 import '../session/foreground_gate.dart';
 import '../session/session_controller.dart';
 import '../session/session_store.dart';
+import '../session/session_vault.dart';
 import 'api_error_hooks.dart';
 
 /// `Meetifyy/<version> (Linux; Android)`: built by bootstrap from the
@@ -33,6 +34,7 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     onSessionExpired: () => ref.read(sessionControllerProvider.notifier).sessionRefused(),
     onForbiddenCode: (code) => handleForbiddenCode(ref, code),
     beforeRotate: gate.wait,
+    prove: const SessionVault().prove,
   );
   unawaited(_rememberDeletions(client.gone, ref.watch(localFlagsProvider)));
   return MeetifyyApi(client);

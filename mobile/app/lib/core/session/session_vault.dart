@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:meetifyy_api/meetifyy_api.dart' show DeviceProver;
 
 /// What the first frame needs, read natively while the engine started
 /// (SessionVault.kt preloads it from `MainActivity.onCreate`).
@@ -74,4 +75,16 @@ class SessionVault {
   Future<void> write(String slot, String value) => _channel.invokeMethod<void>('write', {'slot': slot, 'value': value});
 
   Future<void> delete(String slot) => _channel.invokeMethod<void>('delete', {'slot': slot});
+
+  /// [subject] signed by this phone's Keystore key ([DeviceProver]); null when
+  /// the phone cannot sign right now.
+  Future<String?> prove(String subject) async {
+    try {
+      return await _channel.invokeMethod<String>('prove', {'subject': subject});
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
 }

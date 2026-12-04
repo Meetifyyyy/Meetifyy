@@ -8,11 +8,13 @@ void main() {
   late MemoryCredentials credentials;
   late MeetifyyApi api;
   var now = epoch;
+  var canSign = true;
 
   const user = {'id': 'u1', 'username': 'sam', 'displayName': 'Sam', 'avatar': 'https://cdn.example.test/a.webp', 'meta': {'x': 1}};
 
   setUp(() {
     now = epoch;
+    canSign = true;
     credentials = MemoryCredentials();
     adapter = FakeAdapter((o) => jsonResponse(404, {}));
     final client = ApiClient(
@@ -20,6 +22,7 @@ void main() {
       credentials: credentials,
       adapter: adapter,
       clock: () => now,
+      prove: (subject) async => canSign ? 'signed:$subject' : null,
     );
     api = MeetifyyApi(client, clock: () => now);
   });
@@ -39,6 +42,23 @@ void main() {
     expect(credentials.tokens!.refreshToken, 'r1');
     expect(credentials.tokens!.sessionId, 's9');
     expect(credentials.tokens!.accessExpiresAt, epoch.add(const Duration(hours: 1)));
+  });
+
+  test('sign-in and renewal are signed by this device', () async {
+    adapter.handler = (o) => jsonResponse(200, sessionBody('a1', 'r1', user: user));
+    await api.auth.login(identifier: 'sam', password: 'pw');
+    await api.auth.adoptSession(refreshToken: 'p1', bearer: 'b1');
+    await api.auth.refresh();
+    expect(adapter.requests.map((r) => r.headers['x-device-proof']), ['signed:sign-in', 'signed:sign-in', 'signed:r1']);
+  });
+
+  test('a device that cannot sign right now stays signed in', () async {
+    credentials.tokens = tokens('a0');
+    canSign = false;
+    adapter.handler = (o) => jsonResponse(428, {'message': 'Device proof required'});
+    expect(await api.auth.refresh(), RefreshOutcome.unavailable);
+    expect(adapter.requests.single.headers.containsKey('x-device-proof'), isFalse);
+    expect(credentials.tokens!.refreshToken, 'r1');
   });
 
   test('a login answered without native tokens stores nothing', () async {

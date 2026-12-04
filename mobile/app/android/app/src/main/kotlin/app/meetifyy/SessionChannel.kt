@@ -15,6 +15,7 @@ import io.flutter.plugin.common.StandardMethodCodec
  *  read({slot}) -> String?
  *  write({slot, value})                               committed before it returns
  *  delete({slot})
+ *  prove({subject}) -> String                         signed by this phone (DeviceKey)
  */
 object SessionChannel {
     const val NAME = "app.meetifyy/session"
@@ -47,6 +48,10 @@ object SessionChannel {
                     "delete" -> {
                         SessionVault.delete(app, slot(call.argument("slot")))
                         result.success(null)
+                    }
+                    "prove" -> {
+                        val subject = call.argument<String>("subject") ?: throw IllegalArgumentException("prove needs a subject")
+                        result.success(DeviceKey.prove(subject))
                     }
                     else -> result.notImplemented()
                 }

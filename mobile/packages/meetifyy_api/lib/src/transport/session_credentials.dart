@@ -42,6 +42,13 @@ class SessionTokens {
       accessExpiresAt.isAfter(now.add(margin));
 }
 
+/// Signs a subject with a key that cannot leave this device, as the
+/// [deviceProofHeader] value the API checks. Null when it cannot sign: never
+/// throws, and a sign-in then simply is not tied to the device.
+typedef DeviceProver = Future<String?> Function(String subject);
+
+const deviceProofHeader = 'x-device-proof';
+
 /// Where the app keeps the session (secure storage). Implemented by the app;
 /// the API client only reads, saves after a rotation, and clears on refusal.
 abstract interface class SessionCredentials {

@@ -10,6 +10,7 @@ class RequestFlags {
     this.idempotent = false,
     this.idempotencyKey,
     this.timeout,
+    this.deviceProof,
   });
 
   /// Callable without a session: no credentials attached, and a 401 is an
@@ -31,6 +32,9 @@ class RequestFlags {
 
   /// Overrides the client's default deadline.
   final Duration? timeout;
+
+  /// Sent as `x-device-proof` (sign-in only; renewals make their own).
+  final String? deviceProof;
 
   static const _key = 'meetifyy.flags';
   static const _retriedKey = 'meetifyy.retried';

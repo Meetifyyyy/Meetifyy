@@ -28,7 +28,7 @@ class AuthApi {
       '/api/auth/login',
       ApiClient.objectBody,
       body: {'identifier': identifier, 'password': password, if (timezone != null && timezone.isNotEmpty) 'timezone': timezone},
-      flags: const RequestFlags(public: true),
+      flags: RequestFlags(public: true, deviceProof: await _client.proveSignIn()),
     );
     final tokens = SessionTokens.fromBody(body, _clock());
     if (tokens == null) {
@@ -134,7 +134,7 @@ class AuthApi {
       '/api/auth/session/adopt',
       ApiClient.objectBody,
       body: {'refreshToken': refreshToken},
-      flags: RequestFlags(bearer: bearer),
+      flags: RequestFlags(bearer: bearer, deviceProof: await _client.proveSignIn()),
     );
     final tokens = SessionTokens.fromBody(body, _clock());
     if (tokens == null) throw const DecodeFailure('Session adopt answered without native session tokens');

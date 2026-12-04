@@ -38,6 +38,7 @@ class RefreshCoordinator {
     required this._timeout,
     this._onExpired,
     this._beforeRotate,
+    this._prove,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -49,6 +50,7 @@ class RefreshCoordinator {
   final Duration _timeout;
   final void Function()? _onExpired;
   final Future<void> Function()? _beforeRotate;
+  final DeviceProver? _prove;
   final DateTime Function() _clock;
 
   Future<RefreshOutcome>? _inFlight;
@@ -80,12 +82,17 @@ class RefreshCoordinator {
     final stored = await _credentials.read();
     if (stored == null) return expire();
 
+    // Signed over the token itself, so a copy of it is useless elsewhere. A
+    // phone that cannot sign now gets a 428: unavailable, not signed out.
+    final proof = await _prove?.call(stored.refreshToken);
+
     final Response<Object?> response;
     try {
       response = await _dio.post<Object?>(
         '/api/auth/session/refresh',
         data: {'refreshToken': stored.refreshToken, if (includeProfile) 'includeProfile': true},
         options: Options(
+          headers: {deviceProofHeader: ?proof},
           sendTimeout: _timeout,
           receiveTimeout: _timeout,
           validateStatus: (_) => true,

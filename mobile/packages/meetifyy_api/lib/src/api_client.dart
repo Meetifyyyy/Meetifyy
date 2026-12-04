@@ -17,7 +17,7 @@ typedef Decode<T> = T Function(Object? data);
 /// The HTTP transport every endpoint uses. Each call either returns the
 /// decoded model or throws an [ApiFailure]; nothing else escapes.
 class ApiClient {
-  ApiClient._(this.config, this.credentials, this.dio, this.refresh, this._onForbiddenCode);
+  ApiClient._(this.config, this.credentials, this.dio, this.refresh, this._onForbiddenCode, this._prove);
 
   /// Builds the client.
   ///
@@ -26,13 +26,14 @@ class ApiClient {
   /// [onForbiddenCode]: a 403 carried a code (legal consent, suspension,
   /// deletion, verification, reauth) for the app's gates.
   /// [beforeRotate]: awaited before any token rotation (the app holds it
-  /// while backgrounded). [adapter] and [clock] are for tests.
+  /// while backgrounded). [prove]: ties the session to this device. [adapter] and [clock] are for tests.
   factory ApiClient({
     required ApiConfig config,
     required SessionCredentials credentials,
     void Function()? onSessionExpired,
     void Function(String code)? onForbiddenCode,
     Future<void> Function()? beforeRotate,
+    DeviceProver? prove,
     HttpClientAdapter? adapter,
     DateTime Function()? clock,
   }) {
@@ -59,6 +60,7 @@ class ApiClient {
       timeout: config.refreshTimeout,
       onExpired: onSessionExpired,
       beforeRotate: beforeRotate,
+      prove: prove,
       clock: clock,
     );
     dio.interceptors.addAll([
@@ -66,7 +68,7 @@ class ApiClient {
       IdempotencyInterceptor(),
       AuthInterceptor(dio: dio, credentials: credentials, refresh: refresh, clock: clock),
     ]);
-    return ApiClient._(config, credentials, dio, refresh, onForbiddenCode);
+    return ApiClient._(config, credentials, dio, refresh, onForbiddenCode, prove);
   }
 
   final ApiConfig config;
@@ -74,6 +76,10 @@ class ApiClient {
   final Dio dio;
   final RefreshCoordinator refresh;
   final void Function(String code)? _onForbiddenCode;
+  final DeviceProver? _prove;
+
+  /// The proof a sign-in sends, so the new session belongs to this device.
+  Future<String?> proveSignIn() async => _prove?.call('sign-in');
 
   /// What was deleted in this session: no response brings it back.
   final gone = GoneContent();
@@ -113,6 +119,7 @@ class ApiClient {
         cancelToken: cancel,
         options: Options(
           method: method,
+          headers: {deviceProofHeader: ?flags.deviceProof},
           extra: flags.extra,
           sendTimeout: flags.timeout,
           receiveTimeout: flags.timeout,
