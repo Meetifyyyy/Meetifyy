@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../network/connectivity.dart';
@@ -47,6 +48,9 @@ class AppToasts extends ToastController {
     if (failedAt != null && _now().difference(failedAt) < lostRequestWindow) {
       return notice(_deviceOffline ? offlineMessage : unreachableMessage);
     }
-    return super.error(message, position: position, duration: duration);
+    // Backstop: technical text (an exception, a stack, an HTML page) never
+    // reaches a toast, whatever a caller passed.
+    final shown = isPersonReadable(message) ? message : genericFailureMessage;
+    return super.error(shown, position: position, duration: duration);
   }
 }

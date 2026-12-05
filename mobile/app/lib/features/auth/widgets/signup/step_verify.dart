@@ -337,7 +337,7 @@ String verifyErrorMessage(Object error, {String fallback = 'Incorrect code. Plea
   return switch (error) {
     SignupVerificationException(:final message) when message.trim().isNotEmpty => message,
     NetworkFailure() || TimeoutFailure() => "We couldn't reach Meetifyy. Check your connection and try again.",
-    HttpFailure(:final message) when message.trim().isNotEmpty && !message.startsWith('API error ') => message,
+    HttpFailure(:final message) when message != genericFailureMessage => message,
     _ => fallback,
   };
 }
@@ -346,7 +346,8 @@ String verifyErrorMessage(Object error, {String fallback = 'Incorrect code. Plea
 /// (short, warm, a little playful; no em dashes).
 String verifyMascotLine(Object? error, {bool resend = false}) {
   final lower = switch (error) {
-    HttpFailure(:final message, :final code) => '${code ?? ''} $message'.toLowerCase(),
+    // Matched on the server's raw words, never shown.
+    HttpFailure(:final detail, :final code) => '${code ?? ''} $detail'.toLowerCase(),
     _ => '',
   };
   return switch (error) {

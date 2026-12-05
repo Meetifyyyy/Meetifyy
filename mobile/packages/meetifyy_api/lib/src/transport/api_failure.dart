@@ -2,12 +2,24 @@ import 'package:dio/dio.dart';
 
 import 'json_reader.dart';
 
+/// What any failure says when there is nothing more useful a person can read.
+const genericFailureMessage = 'Something went wrong. Try again.';
+
 /// Every way a request can fail, as one sealed type the app can switch on
 /// (transport.js errors: `status`, `code`, `retryAfterSeconds`, `availableAt`).
+///
+/// [message] is ALWAYS a short sentence a person can be shown: screens print
+/// it as it is. Technical text (a socket error, a host name, a stack of
+/// "type 'Null' is not a subtype", an HTML error page, a decode path) goes in
+/// [detail], which is for logs and Sentry only and never reaches a screen.
+/// `api_failure_test.dart` holds every kind to that.
 sealed class ApiFailure implements Exception {
   const ApiFailure(this.message);
 
   final String message;
+
+  /// The technical cause, for logs only. Never shown.
+  String get detail => '';
 
   /// Maps a Dio error to a failure.
   factory ApiFailure.fromDio(DioException error) {
@@ -32,7 +44,7 @@ sealed class ApiFailure implements Exception {
   }
 
   @override
-  String toString() => '$runtimeType: $message';
+  String toString() => detail.isEmpty ? '$runtimeType: $message' : '$runtimeType: $message ($detail)';
 }
 
 /// No connection, DNS failure, connection reset. [message] is always the
@@ -41,6 +53,7 @@ sealed class ApiFailure implements Exception {
 final class NetworkFailure extends ApiFailure {
   const NetworkFailure([this.detail = '']) : super("Couldn't reach Meetifyy");
 
+  @override
   final String detail;
 
   @override
@@ -49,7 +62,10 @@ final class NetworkFailure extends ApiFailure {
 
 /// The request outlived its deadline.
 final class TimeoutFailure extends ApiFailure {
-  const TimeoutFailure() : super('The request timed out');
+  const TimeoutFailure() : super("Couldn't reach Meetifyy");
+
+  @override
+  String get detail => 'the request timed out';
 }
 
 /// Cancelled by the caller (a screen closed, a newer request replaced it).
@@ -60,12 +76,16 @@ final class CancelledFailure extends ApiFailure {
 /// The session was refused while preparing the request (its refresh token
 /// is no longer valid); the app has been told to sign out.
 final class SessionExpiredFailure extends ApiFailure {
-  const SessionExpiredFailure() : super('The session has ended');
+  const SessionExpiredFailure() : super("You've been signed out. Sign in again.");
 }
 
-/// The body did not have the expected shape.
+/// The body did not have the expected shape. What did not fit is [detail];
+/// a person only ever sees [genericFailureMessage].
 final class DecodeFailure extends ApiFailure {
-  const DecodeFailure(super.message);
+  const DecodeFailure(this.detail) : super(genericFailureMessage);
+
+  @override
+  final String detail;
 }
 
 /// The server answered with an error status.
@@ -76,12 +96,25 @@ final class HttpFailure extends ApiFailure {
     this.code,
     this.retryAfter,
     this.availableAt,
-  }) : super(message);
+  }) : _serverMessage = message,
+       super(message);
+
+  final String _serverMessage;
+
+  /// The server's own words when they are meant for a person: a 4xx with a
+  /// short single sentence ("Title is too long", "You already joined"). A 5xx,
+  /// an HTML page, a stack trace or anything long is [genericFailureMessage];
+  /// the raw text stays in [detail].
+  @override
+  String get message => status < 500 && isPersonReadable(_serverMessage) ? _serverMessage : genericFailureMessage;
+
+  @override
+  String get detail => _serverMessage;
 
   factory HttpFailure.fromResponse(Response<Object?> response) {
     final status = response.statusCode ?? 0;
     final body = JsonReader.mapOrNull(response.data) ?? const <String, Object?>{};
-    final message = _message(body['message']) ?? 'API error $status';
+    final message = _message(body['message']) ?? 'API error $status';  // not person-readable: shown as the generic sentence
     var code = JsonReader.stringOrNull(body, 'code');
     Duration? retryAfter;
     if (status == 429) {
@@ -119,7 +152,17 @@ final class HttpFailure extends ApiFailure {
   bool get isServerError => status >= 500;
 
   @override
-  String toString() => 'HttpFailure($status${code == null ? '' : ', $code'}): $message';
+  String toString() => 'HttpFailure($status${code == null ? '' : ', $code'}): $_serverMessage';
+}
+
+/// Whether [text] reads as a sentence meant for a person, not a developer.
+bool isPersonReadable(String text) {
+  final t = text.trim();
+  if (t.isEmpty || t.length > 140 || t.contains('\n') || t.contains('<')) return false;
+  return !RegExp(
+    r"exception|error:|stack|subtype|null check|prisma|dio|socket|errno|http[s]?://|/api/|internal server|^api error|\bat [\w./]+:\d|cannot (get|post|put|patch|delete) /",
+    caseSensitive: false,
+  ).hasMatch(t);
 }
 
 /// Whether [error] is the connection failing (no network, or no answer in

@@ -902,7 +902,9 @@ class InstantMatchController extends Notifier<InstantMatchState> {
         useGps: false,
         gpsCoords: null,
         gpsLoading: false,
-        gpsError: err.toString(),
+        // Shown under the toggle: only the fixed sentences GpsLocationException
+        // carries, never an exception's own text.
+        gpsError: err is GpsLocationException ? err.message : "Couldn't determine your current location.",
       );
     }
   }

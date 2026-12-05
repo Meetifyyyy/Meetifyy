@@ -82,7 +82,11 @@ class _LoadFailedState extends ConsumerState<LoadFailed> {
     }
     return ErrorState(
       title: widget.title ?? 'Something went wrong',
-      message: widget.message ?? 'There was an error loading the data.',
+      // Backstop: a caller's text is shown only if it reads as a sentence for a
+      // person; technical text never reaches the screen.
+      message: (widget.message != null && isPersonReadable(widget.message!))
+          ? widget.message!
+          : 'There was an error loading the data.',
       onRetry: () => unawaited(_retry()),
       retrying: _retrying,
     );

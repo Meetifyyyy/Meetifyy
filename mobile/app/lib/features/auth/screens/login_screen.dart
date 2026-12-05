@@ -34,11 +34,11 @@ class LoginScreen extends ConsumerStatefulWidget {
     NetworkFailure() || TimeoutFailure() =>
       "We couldn't reach Meetifyy. Check your connection and try again.",
     HttpFailure(:final status, :final message) when status == 429 =>
-      message.startsWith('API error ')
+      message == genericFailureMessage
           ? 'Too many login attempts. Please wait a bit before trying again.'
           : message,
     HttpFailure(:final status, :final message) =>
-      message.startsWith('API error ')
+      message == genericFailureMessage
           ? (status == 401
               ? 'Invalid email/username or password.'
               : 'Login failed. Please check your credentials and try again.')

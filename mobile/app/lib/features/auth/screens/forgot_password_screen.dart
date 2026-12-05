@@ -113,7 +113,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       if (!mounted) return;
       final limited = switch (failure) {
         HttpFailure(status: 429) => true,
-        HttpFailure(:final message) => message.toLowerCase().contains('rate limit'),
+        HttpFailure(:final detail) => detail.toLowerCase().contains('rate limit'),
         _ => false,
       };
       if (limited) {

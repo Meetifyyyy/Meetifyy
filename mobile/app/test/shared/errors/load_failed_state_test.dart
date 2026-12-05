@@ -23,6 +23,7 @@ Future<void> _show(
   Object? error, {
   Future<void> Function()? onRetry,
   bool online = true,
+  String? message,
 }) async {
   usePhone(tester, top: 0, bottom: 0);
   await tester.pumpWidget(
@@ -36,6 +37,7 @@ Future<void> _show(
           child: LoadFailed(
             error: error,
             offlineMessage: 'Activities will load when you are back online.',
+            message: message,
             onRetry: onRetry ?? () async {},
           ),
         ),
@@ -64,6 +66,13 @@ void main() {
       expect(find.text("Couldn't reach Meetifyy"), findsOneWidget);
       expect(find.text('Try Again'), findsOneWidget);
     }
+  });
+
+  testWidgets('a long technical message passed by a screen is never shown', (tester) async {
+    const raw = "GET /api/messages/c1/media: type 'Null' is not a subtype of type 'String' in type cast";
+    await _show(tester, const DecodeFailure(raw), message: raw);
+    expect(find.textContaining('subtype'), findsNothing);
+    expect(find.text('There was an error loading the data.'), findsOneWidget);
   });
 
   testWidgets('a server or decoding failure is still Something went wrong, with Try Again', (tester) async {

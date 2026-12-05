@@ -62,7 +62,8 @@ Future<GpsCoordinates> fetchNativeCurrentLocation({
         'Allow location access to match with students nearby.',
       'LOCATION_DISABLED' => 'Turn on device location to use proximity matching.',
       'TIMEOUT' => "Couldn't get your location in time.",
-      _ => e.message ?? "Couldn't determine your current location.",
+      // The platform's own text is technical; never shown.
+      _ => "Couldn't determine your current location.",
     };
     throw GpsLocationException(e.code, msg);
   } on MissingPluginException {

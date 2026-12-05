@@ -84,7 +84,7 @@ class _ChangePasswordPanelState extends ConsumerState<ChangePasswordPanel> {
       toasts.success('Password changed');
     } on HttpFailure catch (err) {
       if (!mounted) return;
-      final lowerMsg = err.message.toLowerCase();
+      final lowerMsg = err.detail.toLowerCase();
       if (err.code == 'WRONG_CURRENT_PASSWORD' ||
           err.status == 401 ||
           lowerMsg.contains('incorrect')) {

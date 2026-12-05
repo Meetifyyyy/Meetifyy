@@ -86,6 +86,11 @@ void main() {
       expect(app.current!.position, ToastPosition.center);
     });
 
+    test('technical text never reaches a toast, whatever the caller passed', () {
+      app.error("DioException [connection error]: Failed host lookup: 'dev-api.meetifyy.app'");
+      expect(app.current!.message, 'Something went wrong. Try again.');
+    });
+
     test('a failure toast with no lost request before it is shown as it is', () {
       app.error('Add a title.');
       expect(app.current!.message, 'Add a title.');

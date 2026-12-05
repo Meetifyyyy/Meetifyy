@@ -614,7 +614,8 @@ void main() {
       await tester.tap(find.text('Private Profile'));
       await tester.pump(const Duration(milliseconds: 100));
       // Rolled back on error and showed toast
-      expect(find.text('Server unavailable'), findsOneWidget);
+      // A 5xx is never shown in the server's words (ApiFailure.message rule).
+      expect(find.text('Something went wrong. Try again.'), findsOneWidget);
       await tester.pumpAndSettle();
 
       failPatch = false;
