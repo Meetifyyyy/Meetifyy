@@ -396,6 +396,10 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         final savedIds = ref.watch(savedActivitiesProvider);
         if (savedFeed.loading && !savedFeed.loaded && savedIds.isEmpty) return const [_CrewSkeletonList()];
         final items = ref.read(savedActivitiesFeedProvider.notifier).mergedWithLocalSaved();
+        // A failed load with nothing to show is not "nothing saved".
+        if (items.isEmpty && savedFeed.error != null && !savedFeed.loaded) {
+          return [LoadFailed(error: savedFeed.error, offlineMessage: _offlineMessage, onRetry: ref.read(savedActivitiesFeedProvider.notifier).refresh)];
+        }
         if (items.isEmpty) {
           return const [
             _Section(

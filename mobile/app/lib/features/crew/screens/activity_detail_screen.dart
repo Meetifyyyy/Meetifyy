@@ -10,7 +10,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/system_ui/system_bars.dart';
 import '../../../shared/covers/activity_covers.dart';
@@ -93,7 +92,6 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(activityDetailProvider(_cleanId));
-    final online = ref.watch(onlineProvider);
     final meId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final isSaved = ref.watch(savedActivitiesProvider.select((s) => s.contains(_cleanId)));
 
@@ -118,10 +116,6 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen>
         ),
       };
       return NotFoundState(title: title, message: subtitle, actionLabel: 'Back to Crew', onAction: _goBack);
-    }
-
-    if (!online && state.activity == null && !state.loading) {
-      return OfflineScreen(message: 'Connect to the internet to see this activity.', onBack: _goBack);
     }
 
     final activity = state.activity;
