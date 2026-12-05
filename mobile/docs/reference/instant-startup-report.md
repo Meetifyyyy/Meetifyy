@@ -87,33 +87,52 @@ Not measured: bandwidth cost of the extra page (about one more feed page of JSON
 per launch or refresh plus about 20 thumbnails), and the effect on scroll time.
 Measure before shipping.
 
+### 3. Offline states: Crew, own Profile, Campus hub, saved-copy signal (committed, tested, NOT on the phone)
+
+- Crew (f37311bc): a first load that failed with no connection and nothing
+  saved showed the red "Something went wrong" box. `loadFailedState`
+  (`shared/errors/load_failed_state.dart`) now gives the offline state for a
+  connection failure and keeps the error box with Try Again for a server or
+  decoding failure. Used by the three Crew lists; other lists can adopt it.
+- Own Profile (ea1b5d9e): own page, no connection, no kept answer: the header is
+  built from the profile saved at sign-in (not written to the shared profile
+  cache); somebody else's profile is never filled in this way. Posts still come
+  from the kept answer when there is one.
+- Campus hub (980b3a71): the hub asks for `/api/communities/campus?offset=0`, and
+  `offset` was on the "later page" list, so offline it had nothing and showed
+  `OfflineScreen`. `offset=0` and `page=1` now count as the first page. The
+  suggested-people list (`/api/users/campus`) is still never kept, so offline the
+  hub shows communities, events and activities only.
+- Saved-copy signal (980b3a71): `ApiClient(onAnswer:)` reports for each kept
+  request whether the server or the saved copy answered; `savedCopiesProvider`
+  holds the paths currently on a saved copy (cleared on sign-out). The Campus hub
+  uses it to refresh by itself when the connection returns. No visible label was
+  added: where it would sit and how it would read is a design call.
+- Tests: `load_failed_state_test` (2), two own/other Profile tests,
+  `saved_copies_test`, an `onAnswer` test, the `offset` cases, and an end-to-end
+  Campus hub test (online, offline from the saved copy, reconnect replaces it).
+  Gotcha: a widget test must not await a Dio request or write real files in the
+  test body (it deadlocks under fake async); pump instead, and use an in-memory
+  vault.
+
 ## Left to do
 
 Done and verified: batch 1 (unit tests, on the phone by the lead). Done and
-tested but not on the phone: batch 2.
+tested but not on the phone: batches 2 and 3.
 
 Next steps, in order:
-1. Build a profile APK with batch 2 and run the lead's `startup_matrix.sh` plus a
-   scroll-to-end check against the mock (latency on): confirm no request and no
-   spinner at the end of page 1, check bytes fetched on a cold start.
-2. Crew shows "Something went wrong" offline: map a connection failure to the
-   offline state (a quick fix; the Crew list GETs are already in the vault,
-   `/api/activities*`, so check why the screen still errors).
-3. Unread notifications badge starts at 0 and jumps: keep the last count
+1. Build a profile APK with batches 2 and 3 and run the lead's `startup_matrix.sh`
+   plus a scroll-to-end check against the mock (latency on): confirm no request
+   and no spinner at the end of page 1, check bytes fetched on a cold start, and
+   look at Crew, own Profile and Campus offline (the mock's profile reply does not
+   match the parser, so own Profile needs the dev build or a fixed mock reply).
+2. Unread notifications badge starts at 0 and jumps: keep the last count
    (`/api/notifications/unread-count` is deliberately not in the vault; keep it
-   in its own small value instead) and show it at once.
-4. Settings (privacy, contact, notification preferences) are network-only: add
+   in its own small value instead) and show it at once. Waits for the owner.
+3. Settings (privacy, contact, notification preferences) are network-only: add
    `/api/users/me/settings` to the kept answers (account state the server
-   decides on, so display only) or a read-only snapshot.
-5. Own Profile offline: the vault keeps `/api/users/<name>` and the posts, but
-   the mock's profile reply does not match the parser, so this was verified by
-   unit tests only. Verify on the dev build; fix the mock reply if wanted.
-6. Campus hub: kept answers cover affiliation, activities, events; check the
-   screens' own offline gates (`OfflineScreen` in `campus_screen.dart`) show the
-   kept data instead of "You're offline" when the request was served from the vault.
-7. A "showing saved copy" signal: `ApiClient` does not tell a screen that an
-   answer came from the vault; add a flag if the owner wants a hint.
-8. Low-memory and account-switch device runs (lead's rig has `trim-memory`); the
+   decides on, so display only) or a read-only snapshot. Waits for the owner.
+4. Low-memory and account-switch device runs (lead's rig has `trim-memory`); the
    switch is covered by tests only.
 
 Open questions for the owner: whether Settings and the notifications badge may
