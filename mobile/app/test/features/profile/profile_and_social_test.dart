@@ -590,15 +590,17 @@ void main() {
     expect(find.text('Edit Profile'), findsOneWidget);
   });
 
-  testWidgets('Someone else\'s profile with no connection and nothing kept is still not shown from the session', (tester) async {
+  testWidgets('Someone else\'s profile the server did not answer is not shown from the session, and is not called offline', (tester) async {
     final env = await _pumpProfileApp(tester);
     final known = env.adapter.profiles.keys.firstWhere((u) => u != 'aarav');
     env.adapter.unreachableProfiles.add(known);
     env.router.go('/profile/$known');
     await tester.pumpAndSettle();
-    // No connection is the offline state (never "something went wrong").
-    expect(find.text('This profile will load when you are back online.'), findsOneWidget);
-    expect(find.text("We couldn't load this profile."), findsNothing);
+    // The phone is online here: an unanswered request is the server's failure,
+    // never "You're offline", and it offers Try Again.
+    expect(find.text("Couldn't reach Meetifyy"), findsOneWidget);
+    expect(find.text('Try Again'), findsOneWidget);
+    expect(find.text('This profile will load when you are back online.'), findsNothing);
   });
 
   testWidgets('FollowRequestsScreen hides BottomNav and supports optimistic Accept and Decline', (tester) async {
