@@ -365,48 +365,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Offline: the categories and the footer are not built at all (nothing
-        // invisible keeps animating), and the offline state says why, above Log Out.
-        if (!online)
-          const OfflineState(
-            message: 'Settings will load when you are back online.',
-            padding: EdgeInsets.fromLTRB(16, 40, 16, 32),
-          ),
+        // Offline only Log Out is shown (owner, 2026-12-05): nothing in Settings
+        // can be changed without the server, so the categories and the footer
+        // are not built at all, and nothing hidden keeps animating.
         if (online)
-        ClipRect(
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            heightFactor: online ? 1.0 : 0.0,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: online ? 1.0 : 0.0,
-              child: ExcludeSemantics(
-                excluding: !online,
-                child: IgnorePointer(
-                  ignoring: !online,
-                  child: SettingsCardGroup(
-                  children: [
-                    for (var i = 0; i < settingsRootNodes.length; i++) ...[
-                      if (i > 0) const SettingsRowDivider(),
-                      SettingsListRow(
-                        icon: settingsRootNodes[i].icon,
-                        label: settingsRootNodes[i].label,
-                        showActionDot:
-                            settingsRootNodes[i].slug == 'account' && needsAction,
-                        onTap: () => unawaited(
-                          _openTarget('/settings/${settingsRootNodes[i].slug}'),
-                        ),
-                      ),
-                    ],
-                  ],
+          SettingsCardGroup(
+            children: [
+              for (var i = 0; i < settingsRootNodes.length; i++) ...[
+                if (i > 0) const SettingsRowDivider(),
+                SettingsListRow(
+                  icon: settingsRootNodes[i].icon,
+                  label: settingsRootNodes[i].label,
+                  showActionDot: settingsRootNodes[i].slug == 'account' && needsAction,
+                  onTap: () => unawaited(
+                    _openTarget('/settings/${settingsRootNodes[i].slug}'),
+                  ),
                 ),
-              ),
-            ),
+              ],
+            ],
           ),
-        ),
-        ),
         // Log Out card (always available, even offline)
         SettingsCardGroup(
           children: [
@@ -420,71 +397,53 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         // Mobile Welcome Footer (uses the real Wordmark); not built offline.
         if (online)
-        ClipRect(
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            heightFactor: online ? 1.0 : 0.0,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: online ? 1.0 : 0.0,
-              child: ExcludeSemantics(
-                excluding: !online,
-                child: IgnorePointer(
-                  ignoring: !online,
-                  child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-                  child: Column(
-                    children: [
-                      Opacity(
-                        opacity: colors.isDark ? 0.95 : 0.9,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Wordmark(
-                            height: 26,
-                            tint: colors.isDark ? const Color(0xFFFFFFFF) : null,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          _WelcomeLink('About', () => unawaited(_openTarget(Routes.about))),
-                          _WelcomeLink(
-                            'Help & Support',
-                            () => unawaited(_openTarget('/help-and-support')),
-                          ),
-                          _WelcomeLink(
-                            'Privacy Policy',
-                            () => unawaited(_openTarget('/privacy-policy')),
-                          ),
-                          _WelcomeLink(
-                            'Terms of Service',
-                            () => unawaited(_openTarget('/terms-and-conditions')),
-                          ),
-                          _WelcomeLink(
-                            'Community Guidelines',
-                            () => unawaited(_openTarget('/community-guidelines')),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        versionLabel,
-                        style: MeetifyyFonts.interStyle(size: 12, color: colors.textLight),
-                      ),
-                    ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+            child: Column(
+              children: [
+                Opacity(
+                  opacity: colors.isDark ? 0.95 : 0.9,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Wordmark(
+                      height: 26,
+                      tint: colors.isDark ? const Color(0xFFFFFFFF) : null,
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _WelcomeLink('About', () => unawaited(_openTarget(Routes.about))),
+                    _WelcomeLink(
+                      'Help & Support',
+                      () => unawaited(_openTarget('/help-and-support')),
+                    ),
+                    _WelcomeLink(
+                      'Privacy Policy',
+                      () => unawaited(_openTarget('/privacy-policy')),
+                    ),
+                    _WelcomeLink(
+                      'Terms of Service',
+                      () => unawaited(_openTarget('/terms-and-conditions')),
+                    ),
+                    _WelcomeLink(
+                      'Community Guidelines',
+                      () => unawaited(_openTarget('/community-guidelines')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  versionLabel,
+                  style: MeetifyyFonts.interStyle(size: 12, color: colors.textLight),
+                ),
+              ],
             ),
           ),
-        ),
-        ),
       ],
     );
   }

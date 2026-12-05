@@ -503,8 +503,14 @@ void main() {
         online: false,
       );
       expect(find.text('Log Out').hitTestable(), findsOneWidget);
-      expect(find.text('Privacy Policy').hitTestable(), findsNothing);
-      expect(find.text('Account').hitTestable(), findsNothing);
+      // Only Log Out (owner, 2026-12-05): the rest is not built at all, not
+      // merely hidden, and no offline message is added.
+      expect(find.text('Privacy Policy'), findsNothing);
+      expect(find.text('Account'), findsNothing);
+      expect(find.textContaining('back online'), findsNothing);
+      // Nothing keeps animating (the phone's UI test tools hung on this page).
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
+      expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
     testWidgets('the About line shows the version, and the patch only when one is installed', (tester) async {
