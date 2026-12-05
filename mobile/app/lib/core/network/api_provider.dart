@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../storage/local_flags.dart';
+import 'connectivity.dart';
 import '../storage/response_vault.dart';
 import '../config/app_config.dart';
 import '../session/foreground_gate.dart';
@@ -41,7 +42,7 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     vault: ref.watch(responseVaultProvider),
     onConnectionFailure: () {
       final toasts = ref.read(toastsProvider);
-      if (ref.mounted && toasts is AppToasts) toasts.connectionFailed();
+      if (ref.mounted && toasts is AppToasts) toasts.connectionFailed(deviceOffline: !ref.read(onlineProvider));
     },
     onAnswer: (path, {required saved}) {
       // Answers can land after the provider is gone (sign-out, tests).

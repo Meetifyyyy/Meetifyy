@@ -27,18 +27,25 @@ class AppToasts extends ToastController {
 
   final DateTime Function() _now;
   DateTime? _connectionFailedAt;
+  bool _deviceOffline = false;
 
   /// How long after a lost request a failure toast is that request's.
   static const lostRequestWindow = Duration(seconds: 3);
 
-  /// A change request just failed for lack of a connection.
-  void connectionFailed() => _connectionFailedAt = _now();
+  /// A change request just got no answer. [deviceOffline]: the device had no
+  /// network at the time. Only then does the next failure toast become
+  /// "You're offline"; with a network it becomes [unreachableMessage], since
+  /// the server (slow, down) is what failed, not the person's connection.
+  void connectionFailed({required bool deviceOffline}) {
+    _connectionFailedAt = _now();
+    _deviceOffline = deviceOffline;
+  }
 
   @override
   bool error(String message, {ToastPosition position = ToastPosition.bottom, Duration? duration}) {
     final failedAt = _connectionFailedAt;
     if (failedAt != null && _now().difference(failedAt) < lostRequestWindow) {
-      return notice(offlineMessage);
+      return notice(_deviceOffline ? offlineMessage : unreachableMessage);
     }
     return super.error(message, position: position, duration: duration);
   }

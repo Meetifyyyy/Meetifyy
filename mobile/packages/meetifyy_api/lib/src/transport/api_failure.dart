@@ -39,7 +39,7 @@ sealed class ApiFailure implements Exception {
 /// plain sentence a person can be shown; the platform's own text (a host name,
 /// a socket error) is kept in [detail] for logs only and never reaches a screen.
 final class NetworkFailure extends ApiFailure {
-  const NetworkFailure([this.detail = '']) : super("You're offline");
+  const NetworkFailure([this.detail = '']) : super("Couldn't reach Meetifyy");
 
   final String detail;
 

@@ -493,7 +493,7 @@ class _YoursCommunitiesPaneState extends ConsumerState<_YoursCommunitiesPane>
                         'Jump back into the groups you’re already part of.',
                   ),
                   CommunityRowSkeleton(count: 4),
-                ] else if ((!online || isConnectionFailure(state.error)) && sorted.isEmpty)
+                ] else if (!online && sorted.isEmpty)
                   const OfflineState(
                     message:
                         'Your communities will load when you are back online.',
@@ -587,7 +587,7 @@ class _ExploreCommunitiesPaneState
                 ),
                 if (showSkeleton)
                   const CommunityRowSkeleton(count: 5)
-                else if ((!online || isConnectionFailure(state.error)) && list.isEmpty)
+                else if (!online && list.isEmpty)
                   const OfflineState(
                     message: 'Communities will load when you are back online.',
                   )

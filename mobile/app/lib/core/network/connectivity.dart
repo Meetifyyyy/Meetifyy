@@ -12,6 +12,11 @@ final connectivityProvider = Provider<Connectivity>((ref) => Connectivity());
 /// (shared/lib/offlineNotice.js `OFFLINE_MESSAGE`).
 const offlineMessage = "You're offline";
 
+/// What the app says when the device HAS a network but the server did not
+/// answer (timeout, DNS failure, server down). Never "You're offline": that is
+/// only for a device with no connection at all ([onlineProvider] false).
+const unreachableMessage = "Couldn't reach Meetifyy. Try again.";
+
 /// Whether the device has a network (shared/lib/networkStatus.js `isOnline`).
 /// Online until told otherwise, as `navigator.onLine` starts; a platform that
 /// cannot tell (tests, a missing plugin) stays online.

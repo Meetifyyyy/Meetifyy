@@ -67,11 +67,17 @@ class _LoadFailedState extends ConsumerState<LoadFailed> {
 
   @override
   Widget build(BuildContext context) {
-    final canRetry = ref.watch(onlineProvider);
-    if (!canRetry || isConnectionFailure(widget.error)) {
-      return OfflineState(
-        message: widget.offlineMessage,
-        action: canRetry ? StateButton(label: 'Try Again', onPressed: () => unawaited(_retry()), busy: _retrying) : null,
+    // "You're offline" only when the device has no network. A request that got
+    // no answer while the device is online means the server is slow or down:
+    // that is said as it is, with Try Again, never blamed on the connection.
+    final online = ref.watch(onlineProvider);
+    if (!online) return OfflineState(message: widget.offlineMessage);
+    if (isConnectionFailure(widget.error)) {
+      return ErrorState(
+        title: "Couldn't reach Meetifyy",
+        message: 'The server did not answer. Try again in a moment.',
+        onRetry: () => unawaited(_retry()),
+        retrying: _retrying,
       );
     }
     return ErrorState(

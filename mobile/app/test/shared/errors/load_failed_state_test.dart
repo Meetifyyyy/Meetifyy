@@ -45,20 +45,25 @@ Future<void> _show(
 }
 
 void main() {
-  testWidgets('a failed connection is the offline state, not an error', (tester) async {
+  testWidgets('a device with no network is the offline state, with nothing to tap', (tester) async {
     for (final error in <Object>[const NetworkFailure('no route'), const TimeoutFailure()]) {
-      await _show(tester, error);
+      await _show(tester, error, online: false);
       expect(find.text("You're offline"), findsOneWidget);
       expect(find.text('Activities will load when you are back online.'), findsOneWidget);
       expect(find.text('Something went wrong'), findsNothing);
+      expect(find.text('Try Again'), findsNothing);
     }
   });
 
-  testWidgets('truly offline there is nothing to tap; a network that carries nothing offers Try Again', (tester) async {
-    await _show(tester, const NetworkFailure('no route'), online: false);
-    expect(find.text('Try Again'), findsNothing);
-    await _show(tester, const NetworkFailure('no route'));
-    expect(find.text('Try Again'), findsOneWidget);
+  testWidgets('a device WITH a network whose request got no answer is never called offline', (tester) async {
+    // A slow or failing server (timeout, DNS failure, server down) must not
+    // tell someone with working internet that they are offline.
+    for (final error in <Object>[const NetworkFailure('no route'), const TimeoutFailure()]) {
+      await _show(tester, error);
+      expect(find.text("You're offline"), findsNothing);
+      expect(find.text("Couldn't reach Meetifyy"), findsOneWidget);
+      expect(find.text('Try Again'), findsOneWidget);
+    }
   });
 
   testWidgets('a server or decoding failure is still Something went wrong, with Try Again', (tester) async {

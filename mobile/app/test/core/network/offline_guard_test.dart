@@ -49,6 +49,18 @@ void main() {
     expect(guard.submitErrorMessage(StateError('?')), 'Something went wrong. Try again.');
   });
 
+  test('a submit that got no answer says "You\'re offline" only when the device has no network', () {
+    // Online: the server is slow or down. Blaming the connection would be wrong.
+    expect(guard.refuseIfLost(const TimeoutFailure()), isTrue);
+    expect(toasts.current!.message, "Couldn't reach Meetifyy. Try again.");
+    expect(guard.refuseIfLost(const NetworkFailure('dns')), isTrue);
+    expect(toasts.current!.message, "Couldn't reach Meetifyy. Try again.");
+    online = false;
+    expect(guard.refuseIfLost(const NetworkFailure('no route')), isTrue);
+    expect(toasts.current!.message, "You're offline");
+    expect(guard.refuseIfLost(const HttpFailure(status: 500, message: 'x')), isFalse);
+  });
+
   group('AppToasts', () {
     late DateTime now;
     late AppToasts app;
@@ -58,11 +70,19 @@ void main() {
     });
     tearDown(() => app.dispose());
 
-    test('a failure toast right after a lost request is the centred offline notice', () {
-      app.connectionFailed();
+    test('a failure toast right after a lost request, on a device with no network, is the centred offline notice', () {
+      app.connectionFailed(deviceOffline: true);
       now = now.add(const Duration(seconds: 1));
       app.error("Couldn't delete it. Try again.");
       expect(app.current!.message, "You're offline");
+      expect(app.current!.position, ToastPosition.center);
+    });
+
+    test('with a network, a lost request means the server failed: never "You\'re offline"', () {
+      app.connectionFailed(deviceOffline: false);
+      now = now.add(const Duration(seconds: 1));
+      app.error("Couldn't delete it. Try again.");
+      expect(app.current!.message, "Couldn't reach Meetifyy. Try again.");
       expect(app.current!.position, ToastPosition.center);
     });
 
@@ -73,7 +93,7 @@ void main() {
     });
 
     test('an old lost request does not rewrite a later failure', () {
-      app.connectionFailed();
+      app.connectionFailed(deviceOffline: true);
       now = now.add(AppToasts.lostRequestWindow + const Duration(seconds: 1));
       app.error('Title is too long');
       expect(app.current!.message, 'Title is too long');

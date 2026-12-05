@@ -43,12 +43,14 @@ class OfflineGuard {
     return true;
   }
 
-  /// True, after the same centred notice, when [error] is a request that got
-  /// no answer at all (the connection failed). For a form whose submit failed:
-  /// the caller keeps the form and what was entered, and shows no error text.
+  /// True, after a centred notice, when [error] is a request that got no
+  /// answer at all. For a form whose submit failed: the caller keeps the form
+  /// and what was entered, and shows no error text. The notice says
+  /// "You're offline" only when the device has no network; with a network the
+  /// server is what failed, and it says so.
   bool refuseIfLost(Object error) {
     if (!isConnectionFailure(error)) return false;
-    toasts.notice(offlineMessage);
+    toasts.notice(onlineNow() ? unreachableMessage : offlineMessage);
     return true;
   }
 
