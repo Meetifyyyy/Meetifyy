@@ -26,7 +26,9 @@
 #   - prod only: HEAD is not on hotfix/android-prod-v<version> cut from the
 #     release tag, or that branch carries a merge or any commit of development
 #     or main since the last patch (unreleased work); then the owner confirms
-#     the exact list of commits by typing the version.
+#     the exact list of commits by typing the version,
+#   - playtest only: HEAD is not on development, or the owner does not confirm;
+#   - --skip-tests with playtest or prod.
 # Shorebird then checks native code, assets and build flags again on its own;
 # never pass --allow-native-diffs or --allow-asset-diffs to get past it.
 set -euo pipefail
@@ -90,6 +92,18 @@ if [[ -n "$last_patch_commit" ]]; then
 fi
 git -C "$mobile" merge-base --is-ancestor "$release_commit" HEAD || fail "HEAD does not descend from the release commit ${release_commit:0:12} (branch the fix from tag android-$flavor-v$version_line)"
 [[ -z "$(git -C "$mobile" status --porcelain -- app packages)" ]] || fail "uncommitted changes under mobile/app or mobile/packages; a patch is built only from committed code"
+
+# Playtest patches reach external testers on the dev API: built only from
+# development, and the owner confirms the exact version (owner, 2026-12-05).
+if [[ "$flavor" == playtest ]]; then
+  branch="$(git -C "$mobile" symbolic-ref --quiet --short HEAD || true)"
+  [[ "$branch" == development ]] || fail "playtest patches are built only from development (now on '${branch:-a detached HEAD}')"
+  [[ "$skip_tests" == 0 ]] || fail "playtest patches never skip the tests"
+  [[ -t 0 ]] || fail "a playtest patch needs the owner at the keyboard to confirm"
+  read -r -p "Type $version_line to patch the playtest app (external testers): " answer
+  [[ "$answer" == "$version_line" ]] || fail "not confirmed"
+fi
+[[ "$flavor" != prod || "$skip_tests" == 0 ]] || fail "production patches never skip the tests"
 
 # Production patches carry only fixes made for that release (owner, 2026-12-05).
 # A patch replaces ALL the app's Dart code, and development and main both

@@ -108,6 +108,9 @@ Shorebird then checks native code, assets and build flags again. Never pass
 `--allow-native-diffs`, `--allow-asset-diffs` or `--allow-build-flag-diffs`
 to get past it.
 
+Before saying a patch is on a phone, run `tool/release/phone_patch.sh`: it
+prints the patch actually running and the channel the phone asks for.
+
 Check the staging patch on a phone. Note that `shorebird preview` uninstalls
 and reinstalls the app, so the phone loses its data and its sign-in:
 
@@ -171,6 +174,56 @@ The one way to lose a fix is to build the next patch from code that lacks it.
 `mobile/releases/<flavour>/<version>.patches` and refuses a patch whose
 commit does not descend from the last one. **Commit that log after every
 patch.**
+
+## Patch rules for each app (owner, 2026-12-05)
+
+There are three apps, and each has its own rules. `patch_release.sh` enforces
+the parts marked **(script)**; the rest are for whoever runs it.
+
+| | dev | playtest | prod |
+|---|---|---|---|
+| App id | `app.meetifyy.dev` | `app.meetifyy` (Play closed testing) | `app.meetifyy` (Play production) |
+| Backend | dev API | dev API | production API |
+| Who gets it | the owner's own phones | external testers | every user |
+| Built from | `development`, or a merge of `development` onto the last live dev patch | `development` only **(script)** | `hotfix/android-prod-v<version>` cut from the release tag, fixes by cherry-pick only **(script)** |
+| Owner confirms | no | yes, types the version **(script)** | yes, types the version **(script)**, plus Sentry symbols checked first **(script)** |
+| Track | staging; stable only when the owner says | staging, then stable after a phone check | staging, then stable after a phone check, optionally in steps |
+| Backend first | dev API must already serve what the patch calls | same | production must already serve it |
+
+**Every app, every time:**
+
+1. Tests and analyzer green (the script runs them; never `--skip-tests` for
+   playtest or prod).
+2. Only Dart changes: no `android/`, assets, native packages, config or Flutter
+   version change **(script)**. Never pass `--allow-*-diffs`.
+3. Each patch contains every earlier live patch **(script)**. A log line in
+   `mobile/releases/<flavour>/<version>.patches` says `rolled-back` only after
+   a real `shorebird patches rollback`, or for a staging patch that was never
+   promoted. Once promoted, a patch binds every later one: build the next on
+   top of it.
+4. Before saying a patch is on a phone, run `tool/release/phone_patch.sh`. It
+   shows the running patch and the channel the phone asks for. A phone set up
+   with `shorebird preview` asks for **staging**; the app's own check asks for
+   stable. Publish to the channel the phone actually asks for.
+5. `shorebird preview` uninstalls the app: the phone loses its sign-in and
+   data. Warn the owner before using it.
+6. Testing the release scripts themselves: always with `SHOREBIRD` pointed at a
+   stub script, never the real binary. A throwaway clone runs the committed
+   script, not your edits.
+7. Log every patch, commit the log, and say in the commit what it shipped.
+
+**dev only:** verification patches are built in `/var/tmp/meetifyy-verify`,
+with the version set to the installed dev release. If the last dev patch was
+promoted, merge `development` onto that patch's commit; otherwise a throwaway
+commit on `development` is fine, logged `rolled-back` when it is superseded
+while still on staging.
+
+**playtest:** testers are real people on the dev API, so a playtest patch
+carries everything on `development`. Patch only from a green `development`
+whose backend is already deployed to dev, and write the release note
+in 2–3 general lines.
+
+**prod:** see "A patch (hotfix)" above. Never from `development` or `main`.
 
 ## Rules
 
