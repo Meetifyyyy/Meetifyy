@@ -22,7 +22,11 @@
 #     (a patch must never point the release at another backend),
 #   - anything under app/android/, any asset folder, or the pinned Flutter
 #     version changed since the release (those need a store release),
-#   - the tests or the analyzer fail (unless --skip-tests).
+#   - the tests or the analyzer fail (unless --skip-tests),
+#   - prod only: HEAD is not on hotfix/android-prod-v<version> cut from the
+#     release tag, or that branch carries a merge or any commit of development
+#     or main since the last patch (unreleased work); then the owner confirms
+#     the exact list of commits by typing the version.
 # Shorebird then checks native code, assets and build flags again on its own;
 # never pass --allow-native-diffs or --allow-asset-diffs to get past it.
 set -euo pipefail
@@ -86,6 +90,37 @@ if [[ -n "$last_patch_commit" ]]; then
 fi
 git -C "$mobile" merge-base --is-ancestor "$release_commit" HEAD || fail "HEAD does not descend from the release commit ${release_commit:0:12} (branch the fix from tag android-$flavor-v$version_line)"
 [[ -z "$(git -C "$mobile" status --porcelain -- app packages)" ]] || fail "uncommitted changes under mobile/app or mobile/packages; a patch is built only from committed code"
+
+# Production patches carry only fixes made for that release (owner, 2026-12-05).
+# A patch replaces ALL the app's Dart code, and development and main both
+# descend from the release, so a patch built from either would ship every
+# unreleased feature to every user, against a production server that may not
+# support it. So a prod patch is built only on hotfix/android-prod-v<version>,
+# cut from the release tag; fixes reach it by cherry-pick, and merge back into
+# main and development only after the patch is published.
+if [[ "$flavor" == prod ]]; then
+  tag="android-prod-v$version_line"
+  hotfix="hotfix/$tag"
+  branch="$(git -C "$mobile" symbolic-ref --quiet --short HEAD || true)"
+  [[ "$branch" == "$hotfix" ]] || fail "production patches are built only on $hotfix (now on '${branch:-a detached HEAD}'). Start it with: git switch -c $hotfix $tag, then cherry-pick only the fix"
+  [[ "$(git -C "$mobile" rev-parse -q --verify "$tag^{commit}" || true)" == "$release_commit" ]] \
+    || fail "tag $tag is missing or does not point at the release commit ${release_commit:0:12}"
+  base="${last_patch_commit:-$release_commit}"
+  new_commits="$(git -C "$mobile" rev-list "$base..HEAD")"
+  [[ -n "$new_commits" ]] || fail "nothing new since ${base:0:12}: there is no fix to patch"
+  [[ -z "$(git -C "$mobile" rev-list --merges "$base..HEAD")" ]] \
+    || fail "$hotfix has a merge commit since ${base:0:12}; bring fixes in with git cherry-pick only, so no unreleased work comes along"
+  for other in development main; do
+    git -C "$mobile" rev-parse -q --verify "refs/heads/$other" >/dev/null || continue
+    leaked="$(comm -12 <(sort <<<"$new_commits") <(git -C "$mobile" rev-list "$other" "^$base" | sort))"
+    [[ -z "$leaked" ]] || fail "$(wc -l <<<"$leaked" | tr -d ' ') commit(s) on $hotfix are $other's own commits (e.g. ${leaked:0:12}); that is unreleased work. Cherry-pick the fix instead (it makes a new commit), and merge $hotfix back into $other only after publishing"
+  done
+  echo "This production patch adds, on top of ${base:0:12}:"
+  git -C "$mobile" log --oneline "$base..HEAD" | sed 's/^/  /'
+  [[ -t 0 ]] || fail "a production patch needs the owner at the keyboard to confirm (D1)"
+  read -r -p "Type $version_line to patch production with exactly these commits: " answer
+  [[ "$answer" == "$version_line" ]] || fail "not confirmed"
+fi
 
 # Native code and assets cannot be patched. Asset folders come from pubspec.yaml.
 assets="$(python3 - "$app/pubspec.yaml" <<'PY'

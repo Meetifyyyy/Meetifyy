@@ -65,14 +65,32 @@ only, because such a build can never be patched.
 bug in prod 2.0.2+6
   → is the fix Dart only? (no android/, no assets, no native package, no config change)
       no  → store release (+ version gate if urgent)
-      yes → git switch -c hotfix/2.0.2 android-prod-v2.0.2+6
-          → fix, test, commit
-          → set version: in pubspec.yaml back to 2.0.2+6 if it differs on this branch
-          → mobile/tool/release/patch_release.sh playtest   (testers first)
-          → mobile/tool/release/patch_release.sh prod       (owner's go-ahead, every time)
+      yes → fix it on development first, test, commit (as usual)
+          → git switch -c hotfix/android-prod-v2.0.2+6 android-prod-v2.0.2+6
+          → git cherry-pick -x <the fix commit(s)>      (cherry-pick only: no merge)
+          → test on this branch
+          → mobile/tool/release/patch_release.sh prod   (owner at the keyboard: confirms
+                                                         the exact commits by typing the version)
           → check on a phone, promote, watch Sentry for an hour
-          → merge the fix back into development
+          → only now merge hotfix/android-prod-v2.0.2+6 back into main and development
 ```
+
+**Why a hotfix branch, never development or main** (owner, 2026-12-05). A
+patch replaces *all* of the app's Dart code, not just the fix. development and
+main both descend from the release, so a patch built from either would ship
+every unreleased feature to every user, against a production server that may
+not support it yet. The script therefore refuses a prod patch unless:
+
+- HEAD is on `hotfix/android-prod-v<version>`, and tag `android-prod-v<version>`
+  points at the release commit;
+- the commits since the last patch (or the release) contain no merge, and none
+  of development's or main's own commits (a cherry-pick makes a new commit, so
+  it passes; a merge or fast-forward of either branch does not);
+- the owner types the version after reading the list of commits it will ship.
+
+Merge the hotfix back only after publishing: the check looks at the commits
+added since the last published patch, so a fix merged back afterwards does not
+block the next patch.
 
 `patch_release.sh` publishes to the **staging** track. Before building
 anything it refuses when:
@@ -83,13 +101,15 @@ anything it refuses when:
 - the config or the signing key differs;
 - `app/android/` or an asset folder changed;
 - the Flutter version differs;
-- the analyzer or the tests fail.
+- the analyzer or the tests fail;
+- prod: any of the hotfix-branch rules above.
 
 Shorebird then checks native code, assets and build flags again. Never pass
 `--allow-native-diffs`, `--allow-asset-diffs` or `--allow-build-flag-diffs`
 to get past it.
 
-Check the staging patch on a phone:
+Check the staging patch on a phone. Note that `shorebird preview` uninstalls
+and reinstalls the app, so the phone loses its data and its sign-in:
 
 ```
 ~/.shorebird/bin/shorebird preview --flavor prod --release-version 2.0.2+6 --track staging
