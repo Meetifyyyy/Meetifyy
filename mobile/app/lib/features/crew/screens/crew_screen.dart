@@ -10,6 +10,7 @@ import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../shared/errors/load_failed_state.dart';
 import '../../../shared/gates/verification_sheet.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../campus/campus.dart';
@@ -314,7 +315,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         }
         if (discover.loading && !discover.loaded) return const [_CrewSkeletonList()];
         if (discover.error != null && !discover.loaded) {
-          return [ErrorState(onRetry: () => unawaited(ref.read(crewDiscoverProvider.notifier).refresh()))];
+          return [loadFailedState(discover.error, offlineMessage: _offlineMessage, onRetry: () => unawaited(ref.read(crewDiscoverProvider.notifier).refresh()))];
         }
         final data = discover.data;
         // Sections hold a handful of cards each: one child per section.
@@ -365,7 +366,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         final mine = ref.watch(myActivitiesProvider);
         if (mine.loading && !mine.loaded) return const [_CrewSkeletonList()];
         if (mine.error != null && !mine.loaded) {
-          return [ErrorState(onRetry: () => unawaited(ref.read(myActivitiesProvider.notifier).refresh()))];
+          return [loadFailedState(mine.error, offlineMessage: _offlineMessage, onRetry: () => unawaited(ref.read(myActivitiesProvider.notifier).refresh()))];
         }
         final buckets = partitionCrewMyActivities(mine.items);
         return [
@@ -484,6 +485,9 @@ class _Section extends StatelessWidget {
 
 void _noop(CrewActivity _) {}
 
+const _offlineMessage = 'Activities will load when you are back online.';
+
+
 /// A paged feed as list children: skeleton, error, empty, or one child per
 /// card (each lazily built with its own repaint layer) plus the spinner.
 List<Widget> _feedChildren(
@@ -493,7 +497,7 @@ List<Widget> _feedChildren(
   required ValueChanged<CrewActivity> onOpen,
 }) {
   if (feed.loading && !feed.loaded) return const [_CrewSkeletonList()];
-  if (feed.error != null && !feed.loaded && onRetry != null) return [ErrorState(onRetry: onRetry)];
+  if (feed.error != null && !feed.loaded && onRetry != null) return [loadFailedState(feed.error, offlineMessage: _offlineMessage, onRetry: onRetry)];
   if (feed.items.isEmpty) return [CampusEmptyCard(boxed: false, icon: MeetifyyIcons.activity, text: emptyMessage)];
   return _cardChildren(feed.items, onOpen, loadingMore: feed.loadingMore);
 }
