@@ -1,0 +1,9 @@
+{
+  "flavor": "dev",
+  "version": "2.0.1+5",
+  "commit": "3c3b97eebf7c25f5860cf02bb6707182a2b001df",
+  "configSha256": "41312858f2d91601a7f53fb5b6299453078c7d4b1ec3e3eb82d6b4e96cfdc732",
+  "flutterVersion": "3.50.1",
+  "artifact": "apk",
+  "publicKeySha256": "e88b4e346cea2d2f9b69a43344d2c53256cba433d83eba3dcf80685449969b12"
+}
