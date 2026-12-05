@@ -309,7 +309,7 @@ export default function ShareSheet({ isOpen, onClose, kind, entity, author, forw
                         )}
                       </span>
                       <span className={styles.personName}>{conv.name}</span>
-                      {state === 'sent' && <span className={styles.personState}>Sent</span>}
+                      {/* Owner, 2026-12-05: nothing under an avatar once sent; only a failure is named. */}
                       {state === 'failed' && <span className={`${styles.personState} ${styles.personFailed}`}>Not sent</span>}
                     </button>
                   );

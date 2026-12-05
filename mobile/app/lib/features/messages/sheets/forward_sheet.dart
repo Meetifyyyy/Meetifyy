@@ -287,7 +287,9 @@ class _ShareSheetChatsSectionState
           avatar: t.avatar,
           group: t.isGroup,
           stateLabel: switch (_delivery[t.key]) {
-            _Delivery.sent => 'Sent',
+            // Owner, 2026-12-05: nothing under an avatar once it was sent (the
+            // button already says Sent); only a failure is named.
+            _Delivery.sent => null,
             _Delivery.failed => 'Not sent',
             _ => t.contactable ? null : sharePickerNotVerified,
           },

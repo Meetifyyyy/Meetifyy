@@ -419,7 +419,8 @@ void main() {
             (sends.first.data as Map<String, Object?>)['inviteData'],
             isA<Map<String, Object?>>(),
           );
-          expect(find.text('Sent'), findsNWidgets(3));
+          // Only the button says Sent; nothing under the avatars (owner, 2026-12-05).
+          expect(find.text('Sent'), findsOneWidget);
           await tester.pump(const Duration(milliseconds: 900));
           await tester.pumpAndSettle();
           // The sheet closed itself after the 0.9 s "Sent".
