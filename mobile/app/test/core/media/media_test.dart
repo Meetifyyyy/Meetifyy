@@ -185,6 +185,22 @@ void main() {
       expect(net.requests.length, countBefore);
     });
 
+    test('a picture kept on disk shows with no network at all, whichever of its sources was kept', () async {
+      final net = _Net(const {});
+      final l = loader(net);
+      final cache = await l.cache;
+      // Only the full picture was ever opened; the thumbnail was not kept.
+      await cache.write('chat/photo.webp', Uint8List.fromList([7, 8, 9]));
+      final bytes = await l.load(l.postThumbSources('chat/photo.webp'));
+      expect(bytes, [7, 8, 9]);
+      expect(net.requests, isEmpty, reason: 'nothing was signed or fetched: the disk copy came first');
+    });
+
+    test('a picture not on disk with no network is MediaUnavailable, not a hang', () async {
+      final l = loader(_Net(const {}));
+      await expectLater(l.load(l.signedSources('chat/never-seen.webp')), throwsA(isA<MediaUnavailable>()));
+    });
+
     test('still fetches from the network when the disk cache fails to open', () async {
       final net = _Net({'https://cdn.example.test/avatars/nocache.webp': 200});
       final client = ApiClient(

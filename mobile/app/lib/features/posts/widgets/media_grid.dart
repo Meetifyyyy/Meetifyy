@@ -11,6 +11,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
+import '../../../core/network/connectivity.dart';
 import '../../../shared/media/video/feed_video_player.dart';
 import '../../../shared/media/viewer/media_viewer_sheet.dart';
 
@@ -279,6 +280,11 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
   Timer? _fadeCleanup;
   MemoryImage? _placeholderImage;
 
+  /// The picture failed to load (no network, usually): the quiet placeholder
+  /// shows, and on the next return to the network it is asked for again.
+  bool _errored = false;
+  int _retryGen = 0;
+
   @override
   void initState() {
     super.initState();
@@ -372,6 +378,14 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final loader = ref.watch(mediaLoaderProvider);
+    ref.listen<int>(reconnectEpochProvider, (previous, next) {
+      if (_errored && previous != next) {
+        setState(() {
+          _errored = false;
+          _retryGen++;
+        });
+      }
+    });
     final item = widget.item;
     // Load fast derived `_thumb.webp` first in feed grids, falling back to
     // the full original seamlessly when no thumbnail exists.
@@ -403,6 +417,7 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
         ),
       );
       content = Image(
+        key: ValueKey<int>(_retryGen),
         image: provider,
         fit: widget.fit,
         width: double.infinity,
@@ -439,8 +454,10 @@ class _ImageTileState extends ConsumerState<_ImageTile> {
             ],
           ));
         },
-        errorBuilder: (context, error, stack) =>
-            _clipped(_buildUnavailablePlaceholder(colors)),
+        errorBuilder: (context, error, stack) {
+          _errored = true;
+          return _clipped(_buildUnavailablePlaceholder(colors));
+        },
       );
       content = Semantics(image: true, child: content);
     }

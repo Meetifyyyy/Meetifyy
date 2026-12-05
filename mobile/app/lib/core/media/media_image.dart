@@ -272,23 +272,24 @@ class MediaLoader {
     final cache = await _tryCache();
     Object? lastError;
     String? failedThumbKey;
-    for (final source in sources) {
-      final stored = cache == null ? null : await cache.read(source.cacheKey);
-      if (stored != null) {
-        if (!looksLikeSvg(stored)) {
-          if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
-          return stored;
-        }
+    // Every source's disk copy is looked at before any network is asked, so a
+    // picture already seen shows at once, and with no network at all, whichever
+    // of its sources (thumbnail or full) happens to be the one kept.
+    if (cache != null) {
+      for (final source in sources) {
+        final stored = await cache.read(source.cacheKey);
+        if (stored == null) continue;
+        if (!looksLikeSvg(stored)) return stored;
         // An SVG is kept as the SVG and drawn on each load, never kept as
         // the drawing: a bad GPU readback then lasts one load, not forever.
         try {
-          final png = await rasterizeSvg(stored);
-          if (failedThumbKey != null) _missingThumbs.add(failedThumbKey);
-          return png;
+          return await rasterizeSvg(stored);
         } on Object catch (error) {
           lastError = error;
         }
       }
+    }
+    for (final source in sources) {
       try {
         final url = await source.url();
         if (url == null) {

@@ -10,6 +10,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/media/voice_recorder.dart';
+import '../../../core/network/connectivity.dart';
 import '../../../shared/media/video/video_source_resolver.dart';
 
 final RegExp _videoExtRegex = RegExp(
@@ -252,6 +253,31 @@ class _ChatMediaLoadingTileState extends State<ChatMediaLoadingTile>
   }
 }
 
+/// What a picture shows while the phone has no network and the picture was never
+/// kept on disk: a still tile with a quiet glyph. No text, no retry button, no
+/// animation: it loads by itself when the network returns.
+class ChatMediaOfflineTile extends StatelessWidget {
+  const ChatMediaOfflineTile({super.key, this.isVideo = false, this.iconSize = 22});
+
+  final bool isVideo;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ColoredBox(
+      color: colors.isDark ? const Color(0xFF252730) : const Color(0xFFE4E4EA),
+      child: Center(
+        child: MeetifyyIcon(
+          isVideo ? MeetifyyIcons.video : MeetifyyIcons.imageIcon,
+          size: iconSize,
+          color: colors.textMuted.withValues(alpha: 0.35),
+        ),
+      ),
+    );
+  }
+}
+
 /// Signed image renderer for chat messages & previews with automatic
 /// `[primaryRef] -> [fallbackRef]` fallback chain, loading shimmer, natural
 /// dimension callback, local file support, and [ChatMediaUnavailable] retry state.
@@ -286,6 +312,9 @@ class SignedChatImage extends ConsumerStatefulWidget {
 class _SignedChatImageState extends ConsumerState<SignedChatImage> {
   int _retryEpoch = 0;
   bool _failed = false;
+
+  /// The load failed with no network: a quiet tile until the network returns.
+  bool _waitingForNetwork = false;
   bool _isGone = false;
   bool _reportedDims = false;
   String? _reportedFailureKey;
@@ -302,6 +331,7 @@ class _SignedChatImageState extends ConsumerState<SignedChatImage> {
     if (oldWidget.primaryRef != widget.primaryRef ||
         oldWidget.fallbackRef != widget.fallbackRef) {
       _failed = false;
+      _waitingForNetwork = false;
       _isGone = false;
       _reportedDims = false;
       _reportedFailureKey = null;
@@ -368,10 +398,16 @@ class _SignedChatImageState extends ConsumerState<SignedChatImage> {
 
   void _handleError(Object error) {
     if (!mounted) return;
+    // Only the status decides "gone"; the error's text is never shown.
     final msg = error.toString();
     final gone = msg.contains('403') || msg.contains('404') || msg.contains('410');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (!gone && !ref.read(onlineProvider)) {
+        // Nothing wrong with the picture: there is no network. Wait quietly.
+        setState(() => _waitingForNetwork = true);
+        return;
+      }
       setState(() {
         _failed = true;
         _isGone = gone;
@@ -386,6 +422,7 @@ class _SignedChatImageState extends ConsumerState<SignedChatImage> {
   void _retry() {
     setState(() {
       _failed = false;
+      _waitingForNetwork = false;
       _isGone = false;
       _retryEpoch++;
       _reportedFailureKey = null;
@@ -395,12 +432,17 @@ class _SignedChatImageState extends ConsumerState<SignedChatImage> {
 
   @override
   Widget build(BuildContext context) {
+    // Back on the network: whatever waited for it loads again by itself.
+    ref.listen<int>(reconnectEpochProvider, (previous, next) {
+      if (_waitingForNetwork && previous != next) _retry();
+    });
     final primary = widget.primaryRef?.trim();
     final fallback = widget.fallbackRef?.trim();
     final localPath = isLocalFileRef(primary)
         ? stripFileScheme(primary!)
         : (isLocalFileRef(fallback) ? stripFileScheme(fallback!) : null);
 
+    if (_waitingForNetwork) return ChatMediaOfflineTile(isVideo: widget.isVideo);
     if (_failed) {
       return ChatMediaUnavailable(
         isVideo: widget.isVideo,
@@ -470,7 +512,9 @@ class _SignedChatImageState extends ConsumerState<SignedChatImage> {
       },
       errorBuilder: (context, error, stack) {
         _handleError(error);
-        return ChatMediaLoadingTile(isVideo: widget.isVideo);
+        return ref.read(onlineProvider)
+            ? ChatMediaLoadingTile(isVideo: widget.isVideo)
+            : ChatMediaOfflineTile(isVideo: widget.isVideo);
       },
     );
   }
