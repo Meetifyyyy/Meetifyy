@@ -89,6 +89,19 @@ function usedStyles(css, markup) {
   return sheet.toString();
 }
 
+/**
+ * The app's config refuses to load without these, and a CI build has none of
+ * them: it is checked, never deployed. The public pages draw no data, so a
+ * build without them gets addresses that cannot be reached, and a page that
+ * shows one fails the build (below).
+ */
+const PLACEHOLDER = 'https://prerender.invalid';
+const REQUIRED_ENV = {
+  VITE_API_URL: PLACEHOLDER,
+  VITE_SUPABASE_URL: PLACEHOLDER,
+  VITE_SUPABASE_ANON_KEY: 'prerender-placeholder',
+};
+
 /** @returns {Promise<(path: string, html: string) => string>} */
 export async function pagePrerenderer(mode = 'production') {
   const manifestPath = join(distDir, '.vite', 'manifest.json');
@@ -97,6 +110,8 @@ export async function pagePrerenderer(mode = 'production') {
 
   const outDir = mkdtempSync(join(root, 'node_modules', '.prerender-'));
   let pages;
+  const filled = Object.keys(REQUIRED_ENV).filter((key) => !process.env[key]);
+  for (const key of filled) process.env[key] = REQUIRED_ENV[key];
   try {
     await build({
       root,
@@ -117,6 +132,7 @@ export async function pagePrerenderer(mode = 'production') {
     pages = await import(pathToFileURL(join(outDir, 'pages.mjs')).href);
   } finally {
     rmSync(outDir, { recursive: true, force: true });
+    for (const key of filled) delete process.env[key];
   }
 
   return (path, html) => {
@@ -126,6 +142,9 @@ export async function pagePrerenderer(mode = 'production') {
     const markup = pages
       .renderPage(path)
       .replace(/<img src="[^"]*"(?=[^>]* loading="lazy")/g, '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="');
+    if (filled.some((key) => markup.includes(REQUIRED_ENV[key]))) {
+      throw new Error(`[prerender] ${path} shows a placeholder for ${filled.join(', ')}`);
+    }
     for (const [, file] of markup.matchAll(/(?:src="|url\()(\/assets\/[^")&]+)/g)) {
       if (!existsSync(join(distDir, file))) throw new Error(`[prerender] ${path} uses ${file}, which the build did not produce`);
     }
