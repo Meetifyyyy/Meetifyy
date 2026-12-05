@@ -149,6 +149,18 @@ class ProfileController extends Notifier<ProfileViewState> {
     );
   }
 
+  /// The signed-in account's saved profile as a [UserProfile], when this is
+  /// that account's own page; null otherwise or when it does not read.
+  UserProfile? _savedOwnProfile() {
+    final self = ref.read(sessionControllerProvider).user;
+    if (self == null || !_isOwnProfile) return null;
+    try {
+      return UserProfile.fromJson(self.json);
+    } on ApiFailure {
+      return null;
+    }
+  }
+
   /// Refreshes both the user profile and their posts in parallel.
   /// When [initial] is false (pull-to-refresh), existing data stays on screen
   /// so the gesture never snaps to a skeleton (`ProfilePage.jsx` `handleRefresh`).
@@ -202,7 +214,14 @@ class ProfileController extends Notifier<ProfileViewState> {
         }
       } on Object catch (error) {
         if (!ref.mounted) return;
-        state = state.copyWith(loadingProfile: false, error: error);
+        // Own profile with no connection and no kept answer: the header from the
+        // profile saved at sign-in (name, picture, cover, bio, counts), the same
+        // data the drawer and Settings already show. Not put in the shared
+        // profile cache: it is what the device knew, not what the server says.
+        final saved = isConnectionFailure(error) && state.profile == null ? _savedOwnProfile() : null;
+        state = saved != null
+            ? state.copyWith(profile: saved, loadingProfile: false, clearError: true)
+            : state.copyWith(loadingProfile: false, error: error);
       }
     }
 

@@ -115,6 +115,9 @@ class _ProfileMockAdapter implements HttpClientAdapter {
 
   /// Profiles whose fetch answers 500 (a server failure, not "no such user").
   final Set<String> failingProfiles = <String>{};
+
+  /// Profiles whose fetch fails as if the phone had no connection.
+  final Set<String> unreachableProfiles = <String>{};
   String? lastSearchQuery;
 
   /// Holds the answers to a profile's fetch, and to its posts, until completed.
@@ -230,6 +233,9 @@ class _ProfileMockAdapter implements HttpClientAdapter {
     if (method == 'GET' && path.startsWith('/api/users/')) {
       final username = path.split('/').last;
       await holdProfile?.future;
+      if (unreachableProfiles.contains(username)) {
+        throw DioException.connectionError(requestOptions: options, reason: 'no route');
+      }
       if (failingProfiles.contains(username)) return _json(500, {'message': 'Server error'});
       final found = profiles[username];
       if (found == null) return _json(404, {'message': 'User not found'});
@@ -568,6 +574,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ErrorState), findsNothing);
     expect(find.byType(NotFoundState), findsNothing);
+  });
+
+  testWidgets('Own profile with no connection and nothing kept shows the saved header, not an error', (tester) async {
+    final env = await _pumpProfileApp(tester);
+    env.adapter.unreachableProfiles.add('aarav');
+    env.router.go('/profile');
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.text('Aarav Sharma'), findsWidgets);
+    expect(find.text('@aarav'), findsWidgets);
+    expect(find.text("We couldn't load this profile."), findsNothing);
+    expect(find.byType(NotFoundState), findsNothing);
+    expect(find.text('Edit Profile'), findsOneWidget);
+  });
+
+  testWidgets('Someone else\'s profile with no connection and nothing kept is still not shown from the session', (tester) async {
+    final env = await _pumpProfileApp(tester);
+    final known = env.adapter.profiles.keys.firstWhere((u) => u != 'aarav');
+    env.adapter.unreachableProfiles.add(known);
+    env.router.go('/profile/$known');
+    await tester.pumpAndSettle();
+    expect(find.text("We couldn't load this profile."), findsOneWidget);
   });
 
   testWidgets('FollowRequestsScreen hides BottomNav and supports optimistic Accept and Decline', (tester) async {
