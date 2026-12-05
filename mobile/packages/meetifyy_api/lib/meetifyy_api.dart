@@ -5,6 +5,7 @@ export 'package:dio/dio.dart' show CancelToken;
 
 export 'src/api_client.dart' show ApiClient, Decode;
 export 'src/api_config.dart';
+export 'src/transport/response_vault.dart';
 export 'src/endpoints/academics_api.dart';
 export 'src/endpoints/account_api.dart';
 export 'src/endpoints/activities_api.dart';

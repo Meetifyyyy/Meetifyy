@@ -15,6 +15,7 @@ import '../query/query_snapshots.dart';
 import '../storage/drafts_store.dart';
 import '../storage/local_flags.dart';
 import '../storage/messages_store.dart';
+import '../storage/response_vault.dart';
 import 'redirect_intent.dart';
 import 'session_status.dart';
 import 'session_store.dart';
@@ -225,6 +226,7 @@ class SessionController extends Notifier<SessionState> {
       store.clear(),
       store.clearProfile(),
       ref.read(feedSnapshotStoreProvider).clear(),
+      ref.read(responseVaultProvider).clearAll(),
       ref.read(draftsStoreProvider).clearAll(),
       ref.read(messagesLocalStoreProvider).clear(),
       ref.read(outboxStoreProvider).clearAll(),

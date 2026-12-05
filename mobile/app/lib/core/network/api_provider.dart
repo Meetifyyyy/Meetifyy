@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../storage/local_flags.dart';
+import '../storage/response_vault.dart';
 import '../config/app_config.dart';
 import '../session/foreground_gate.dart';
 import '../session/session_controller.dart';
@@ -35,6 +36,7 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     onForbiddenCode: (code) => handleForbiddenCode(ref, code),
     beforeRotate: gate.wait,
     prove: const SessionVault().prove,
+    vault: ref.watch(responseVaultProvider),
   );
   unawaited(_rememberDeletions(client.gone, ref.watch(localFlagsProvider)));
   return MeetifyyApi(client);

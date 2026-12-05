@@ -60,7 +60,13 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
       ref.onDispose(() => unawaited(sub.cancel()));
     }
     unawaited(ref.read(appIdleProvider.future).then((_) => prime()));
-    return const MyCommunitiesState();
+    // The last session's answer, read from memory (loaded before the first
+    // frame): the box paints at once, with no skeleton and nothing moving when
+    // the answer arrives. Not fresh (`loadedAt` stays empty), so the idle fetch
+    // below still asks the server and replaces it.
+    final kept = ref.read(apiProvider).communities.keptMine();
+    if (kept == null) return const MyCommunitiesState();
+    return MyCommunitiesState(communities: kept, hasFetched: true);
   }
 
   /// Fetches unless a fresh answer is at hand or one is on its way.
@@ -114,6 +120,9 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
     }
   }
 
+  /// Keeps the list as it is now for the next launch's first paint.
+  void _remember() => ref.read(apiProvider).communities.rememberMine(state.communities);
+
   void applyJoinLeave(
     String id, {
     required bool joined,
@@ -132,6 +141,7 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
         loadedAt: state.loadedAt,
         hasFetched: state.hasFetched,
       );
+      _remember();
       return;
     }
 
@@ -148,6 +158,7 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
         loadedAt: state.loadedAt,
         hasFetched: state.hasFetched,
       );
+      _remember();
       return;
     }
 
@@ -163,6 +174,7 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
         loadedAt: state.loadedAt,
         hasFetched: state.hasFetched,
       );
+      _remember();
     }
   }
 
@@ -177,6 +189,7 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
       loadedAt: state.loadedAt,
       hasFetched: state.hasFetched,
     );
+    _remember();
   }
 
   /// Communities appearing or disappearing elsewhere (`useGlobalSocketSync`).
@@ -212,5 +225,6 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
       loadedAt: state.loadedAt,
       hasFetched: state.hasFetched,
     );
+    _remember();
   }
 }

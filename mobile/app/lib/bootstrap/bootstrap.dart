@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../app/error_fallback.dart';
 import '../app/meetifyy_app.dart';
 import '../app/router/app_router.dart';
+import 'package:meetifyy_api/meetifyy_api.dart' show ResponseVault;
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../shared/errors/error_screens.dart';
@@ -23,6 +25,7 @@ import '../core/session/session_controller.dart';
 import '../core/session/session_store.dart';
 import '../core/session/session_vault.dart';
 import '../core/storage/app_directories.dart';
+import '../core/storage/response_vault.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/updates/patch_updater.dart';
@@ -78,7 +81,22 @@ Future<void> _start(WidgetsBinding binding, FirstFrameGate gate) async {
   SystemBars.applyInitial(preference.resolve(binding.platformDispatcher.platformBrightness));
   final version = launch.version;
 
-  final container = ProviderContainer(
+  // What the first screen paints from the last session (the account's joined
+  // communities): read into memory now, beside the other launch reads, so the
+  // first frame has it. A missing, stale or unreadable file is just skipped.
+  final filesDir = launch.filesDir;
+  late final ProviderContainer container;
+  final vault = FileResponseVault(
+    directory: () async => filesDir != null && filesDir.isNotEmpty ? Directory(filesDir) : getApplicationSupportDirectory(),
+    ownerOf: () => container.read(sessionControllerProvider).user?.id,
+  );
+  final signedInId = session.user?.id;
+  if (signedInId != null && filesDir != null && filesDir.isNotEmpty) {
+    await vault.preload(signedInId, [ResponseVault.keyFor('/api/communities/mine', null)]);
+  }
+  LaunchMarks.mark('kept-answers-read');
+
+  container = ProviderContainer(
     // The web's retry rule, not Riverpod's (which retries 4xx ten times).
     retry: queryRetry,
     overrides: [
@@ -86,6 +104,7 @@ Future<void> _start(WidgetsBinding binding, FirstFrameGate gate) async {
       devToolsProvider.overrideWithValue(devToolsFor(config)),
       initialThemePreferenceProvider.overrideWithValue(preference),
       sessionStoreProvider.overrideWithValue(store),
+      responseVaultProvider.overrideWithValue(vault),
       initialSessionProvider.overrideWithValue(session),
       if (version != null) userAgentProvider.overrideWithValue('Meetifyy/$version (Linux; Android)'),
       appVersionProvider.overrideWithValue(version),

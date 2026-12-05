@@ -28,19 +28,26 @@ class CommunitiesApi {
   }
 
   /// `GET /api/communities/mine`: communities the viewer has joined.
-  Future<List<CommunitySummary>> mine() => _client.get(
-        '/api/communities/mine',
-        (body) => body is List
-            ? List.unmodifiable([
-                for (final c in body)
-                  if (c is Map)
-                    CommunitySummary.fromJson(<String, Object?>{
-                      ...c.cast<String, Object?>(),
-                      if (!c.containsKey('isJoined')) 'isJoined': true,
-                    }),
-              ])
-            : const <CommunitySummary>[],
-      );
+  Future<List<CommunitySummary>> mine() => _client.get('/api/communities/mine', _decodeMine);
+
+  /// The last answer of [mine] this device kept for the signed-in account, at
+  /// once and from memory; null when there is none (see [ApiClient.kept]).
+  List<CommunitySummary>? keptMine() => _client.kept('/api/communities/mine', _decodeMine);
+
+  /// Keeps [communities] as the answer of [mine], after the app changed it.
+  void rememberMine(List<CommunitySummary> communities) =>
+      _client.remember('/api/communities/mine', [for (final c in communities) c.json]);
+
+  static List<CommunitySummary> _decodeMine(Object? body) => body is List
+      ? List.unmodifiable([
+          for (final c in body)
+            if (c is Map)
+              CommunitySummary.fromJson(<String, Object?>{
+                ...c.cast<String, Object?>(),
+                if (!c.containsKey('isJoined')) 'isJoined': true,
+              }),
+        ])
+      : const <CommunitySummary>[];
 
   /// `GET /api/communities`: global directory + search (non-campus).
   Future<List<CommunitySummary>> explore({

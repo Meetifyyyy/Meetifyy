@@ -8,6 +8,7 @@ import '../media/voice_recorder.dart';
 import '../query/query_snapshots.dart';
 import '../storage/app_directories.dart';
 import '../storage/messages_store.dart';
+import '../storage/response_vault.dart';
 
 /// Cache inspection and eviction for Settings → Clear cached data
 /// (`clearCachedData.js`).
@@ -41,6 +42,7 @@ class DeviceCacheMaintenance implements CacheMaintenanceService {
           Directory('${cacheDir.path}${Platform.pathSeparator}media'),
         );
       }
+      total += await _ref.read(responseVaultProvider).totalBytes();
       final cacheDir = await _ref.read(appCacheDirectoryProvider)();
       if (cacheDir.existsSync()) {
         await for (final entity in cacheDir.list(followLinks: false)) {
@@ -80,6 +82,9 @@ class DeviceCacheMaintenance implements CacheMaintenanceService {
       }),
       runStep(() async {
         await _ref.read(feedSnapshotStoreProvider).clear();
+      }),
+      runStep(() async {
+        await _ref.read(responseVaultProvider).clearAll();
       }),
       runStep(() async {
         // Clears cached message history & sync cursors; outboxStoreProvider is separate and untouched.
