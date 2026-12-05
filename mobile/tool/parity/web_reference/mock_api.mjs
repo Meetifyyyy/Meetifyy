@@ -39,6 +39,9 @@ export const me = {
   followingCount: 191,
   postsCount: 12,
   createdAt: ago(60 * 24 * 300),
+  // Finished, as on the real server: without it a saved profile counts as
+  // never having seen the introduction and flashes it on every cold start.
+  introduction: { version: 1, completedVersion: 1, step: 0 },
 };
 
 const people = [

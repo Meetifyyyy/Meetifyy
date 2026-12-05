@@ -69,6 +69,36 @@ Not measured yet:
 - an expired session;
 - a cold start from a push.
 
-## After
+## After: batch 1 (kept answers: communities first, offline fallback for GETs)
 
-(Filled in once the instant-startup build exists, using the same commands.)
+Profile builds `app.meetifyy.perf` against the mock API (`--latency 600`). The
+base build (HEAD) and the batch 1 build were installed alternately with
+`adb install -r`, in the order base, b1, base, b1, 3 cold starts each. Each
+install had one warm-up launch first, so the store is filled.
+
+The communities band was read with `settle.py --threshold 0.4 --region 0.17,0.31`.
+
+| | TotalTime (ms), 6 runs | Your communities after Home paints |
+|---|---|---|
+| base | 1091–1358 | grey skeleton, replaced about 0.3 s later (one 9.6 change), then the icons about 1.0–1.2 s later |
+| batch 1 | 1034–1308 | **real names on the first frame**, no skeleton; the icons arrive about 0.5–1.0 s later |
+
+TotalTime does not change, as expected: the store is read after the first
+frame is scheduled. The icons arriving late are the mock's avatar images
+being decoded, the same in both builds. With the real API they come from the
+media disk cache, so check that on the dev build.
+
+Offline (mock stopped and airplane mode), batch 1:
+
+| screen | result |
+|---|---|
+| Home "Your communities" | **shown from the kept answer**, fixed (the base build: missing) |
+| Crew | "Something went wrong": still an error and not the offline state (agent item 5) |
+| Campus, own Profile | cannot be judged against the mock: Campus says "No colleges yet" online as well (the mock has no colleges), and own Profile says "Something went wrong" online even though the mock answers `/api/users/aarav.k` with 200 (the mock's reply does not match what the app expects). Measure on the dev build. |
+
+The mock profile now includes `introduction` (completed). Without it a saved
+profile counts as never having seen the introduction, which is deliberate, and
+the slides flashed for one frame on every cold start of the perf build. The
+same can happen for real only once: to someone who finished the introduction on
+the website and then updates the app from a version older than the
+introduction.

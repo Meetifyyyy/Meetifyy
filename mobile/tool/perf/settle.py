@@ -35,6 +35,7 @@ def main() -> None:
     ap.add_argument("--threshold", type=float, default=2.0, help="mean abs grey difference (0-255) that counts as a change")
     ap.add_argument("--ignore-top", type=float, default=0.06)
     ap.add_argument("--ignore-bottom", type=float, default=0.05, help="navigation bar")
+    ap.add_argument("--region", default="", help="only this band, as top,bottom shares of the height (e.g. 0.17,0.31 = Your communities)")
     a = ap.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -50,6 +51,9 @@ def main() -> None:
         def load(path: str) -> Image.Image:
             im = Image.open(path).convert("L")
             w, h = im.size
+            if a.region:
+                top, bottom = (float(x) for x in a.region.split(","))
+                return im.crop((0, int(h * top), w, int(h * bottom)))
             return im.crop((0, int(h * a.ignore_top), w, int(h * (1 - a.ignore_bottom))))
 
         first = prev = load(frames[0])
