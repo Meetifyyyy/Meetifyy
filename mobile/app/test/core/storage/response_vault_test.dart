@@ -243,6 +243,8 @@ void main() {
       expect(OfflineReads.keeps('/api/notifications', {'limit': 20}), isTrue);
       expect(OfflineReads.keeps('/api/notifications', {'cursor': 'abc'}), isFalse);
       expect(OfflineReads.keeps('/api/activities', {'q': 'chess'}), isFalse);
+      expect(OfflineReads.keeps('/api/communities/campus', {'limit': '20', 'offset': '0'}), isTrue);
+      expect(OfflineReads.keeps('/api/communities/campus', {'limit': '20', 'offset': '20'}), isFalse);
       expect(OfflineReads.keeps('/api/posts/user/aarav', {'before': 'x'}), isFalse);
     });
   });

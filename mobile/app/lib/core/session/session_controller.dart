@@ -9,6 +9,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import '../media/audio_playback.dart';
 import '../media/voice_recorder.dart';
 import '../network/api_provider.dart';
+import '../network/saved_copies.dart';
 import '../push/push_platform.dart';
 import '../query/guarded_mutation.dart';
 import '../query/query_snapshots.dart';
@@ -221,6 +222,7 @@ class SessionController extends Notifier<SessionState> {
     ref.read(redirectIntentProvider).clear();
     ref.read(likeSyncProvider).clear();
     ref.read(mutationRegistryProvider).clear();
+    ref.invalidate(savedCopiesProvider);
     final flags = ref.read(localFlagsProvider);
     await Future.wait<void>([
       store.clear(),

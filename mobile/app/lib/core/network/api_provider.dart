@@ -11,6 +11,7 @@ import '../session/session_controller.dart';
 import '../session/session_store.dart';
 import '../session/session_vault.dart';
 import 'api_error_hooks.dart';
+import 'saved_copies.dart';
 
 /// `Meetifyy/<version> (Linux; Android)`: built by bootstrap from the
 /// installed version. It must contain "Android": the Devices screen labels
@@ -37,6 +38,10 @@ final apiProvider = Provider<MeetifyyApi>((ref) {
     beforeRotate: gate.wait,
     prove: const SessionVault().prove,
     vault: ref.watch(responseVaultProvider),
+    onAnswer: (path, {required saved}) {
+      // Answers can land after the provider is gone (sign-out, tests).
+      if (ref.mounted) ref.read(savedCopiesProvider.notifier).answered(path, saved: saved);
+    },
   );
   unawaited(_rememberDeletions(client.gone, ref.watch(localFlagsProvider)));
   return MeetifyyApi(client);

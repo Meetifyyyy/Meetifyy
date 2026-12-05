@@ -40,17 +40,20 @@ void main() {
   late FakeAdapter adapter;
   late ApiClient client;
   var online = true;
+  final heard = <String>[];
 
   ApiClient build() => ApiClient(
         config: ApiConfig(baseUrl: Uri.parse('https://api.example.test'), userAgent: 'Meetifyy/2.0.0 (Linux; Android 14)'),
         credentials: MemoryCredentials(tokens('a1')),
         vault: vault,
+        onAnswer: (path, {required saved}) => heard.add('$path:$saved'),
         adapter: adapter,
         clock: () => epoch,
       );
 
   setUp(() {
     online = true;
+    heard.clear();
     vault = _Vault();
     adapter = FakeAdapter((o) {
       if (!online) {
@@ -78,6 +81,16 @@ void main() {
     online = false;
     final body = await get();
     expect(body['items']! as List, hasLength(2));
+  });
+
+  test('the screen is told whether an answer was the server\'s or the saved copy', () async {
+    await get();
+    online = false;
+    await get();
+    online = true;
+    await get();
+    await get('/api/other');
+    expect(heard, ['/api/kept/list:false', '/api/kept/list:true', '/api/kept/list:false']);
   });
 
   test('a server error is never replaced by a kept answer', () async {

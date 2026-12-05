@@ -13,6 +13,7 @@ import 'package:meetifyy/app/router/app_router.dart';
 import 'package:meetifyy/core/config/app_config.dart';
 import 'package:meetifyy/core/network/api_provider.dart';
 import 'package:meetifyy/core/network/connectivity.dart';
+import 'package:meetifyy/core/network/saved_copies.dart';
 import 'package:meetifyy/core/query/query_snapshots.dart';
 import 'package:meetifyy/core/realtime/realtime_service.dart';
 import 'package:meetifyy/core/session/session_controller.dart';
@@ -20,6 +21,7 @@ import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/storage/app_directories.dart';
 import 'package:meetifyy/core/storage/drafts_store.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
+import 'package:meetifyy/core/network/offline_reads.dart';
 import 'package:meetifyy/features/campus/campus.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
@@ -31,6 +33,34 @@ Finder _pressable(String label) =>
 class _OnlineNotifier extends OnlineStatus {
   @override
   bool build() => true;
+
+  void set({required bool online}) => state = online;
+}
+
+/// Kept answers in memory: a real file write never finishes inside a widget test.
+class _MemoryVault implements ResponseVault {
+  _MemoryVault(this._ownerOf);
+
+  final String? Function() _ownerOf;
+  final Map<String, Object?> _answers = {};
+
+  @override
+  String? get owner => _ownerOf();
+
+  @override
+  bool keeps(String path, Map<String, Object?>? query) => OfflineReads.keeps(path, query);
+
+  @override
+  Future<Object?> read(String owner, String key) async => _answers['$owner|$key'];
+
+  @override
+  Object? peek(String owner, String key) => _answers['$owner|$key'];
+
+  @override
+  void write(String owner, String key, Object? body, {bool force = false}) => _answers['$owner|$key'] = body;
+
+  @override
+  void remove(String owner, String key) => _answers.remove('$owner|$key');
 }
 
 class _MemorySessionStore implements SessionStore {
@@ -117,6 +147,9 @@ class _MockCampusAdapter implements HttpClientAdapter {
   Map<String, Object?>? lastVerifyOtpBody;
   final List<Map<String, Object?>> directoryQueries = <Map<String, Object?>>[];
   bool failNextDirectoryPage = false;
+
+  /// Every request fails as if the phone had no connection.
+  bool offline = false;
   final List<String> communitySearches = <String>[];
 
   static List<Map<String, Object?>> _defaultColleges() => [
@@ -187,6 +220,7 @@ class _MockCampusAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (offline) throw DioException.connectionError(requestOptions: options, reason: 'no route');
     final method = options.method.toUpperCase();
     final path = options.path;
     final qp = options.queryParameters;
@@ -354,6 +388,7 @@ Future<({ProviderContainer container, GoRouter router, _MockCampusAdapter adapte
   WidgetTester tester, {
   required Map<String, Object?> userJson,
   required _MockCampusAdapter adapter,
+  bool keepAnswers = false,
 }) async {
   usePhone(tester, top: 30, bottom: 48);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -396,6 +431,10 @@ Future<({ProviderContainer container, GoRouter router, _MockCampusAdapter adapte
             ),
             credentials: store,
             onSessionExpired: () {},
+            // The same wiring as the app's apiProvider, for the test that
+            // reads kept answers.
+            vault: keepAnswers ? _MemoryVault(() => ref.read(sessionControllerProvider).user?.id) : null,
+            onAnswer: (path, {required saved}) => ref.read(savedCopiesProvider.notifier).answered(path, saved: saved),
             adapter: adapter,
           ),
         ),
@@ -416,6 +455,42 @@ Future<({ProviderContainer container, GoRouter router, _MockCampusAdapter adapte
 }
 
 void main() {
+  testWidgets('Campus Hub with no connection shows the saved copy, and replaces it when the connection returns',
+      (tester) async {
+    final adapter = _MockCampusAdapter(affiliationActive: true);
+    final h = await _pumpCampusApp(
+      tester,
+      userJson: _verifiedUser(),
+      adapter: adapter,
+      keepAnswers: true,
+    );
+    h.router.go('/campus');
+    await tester.pumpAndSettle();
+    expect(find.text('IITD Design Society'), findsOneWidget);
+    expect(h.container.read(savedCopiesProvider), isEmpty);
+
+    // The connection goes: the hub is read again and the saved copy stands in.
+    adapter.offline = true;
+    (h.container.read(onlineProvider.notifier) as _OnlineNotifier).set(online: false);
+    unawaited(h.container.read(campusHubProvider.notifier).refresh());
+    await tester.pumpAndSettle();
+    expect(find.byType(OfflineScreen), findsNothing);
+    expect(find.text('IITD Design Society'), findsOneWidget);
+    expect(h.container.read(savedCopiesProvider), contains('/api/communities/campus'));
+
+    // It comes back: the hub reads again by itself and the server's list wins.
+    adapter.offline = false;
+    adapter.campusCommunities.insert(0, {
+      ...adapter.campusCommunities.first,
+      'id': 'cc-9',
+      'name': 'Chess Club',
+    });
+    (h.container.read(onlineProvider.notifier) as _OnlineNotifier).set(online: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Chess Club'), findsOneWidget);
+    expect(h.container.read(savedCopiesProvider), isNot(contains('/api/communities/campus')));
+  });
+
   testWidgets('Unaffiliated join flow: CollegePicker -> RequestCollege -> OTP verify -> Campus Hub',
       (tester) async {
     final adapter = _MockCampusAdapter(affiliationActive: false);

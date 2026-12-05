@@ -18,7 +18,16 @@ typedef Decode<T> = T Function(Object? data);
 /// The HTTP transport every endpoint uses. Each call either returns the
 /// decoded model or throws an [ApiFailure]; nothing else escapes.
 class ApiClient {
-  ApiClient._(this.config, this.credentials, this.dio, this.refresh, this._onForbiddenCode, this._prove, this._vault);
+  ApiClient._(
+    this.config,
+    this.credentials,
+    this.dio,
+    this.refresh,
+    this._onForbiddenCode,
+    this._prove,
+    this._vault,
+    this._onAnswer,
+  );
 
   /// Builds the client.
   ///
@@ -29,7 +38,9 @@ class ApiClient {
   /// [beforeRotate]: awaited before any token rotation (the app holds it
   /// while backgrounded). [prove]: ties the session to this device.
   /// [vault]: keeps the last good answer of some GET requests, served when the
-  /// connection fails ([ResponseVault]). [adapter] and [clock] are for tests.
+  /// connection fails ([ResponseVault]). [onAnswer] hears, for each such request
+  /// that gave an answer, whether it was the saved copy (`saved: true`) or the
+  /// server's. [adapter] and [clock] are for tests.
   factory ApiClient({
     required ApiConfig config,
     required SessionCredentials credentials,
@@ -38,6 +49,7 @@ class ApiClient {
     Future<void> Function()? beforeRotate,
     DeviceProver? prove,
     ResponseVault? vault,
+    void Function(String path, {required bool saved})? onAnswer,
     HttpClientAdapter? adapter,
     DateTime Function()? clock,
   }) {
@@ -72,7 +84,7 @@ class ApiClient {
       IdempotencyInterceptor(),
       AuthInterceptor(dio: dio, credentials: credentials, refresh: refresh, clock: clock),
     ]);
-    return ApiClient._(config, credentials, dio, refresh, onForbiddenCode, prove, vault);
+    return ApiClient._(config, credentials, dio, refresh, onForbiddenCode, prove, vault, onAnswer);
   }
 
   final ApiConfig config;
@@ -82,6 +94,7 @@ class ApiClient {
   final void Function(String code)? _onForbiddenCode;
   final DeviceProver? _prove;
   final ResponseVault? _vault;
+  final void Function(String path, {required bool saved})? _onAnswer;
 
   /// The proof a sign-in sends, so the new session belongs to this device.
   Future<String?> proveSignIn() async => _prove?.call('sign-in');
@@ -163,6 +176,7 @@ class ApiClient {
     try {
       final decoded = decode(data);
       if (vault != null && owner != null && vaultKey != null && !fromVault) vault.write(owner, vaultKey, data);
+      if (vault != null) _onAnswer?.call(path, saved: fromVault);
       return decoded;
     } on FormatException catch (error) {
       // A kept answer the app can no longer read (older shape) is dropped.

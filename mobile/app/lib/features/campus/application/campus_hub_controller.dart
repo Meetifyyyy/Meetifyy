@@ -6,6 +6,7 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
+import '../../../core/network/saved_copies.dart';
 import '../../../core/session/session_controller.dart';
 import 'affiliation_controller.dart';
 
@@ -55,12 +56,18 @@ class CampusHubController extends Notifier<CampusHubState> {
       ),
     );
     ref.listen<bool>(onlineProvider, (prev, next) {
-      if (prev == false && next == true && !state.hasAnyContent) {
+      // Back online: fill an empty hub, or replace what the saved copy showed.
+      if (prev == false && next == true && (!state.hasAnyContent || _shownSavedCopy())) {
         unawaited(refresh());
       }
     });
     _inFlight = null;
     return const CampusHubState();
+  }
+
+  bool _shownSavedCopy() {
+    final saved = ref.read(savedCopiesProvider);
+    return saved.contains('/api/communities/campus') || saved.contains('/api/activities');
   }
 
   Future<void> ensureLoaded() {

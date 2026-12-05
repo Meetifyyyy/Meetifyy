@@ -33,8 +33,14 @@ abstract final class OfflineReads {
   /// Query names that make a request a search or a later page.
   static const _notFirstPage = {'cursor', 'before', 'after', 'offset', 'page', 'q', 'query', 'search'};
 
+  /// `offset=0` and `page=1` are the first page, which is what a screen reads.
+  static bool _isFirst(MapEntry<String, Object?> entry) {
+    final value = '${entry.value}';
+    return (entry.key == 'offset' && value == '0') || (entry.key == 'page' && value == '1');
+  }
+
   static bool keeps(String path, Map<String, Object?>? query) {
-    if (query != null && query.keys.any(_notFirstPage.contains)) return false;
+    if (query != null && query.entries.any((e) => _notFirstPage.contains(e.key) && !_isFirst(e))) return false;
     return _kept.any((pattern) => pattern.hasMatch(path));
   }
 }
