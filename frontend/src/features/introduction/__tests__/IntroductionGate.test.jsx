@@ -73,17 +73,25 @@ describe('IntroductionGate', () => {
     vi.useFakeTimers();
     try {
       const view = render(at(status(), true));
-      await act(() => vi.advanceTimersByTimeAsync(2000));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(screen.queryByRole('heading')).toBeNull();
+      // The logo fills the wait, and it is decorative.
+      const logo = document.querySelector('[data-introduction] img');
+      expect(logo.getAttribute('src')).toBe('/logo.png');
+      expect(logo.getAttribute('alt')).toBe('');
       expect(App).not.toHaveBeenCalled();
       // Finished in the app: the website goes straight in.
       view.rerender(at(status({ completedVersion: 1 }), false));
       expect(screen.getByText('the app')).toBeTruthy();
+      expect(document.querySelector('[data-introduction]')).toBeNull();
       view.unmount();
 
       render(at(status(), true));
-      await act(() => vi.advanceTimersByTimeAsync(3100));
+      await act(() => vi.advanceTimersByTimeAsync(1400));
+      expect(screen.queryByRole('heading')).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(200));
       expect(slide('Slide 1')).toBeTruthy();
+      expect(document.querySelector('[data-introduction] > img')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

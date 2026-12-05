@@ -6,11 +6,13 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../application/preview_media.dart';
 
 /// Decodes the first slide's pictures, for a screen that leads to it.
-void precacheIntroduction(BuildContext context) {
-  for (final name in const ['students-group', 'university', 'chat-bubble']) {
-    unawaited(precacheImage(AssetImage('$introductionAssets$name.webp'), context, onError: (_, _) {}));
-  }
-}
+void precacheIntroduction(BuildContext context) => unawaited(introductionPicturesReady(context));
+
+/// [precacheIntroduction], finishing when the first slide's pictures are decoded.
+Future<void> introductionPicturesReady(BuildContext context) => Future.wait([
+      for (final name in const ['students-group', 'university', 'chat-bubble'])
+        precacheImage(AssetImage('$introductionAssets$name.webp'), context, onError: (_, _) {}),
+    ]);
 
 /// Fades the app's plain background in over the screen that leads to the
 /// introduction, which comes out of that same background. It leaves with the

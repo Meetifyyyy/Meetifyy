@@ -11,9 +11,10 @@ const SHARED_LINK = /^\/(g|post)\/[^/]+/;
 
 /**
  * The profile this browser saved is not an answer: the account may have
- * finished in the app. The slides wait for the server, but not for long.
+ * finished in the app. The slides wait for the server, but not for long: the
+ * logo is on screen meanwhile, and 1.5 s covers a normal profile fetch.
  */
-const LONGEST_WAIT = 3000;
+const LONGEST_WAIT = 1500;
 
 function Slides(props) {
   const [Introduction] = useState(introductionScreen);
@@ -49,6 +50,11 @@ export default function IntroductionGate({ children }) {
 
   return (
     <div className={styles.backdrop} data-introduction="">
+      {unconfirmed && !waited && (
+        // The same logo as the launch shell in index.html, so the wait reads as
+        // a continuation of it. Decorative.
+        <img className={styles.logo} src="/logo.png" alt="" aria-hidden="true" width="160" height="160" draggable={false} />
+      )}
       {(!unconfirmed || waited) && (
         <Slides
           version={due}
