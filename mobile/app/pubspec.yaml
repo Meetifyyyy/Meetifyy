@@ -4,7 +4,7 @@ publish_to: none
 
 # versionName+versionCode. Continues the Capacitor app's sequence (1.1 / 2),
 # so the Flutter build updates it in place (mobile/docs/DECISIONS.md D-002).
-version: 2.0.1+5
+version: 2.0.2+6
 
 environment:
   sdk: ^3.14.0
