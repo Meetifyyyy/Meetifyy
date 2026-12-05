@@ -58,3 +58,85 @@ app; `kept_communities_test.dart`):
 
 Never kept: auth/session/settings/devices/legal, chats (own store), the feed
 (own snapshot), confessions, Instant Match, searches and later pages.
+
+#### Batch 1, measured (lead's runs, perf APKs against the mock API at 600 ms latency; see `instant-startup-measurements.md`)
+
+| | base | batch 1 |
+|---|---|---|
+| Home "Your communities" on a cold start | skeleton, real names about 0.3 s later | real names on the first frame, no skeleton, nothing moves |
+| `am start -W` TotalTime | 1034-1358 ms | 1034-1358 ms (unchanged: the change is not on the critical path) |
+| Offline cold start, Home communities box | empty | shows the last list |
+
+The mock's own avatar decode makes the icons arrive 0.5-1 s after paint in
+both builds; that is a mock effect, not measured on the real network.
+
+### 2. Feed: one page fetched ahead, pictures warmed on disk, saved copy filtered (committed, NOT measured on the phone)
+
+What: `home_feed_controller.dart` fetches the page after the one on screen once
+the app is idle, so the end of the list finds it already there (no spinner)
+and then fetches the next one; the saved copy now holds both pages (20 posts),
+so a launch with no connection can scroll past the first screen. New
+`feed_warm_up.dart` puts each post's first-picture thumbnail and its author's
+avatar on disk, two at a time, never the full-size original and never a video;
+`MediaLoader.warm`, `MediaDiskCache.contains`. The saved feed copy is filtered
+through the deleted-content set on restore (CLAUDE.md 5c: it was not).
+Tests: `test/features/feed/feed_ahead_test.dart` (8; the gone-content rule was
+mutation-checked). Analyzer, import checks, `test/core`, `test/app`,
+`test/features/feed`, `test/features/communities` and the api package tests green.
+Not measured: bandwidth cost of the extra page (about one more feed page of JSON
+per launch or refresh plus about 20 thumbnails), and the effect on scroll time.
+Measure before shipping.
+
+## Left to do
+
+Done and verified: batch 1 (unit tests, on the phone by the lead). Done and
+tested but not on the phone: batch 2.
+
+Next steps, in order:
+1. Build a profile APK with batch 2 and run the lead's `startup_matrix.sh` plus a
+   scroll-to-end check against the mock (latency on): confirm no request and no
+   spinner at the end of page 1, check bytes fetched on a cold start.
+2. Crew shows "Something went wrong" offline: map a connection failure to the
+   offline state (a quick fix; the Crew list GETs are already in the vault,
+   `/api/activities*`, so check why the screen still errors).
+3. Unread notifications badge starts at 0 and jumps: keep the last count
+   (`/api/notifications/unread-count` is deliberately not in the vault; keep it
+   in its own small value instead) and show it at once.
+4. Settings (privacy, contact, notification preferences) are network-only: add
+   `/api/users/me/settings` to the kept answers (account state the server
+   decides on, so display only) or a read-only snapshot.
+5. Own Profile offline: the vault keeps `/api/users/<name>` and the posts, but
+   the mock's profile reply does not match the parser, so this was verified by
+   unit tests only. Verify on the dev build; fix the mock reply if wanted.
+6. Campus hub: kept answers cover affiliation, activities, events; check the
+   screens' own offline gates (`OfflineScreen` in `campus_screen.dart`) show the
+   kept data instead of "You're offline" when the request was served from the vault.
+7. A "showing saved copy" signal: `ApiClient` does not tell a screen that an
+   answer came from the vault; add a flag if the owner wants a hint.
+8. Low-memory and account-switch device runs (lead's rig has `trim-memory`); the
+   switch is covered by tests only.
+
+Open questions for the owner: whether Settings and the notifications badge may
+be shown from a saved copy; whether the extra feed page per launch is acceptable
+on mobile data (a Wi-Fi-only rule is easy to add); a stale-but-showing
+indicator.
+
+Ruled out / not done: a Drift database (the file stores measure fine at these
+sizes), an ETag store, caching the feed through the vault, any native or
+Android change, any backend change (none was needed).
+
+How to resume:
+- Perf APKs (profile, mock API, id `app.meetifyy.perf`, same debug key, so
+  `adb install -r` keeps the sign-in): `perf-base.apk` (HEAD without batch 1)
+  and `perf-b1.apk` are in the agent scratchpad and will be lost; rebuild with
+  `ORG_GRADLE_PROJECT_meetifyy.devApplicationId=app.meetifyy.perf` and
+  `ORG_GRADLE_PROJECT_meetifyy.devAppLabel=PERF` set in the environment around
+  `tool/capped.sh 3600 -- flutter build apk --profile --flavor dev --target-platform android-arm64 --dart-define-from-file=config/mock.json --dart-define=MEETIFYY_MOCK_API=true --dart-define=MEETIFYY_PERF=true`.
+  The build needs `src/dev/google-services.json` to hold a second client entry
+  for `app.meetifyy.perf` (copy the first client, change its `package_name`;
+  the file is git-ignored; restore the original afterwards).
+- Mock: `node tool/parity/web_reference/mock_server.mjs --port 4000 --latency 600`
+  and `adb reverse tcp:4000 tcp:4000`. For offline, stop the mock and enable
+  airplane mode (`adb reverse` still reaches localhost in airplane mode).
+- Measuring: `tool/perf/startup_matrix.sh <package> 3 cold offline`, `tool/perf/settle.py`.
+  Only one Gradle build at a time; `./gradlew --stop` after; never `pkill -f`.

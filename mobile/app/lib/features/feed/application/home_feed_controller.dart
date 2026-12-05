@@ -4,12 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 
+import '../../../core/lifecycle/app_idle.dart';
+import '../../../core/media/media_providers.dart';
 import '../../../core/network/api_provider.dart';
+import '../../../core/network/connectivity.dart';
 import '../../../core/query/query_snapshots.dart';
 import '../../../core/query/entity_cache.dart';
 import '../../../core/session/session_controller.dart';
 import '../../posts/posts.dart';
 import 'feed_scroll_memory.dart';
+import 'feed_warm_up.dart';
 
 @immutable
 class HomeFeedState {
@@ -89,6 +93,13 @@ class HomeFeedController extends Notifier<HomeFeedState> {
   static const int maxFillRequests = 3;
   int _generation = 0;
 
+  /// The page after the one on screen, fetched ahead (see [_prefetchNext]):
+  /// reaching the end of the list finds it already here.
+  FeedPage? _ahead;
+  String? _aheadFor;
+  bool _prefetching = false;
+  FeedWarmUp? _warmUp;
+
   MeetifyyApi get _api => ref.read(apiProvider);
   PostCacheController get _cache => ref.read(postCacheControllerProvider);
   FeedSnapshotStore get _snapshots => ref.read(feedSnapshotStoreProvider);
@@ -98,6 +109,12 @@ class HomeFeedController extends Notifier<HomeFeedState> {
   HomeFeedState build() {
     final userId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     _generation++;
+    // A new account (or none): nothing fetched ahead or queued for the last one.
+    _ahead = null;
+    _aheadFor = null;
+    _prefetching = false;
+    _warmUp?.cancel();
+    ref.onDispose(() => _warmUp?.cancel());
     // Every post the feed lists stays in the cache while it is listed.
     final retained = EntityRetainer<String>(ref, postEntityProvider.call);
     listenSelf((_, next) => retained.hold(next.postIds));
@@ -137,7 +154,7 @@ class HomeFeedController extends Notifier<HomeFeedState> {
 
   Future<void> _bootstrap(String userId, int gen) async {
     // 1. Restore warm launch snapshot first if available (`feedSnapshot.js`).
-    final restoredPosts = await _snapshots.restore(userId);
+    final restoredPosts = _withoutGone(await _snapshots.restore(userId));
     if (!ref.mounted || gen != _generation) return;
     if (restoredPosts.isNotEmpty) {
       final ids = _cache.putAll(restoredPosts);
@@ -175,6 +192,8 @@ class HomeFeedController extends Notifier<HomeFeedState> {
     final userId = _userId;
     if (userId == null || !ref.mounted) return;
     final gen = _generation;
+    _ahead = null;
+    _aheadFor = null;
 
     state = state.copyWith(
       loading: state.postIds.isEmpty,
@@ -201,6 +220,7 @@ class HomeFeedController extends Notifier<HomeFeedState> {
           refreshing: false,
           fromSnapshot: false,
         );
+        _afterHeadLoaded(page, gen);
         return;
       }
       final createdIds = ref.read(newlyCreatedPostsProvider);
@@ -224,6 +244,7 @@ class HomeFeedController extends Notifier<HomeFeedState> {
       );
 
       unawaited(_snapshots.recordFirstPage(userId, page.posts));
+      _afterHeadLoaded(page, gen);
     } on Object catch (error) {
       if (!ref.mounted || gen != _generation) return;
       state = state.copyWith(
@@ -254,10 +275,13 @@ class HomeFeedController extends Notifier<HomeFeedState> {
     );
 
     try {
-      final page = await _api.posts.getFeed(
-        cursor: state.nextCursor,
-        limit: pageSize,
-      );
+      final cursor = state.nextCursor;
+      // The page fetched ahead, when it is the one asked for: no wait at the
+      // end of the list. Otherwise (or when it failed) the usual request.
+      final ahead = _aheadFor == cursor ? _ahead : null;
+      _ahead = null;
+      _aheadFor = null;
+      final page = ahead ?? await _api.posts.getFeed(cursor: cursor, limit: pageSize);
       if (!ref.mounted || gen != _generation) return;
       final newIds = _cache.putAll(page.posts);
       final seen = <String>{...state.postIds};
@@ -274,6 +298,7 @@ class HomeFeedController extends Notifier<HomeFeedState> {
         loadingMore: false,
         loadingMoreQuietly: false,
       );
+      _afterHeadLoaded(page, gen, head: false);
     } on Object catch (error) {
       if (!ref.mounted || gen != _generation) return;
       state = state.copyWith(
@@ -314,6 +339,67 @@ class HomeFeedController extends Notifier<HomeFeedState> {
       if (next.posts.isEmpty) break;
     }
     return FeedPage(posts: List.unmodifiable(posts), nextCursor: cursor);
+  }
+
+  /// Posts the person deleted on this device never come back from the saved
+  /// copy (CLAUDE.md 5c): what was deleted here, and what a deleted community
+  /// took with it, is dropped before anything is shown.
+  List<Post> _withoutGone(List<Post> posts) {
+    final gone = _api.client.gone;
+    return [
+      for (final post in posts)
+        if (!gone.contains(post.id) && !(post.communityId != null && gone.contains(post.communityId!))) post,
+    ];
+  }
+
+  /// After a page has landed: its pictures go to disk, and the page after it
+  /// is fetched ahead, once the app is idle (never competing with the first
+  /// screen). [head]: it is the first page of a fresh feed, so the saved copy
+  /// also gets what is fetched ahead (the second page), and the pictures of
+  /// both are kept for a launch with no connection.
+  void _afterHeadLoaded(FeedPage page, int gen, {bool head = true}) {
+    _warm(page.posts);
+    if (!page.hasMore || page.nextCursor == null) return;
+    final cursor = page.nextCursor!;
+    unawaited(
+      ref.read(appIdleProvider.future).then((_) async {
+        if (!ref.mounted || gen != _generation) return;
+        await _prefetchNext(cursor, gen, head ? page.posts : null);
+      }),
+    );
+  }
+
+  void _warm(Iterable<Post> posts) {
+    if (!ref.read(onlineProvider)) return;
+    try {
+      final warmUp = _warmUp ??= FeedWarmUp(ref.read(mediaLoaderProvider));
+      warmUp.enqueue(posts);
+    } on Object {
+      // Pictures for later must never break the feed that is on screen.
+    }
+  }
+
+  Future<void> _prefetchNext(String cursor, int gen, List<Post>? headPosts) async {
+    if (_prefetching || _aheadFor == cursor || !ref.read(onlineProvider)) return;
+    _prefetching = true;
+    try {
+      final page = await _api.posts.getFeed(cursor: cursor, limit: pageSize);
+      if (!ref.mounted || gen != _generation) return;
+      _ahead = page;
+      _aheadFor = cursor;
+      _cache.putAll(page.posts);
+      _warm(page.posts);
+      final userId = _userId;
+      if (headPosts != null && userId != null) {
+        // The saved copy holds both pages, so a launch with no connection can
+        // scroll past the first screen.
+        unawaited(_snapshots.recordFirstPage(userId, [...headPosts, ...page.posts]));
+      }
+    } on Object {
+      // Fetched ahead is only an optimisation: the end of the list asks again.
+    } finally {
+      _prefetching = false;
+    }
   }
 
   /// Marks [postId] as viewed for ≥ 600 ms so the launch snapshot rotates

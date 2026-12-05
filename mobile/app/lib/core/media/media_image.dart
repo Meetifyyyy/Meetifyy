@@ -239,6 +239,26 @@ class MediaLoader {
     }
   }
 
+  /// Makes sure a picture of [sources] is on disk, for the offline copy: does
+  /// nothing when one is already there, and otherwise fetches the first source
+  /// that answers. [firstOnly]: only the first source (a thumbnail), never the
+  /// full picture it falls back to: a picture nobody has opened is not worth a
+  /// multi-megabyte download. Never throws. Nothing is decoded or shown.
+  Future<void> warm(List<MediaSource> candidates, {bool firstOnly = false}) async {
+    if (candidates.isEmpty) return;
+    final sources = firstOnly ? [candidates.first] : candidates;
+    final cache = await _tryCache();
+    if (cache == null) return;
+    for (final source in sources) {
+      if (await cache.contains(source.cacheKey)) return;
+    }
+    try {
+      await load(sources);
+    } on Object {
+      // A picture that cannot be fetched now is fetched when it is shown.
+    }
+  }
+
   Future<MediaDiskCache?> _tryCache() async {
     try {
       return await _cache;

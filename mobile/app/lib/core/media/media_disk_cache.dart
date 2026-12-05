@@ -23,6 +23,15 @@ class MediaDiskCache {
     return File('${directory.path}${Platform.pathSeparator}$name');
   }
 
+  /// Whether [cacheKey] is on disk, without reading it or counting as a use.
+  Future<bool> contains(String cacheKey) async {
+    try {
+      return _fileFor(cacheKey).existsSync();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   /// The cached bytes for [cacheKey], or null. A hit counts as a use.
   Future<Uint8List?> read(String cacheKey) async {
     final file = _fileFor(cacheKey);
