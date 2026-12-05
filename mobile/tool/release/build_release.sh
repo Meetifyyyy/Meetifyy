@@ -71,6 +71,9 @@ cd "$app"
 # R8 needs most of this machine's memory: Kotlin compiles inside the Gradle
 # process (no second 1 GB daemon), and stale daemons are stopped first.
 (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
+# And after: a finished (or failed) build must not leave a 1-2 GB Gradle daemon
+# holding this low-memory machine's RAM.
+trap '(cd "$app/android" && ./gradlew --stop >/dev/null 2>&1 || true)' EXIT
 gradle_env=('ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process'
   "ORG_GRADLE_PROJECT_meetifyy.proguardUuid=$proguard_uuid")
 dart_args=(--dart-define-from-file="$config"

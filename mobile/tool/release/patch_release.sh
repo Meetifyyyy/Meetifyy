@@ -174,6 +174,9 @@ fi
 
 cd "$app"
 (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
+# And after: a finished (or failed) build must not leave a 1-2 GB Gradle daemon
+# holding this low-memory machine's RAM.
+trap '(cd "$app/android" && ./gradlew --stop >/dev/null 2>&1 || true)' EXIT
 args=(patch android --flavor "$flavor" --release-version "$version_line" --track "$track"
   --public-key-path="$patch_public_key" --private-key-path="$patch_private_key"
   --dart-define-from-file="$config"
