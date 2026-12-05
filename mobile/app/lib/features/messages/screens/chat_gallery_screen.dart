@@ -8,6 +8,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 import '../../../shared/media/viewer/media_viewer_sheet.dart';
 import '../application/conversation_media_controller.dart';
 import '../widgets/chat_media_widgets.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// Chronological 3-column photo & video gallery for a conversation (`ChatGalleryPage.jsx`).
 class ChatGalleryScreen extends ConsumerStatefulWidget {
@@ -157,7 +158,9 @@ class _ChatGalleryScreenState extends ConsumerState<ChatGalleryScreen> {
             child: state.loading && state.items.isEmpty
                 ? const Center(child: MeetifyySpinner(size: 28))
                 : state.error != null && state.items.isEmpty
-                    ? ErrorState(
+                    ? LoadFailed(
+                        error: state.errorIsConnection ? const NetworkFailure('offline') : state.error,
+                        offlineMessage: 'Shared media will load when you are back online.',
                         title: 'Could not load shared media',
                         message: state.error!,
                         onRetry: notifier.refresh,

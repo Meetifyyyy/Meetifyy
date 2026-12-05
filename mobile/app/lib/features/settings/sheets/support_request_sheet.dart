@@ -151,6 +151,7 @@ class _SupportRequestSheetBodyState
 
   Future<void> _pickAttachment(SupportAttachmentLimits limits) async {
     if (_submitting || _attachments.length >= limits.maxFiles) return;
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);
     if (picked == null || !mounted) return;
 

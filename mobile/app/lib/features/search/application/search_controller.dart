@@ -360,6 +360,8 @@ class GlobalSearchController extends Notifier<GlobalSearchState> {
 
     // `keepPreviousData: cleanQuery ? true : false`
     final keepPrevious = query.isNotEmpty && state.hasFetched;
+    // Try Again on a failure on screen: the failure stays up until the answer.
+    final retrying = bypassCache && state.error != null;
     _spinnerDelay?.cancel();
     if (!keepPrevious) {
       state = state.copyWith(
@@ -369,10 +371,10 @@ class GlobalSearchController extends Notifier<GlobalSearchState> {
         posts: const <Post>[],
         activities: const <SearchActivityResult>[],
         clearNextCursor: true,
-        loading: true,
+        loading: !retrying,
         searching: true,
         showUpdating: false,
-        clearError: true,
+        clearError: !retrying,
       );
     } else {
       state = state.copyWith(
@@ -380,7 +382,7 @@ class GlobalSearchController extends Notifier<GlobalSearchState> {
         loading: false,
         searching: true,
         showUpdating: false,
-        clearError: true,
+        clearError: !retrying,
       );
       _spinnerDelay = Timer(delayedSpinnerDuration, () {
         if (!ref.mounted || epoch != _requestEpoch) return;

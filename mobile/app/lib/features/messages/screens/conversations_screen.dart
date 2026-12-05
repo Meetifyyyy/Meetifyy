@@ -14,6 +14,7 @@ import '../sheets/new_message_sheet.dart';
 import '../widgets/conversation_tile.dart';
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// Primary `/messages` inbox tab (`MessagesRoute.jsx` + `ConversationList.module.css`).
 class ConversationsScreen extends ConsumerStatefulWidget {
@@ -147,6 +148,7 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen>
           loading: s.loading,
           loadingMore: s.loadingMore,
           error: s.error,
+          errorIsConnection: s.errorIsConnection,
         ),
       ),
     );
@@ -351,7 +353,9 @@ class _ConversationsScreenState extends ConsumerState<ConversationsScreen>
                             hasScrollBody: false,
                             child: Padding(
                               padding: EdgeInsets.only(bottom: bottomClearance),
-                              child: ErrorState(
+                              child: LoadFailed(
+                                error: state.errorIsConnection ? const NetworkFailure('offline') : state.error,
+                                offlineMessage: 'Your messages will load when you are back online.',
                                 title: 'Could not load messages',
                                 message: state.error!,
                                 onRetry: notifier.refresh,

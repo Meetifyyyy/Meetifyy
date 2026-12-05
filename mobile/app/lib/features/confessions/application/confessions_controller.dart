@@ -401,8 +401,8 @@ class ConfessionsController extends Notifier<ConfessionsState> {
     state = state.copyWith(
       hintHasProfile: hasProfileHint,
       step: deckSeen ? OnboardingStep.handle : OnboardingStep.deck,
+      // An error on screen stays up while it is retried (no loading shell between).
       profileLoading: true,
-      profileError: null,
     );
 
     try {
@@ -479,7 +479,8 @@ class ConfessionsController extends Notifier<ConfessionsState> {
 
   Future<void> _fetchFirstPage() async {
     final epoch = _epoch;
-    state = state.copyWith(feedLoading: true, feedError: null);
+    // An error on screen stays up while it is retried (no skeleton between).
+    state = state.copyWith(feedLoading: true);
     try {
       final page = await _api.confessions.list(limit: _confessionsPageSize);
       if (_stale(epoch)) return;
@@ -490,6 +491,7 @@ class ConfessionsController extends Notifier<ConfessionsState> {
         nextCursor: page.nextCursor,
         feedLoading: false,
         feedLoaded: true,
+        feedError: null,
       );
     } on Object catch (err) {
       if (_stale(epoch)) return;

@@ -67,8 +67,8 @@ class _LoadFailedState extends ConsumerState<LoadFailed> {
 
   @override
   Widget build(BuildContext context) {
-    if (isConnectionFailure(widget.error)) {
-      final canRetry = ref.watch(onlineProvider);
+    final canRetry = ref.watch(onlineProvider);
+    if (!canRetry || isConnectionFailure(widget.error)) {
       return OfflineState(
         message: widget.offlineMessage,
         action: canRetry ? StateButton(label: 'Try Again', onPressed: () => unawaited(_retry()), busy: _retrying) : null,

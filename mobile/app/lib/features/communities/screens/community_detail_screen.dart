@@ -32,6 +32,7 @@ import '../widgets/community_skeletons.dart';
 import 'community_about_page.dart';
 import '../../../shared/widgets/cover_header_bar.dart';
 import '../../../core/network/offline_guard.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// `/communities/:id` (`CommunityView.jsx`):
 /// Single collapsing cover header with smoothstep blur & pull-zoom, mobile
@@ -448,8 +449,10 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             children: [
               Positioned.fill(
                 child: Center(
-                  child: ErrorState(
-                    onRetry: () => unawaited(ctrl.loadInitial(background: false)),
+                  child: LoadFailed(
+                    error: state.error,
+                    offlineMessage: 'This community will load when you are back online.',
+                    onRetry: () => ctrl.loadInitial(background: false),
                   ),
                 ),
               ),
@@ -944,7 +947,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
         ),
         sliver: const SliverToBoxAdapter(
           child: OfflineState(
-            message: 'Connect to the internet to see the posts.',
+            message: 'Posts will load when you are back online.',
           ),
         ),
       );
@@ -980,9 +983,11 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
           bottomClearance,
         ),
         sliver: SliverToBoxAdapter(
-          child: ErrorState(
+          child: LoadFailed(
+            error: state.postsError,
+            offlineMessage: 'Posts will load when you are back online.',
             message: 'Could not load posts.',
-            onRetry: () => unawaited(ctrl.loadInitial(background: false)),
+            onRetry: () => ctrl.loadInitial(background: false),
           ),
         ),
       );

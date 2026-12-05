@@ -15,6 +15,7 @@ class ConversationMediaState {
     this.loading = false,
     this.loadingMore = false,
     this.error,
+    this.errorIsConnection = false,
   });
 
   final List<ConversationMediaItem> items;
@@ -22,6 +23,9 @@ class ConversationMediaState {
   final bool loading;
   final bool loadingMore;
   final String? error;
+
+  /// [error] is a lost connection (not a server answer): shown as offline.
+  final bool errorIsConnection;
 
   bool get hasMore => nextCursor != null && nextCursor!.isNotEmpty;
 
@@ -32,6 +36,7 @@ class ConversationMediaState {
     bool? loading,
     bool? loadingMore,
     String? error,
+    bool errorIsConnection = false,
     bool clearError = false,
   }) =>
       ConversationMediaState(
@@ -40,6 +45,7 @@ class ConversationMediaState {
         loading: loading ?? this.loading,
         loadingMore: loadingMore ?? this.loadingMore,
         error: clearError ? null : (error ?? this.error),
+        errorIsConnection: clearError ? false : (error != null ? errorIsConnection : this.errorIsConnection),
       );
 }
 
@@ -68,7 +74,8 @@ class ConversationMediaController extends Notifier<ConversationMediaState> {
 
   Future<void> refresh() async {
     if (conversationId.isEmpty || conversationId.startsWith('draft_')) return;
-    if (state.items.isEmpty) {
+    // A failure on screen stays up while it is retried: no spinner between.
+    if (state.items.isEmpty && state.error == null) {
       state = state.copyWith(loading: true, clearError: true);
     }
     try {
@@ -84,6 +91,7 @@ class ConversationMediaController extends Notifier<ConversationMediaState> {
       state = state.copyWith(
         loading: false,
         error: err.message.isNotEmpty ? err.message : 'Could not load shared media',
+        errorIsConnection: isConnectionFailure(err),
       );
     }
   }

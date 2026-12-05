@@ -311,6 +311,7 @@ class PostComposerController extends Notifier<PostComposerState> {
 
   /// Picks an image and starts its background upload (`PostComposer.jsx`).
   Future<void> pickAndAttachImage({ImageSource source = ImageSource.gallery}) async {
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     if (state.media.length >= maxPostMediaItems) {
       state = state.copyWith(
         error: 'You can attach up to $maxPostMediaItems media items per post.',
@@ -355,6 +356,7 @@ class PostComposerController extends Notifier<PostComposerState> {
 
   /// Picks a video and starts its background upload (`PostComposer.jsx`).
   Future<void> pickAndAttachVideo({ImageSource source = ImageSource.gallery}) async {
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     if (state.media.length >= maxPostMediaItems) {
       state = state.copyWith(
         error: 'You can attach up to $maxPostMediaItems media items per post.',

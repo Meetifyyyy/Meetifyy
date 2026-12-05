@@ -220,8 +220,9 @@ class _ConfessionComposerSheetBodyState
               : "Couldn't post. Try again.",
         );
       }
-    } on Object {
-      if (mounted) {
+    } on Object catch (err) {
+      // Offline: the text stays and nothing is shown in red.
+      if (mounted && !ref.read(offlineGuardProvider).refuseIfLost(err)) {
         setState(() => _error = "Couldn't post. Try again.");
       }
     } finally {

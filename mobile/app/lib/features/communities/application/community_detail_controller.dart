@@ -483,7 +483,8 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
 
   Future<void> loadInitial({bool background = false}) async {
     final req = ++_detailReq;
-    if (!background) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (!background && state.error == null && state.postsError == null) {
       state = state.copyWith(
         loadingCommunity: state.community == null,
         loadingPosts: state.posts.isEmpty,
@@ -789,7 +790,8 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
 
   Future<void> loadJoinRequests() async {
     if (state.loadingRequests) return;
-    state = state.copyWith(loadingRequests: true, clearRequestsError: true);
+    // An error on screen stays up while it is retried: no skeleton between.
+    state = state.copyWith(loadingRequests: true, clearRequestsError: state.requestsError == null);
     try {
       final list = await _api.communities.getPendingRequests(communityId);
       if (!ref.mounted) return;

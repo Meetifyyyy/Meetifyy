@@ -571,6 +571,7 @@ void main() {
 
     env.adapter.failingProfiles.clear();
     await tester.tap(find.text('Try Again'));
+    await tester.pump(const Duration(milliseconds: 700)); // the retry spins at least 0.6 s
     await tester.pumpAndSettle();
     expect(find.byType(ErrorState), findsNothing);
     expect(find.byType(NotFoundState), findsNothing);
@@ -595,7 +596,9 @@ void main() {
     env.adapter.unreachableProfiles.add(known);
     env.router.go('/profile/$known');
     await tester.pumpAndSettle();
-    expect(find.text("We couldn't load this profile."), findsOneWidget);
+    // No connection is the offline state (never "something went wrong").
+    expect(find.text('This profile will load when you are back online.'), findsOneWidget);
+    expect(find.text("We couldn't load this profile."), findsNothing);
   });
 
   testWidgets('FollowRequestsScreen hides BottomNav and supports optimistic Accept and Decline', (tester) async {

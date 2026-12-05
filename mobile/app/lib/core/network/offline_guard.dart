@@ -43,6 +43,15 @@ class OfflineGuard {
     return true;
   }
 
+  /// True, after the same centred notice, when [error] is a request that got
+  /// no answer at all (the connection failed). For a form whose submit failed:
+  /// the caller keeps the form and what was entered, and shows no error text.
+  bool refuseIfLost(Object error) {
+    if (!isConnectionFailure(error)) return false;
+    toasts.notice(offlineMessage);
+    return true;
+  }
+
   /// Runs [action] online; offline, shows the notice and throws
   /// [OfflineFailure] without calling it (useGuardedMutation).
   Future<T> guard<T>(Future<T> Function() action) {

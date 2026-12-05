@@ -27,6 +27,7 @@ import '../sheets/invite_friends_sheet.dart';
 import '../widgets/activity_discussion.dart';
 import '../widgets/rsvp_buttons.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// `/crew/:id` — always-dark ambient liquid-glass Activity Detail screen
 /// (`ActivityDetailPage.jsx` + `ActivityDetailPage.module.css`).
@@ -215,8 +216,10 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen>
                 Expanded(
                   child: activity == null && state.error != null && !state.loading
                       ? Center(
-                          child: ErrorState(
-                            onRetry: () => unawaited(ref.read(activityDetailProvider(_cleanId).notifier).refresh()),
+                          child: LoadFailed(
+                            error: state.error,
+                            offlineMessage: 'This activity will load when you are back online.',
+                            onRetry: ref.read(activityDetailProvider(_cleanId).notifier).refresh,
                           ),
                         )
                       : activity == null

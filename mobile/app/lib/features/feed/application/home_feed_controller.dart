@@ -195,10 +195,12 @@ class HomeFeedController extends Notifier<HomeFeedState> {
     _ahead = null;
     _aheadFor = null;
 
+    // A failure on screen stays up while it is retried: no skeleton between.
+    final retrying = state.postIds.isEmpty && state.error != null;
     state = state.copyWith(
-      loading: state.postIds.isEmpty,
+      loading: state.postIds.isEmpty && !retrying,
       refreshing: state.postIds.isNotEmpty,
-      clearError: true,
+      clearError: !retrying,
       clearLoadMoreError: true,
     );
 

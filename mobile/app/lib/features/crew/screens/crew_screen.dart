@@ -307,7 +307,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
           return [
             _ForYouHeader(onBack: () => setState(() => _allView = CrewAllView.sections)),
             const SizedBox(height: CrewSpace.titleToList),
-            ..._feedChildren(forYou, emptyMessage: 'Nothing to recommend just yet.', onRetry: null, onOpen: _openDetail),
+            ..._feedChildren(forYou, emptyMessage: 'Nothing to recommend just yet.', onRetry: ref.read(crewScopedFeedProvider('for_you').notifier).refresh, onOpen: _openDetail),
           ];
         }
         if (discover.loading && !discover.loaded) return const [_CrewSkeletonList()];

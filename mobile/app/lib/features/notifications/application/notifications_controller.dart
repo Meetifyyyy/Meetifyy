@@ -259,10 +259,13 @@ class NotificationsController extends Notifier<NotificationsState> {
     final existing = _inFlightInitial;
     if (existing != null) return existing;
 
-    if (!state.hasFetchedAll && state.items.isEmpty) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (!state.hasFetchedAll && state.items.isEmpty && state.error == null) {
       state = state.copyWith(loading: true, clearError: true);
     }
-    if (!state.hasFetchedInvitations && state.inviteNotificationItems.isEmpty) {
+    if (!state.hasFetchedInvitations &&
+        state.inviteNotificationItems.isEmpty &&
+        state.invitationsError == null) {
       state = state.copyWith(
         loadingInvitations: true,
         clearInvitationsError: true,

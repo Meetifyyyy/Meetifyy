@@ -19,6 +19,7 @@ import '../widgets/community_row.dart';
 import '../widgets/community_skeletons.dart';
 import '../../../core/network/retry_hint.dart';
 import '../../../core/network/offline_guard.dart';
+import '../../../shared/errors/retry_pill.dart';
 
 /// `/communities` (`CommunitiesRoute.jsx`):
 /// Sticky Changa One header (`28.8 px`, `-0.02 em`), circular Search + Create (+)
@@ -492,7 +493,7 @@ class _YoursCommunitiesPaneState extends ConsumerState<_YoursCommunitiesPane>
                         'Jump back into the groups you’re already part of.',
                   ),
                   CommunityRowSkeleton(count: 4),
-                ] else if (!online && sorted.isEmpty)
+                ] else if ((!online || isConnectionFailure(state.error)) && sorted.isEmpty)
                   const OfflineState(
                     message:
                         'Your communities will load when you are back online.',
@@ -501,9 +502,7 @@ class _YoursCommunitiesPaneState extends ConsumerState<_YoursCommunitiesPane>
                   _PaneErrorCard(
                     title: 'Couldn’t load your communities',
                     error: state.error,
-                    onRetry: () => unawaited(
-                      ref.read(myCommunitiesProvider.notifier).refresh(),
-                    ),
+                    onRetry: ref.read(myCommunitiesProvider.notifier).refresh,
                   ),
               ],
             )
@@ -588,7 +587,7 @@ class _ExploreCommunitiesPaneState
                 ),
                 if (showSkeleton)
                   const CommunityRowSkeleton(count: 5)
-                else if (!online && list.isEmpty)
+                else if ((!online || isConnectionFailure(state.error)) && list.isEmpty)
                   const OfflineState(
                     message: 'Communities will load when you are back online.',
                   )
@@ -596,9 +595,7 @@ class _ExploreCommunitiesPaneState
                   _PaneErrorCard(
                     title: 'Couldn’t load communities',
                     error: state.error,
-                    onRetry: () => unawaited(
-                      ref.read(exploreCommunitiesProvider.notifier).refresh(),
-                    ),
+                    onRetry: ref.read(exploreCommunitiesProvider.notifier).refresh,
                   ),
               ],
             )
@@ -699,7 +696,7 @@ class _PaneErrorCard extends StatelessWidget {
 
   final String title;
   final Object? error;
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -747,28 +744,7 @@ class _PaneErrorCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          Pressable(
-            onTap: onRetry,
-            semanticLabel: 'Try again',
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 17.6),
-              decoration: BoxDecoration(
-                color: colors.bgWhite,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: colors.border),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                'Try again',
-                style: MeetifyyFonts.interStyle(
-                  size: 14.4,
-                  weight: FontWeight.w600,
-                  color: colors.textMain,
-                ),
-              ),
-            ),
-          ),
+          RetryPill(label: 'Try again', onRetry: onRetry),
         ],
       ),
     );

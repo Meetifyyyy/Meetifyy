@@ -20,6 +20,7 @@ import '../widgets/follow_requests_row.dart';
 import '../widgets/invitation_tile.dart';
 import '../widgets/notification_tile.dart';
 import '../widgets/push_opt_in_card.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// `/notifications?tab=all|invitations` (`NotificationsRoute.jsx` + `.module.css`).
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -299,10 +300,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             child: Column(
               children: [
                 const SizedBox(height: 64),
-                ErrorState(
-                  title: 'Something went wrong',
-                  message: 'There was an error loading the data.',
-                  onRetry: () => unawaited(_ctrl.loadInitial()),
+                LoadFailed(
+                  error: state.error,
+                  offlineMessage: 'Your notifications will load when you are back online.',
+                  onRetry: _ctrl.loadInitial,
                 ),
               ],
             ),
@@ -498,10 +499,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             child: Column(
               children: [
                 const SizedBox(height: 64),
-                ErrorState(
-                  title: 'Something went wrong',
-                  message: 'There was an error loading the data.',
-                  onRetry: () => unawaited(_ctrl.loadInitial()),
+                LoadFailed(
+                  error: state.invitationsError,
+                  offlineMessage: 'Your invitations will load when you are back online.',
+                  onRetry: _ctrl.loadInitial,
                 ),
               ],
             ),

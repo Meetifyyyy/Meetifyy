@@ -73,7 +73,8 @@ class ExploreCommunitiesController extends Notifier<ExploreCommunitiesState> {
   }
 
   Future<void> _fetchFirstPage() async {
-    if (state.communities.isEmpty) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (state.communities.isEmpty && state.error == null) {
       state = ExploreCommunitiesState(
         communities: state.communities,
         loading: true,

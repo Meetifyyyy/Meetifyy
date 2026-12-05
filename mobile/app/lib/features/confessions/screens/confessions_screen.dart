@@ -20,6 +20,8 @@ import '../widgets/handle_mark.dart';
 import '../widgets/handle_setup.dart';
 import '../../../shared/widgets/floating_glass_card.dart';
 import '../../../core/network/offline_guard.dart';
+import '../../../shared/errors/load_failed_state.dart';
+import '../../../core/network/retry_hint.dart';
 
 /// Anonymous campus Confessions flow (`/campus/confessions` &
 /// `/campus/confessions/:id`, `ConfessionsPage.jsx`).
@@ -168,32 +170,16 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
             if (!state.showHome) {
               if (!state.confirmedNone) {
                 if (state.profileError != null) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            "Couldn't open Confessions.",
-                            style: MeetifyyFonts.interStyle(
-                              size: 16,
-                              weight: FontWeight.w700,
-                              color: colors.textMain,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          ActionButton(
-                            label: 'Try again',
-                            tone: ActionButtonTone.secondary,
-                            onPressed: () => unawaited(
-                              ref
-                                  .read(confessionsProvider.notifier)
-                                  .retryProfile(),
-                            ),
-                          ),
-                        ],
-                      ),
+                  // Inside the usual header, so the page keeps its shape from
+                  // the skeleton to the failure and back.
+                  return _ConfessionsLoadingShell(
+                    onBack: () => _goBack(context),
+                    failure: LoadFailed(
+                      error: state.profileError,
+                      offlineMessage: 'Confessions will load when you are back online.',
+                      title: "Couldn't open Confessions.",
+                      message: retryHint(state.profileError),
+                      onRetry: ref.read(confessionsProvider.notifier).retryProfile,
                     ),
                   );
                 }
@@ -251,10 +237,12 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
                 _buildCard(focused, highlight: true),
                 gap,
               ],
-              if (!state.feedLoaded && state.feedError != null && !state.feedLoading)
-                ErrorState(
+              if (!state.feedLoaded && state.feedError != null)
+                LoadFailed(
+                  error: state.feedError,
+                  offlineMessage: 'Confessions will load when you are back online.',
                   message: "Couldn't load confessions.",
-                  onRetry: () => unawaited(ref.read(confessionsProvider.notifier).refreshFeed()),
+                  onRetry: ref.read(confessionsProvider.notifier).refreshFeed,
                 )
               else if (!state.feedLoaded) ...const [
                 _ConfessionCardSkeleton(short: false),
@@ -395,9 +383,12 @@ class _HandleHeaderPill extends StatelessWidget {
 }
 
 class _ConfessionsLoadingShell extends StatelessWidget {
-  const _ConfessionsLoadingShell({required this.onBack});
+  const _ConfessionsLoadingShell({required this.onBack, this.failure});
 
   final VoidCallback onBack;
+
+  /// The load failed: shown under the same header instead of the skeletons.
+  final Widget? failure;
 
   @override
   Widget build(BuildContext context) {
@@ -411,16 +402,18 @@ class _ConfessionsLoadingShell extends StatelessWidget {
           trailing: const [_HandleHeaderPill(handle: null)],
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
-            children: const [
-              _ConfessionCardSkeleton(short: false),
-              SizedBox(height: 8),
-              _ConfessionCardSkeleton(short: true),
-              SizedBox(height: 8),
-              _ConfessionCardSkeleton(short: false),
-            ],
-          ),
+          child: failure != null
+              ? Center(child: SingleChildScrollView(child: failure))
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
+                  children: const [
+                    _ConfessionCardSkeleton(short: false),
+                    SizedBox(height: 8),
+                    _ConfessionCardSkeleton(short: true),
+                    SizedBox(height: 8),
+                    _ConfessionCardSkeleton(short: false),
+                  ],
+                ),
         ),
       ],
     );

@@ -94,6 +94,7 @@ class ConversationsState {
     this.hasMore = false,
     this.loadingMore = false,
     this.error,
+    this.errorIsConnection = false,
     this.hydratedFromCache = false,
     this.draftPartners = const <String, ConversationPartner>{},
     this.openChatIds = const <String>{},
@@ -106,6 +107,9 @@ class ConversationsState {
   final bool hasMore;
   final bool loadingMore;
   final String? error;
+
+  /// [error] is a lost connection (not a server answer): shown as offline.
+  final bool errorIsConnection;
   final bool hydratedFromCache;
   final Map<String, ConversationPartner> draftPartners;
   final Set<String> openChatIds;
@@ -119,6 +123,7 @@ class ConversationsState {
     bool? hasMore,
     bool? loadingMore,
     String? error,
+    bool errorIsConnection = false,
     bool clearError = false,
     bool? hydratedFromCache,
     Map<String, ConversationPartner>? draftPartners,
@@ -133,6 +138,7 @@ class ConversationsState {
         hasMore: hasMore ?? this.hasMore,
         loadingMore: loadingMore ?? this.loadingMore,
         error: clearError ? null : (error ?? this.error),
+        errorIsConnection: clearError ? false : (error != null ? errorIsConnection : this.errorIsConnection),
         hydratedFromCache: hydratedFromCache ?? this.hydratedFromCache,
         draftPartners: draftPartners ?? this.draftPartners,
         openChatIds: openChatIds ?? this.openChatIds,
@@ -426,10 +432,12 @@ class ConversationsController extends Notifier<ConversationsState> {
   Future<void> refresh() async {
     final userId = _viewerId;
     if (userId == null || userId.isEmpty) return;
+    // A failure on screen stays up while it is retried: no skeleton between.
+    final retrying = state.items.isEmpty && state.error != null;
     state = state.copyWith(
-      loading: state.items.isEmpty,
+      loading: state.items.isEmpty && !retrying,
       refreshing: state.items.isNotEmpty,
-      clearError: true,
+      clearError: !retrying,
     );
     try {
       final fetched = await _api.messages.getConversations(
@@ -455,6 +463,7 @@ class ConversationsController extends Notifier<ConversationsState> {
         loading: false,
         refreshing: false,
         error: err.message.isNotEmpty ? err.message : 'Could not load conversations',
+        errorIsConnection: isConnectionFailure(err),
       );
     } on Object {
       // apiProvider / ProviderException unconfigured in isolated widget tests.

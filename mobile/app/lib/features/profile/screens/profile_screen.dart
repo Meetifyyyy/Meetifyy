@@ -31,6 +31,8 @@ import '../../posts/posts.dart';
 import '../application/profile_controller.dart';
 import '../sheets/cover_editor_sheet.dart';
 import '../widgets/profile_skeleton.dart';
+import '../../../shared/errors/load_failed_state.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// User profile screen for both `/profile` (tab root) and `/profile/:username`
 /// (`features/profile/pages/ProfilePage.jsx` + `ProfilePage.module.css` +
@@ -200,6 +202,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _pickAndCropAvatar(ProfileController notifier) async {
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     try {
       final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);
       if (picked == null || !mounted) return;
@@ -375,9 +378,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!state.notFound && fetchedProfile == null && state.error != null) {
       return _underHeader(
         Center(
-          child: ErrorState(
+          child: LoadFailed(
+            error: state.error,
+            offlineMessage: 'This profile will load when you are back online.',
             message: "We couldn't load this profile.",
-            onRetry: () => unawaited(notifier.refresh()),
+            onRetry: notifier.refresh,
           ),
         ),
         isOwnProfile: isOwnUrl,

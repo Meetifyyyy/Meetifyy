@@ -365,7 +365,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Offline fold: categories collapse away smoothly when offline, leaving Log Out alone.
+        // Offline: the categories and the footer are not built at all (nothing
+        // invisible keeps animating), and the offline state says why, above Log Out.
+        if (!online)
+          const OfflineState(
+            message: 'Settings will load when you are back online.',
+            padding: EdgeInsets.fromLTRB(16, 40, 16, 32),
+          ),
+        if (online)
         ClipRect(
           child: AnimatedAlign(
             duration: const Duration(milliseconds: 300),
@@ -411,7 +418,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ],
         ),
-        // Mobile Welcome Footer (animated fold when offline; uses real Wordmark)
+        // Mobile Welcome Footer (uses the real Wordmark); not built offline.
+        if (online)
         ClipRect(
           child: AnimatedAlign(
             duration: const Duration(milliseconds: 300),

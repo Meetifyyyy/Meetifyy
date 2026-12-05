@@ -12,6 +12,7 @@ import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../shared/covers/activity_covers.dart';
 import '../../../shared/media/media_cropper.dart';
+import '../../../core/network/offline_guard.dart';
 
 sealed class CoverSelectionResult {
   const CoverSelectionResult();
@@ -112,6 +113,7 @@ class _CoverPickerBodyState extends ConsumerState<_CoverPickerBody> {
 
   Future<void> _pickUpload() async {
     if (_picking) return;
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     setState(() => _picking = true);
     try {
       final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);

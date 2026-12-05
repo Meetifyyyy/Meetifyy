@@ -16,6 +16,8 @@ import '../../campus/campus.dart';
 import '../application/events_controller.dart';
 import '../sheets/event_form_sheet.dart';
 import '../widgets/event_card.dart';
+import '../../../core/network/offline_guard.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// Campus Events (`/campus/events`), redesign 2026-11-27: a blue top block,
 /// one segmented switch (Live · Upcoming · Past) and a single list of event
@@ -84,6 +86,7 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     try {
       await ref.read(apiProvider).campusEvents.delete(event.id);
       removeEventAcrossScopes(ref, event.id);
@@ -158,6 +161,13 @@ class _CampusEventsScreenState extends ConsumerState<CampusEventsScreen> {
                     if (state.loading && state.events.isEmpty)
                       _EventGrid(
                         children: [for (var i = 0; i < 4; i++) const AspectRatio(aspectRatio: CampusEventCard.aspect, child: Skeleton(radius: 24))],
+                      )
+                    else if (state.events.isEmpty && state.error != null && !state.hasFetched)
+                      LoadFailed(
+                        error: state.error,
+                        offlineMessage: 'Events will load when you are back online.',
+                        title: "Couldn't load events",
+                        onRetry: ref.read(campusEventsProvider(_scope).notifier).refresh,
                       )
                     else if (state.events.isEmpty)
                       CampusEmptyCard(icon: MeetifyyIcons.calendar, text: _empty(_scope), boxed: false)

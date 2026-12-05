@@ -75,7 +75,8 @@ class FollowRequestsController extends Notifier<FollowRequestsState> {
 
   Future<void> refresh({bool initial = false}) async {
     if (!ref.mounted) return;
-    if (initial && state.requests.isEmpty) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (initial && state.requests.isEmpty && state.error == null) {
       state = state.copyWith(loading: true, clearError: true);
     }
     try {

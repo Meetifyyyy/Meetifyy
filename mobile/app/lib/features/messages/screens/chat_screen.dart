@@ -34,6 +34,7 @@ import 'group_change_owner_screen.dart';
 import 'group_edit_screen.dart';
 import 'group_join_requests_screen.dart';
 import 'group_settings_screen.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 enum _ChatSubView {
   thread,
@@ -437,6 +438,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           resolvedConversationId: s.resolvedConversationId,
           loading: s.loading,
           error: s.error,
+          errorIsConnection: s.errorIsConnection,
           isEmpty: s.messages.isEmpty,
           dmEligibility: s.dmEligibility,
           historyCanSend: s.historyCanSend,
@@ -537,7 +539,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 24,
                 padding.bottom + 90,
               ),
-              child: ErrorState(
+              child: LoadFailed(
+                error: chatMeta.errorIsConnection ? const NetworkFailure('offline') : chatMeta.error,
+                offlineMessage: 'This chat will load when you are back online.',
                 title: 'Could not load chat',
                 message: chatMeta.error!,
                 onRetry: controller.refreshInitial,

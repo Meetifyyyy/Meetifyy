@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/follow_requests_controller.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// `/notifications/follow-requests` (`features/notifications/pages/FollowRequestsRoute.jsx`).
 ///
@@ -82,18 +83,14 @@ class _FollowRequestsScreenState extends ConsumerState<FollowRequestsScreen> {
           label: 'Loading follow requests',
         ),
       );
-    } else if (!online && state.requests.isEmpty) {
-      body = const Center(
-        child: OfflineState(
-          message: 'Your follow requests will load when you are back online.',
-        ),
-      );
-    } else if (state.error != null && state.requests.isEmpty) {
+    } else if ((!online || state.error != null) && state.requests.isEmpty) {
       body = Center(
-        child: ErrorState(
+        child: LoadFailed(
+          error: state.error,
+          offlineMessage: 'Your follow requests will load when you are back online.',
           title: 'Could not load follow requests',
           message: retryHint(state.error),
-          onRetry: () => unawaited(notifier.refresh(initial: true)),
+          onRetry: () => notifier.refresh(initial: true),
         ),
       );
     } else if (state.requests.isEmpty && !state.hasMore) {

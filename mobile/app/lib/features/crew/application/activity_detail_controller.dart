@@ -298,16 +298,16 @@ class ActivityDetailController extends Notifier<ActivityDetailState> {
   }
 
   Future<void> refresh({bool silent = false}) async {
-    if (!ref.read(onlineProvider)) {
-      if (state.activity != null) {
-        state = state.copyWith(loading: false);
-      } else {
-        state = state.copyWith(loading: false, error: 'offline');
-      }
+    // Offline with the activity on screen there is nothing to ask. With none,
+    // the request is made anyway: the saved copy of the last good answer
+    // stands in for it, and with none of that the failure says offline.
+    if (!ref.read(onlineProvider) && state.activity != null) {
+      state = state.copyWith(loading: false);
       return;
     }
     final gen = ++_gen;
-    if (!silent && !state.fromServer) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (!silent && !state.fromServer && (state.error == null || state.activity != null)) {
       state = state.copyWith(loading: true, error: null);
     }
     try {

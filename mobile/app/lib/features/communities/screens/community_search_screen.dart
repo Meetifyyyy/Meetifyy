@@ -15,6 +15,7 @@ import '../application/explore_communities_controller.dart';
 import '../widgets/community_row.dart';
 import '../widgets/community_skeletons.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../shared/errors/retry_pill.dart';
 
 /// `/communities/search` (`CommunitySearchRoute.jsx`):
 /// glass Back pill beside rounded search pill, initial random suggestions
@@ -319,7 +320,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                               title: 'Couldn’t search right now',
                               subtitle: retryHint(state.error),
                               actionLabel: 'Try again',
-                              onAction: () => unawaited(_ctrl.retry()),
+                              onAction: _ctrl.retry,
                             )
                           else if (showingSuggestions &&
                               !online &&
@@ -336,7 +337,7 @@ class _CommunitySearchScreenState extends ConsumerState<CommunitySearchScreen> {
                               title: 'Couldn’t load communities',
                               subtitle: retryHint(exploreState.error),
                               actionLabel: 'Try again',
-                              onAction: () => unawaited(_ctrl.retry()),
+                              onAction: _ctrl.retry,
                             )
                           else
                             _SearchNoticeCard(
@@ -447,7 +448,7 @@ class _SearchNoticeCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? actionLabel;
-  final VoidCallback? onAction;
+  final Future<void> Function()? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -492,28 +493,7 @@ class _SearchNoticeCard extends StatelessWidget {
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 24),
-            Pressable(
-              onTap: onAction,
-              semanticLabel: actionLabel!,
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 17.6),
-                decoration: BoxDecoration(
-                  color: colors.bgWhite,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: colors.border),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  actionLabel!,
-                  style: MeetifyyFonts.interStyle(
-                    size: 14.4,
-                    weight: FontWeight.w600,
-                    color: colors.textMain,
-                  ),
-                ),
-              ),
-            ),
+            RetryPill(label: actionLabel!, onRetry: onAction!),
           ],
         ],
       ),

@@ -15,6 +15,7 @@ import '../../posts/posts.dart';
 import '../application/recent_searches_controller.dart';
 import '../application/search_controller.dart';
 import '../widgets/search_result_tiles.dart';
+import '../../../shared/errors/retry_pill.dart';
 
 /// `/search?q=...&type=...` (`SearchResultsRoute.jsx` + `.module.css`).
 class SearchResultsScreen extends ConsumerStatefulWidget {
@@ -597,38 +598,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            Pressable(
-              onTap: () => unawaited(_ctrl.retry()),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20.8,
-                  vertical: 9.6,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.primary,
-                  borderRadius: BorderRadius.circular(9999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const MeetifyyIcon(
-                      MeetifyyIcons.refreshCw,
-                      size: 14,
-                      color: Color(0xFFFFFFFF),
-                    ),
-                    const SizedBox(width: 6.4),
-                    Text(
-                      'Retry',
-                      style: MeetifyyFonts.interStyle(
-                        size: 13.6,
-                        weight: FontWeight.w600,
-                        color: const Color(0xFFFFFFFF),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            RetryPill(label: 'Retry', onRetry: _ctrl.retry),
           ],
         ),
       );

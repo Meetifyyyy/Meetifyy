@@ -11,6 +11,7 @@ import '../../../core/media/image_upload.dart';
 import '../../../shared/media/media_cropper.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/group_details_controller.dart';
+import '../../../core/network/offline_guard.dart';
 
 const int maxGroupNameLength = 120;
 const int maxGroupDescriptionLength = 300;
@@ -55,6 +56,7 @@ class _GroupEditScreenState extends ConsumerState<GroupEditScreen> {
   }
 
   Future<void> _pickAvatar() async {
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);
     if (picked == null || !mounted) return;
     final cropped = await showMediaCropper(

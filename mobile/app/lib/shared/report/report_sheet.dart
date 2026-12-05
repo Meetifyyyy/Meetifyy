@@ -6,6 +6,7 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/feedback/toasts.dart';
 import '../../core/network/api_provider.dart';
+import '../../core/network/offline_guard.dart';
 
 /// Target categories accepted by `POST /api/reports` (`report-constants.js`).
 enum ReportTargetType {
@@ -194,6 +195,11 @@ class _ReportSheetBodyState extends ConsumerState<_ReportSheetBody> {
       DragSheet.of(context).close(true);
     } on ApiFailure catch (failure) {
       if (!mounted) return;
+      if (ref.read(offlineGuardProvider).refuseIfLost(failure)) {
+        // The sheet and the chosen reason stay; nothing is shown in red.
+        setState(() => _submitting = false);
+        return;
+      }
       setState(() {
         _submitting = false;
         _error = failure.message.isNotEmpty

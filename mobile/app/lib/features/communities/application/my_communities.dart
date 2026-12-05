@@ -88,7 +88,8 @@ class MyCommunities extends Notifier<MyCommunitiesState> {
   }
 
   Future<void> _fetch() async {
-    if (state.loadedAt == null && state.communities.isEmpty) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (state.loadedAt == null && state.communities.isEmpty && state.error == null) {
       state = MyCommunitiesState(
         communities: state.communities,
         loading: true,

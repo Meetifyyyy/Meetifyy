@@ -148,12 +148,14 @@ class CommunitySearchController extends Notifier<CommunitySearchState> {
   Future<void> _runSearch(String trimmed, {required bool fresh}) async {
     final token = ++_seq;
     _updatingTimer?.cancel();
+    // A failure on screen stays up while it is retried: no skeleton between.
+    final retrying = state.error != null && state.results.isEmpty && trimmed == state.debouncedQuery;
     state = state.copyWith(
       debouncedQuery: trimmed,
-      loading: fresh && state.results.isEmpty,
+      loading: fresh && state.results.isEmpty && !retrying,
       searching: true,
       showUpdating: false,
-      clearError: true,
+      clearError: !retrying,
     );
     if (state.results.isNotEmpty) {
       _updatingTimer = Timer(const Duration(milliseconds: 300), () {

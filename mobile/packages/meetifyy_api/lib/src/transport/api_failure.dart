@@ -35,9 +35,16 @@ sealed class ApiFailure implements Exception {
   String toString() => '$runtimeType: $message';
 }
 
-/// No connection, DNS failure, connection reset.
+/// No connection, DNS failure, connection reset. [message] is always the
+/// plain sentence a person can be shown; the platform's own text (a host name,
+/// a socket error) is kept in [detail] for logs only and never reaches a screen.
 final class NetworkFailure extends ApiFailure {
-  const NetworkFailure(super.message);
+  const NetworkFailure([this.detail = '']) : super("You're offline");
+
+  final String detail;
+
+  @override
+  String toString() => 'NetworkFailure: $detail';
 }
 
 /// The request outlived its deadline.

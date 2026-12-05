@@ -60,6 +60,8 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             collegesAsync.when(
+              // A failure on screen stays up while it is retried (the button spins).
+              skipLoadingOnReload: true,
               loading: () => const SliverMainAxisGroup(
                 slivers: [
                   SliverToBoxAdapter(child: CampusHero()),
@@ -81,12 +83,12 @@ class _CollegePickerState extends ConsumerState<CollegePicker> {
                       title: "Couldn't load colleges",
                       body: retryHint(error),
                       action: ActionButton(
-                        label: collegesAsync.isRefreshing
+                        label: collegesAsync.isLoading
                             ? 'Retrying…'
                             : 'Try again',
                         tone: ActionButtonTone.secondary,
                         icon: MeetifyyIcons.refreshCw,
-                        onPressed: collegesAsync.isRefreshing
+                        onPressed: collegesAsync.isLoading
                             ? null
                             : () => ref.invalidate(collegesProvider),
                       ),

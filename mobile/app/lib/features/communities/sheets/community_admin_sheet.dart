@@ -21,6 +21,7 @@ import '../domain/community_meta.dart';
 import '../widgets/community_avatar.dart';
 import '../../../core/network/retry_hint.dart';
 import '../../../core/network/offline_guard.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 enum CommunityAdminTab { details, appearance, requests, danger }
 
@@ -692,13 +693,15 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
           ),
         ),
         const SizedBox(height: 12),
-        if (state.loadingRequests && !state.hasLoadedRequests)
+        if (state.loadingRequests && !state.hasLoadedRequests && state.requestsError == null)
           const RowSkeleton(count: 3, rowHeight: 60)
         else if (state.requestsError != null && reqs.isEmpty)
-          ErrorState(
+          LoadFailed(
+            error: state.requestsError,
+            offlineMessage: 'Join requests will load when you are back online.',
             title: "Couldn't load requests",
             message: retryHint(state.requestsError),
-            onRetry: () => unawaited(ctrl.loadJoinRequests()),
+            onRetry: ctrl.loadJoinRequests,
           )
         else if (reqs.isEmpty)
           Padding(

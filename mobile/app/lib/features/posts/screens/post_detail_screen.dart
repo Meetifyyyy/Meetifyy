@@ -7,7 +7,6 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/session/verification_state.dart';
 import '../../../core/storage/drafts_store.dart';
@@ -21,6 +20,7 @@ import '../widgets/comment_node.dart';
 import '../widgets/post_card.dart';
 import '../widgets/reply_dock.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// Signed-in `/post/:id` screen (`features/feed/components/post/PostView.jsx`
 /// + `PostView.module.css`).
@@ -287,7 +287,6 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final notifier = ref.read(postDetailProvider(widget.postId).notifier);
     final deletedIds = ref.watch(deletedPostIdsProvider);
     final verification = ref.watch(verificationStateProvider);
-    final online = ref.watch(onlineProvider);
     final colors = context.colors;
     final screenSize = MediaQuery.sizeOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
@@ -318,13 +317,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         ],
       );
     } else if (post == null && detail.error != null) {
-      body = !online
-          ? OfflineScreen(onBack: _goBack)
-          : ErrorState(
-              title: 'Could not load post',
-              message: retryHint(detail.error),
-              onRetry: () => unawaited(notifier.refresh()),
-            );
+      body = Center(
+        child: LoadFailed(
+          error: detail.error,
+          offlineMessage: 'This post will load when you are back online.',
+          title: 'Could not load post',
+          message: retryHint(detail.error),
+          onRetry: notifier.refresh,
+        ),
+      );
     } else if (post != null) {
       final threads = detail.threads;
       _maybeScrollToHighlight(detail.comments);

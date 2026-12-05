@@ -156,7 +156,8 @@ class SavedPostsController extends Notifier<SavedPostsState> {
   Future<void> refresh() async {
     if (!ref.mounted) return;
     final gen = _generation;
-    if (state.postIds.isEmpty) {
+    // A failure on screen stays up while it is retried (no skeleton between).
+    if (state.postIds.isEmpty && state.error == null) {
       state = state.copyWith(loading: true, clearError: true);
     }
 

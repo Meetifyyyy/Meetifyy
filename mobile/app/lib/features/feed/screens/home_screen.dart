@@ -10,7 +10,6 @@ import '../../../core/dev/dev_tools.dart';
 import '../../../core/lifecycle/app_idle.dart';
 import '../../../core/lifecycle/first_frame_gate.dart';
 import '../../../core/lifecycle/launch_marks.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/verification_state.dart';
 import '../../../core/system_ui/text_input_warm_up.dart';
 import '../../../shared/gates/verification_gate.dart';
@@ -23,6 +22,7 @@ import '../application/home_feed_controller.dart';
 import '../widgets/home_communities_strip.dart';
 import '../widgets/home_header.dart';
 import '../widgets/home_skeleton.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// The Home tab (`features/feed/pages/FeedRoute.jsx` + `components/Feed.jsx`):
 /// - Fixed `--page-gradient` background ([PageGradient]).
@@ -136,7 +136,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final bottomPadding = (padding.bottom > 0 ? padding.bottom : viewPadding.bottom) + 24;
     final feed = ref.watch(homeFeedProvider);
     final feedNotifier = ref.read(homeFeedProvider.notifier);
-    final online = ref.watch(onlineProvider);
     final verification = ref.watch(verificationStateProvider);
 
     final hasPosts = feed.postIds.isNotEmpty;
@@ -186,13 +185,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       }
       if (showError) {
-        return !online
-            ? const OfflineState()
-            : ErrorState(
-                title: 'Could not load feed',
-                message: 'There was a problem loading your campus feed.',
-                onRetry: () => unawaited(feedNotifier.refresh()),
-              );
+        return LoadFailed(
+          error: feed.error,
+          offlineMessage: 'Your feed will load when you are back online.',
+          title: 'Could not load feed',
+          message: 'There was a problem loading your campus feed.',
+          onRetry: feedNotifier.refresh,
+        );
       }
       if (showEmpty) {
         return EmptyState(

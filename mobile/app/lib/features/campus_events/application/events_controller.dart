@@ -77,7 +77,8 @@ class CampusEventScopeController extends Notifier<CampusEventScopeState> {
   }
 
   Future<void> _fetchFirstPage() async {
-    if (state.events.isEmpty) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (state.events.isEmpty && state.error == null) {
       state = CampusEventScopeState(
         events: state.events,
         nextCursor: state.nextCursor,

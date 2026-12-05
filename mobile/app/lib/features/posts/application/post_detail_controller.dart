@@ -362,7 +362,8 @@ class PostDetailController extends Notifier<PostDetailState> {
 
   Future<void> refresh() async {
     if (!ref.mounted) return;
-    if (state.post == null) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (state.post == null && state.error == null) {
       state = state.copyWith(loading: true, clearError: true);
     }
     try {

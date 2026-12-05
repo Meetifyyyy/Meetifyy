@@ -109,6 +109,7 @@ class ChatState {
     this.hasMoreOlder = false,
     this.nextCursor,
     this.error,
+    this.errorIsConnection = false,
     this.replyingTo,
     this.highlightedMessageId,
     this.highlightPulseEpoch = 0,
@@ -130,6 +131,9 @@ class ChatState {
   final bool hasMoreOlder;
   final String? nextCursor;
   final String? error;
+
+  /// [error] is a lost connection (not a server answer): shown as offline.
+  final bool errorIsConnection;
   final MessageReplyTo? replyingTo;
   final String? highlightedMessageId;
   final int highlightPulseEpoch;
@@ -160,6 +164,7 @@ class ChatState {
     String? nextCursor,
     bool clearCursor = false,
     String? error,
+    bool errorIsConnection = false,
     bool clearError = false,
     MessageReplyTo? replyingTo,
     bool clearReplyingTo = false,
@@ -185,6 +190,7 @@ class ChatState {
         hasMoreOlder: hasMoreOlder ?? this.hasMoreOlder,
         nextCursor: clearCursor ? null : (nextCursor ?? this.nextCursor),
         error: clearError ? null : (error ?? this.error),
+        errorIsConnection: clearError ? false : (error != null ? errorIsConnection : this.errorIsConnection),
         replyingTo: clearReplyingTo ? null : (replyingTo ?? this.replyingTo),
         highlightedMessageId: clearHighlight
             ? null
@@ -515,6 +521,7 @@ class ChatController extends Notifier<ChatState> {
       state = state.copyWith(
         loading: false,
         error: err.message.isNotEmpty ? err.message : 'Could not open conversation',
+        errorIsConnection: isConnectionFailure(err),
       );
     } on Object {
       // apiProvider / ProviderException unconfigured in isolated widget tests.
@@ -532,7 +539,8 @@ class ChatController extends Notifier<ChatState> {
     if (convId == null || convId.isEmpty || convId.startsWith('draft_')) return;
 
     final requestedAtMs = DateTime.now().millisecondsSinceEpoch;
-    if (state.messages.isEmpty) {
+    // A failure on screen stays up while it is retried: no skeleton between.
+    if (state.messages.isEmpty && state.error == null) {
       state = state.copyWith(loading: true, clearError: true);
     }
 
@@ -620,6 +628,7 @@ class ChatController extends Notifier<ChatState> {
         historyMembershipChangedAt: page.membershipChangedAt,
         historyTargetUnavailable: page.targetUserUnavailable,
         participantsRead: page.participants,
+        clearError: true,
       );
 
       if (userId != null && userId.isNotEmpty) {
@@ -664,6 +673,7 @@ class ChatController extends Notifier<ChatState> {
       state = state.copyWith(
         loading: false,
         error: err.message.isNotEmpty ? err.message : 'Could not load messages',
+        errorIsConnection: isConnectionFailure(err),
       );
     } on Object {
       // apiProvider / ProviderException unconfigured in isolated widget tests.

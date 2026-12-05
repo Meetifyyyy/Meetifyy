@@ -753,6 +753,7 @@ void main() {
         expect(find.text('Couldn’t load your communities'), findsOneWidget);
         adapter.failMine = false;
         await tester.tap(find.text('Try again'));
+        await tester.pump(const Duration(milliseconds: 700)); // the retry spins at least 0.6 s
         await tester.pumpAndSettle();
 
         expect(find.byType(CommunitiesScreen), findsOneWidget);
@@ -939,6 +940,7 @@ void main() {
 
         adapter.failSearch = false;
         await tester.tap(find.text('Try again'));
+        await tester.pump(const Duration(milliseconds: 700)); // the retry spins at least 0.6 s
         await tester.pumpAndSettle();
 
         expect(find.text('Results for “design”'), findsOneWidget);

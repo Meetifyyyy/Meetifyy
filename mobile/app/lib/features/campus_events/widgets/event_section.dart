@@ -14,6 +14,7 @@ import '../sheets/event_form_sheet.dart';
 import 'event_card.dart';
 import 'event_skeleton.dart';
 import 'campus_empty_state.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Horizontal carousel of Campus Events for one [scope] (`CampusEventSection.jsx`).
 class CampusEventSection extends ConsumerStatefulWidget {
@@ -86,6 +87,7 @@ class _CampusEventSectionState extends ConsumerState<CampusEventSection> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     try {
       await ref.read(apiProvider).campusEvents.delete(event.id);
       removeEventAcrossScopes(ref, event.id);

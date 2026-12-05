@@ -10,6 +10,7 @@ import '../../../shared/richtext/rich_text_view.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../application/public_post_controller.dart';
 import '../widgets/media_grid.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// Signed-out public view of a shared post (`features/posts/pages/PublicPostPage.jsx`).
 ///
@@ -145,6 +146,8 @@ class _PublicPostScreenState extends ConsumerState<PublicPostScreen> {
           ),
           Expanded(
             child: asyncPost.when(
+              // A failure on screen stays up while it is retried.
+              skipLoadingOnReload: true,
               loading: () => const Center(
                 child: Padding(
                   padding: EdgeInsets.all(16),
@@ -159,9 +162,14 @@ class _PublicPostScreenState extends ConsumerState<PublicPostScreen> {
                     onAction: () => context.go(Routes.opening),
                   );
                 }
-                return ErrorState(
+                return LoadFailed(
+                  error: error,
+                  offlineMessage: 'This post will load when you are back online.',
                   title: 'Could not load shared post',
-                  onRetry: () => ref.invalidate(publicPostProvider(postId)),
+                  onRetry: () async {
+                    ref.invalidate(publicPostProvider(postId));
+                    await ref.read(publicPostProvider(postId).future);
+                  },
                 );
               },
               data: (shared) => SingleChildScrollView(

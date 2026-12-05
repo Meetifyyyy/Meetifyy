@@ -170,6 +170,7 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
 
   Future<void> _pickPoster() async {
     if (_submitting) return;
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     try {
       final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);
       if (picked == null || !mounted) return;
@@ -372,6 +373,7 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
       if (mounted) Navigator.of(context, rootNavigator: true).pop(saved);
     } on ApiFailure catch (err) {
       if (!mounted) return;
+      if (ref.read(offlineGuardProvider).refuseIfLost(err)) return;
       final msg = err.message.isNotEmpty
           ? err.message
           : "Couldn't save event. Please try again.";

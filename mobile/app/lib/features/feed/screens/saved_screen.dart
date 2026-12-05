@@ -10,13 +10,13 @@ import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../posts/posts.dart';
 import '../application/saved_controller.dart';
 import '../widgets/home_skeleton.dart';
+import '../../../shared/errors/load_failed_state.dart';
 
 /// `/saved` screen (`features/posts/pages/SavedPage.jsx` + `.module.css`).
 ///
@@ -74,7 +74,6 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
     final saved = ref.watch(savedPostsProvider);
     final notifier = ref.read(savedPostsProvider.notifier);
     final viewMode = ref.watch(savedViewModeProvider);
-    final online = ref.watch(onlineProvider);
     final colors = context.colors;
     final media = MediaQuery.of(context);
 
@@ -177,12 +176,12 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
               );
             }
             if (showError) {
-              return !online
-                  ? const OfflineState()
-                  : ErrorState(
-                      title: 'Could not load saved posts',
-                      onRetry: () => unawaited(notifier.refresh()),
-                    );
+              return LoadFailed(
+                error: saved.error,
+                offlineMessage: 'Your saved posts will load when you are back online.',
+                title: 'Could not load saved posts',
+                onRetry: notifier.refresh,
+              );
             }
             if (showEmpty) {
               return const _SavedEmptyCard();

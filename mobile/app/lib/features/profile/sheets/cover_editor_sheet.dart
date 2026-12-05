@@ -10,6 +10,7 @@ import '../../../core/media/image_upload.dart';
 import '../../../shared/covers/profile_covers.dart';
 import '../../../shared/media/media_cropper.dart';
 import '../../../shared/widgets/user_avatar.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Result returned when the user saves a cover design or uploads a cropped photo.
 sealed class CoverEditorResult {
@@ -89,6 +90,7 @@ class _CoverEditorBodyState extends ConsumerState<_CoverEditorBody> {
 
   Future<void> _pickAndCropPhoto() async {
     if (_picking) return;
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
     setState(() => _picking = true);
     try {
       final picked = await ref.read(imagePickerProvider)(ImageSource.gallery);
