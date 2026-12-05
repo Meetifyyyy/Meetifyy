@@ -1,6 +1,24 @@
 # Shorebird code push: plan for the Flutter app
 
-Status: **proposed, not started** (2026-12-05). Nothing below has been installed or changed yet.
+Status (2026-12-05): **Phases 0–3 done; Phase 1 trial passed on the I2208.**
+Phase 4 (the first playtest and prod Shorebird store builds) is next, when
+the owner wants a store release. The owner decided D1 (local), D2 (own keys;
+prod has a separate pair), D3 (silent) and D4 (vague policy line).
+
+### Phase 1 results (dev flavour, vivo I2208, 2026-12-05)
+
+| Check | Result |
+|---|---|
+| CLI 1.6.154 supports Flutter 3.50.1, AGP 9.3.1, R8 + obfuscation | yes: release built in 7 min 21 s |
+| Patch build (`patch_release.sh dev`) | 3 min 24 s; release obfuscation map reused automatically |
+| Patch size for a one-line Dart change | 371 KB (arm64), download 380 KB |
+| Signature check on the phone | "Patch signature is valid" (our dev key) |
+| Delivery | downloaded at launch, applied on the next cold start, text visibly changed |
+| Rollback | `patches rollback`: phone back on release code after one start |
+| Cold start (`am start -W`, TotalTime) | release only 757 / 521 / 414 ms; with patch 475 / 539 / 392 ms; after rollback 392 / 369 ms: no regression |
+| Sentry symbols | release and patch Dart symbols uploaded (meetifyy-dev) |
+| Sentry `patch` tag | set by the app; not yet seen on a real event (none raised during the trial) |
+
 
 ## What Shorebird is for
 

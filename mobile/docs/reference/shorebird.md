@@ -110,6 +110,10 @@ their next start:
 ~/.shorebird/bin/shorebird patches rollback --flavor prod --release-version 2.0.2+6 --patch-number 1
 ```
 
+Then add ` rolled-back` to that patch's line in
+`mobile/releases/<flavour>/<version>.patches` and commit it. A rolled-back
+patch reaches no one, so the next patch does not have to contain it.
+
 ## Patches never lose earlier fixes
 
 Each patch is the **whole Dart program** at the commit it was built from,

@@ -72,8 +72,10 @@ release_commit="$(field commit)"
 # earlier patch's fix would silently undo it. Each published patch is logged;
 # the next must descend from the last.
 patch_log="$release_records/$flavor/$version_line.patches"
-if [[ -s "$patch_log" ]]; then
-  last_patch_commit="$(tail -n 1 "$patch_log" | awk '{print $1}')"
+# A rolled-back patch no longer reaches anyone, so it does not bind the next
+# one: after `shorebird patches rollback`, add " rolled-back" to its line.
+last_patch_commit="$( [[ -s "$patch_log" ]] && grep -v 'rolled-back' "$patch_log" | tail -n 1 | awk '{print $1}' || true)"
+if [[ -n "$last_patch_commit" ]]; then
   git -C "$mobile" merge-base --is-ancestor "$last_patch_commit" HEAD \
     || fail "HEAD does not contain the last patch (${last_patch_commit:0:12}, see $patch_log); build on top of it or its fixes are lost"
 fi
