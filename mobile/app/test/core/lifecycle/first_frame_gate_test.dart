@@ -48,6 +48,19 @@ void main() {
     expect(lastRelease(), 'splash-release:timer');
   });
 
+  testWidgets('extendCap holds longer for a slow first screen, never shorter', (tester) async {
+    final gate = FirstFrameGate.hold(tester.binding);
+    FirstFrameGate.extendCap(const Duration(milliseconds: 1500));
+    FirstFrameGate.extendCap(const Duration(milliseconds: 100)); // never shortens
+    FirstFrameGate.waitFor(Completer<void>().future);
+    gate.firstBuildDone();
+    await tester.pump(const Duration(milliseconds: 1400));
+    expect(FirstFrameGate.holding, isTrue);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(FirstFrameGate.holding, isFalse);
+    expect(lastRelease(), 'splash-release:timer');
+  });
+
   testWidgets('a wait after the release is ignored', (tester) async {
     FirstFrameGate.hold(tester.binding).firstBuildDone();
     FirstFrameGate.waitFor(Completer<void>().future);

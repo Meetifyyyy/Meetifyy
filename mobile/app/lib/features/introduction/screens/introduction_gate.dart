@@ -46,7 +46,11 @@ class _IntroductionState extends ConsumerState<_Introduction> {
   /// `LONGEST_WAIT` is the same).
   static const _longestWait = Duration(milliseconds: 1500);
   late final Timer _wait = Timer(_longestWait, () => setState(() {}));
-  bool _heldSplash = false;
+  bool _checked = false;
+
+  /// True when this screen is the app's first frame: the native splash then
+  /// covers the whole wait and lifts straight onto the slides.
+  bool _underSplash = false;
 
   @override
   void initState() {
@@ -57,12 +61,15 @@ class _IntroductionState extends ConsumerState<_Introduction> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_heldSplash) return;
-    _heldSplash = true;
-    // At a cold start the native splash, logo and all, stays up while the
-    // server answers and the first slide's pictures decode (FirstFrameGate,
-    // at most 900 ms), so there is no blank screen between it and the slides.
+    if (_checked) return;
+    _checked = true;
+    // At a cold start the native splash stays up (FirstFrameGate) while the
+    // server answers and the first slide's pictures decode, for up to the
+    // same 1.5 s: no blank screen, no copy of the logo, no fade from a plain
+    // background. The splash's own exit is the only transition.
     if (!FirstFrameGate.holding) return;
+    _underSplash = true;
+    FirstFrameGate.extendCap(_longestWait);
     final confirmed = Completer<void>();
     if (!ref.read(sessionControllerProvider).fromCache) {
       confirmed.complete();
@@ -96,7 +103,10 @@ class _IntroductionState extends ConsumerState<_Introduction> {
   @override
   Widget build(BuildContext context) {
     final unconfirmed = ref.watch(sessionControllerProvider.select((s) => s.fromCache));
-    if (unconfirmed && _wait.isActive) return const _SplashLogo();
+    // Under the splash nothing below is on screen until the splash lifts, and
+    // it lifts onto the slides themselves.
+    if (_underSplash) return ColoredBox(color: context.colors.bgMain, child: _slides);
+    if (unconfirmed && _wait.isActive) return ColoredBox(color: context.colors.bgMain);
     return ColoredBox(
       color: context.colors.bgMain,
       child: TweenAnimationBuilder<double>(
@@ -117,22 +127,3 @@ class _IntroductionState extends ConsumerState<_Introduction> {
   );
 }
 
-/// What is left of the wait once the native splash has lifted (a slow
-/// network): the splash itself, continued. Its colour follows the system's
-/// light or dark mode as the splash's does (`launchBackground`), not the app's
-/// theme, and the mark sits where the splash draws it: centred on the whole
-/// screen, about 76 dp wide (logo_mark.png's mark fills 38% of the image).
-class _SplashLogo extends StatelessWidget {
-  const _SplashLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return ColoredBox(
-      color: dark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
-      child: Center(
-        child: Image.asset('assets/images/brand/logo_mark.png', width: 200, height: 200, excludeFromSemantics: true),
-      ),
-    );
-  }
-}
