@@ -7,9 +7,9 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/social/profile_cache.dart';
+import '../../../core/network/offline_guard.dart';
 
 @immutable
 class FollowRequestsState {
@@ -127,8 +127,7 @@ class FollowRequestsController extends Notifier<FollowRequestsState> {
   /// A 404 means the request was already answered or withdrawn, so the row
   /// stays removed without showing an error.
   Future<void> accept(String requesterUserId) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final previous = state;
@@ -167,8 +166,7 @@ class FollowRequestsController extends Notifier<FollowRequestsState> {
 
   /// Declines a follow request optimistically (`useAnswerFollowRequest`).
   Future<void> decline(String requesterUserId) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final previous = state;

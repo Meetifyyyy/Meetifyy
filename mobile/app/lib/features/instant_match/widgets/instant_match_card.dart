@@ -2,11 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-import '../../../core/feedback/toasts.dart';
-import '../../../core/network/connectivity.dart';
-import '../application/instant_match_controller.dart';
 import 'art/campus_map.dart';
 import 'art/im_icons.dart';
+import '../../../core/network/offline_guard.dart';
+import '../application/instant_match_controller.dart';
 
 /// Instant Match entry card rendered on `/crew` for verified users
 /// (`InstantMatchCard.jsx`).
@@ -25,8 +24,7 @@ class InstantMatchCard extends ConsumerWidget {
 
     return Pressable(
       onTap: () {
-        if (!ref.read(onlineProvider)) {
-          ref.read(toastsProvider).notice(offlineMessage);
+        if (ref.read(offlineGuardProvider).refuseOffline()) {
           return;
         }
         ref.read(instantMatchProvider.notifier).openSheet();

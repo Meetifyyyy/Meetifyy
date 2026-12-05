@@ -27,6 +27,7 @@ class ApiClient {
     this._prove,
     this._vault,
     this._onAnswer,
+    this._onConnectionFailure,
   );
 
   /// Builds the client.
@@ -40,7 +41,9 @@ class ApiClient {
   /// [vault]: keeps the last good answer of some GET requests, served when the
   /// connection fails ([ResponseVault]). [onAnswer] hears, for each such request
   /// that gave an answer, whether it was the saved copy (`saved: true`) or the
-  /// server's. [adapter] and [clock] are for tests.
+  /// server's. [onConnectionFailure] hears a change request (not a read) that
+  /// got no answer at all, so the app can say "You're offline" for it.
+  /// [adapter] and [clock] are for tests.
   factory ApiClient({
     required ApiConfig config,
     required SessionCredentials credentials,
@@ -50,6 +53,7 @@ class ApiClient {
     DeviceProver? prove,
     ResponseVault? vault,
     void Function(String path, {required bool saved})? onAnswer,
+    void Function()? onConnectionFailure,
     HttpClientAdapter? adapter,
     DateTime Function()? clock,
   }) {
@@ -84,7 +88,7 @@ class ApiClient {
       IdempotencyInterceptor(),
       AuthInterceptor(dio: dio, credentials: credentials, refresh: refresh, clock: clock),
     ]);
-    return ApiClient._(config, credentials, dio, refresh, onForbiddenCode, prove, vault, onAnswer);
+    return ApiClient._(config, credentials, dio, refresh, onForbiddenCode, prove, vault, onAnswer, onConnectionFailure);
   }
 
   final ApiConfig config;
@@ -95,6 +99,7 @@ class ApiClient {
   final DeviceProver? _prove;
   final ResponseVault? _vault;
   final void Function(String path, {required bool saved})? _onAnswer;
+  final void Function()? _onConnectionFailure;
 
   /// The proof a sign-in sends, so the new session belongs to this device.
   Future<String?> proveSignIn() async => _prove?.call('sign-in');
@@ -153,6 +158,7 @@ class ApiClient {
       data = response.data;
     } on DioException catch (error) {
       final failure = ApiFailure.fromDio(error);
+      if (method != 'GET' && isConnectionFailure(failure)) _onConnectionFailure?.call();
       // 404: already gone, which is what was asked for.
       if (added && !(failure is HttpFailure && failure.isNotFound)) gone.remove(deleting);
       if (failure is HttpFailure && failure.isForbidden) {

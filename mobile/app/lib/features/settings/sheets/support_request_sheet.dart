@@ -12,7 +12,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/media/image_upload.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/platform/url_launcher_service.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/updates/patch_updater.dart';
@@ -20,6 +19,7 @@ import '../../../core/version/version_gate.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../application/settings_controller.dart';
 import '../domain/settings_tree.dart';
+import '../../../core/network/offline_guard.dart';
 
 enum SupportRequestKind { problem, idea }
 
@@ -271,13 +271,7 @@ class _SupportRequestSheetBodyState
       return;
     }
 
-    if (!ref.read(onlineProvider)) {
-      setState(() {
-        _submitError =
-            "You're offline. Your request is kept on this screen; send it when you're back online.";
-      });
-      return;
-    }
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
 
     final trimmedDesc = _description.text.trim();
     final fullDesc = (_isProblem && _frequency != null)

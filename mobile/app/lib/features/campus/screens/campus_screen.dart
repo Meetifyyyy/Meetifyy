@@ -10,7 +10,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
-import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/system_ui/system_bars.dart';
@@ -29,6 +28,7 @@ import '../widgets/campus_community_tile.dart';
 import '../widgets/campus_skeleton.dart';
 import '../widgets/campus_style.dart';
 import '../widgets/join_flow.dart';
+import '../../../core/network/offline_guard.dart';
 
 const int _minSuggestedUsers = 4;
 const int _maxSuggestedUsers = 12;
@@ -204,8 +204,7 @@ class _VerifiedCampusHubState extends ConsumerState<_VerifiedCampusHub> {
   }
 
   Future<void> _openCreateCommunity() async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     await showCreateCommunitySheet(context, isCampusCommunity: true);

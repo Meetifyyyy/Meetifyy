@@ -14,6 +14,7 @@ import '../../profile/profile.dart';
 import '../domain/group_notifications.dart';
 import '../domain/invite_lifecycle.dart';
 import 'unread_notifications.dart';
+import '../../../core/network/offline_guard.dart';
 
 const String _readInvitationsFlag = 'read_invitations';
 
@@ -458,8 +459,7 @@ class NotificationsController extends Notifier<NotificationsState> {
   /// Accepts [inv] optimistically and returns `activityId` on success so the
   /// caller can navigate into the activity (`InvitationList.jsx`).
   Future<String?> acceptInvitation(ActivityInvitation inv) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return null;
     }
     if (state.busyInvitationIds.contains(inv.id)) return null;
@@ -509,8 +509,7 @@ class NotificationsController extends Notifier<NotificationsState> {
   }
 
   Future<void> declineInvitation(ActivityInvitation inv) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     if (state.busyInvitationIds.contains(inv.id)) return;

@@ -13,7 +13,6 @@ import '../../../core/media/image_upload.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/media/media_cropper.dart';
 import '../../../shared/widgets/user_avatar.dart';
@@ -21,6 +20,7 @@ import '../application/community_detail_controller.dart';
 import '../domain/community_meta.dart';
 import '../widgets/community_avatar.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../core/network/offline_guard.dart';
 
 enum CommunityAdminTab { details, appearance, requests, danger }
 
@@ -163,8 +163,7 @@ class _CommunityAdminBodyState extends ConsumerState<_CommunityAdminBody> {
   }
 
   Future<void> _pickAndUpload({required bool isCover}) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     try {

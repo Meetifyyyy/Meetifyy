@@ -10,6 +10,7 @@ import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/storage/local_flags.dart';
+import '../../../core/network/offline_guard.dart';
 
 const String _savedActivitiesKey = 'meetifyy_saved_activities';
 
@@ -82,8 +83,7 @@ class SavedActivitiesController extends Notifier<Set<String>> {
   Future<bool> toggle(String rawId) async {
     final id = cleanActivityId(rawId);
     if (id.isEmpty) return false;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return state.contains(id);
     }
 

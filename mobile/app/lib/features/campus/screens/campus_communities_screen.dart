@@ -6,9 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
-import '../../../core/feedback/toasts.dart';
-import '../../../core/network/connectivity.dart';
-import '../../communities/communities.dart';
 import '../application/campus_communities_controller.dart';
 import '../application/campus_hub_controller.dart';
 import '../widgets/affiliation_gate.dart';
@@ -17,6 +14,8 @@ import '../widgets/campus_banner.dart';
 import '../widgets/campus_community_tile.dart';
 import '../widgets/campus_skeleton.dart';
 import '../widgets/campus_style.dart';
+import '../../../core/network/offline_guard.dart';
+import '../../communities/communities.dart';
 
 /// Searchable Campus Communities directory (`/campus/communities`,
 /// `CampusCommunitiesPage.jsx`).
@@ -50,8 +49,7 @@ class _CampusCommunitiesScreenState
   }
 
   Future<void> _openCreate() async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     await showCreateCommunitySheet(context, isCampusCommunity: true);

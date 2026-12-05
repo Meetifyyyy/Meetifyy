@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-import '../../core/feedback/toasts.dart';
 import '../../core/network/connectivity.dart';
+import '../../core/network/offline_guard.dart';
 
 /// A screen's pull-to-refresh (shared/components/PullToRefresh.jsx): the
 /// design system's [PullToRefresh] with the app's online status. Offline, a
@@ -58,7 +58,7 @@ class AppPullToRefresh extends ConsumerWidget {
       ringDisc: ringDisc,
       moveContent: moveContent,
       isOnline: () => ref.read(onlineProvider),
-      onOffline: quietOffline ? null : () => ref.read(toastsProvider).notice(offlineMessage),
+      onOffline: quietOffline ? null : () => ref.read(offlineGuardProvider).refuseOffline(),
       child: child,
     );
   }

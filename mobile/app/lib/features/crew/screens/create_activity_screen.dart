@@ -16,7 +16,6 @@ import '../../../core/media/image_upload.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/storage/local_flags.dart';
 import '../../../core/system_ui/system_bars.dart';
@@ -31,6 +30,7 @@ import '../sheets/activity_date_time_sheet.dart';
 import '../sheets/capacity_sheet.dart';
 import '../sheets/image_search_sheet.dart';
 import '../sheets/invite_friends_sheet.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Static poster lookup for preset GIFs so the blurred ambient backdrop never
 /// re-runs a full-screen sigma-36 Gaussian blur on every animated GIF frame.
@@ -253,8 +253,7 @@ class _CreateActivityScreenState extends ConsumerState<CreateActivityScreen> {
       _showHint(reason);
       return;
     }
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
 

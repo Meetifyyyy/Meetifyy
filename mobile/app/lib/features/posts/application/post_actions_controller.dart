@@ -6,11 +6,11 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/query/guarded_mutation.dart';
 import '../../../core/query/serial_toggle.dart';
 import '../../../core/session/session_controller.dart';
 import 'post_cache.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Mutations on a post card (`useLikePost.js`, `useSavePost.js`, `useVotePoll.js`,
 /// `useDeletePost.js`).
@@ -27,9 +27,7 @@ class PostActionsController {
   PostCacheController get _cache => _ref.read(postCacheControllerProvider);
 
   bool _requireOnline() {
-    if (_ref.read(onlineProvider)) return true;
-    _ref.read(toastsProvider).notice(offlineMessage);
-    return false;
+    return !_ref.read(offlineGuardProvider).refuseOffline();
   }
 
   /// Toggles like on [post] using [LikeSync] (`likeSync.js`).

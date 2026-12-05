@@ -10,7 +10,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
-import '../../../core/feedback/toasts.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/network/connectivity.dart';
@@ -32,6 +31,7 @@ import '../../../shared/covers/profile_covers.dart' show coverTitleShadows;
 import '../widgets/community_skeletons.dart';
 import 'community_about_page.dart';
 import '../../../shared/widgets/cover_header_bar.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// `/communities/:id` (`CommunityView.jsx`):
 /// Single collapsing cover header with smoothstep blur & pull-zoom, mobile
@@ -306,8 +306,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       unawaited(_openLeaveSheet(comm));
       return;
     }
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final joinCtrl = ref.read(communityJoinControllerProvider.notifier);

@@ -14,11 +14,11 @@ import '../../../core/media/image_upload.dart';
 import '../../../core/media/media_image.dart';
 import '../../../core/media/media_providers.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/system_ui/system_bars.dart';
 import '../application/events_controller.dart';
 import '../domain/event_date_time.dart';
 import '../widgets/event_date_time_fields.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Opens the full-screen Create / Edit Campus Event form sheet (`CampusEventForm.jsx`).
 Future<CampusEvent?> showCampusEventFormSheet(
@@ -294,12 +294,7 @@ class _CampusEventFormPageState extends ConsumerState<_CampusEventFormPage> {
       return;
     }
 
-    if (!ref.read(onlineProvider)) {
-      const msg = "You're offline. Connect to save your event.";
-      setState(() => _error = msg);
-      ref.read(toastsProvider).notice(msg);
-      return;
-    }
+    if (ref.read(offlineGuardProvider).refuseOffline()) return;
 
     setState(() {
       _submitting = true;

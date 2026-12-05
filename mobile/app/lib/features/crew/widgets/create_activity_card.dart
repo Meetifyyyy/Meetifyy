@@ -2,11 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-import '../../../core/feedback/toasts.dart';
-import '../../../core/network/connectivity.dart';
-import '../../../shared/widgets/floating_glass_card.dart';
 import '../../campus/campus.dart';
 import '../../instant_match/instant_match.dart';
+import '../../../core/network/offline_guard.dart';
+import '../../../shared/widgets/floating_glass_card.dart';
 
 /// A Home-harmonised Crew action tile: floating glass surface with a flat
 /// tint, 3D icon, title, and short subtitle.
@@ -130,8 +129,7 @@ class InstantMatchTile extends ConsumerWidget {
       subtitle: line,
       semanticLabel: 'Instant Match. Get paired with someone free right now.',
       onTap: () {
-        if (!ref.read(onlineProvider)) {
-          ref.read(toastsProvider).notice(offlineMessage);
+        if (ref.read(offlineGuardProvider).refuseOffline()) {
           return;
         }
         ref.read(instantMatchProvider.notifier).openSheet();

@@ -8,7 +8,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../core/feedback/toasts.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../shared/report/report_sheet.dart';
 import '../../../shared/share/share_sheet.dart';
 import '../../campus/campus.dart';
@@ -20,6 +19,7 @@ import '../widgets/confessions_deck.dart';
 import '../widgets/handle_mark.dart';
 import '../widgets/handle_setup.dart';
 import '../../../shared/widgets/floating_glass_card.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Anonymous campus Confessions flow (`/campus/confessions` &
 /// `/campus/confessions/:id`, `ConfessionsPage.jsx`).
@@ -134,8 +134,7 @@ class _ConfessionsScreenState extends ConsumerState<ConfessionsScreen> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     try {

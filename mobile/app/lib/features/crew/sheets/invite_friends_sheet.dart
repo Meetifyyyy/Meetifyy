@@ -7,9 +7,9 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../shared/share/share_picker.dart';
 import '../application/invitable_people_controller.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Host invite modal (`InviteFriendsModal.jsx` + `ActivityCreatedModal`): the
 /// share sheet's frame with a title, pick people, then one Invite button.
@@ -97,8 +97,7 @@ class _InviteFriendsBodyState extends ConsumerState<_InviteFriendsBody> {
 
   Future<void> _sendInvites() async {
     if (_selected.isEmpty || _sending) return;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     setState(() {

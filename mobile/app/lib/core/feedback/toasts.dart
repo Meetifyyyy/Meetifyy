@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
+import '../network/connectivity.dart';
+
 /// The app's toasts (the web's `showToast`, shared/utils/toast.js), shown
 /// above every page and sheet by the `ToastHost` in `MeetifyyApp`:
 ///
@@ -9,7 +11,35 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 /// Widgets below the host can use `ToastHost.of(context)`, the same
 /// controller. See mobile/docs/reference/toast.md.
 final toastsProvider = Provider<ToastController>((ref) {
-  final toasts = ToastController();
+  final toasts = AppToasts();
   ref.onDispose(toasts.dispose);
   return toasts;
 });
+
+/// The app's toasts. One rule on top of the design system's: a failure toast
+/// that follows a change request which got no answer at all (the connection
+/// failed) says the centred "You're offline" instead of each screen's own
+/// "Couldn't ...", so nobody sees an error for what is only a missing network.
+/// A failure with no such request just before it (a form check, a server
+/// refusal) is shown as it is.
+class AppToasts extends ToastController {
+  AppToasts({super.clock}) : _now = clock ?? DateTime.now;
+
+  final DateTime Function() _now;
+  DateTime? _connectionFailedAt;
+
+  /// How long after a lost request a failure toast is that request's.
+  static const lostRequestWindow = Duration(seconds: 3);
+
+  /// A change request just failed for lack of a connection.
+  void connectionFailed() => _connectionFailedAt = _now();
+
+  @override
+  bool error(String message, {ToastPosition position = ToastPosition.bottom, Duration? duration}) {
+    final failedAt = _connectionFailedAt;
+    if (failedAt != null && _now().difference(failedAt) < lostRequestWindow) {
+      return notice(offlineMessage);
+    }
+    return super.error(message, position: position, duration: duration);
+  }
+}

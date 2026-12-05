@@ -9,6 +9,7 @@ import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/realtime/realtime_service.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/network/offline_guard.dart';
 
 @immutable
 class ActivityDiscussionState {
@@ -248,10 +249,7 @@ class ActivityDiscussionController extends Notifier<ActivityDiscussionState> {
   Future<bool> send(String rawText) async {
     final text = rawText.trim();
     if (text.isEmpty || state.sending) return false;
-    if (!ref.read(onlineProvider)) {
-      state = state.copyWith(sendError: offlineMessage);
-      return false;
-    }
+    if (ref.read(offlineGuardProvider).refuseOffline()) return false;
     final me = ref.read(sessionControllerProvider).user;
     if (me == null) return false;
 

@@ -148,7 +148,8 @@ class CrewDiscoverController extends Notifier<CrewDiscoverState> {
   Future<void> refresh({bool silent = false}) async {
     if (!ref.read(onlineProvider) && state.loaded) return;
     final gen = ++_gen;
-    if (!silent) {
+    // A failure on screen stays up while it is retried (no skeleton in between).
+    if (!silent && (state.error == null || state.loaded)) {
       state = state.copyWith(loading: true, error: null);
     }
     try {
@@ -302,7 +303,8 @@ class CrewScopedFeedController extends Notifier<CrewFeedState> {
   Future<void> refresh({bool silent = false}) async {
     if (!ref.read(onlineProvider) && state.loaded) return;
     final gen = ++_gen;
-    if (!silent) {
+    // A failure on screen stays up while it is retried (no skeleton in between).
+    if (!silent && (state.error == null || state.loaded)) {
       state = state.copyWith(loading: true, error: null);
     }
     try {
@@ -400,7 +402,7 @@ class MyActivitiesController extends Notifier<CrewFeedState> {
   Future<void> refresh({bool silent = false}) async {
     if (!ref.read(onlineProvider) && state.loaded) return;
     final gen = ++_gen;
-    if (!silent) state = state.copyWith(loading: true, error: null);
+    if (!silent && (state.error == null || state.loaded)) state = state.copyWith(loading: true, error: null);
     try {
       final list = await ref.read(apiProvider).activities.mine();
       if (!ref.mounted || gen != _gen) return;
@@ -463,7 +465,7 @@ class SavedActivitiesFeedController extends Notifier<CrewFeedState> {
   Future<void> refresh({bool silent = false}) async {
     if (!ref.read(onlineProvider) && state.loaded) return;
     final gen = ++_gen;
-    if (!silent) state = state.copyWith(loading: true, error: null);
+    if (!silent && (state.error == null || state.loaded)) state = state.copyWith(loading: true, error: null);
     try {
       final page = await ref.read(apiProvider).activities.bookmarks(limit: 20);
       if (!ref.mounted || gen != _gen) return;

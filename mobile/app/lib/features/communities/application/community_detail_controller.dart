@@ -16,6 +16,7 @@ import '../../../core/storage/local_flags.dart';
 import '../../posts/posts.dart';
 import 'explore_communities_controller.dart';
 import 'my_communities.dart';
+import '../../../core/network/offline_guard.dart';
 
 const String _mutedCommunitiesKey = 'meetify_muted_communities';
 const int communityPostsPageSize = 15;
@@ -727,8 +728,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
     String? avatarKey,
     String? coverKey,
   }) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     state = state.copyWith(updatingDetails: true);
@@ -763,8 +763,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<bool> deleteCommunity() async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     state = state.copyWith(deletingCommunity: true);
@@ -810,8 +809,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<void> acceptJoinRequest(CommunityJoinRequest req) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     if (state.busyRequestIds.contains(req.id)) return;
@@ -843,8 +841,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<void> declineJoinRequest(CommunityJoinRequest req) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     if (state.busyRequestIds.contains(req.id)) return;
@@ -893,8 +890,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<bool> setMemberRole(CommunityMember member, String role) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     final previousRole = member.role;
@@ -935,8 +931,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<bool> transferOwnership(CommunityMember member) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     try {
@@ -956,8 +951,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<bool> removeMember(CommunityMember member) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     state = state.copyWith(
@@ -985,8 +979,7 @@ class CommunityDetailController extends Notifier<CommunityDetailState> {
   }
 
   Future<bool> blockMember(CommunityMember member) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     try {

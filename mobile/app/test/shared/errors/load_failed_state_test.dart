@@ -1,18 +1,44 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meetifyy/core/network/connectivity.dart';
 import 'package:meetifyy/shared/errors/load_failed_state.dart';
 import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_test_support/phone.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
-Future<void> _show(WidgetTester tester, Object? error, {VoidCallback? onRetry}) async {
+class _Online extends OnlineStatus {
+  _Online(this.online);
+
+  final bool online;
+
+  @override
+  bool build() => online;
+}
+
+Future<void> _show(
+  WidgetTester tester,
+  Object? error, {
+  Future<void> Function()? onRetry,
+  bool online = true,
+}) async {
   usePhone(tester, top: 0, bottom: 0);
   await tester.pumpWidget(
-    WidgetsApp(
-      color: const Color(0xFF000000),
-      builder: (context, _) => MeetifyyTheme(
-        data: MeetifyyThemeData.light,
-        child: loadFailedState(error, offlineMessage: 'Activities will load when you are back online.', onRetry: onRetry ?? () {}),
+    ProviderScope(
+      key: UniqueKey(),
+      overrides: [onlineProvider.overrideWith(() => _Online(online))],
+      child: WidgetsApp(
+        color: const Color(0xFF000000),
+        builder: (context, _) => MeetifyyTheme(
+          data: MeetifyyThemeData.light,
+          child: LoadFailed(
+            error: error,
+            offlineMessage: 'Activities will load when you are back online.',
+            onRetry: onRetry ?? () async {},
+          ),
+        ),
       ),
     ),
   );
@@ -28,14 +54,64 @@ void main() {
     }
   });
 
+  testWidgets('truly offline there is nothing to tap; a network that carries nothing offers Try Again', (tester) async {
+    await _show(tester, const NetworkFailure('no route'), online: false);
+    expect(find.text('Try Again'), findsNothing);
+    await _show(tester, const NetworkFailure('no route'));
+    expect(find.text('Try Again'), findsOneWidget);
+  });
+
   testWidgets('a server or decoding failure is still Something went wrong, with Try Again', (tester) async {
-    var retried = 0;
     for (final error in <Object>[const HttpFailure(status: 500, message: 'x'), const DecodeFailure('shape')]) {
-      await _show(tester, error, onRetry: () => retried++);
+      await _show(tester, error);
       expect(find.text('Something went wrong'), findsOneWidget);
       expect(find.text("You're offline"), findsNothing);
+      expect(find.text('Try Again'), findsOneWidget);
     }
+  });
+
+  testWidgets('Try Again keeps the view and its size, shows a spinner for at least the minimum, taps are ignored meanwhile',
+      (tester) async {
+    var retries = 0;
+    final answer = Completer<void>();
+    await _show(
+      tester,
+      const HttpFailure(status: 500, message: 'x'),
+      onRetry: () {
+        retries++;
+        return answer.future;
+      },
+    );
+    final before = tester.getSize(find.byType(ErrorState));
+
     await tester.tap(find.text('Try Again'));
-    expect(retried, 1);
+    await tester.pump();
+    expect(find.byType(MeetifyySpinner), findsOneWidget);
+    expect(find.byType(ErrorState), findsOneWidget);
+    expect(tester.getSize(find.byType(ErrorState)), before);
+
+    await tester.tap(find.byType(MeetifyySpinner), warnIfMissed: false);
+    await tester.pump();
+    expect(retries, 1);
+
+    // The load answers at once; the spinner still shows out its minimum.
+    answer.complete();
+    await tester.pump(LoadFailed.minimumSpin ~/ 2);
+    expect(find.byType(MeetifyySpinner), findsOneWidget);
+    await tester.pump(LoadFailed.minimumSpin);
+    expect(find.byType(MeetifyySpinner), findsNothing);
+    expect(find.text('Try Again'), findsOneWidget);
+    expect(tester.getSize(find.byType(ErrorState)), before);
+  });
+
+  testWidgets('a retry that throws does not break the view', (tester) async {
+    await _show(
+      tester,
+      const HttpFailure(status: 500, message: 'x'),
+      onRetry: () async => throw StateError('boom'),
+    );
+    await tester.tap(find.text('Try Again'));
+    await tester.pump(LoadFailed.minimumSpin * 2);
+    expect(find.text('Try Again'), findsOneWidget);
   });
 }

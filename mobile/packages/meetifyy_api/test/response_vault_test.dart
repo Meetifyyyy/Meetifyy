@@ -41,12 +41,14 @@ void main() {
   late ApiClient client;
   var online = true;
   final heard = <String>[];
+  var lostChanges = 0;
 
   ApiClient build() => ApiClient(
         config: ApiConfig(baseUrl: Uri.parse('https://api.example.test'), userAgent: 'Meetifyy/2.0.0 (Linux; Android 14)'),
         credentials: MemoryCredentials(tokens('a1')),
         vault: vault,
         onAnswer: (path, {required saved}) => heard.add('$path:$saved'),
+        onConnectionFailure: () => lostChanges++,
         adapter: adapter,
         clock: () => epoch,
       );
@@ -54,6 +56,7 @@ void main() {
   setUp(() {
     online = true;
     heard.clear();
+    lostChanges = 0;
     vault = _Vault();
     adapter = FakeAdapter((o) {
       if (!online) {
@@ -91,6 +94,17 @@ void main() {
     await get();
     await get('/api/other');
     expect(heard, ['/api/kept/list:false', '/api/kept/list:true', '/api/kept/list:false']);
+  });
+
+  test('only a change request that got no answer is reported as a lost connection', () async {
+    online = false;
+    await expectLater(get(), throwsA(isA<NetworkFailure>()));
+    expect(lostChanges, 0, reason: 'a read is not a change');
+    await expectLater(client.post('/api/anything', ApiClient.objectBody), throwsA(isA<NetworkFailure>()));
+    expect(lostChanges, 1);
+    online = true;
+    await client.post('/api/anything', ApiClient.objectBody);
+    expect(lostChanges, 1);
   });
 
   test('a server error is never replaced by a kept answer', () async {

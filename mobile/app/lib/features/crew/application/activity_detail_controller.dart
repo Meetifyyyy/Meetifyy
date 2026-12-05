@@ -12,6 +12,7 @@ import '../../../core/network/connectivity.dart';
 import '../../../core/realtime/realtime_service.dart';
 import '../../../core/session/session_controller.dart';
 import 'crew_controller.dart';
+import '../../../core/network/offline_guard.dart';
 
 enum ActivityAccessErrorKind { none, notFound, collegeRestricted, private, forbidden }
 
@@ -369,8 +370,7 @@ class ActivityDetailController extends Notifier<ActivityDetailState> {
     final me = ref.read(sessionControllerProvider).user;
     if (cur == null || me == null || state.rsvpBusy) return false;
     if (cur.isJoined) return true;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
 
@@ -442,8 +442,7 @@ class ActivityDetailController extends Notifier<ActivityDetailState> {
     if (cur.isNotGoing && !cur.isJoined) {
       return (ok: true, lostAccess: false);
     }
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return (ok: false, lostAccess: false);
     }
 
@@ -515,8 +514,7 @@ class ActivityDetailController extends Notifier<ActivityDetailState> {
   Future<bool> cancelActivity() async {
     final cur = state.activity;
     if (cur == null || state.cancelling) return false;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     state = state.copyWith(cancelling: true);

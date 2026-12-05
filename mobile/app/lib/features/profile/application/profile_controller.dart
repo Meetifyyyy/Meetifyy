@@ -7,12 +7,12 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/media/image_upload.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/social/follow_state.dart';
 import '../../../shared/social/profile_cache.dart';
 import '../../posts/posts.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../core/network/offline_guard.dart';
 
 @immutable
 class ProfileViewState {
@@ -298,8 +298,7 @@ class ProfileController extends Notifier<ProfileViewState> {
 
   /// Optimistically saves a preset pattern/gradient cover CSS string.
   Future<void> saveCoverCss(String css) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     _coverUploadCancel?.cancel('superseded');
@@ -328,8 +327,7 @@ class ProfileController extends Notifier<ProfileViewState> {
 
   /// Optimistically previews and uploads a cropped cover photo (`3:1`, `<=1920`).
   Future<void> uploadCoverPhoto(PickedImage cropped) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     _coverUploadCancel?.cancel('superseded');
@@ -386,8 +384,7 @@ class ProfileController extends Notifier<ProfileViewState> {
 
   /// Saves a generated DiceBear avatar URL.
   Future<void> saveDicebearAvatar(String url) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     state = state.copyWith(savingAvatar: true);
@@ -410,8 +407,7 @@ class ProfileController extends Notifier<ProfileViewState> {
 
   /// Uploads a cropped avatar photo (`1:1`, `<=512`) and updates the profile.
   Future<void> uploadAvatarPhoto(PickedImage cropped) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     state = state.copyWith(savingAvatar: true);
@@ -448,8 +444,7 @@ class ProfileController extends Notifier<ProfileViewState> {
   Future<bool> blockUser() async {
     final target = state.profile;
     if (target == null || target.id.isEmpty) return false;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     try {

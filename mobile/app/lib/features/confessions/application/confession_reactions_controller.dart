@@ -6,9 +6,9 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import 'confessions_controller.dart';
+import '../../../core/network/offline_guard.dart';
 
 const Duration _reactionDebounce = Duration(milliseconds: 250);
 
@@ -72,8 +72,7 @@ class ConfessionReactionsController extends Notifier<Set<String>> {
   /// before flushing to the API. Cancels cleanly with zero HTTP if the user
   /// returns to their server-confirmed choice before the timer fires.
   void react(Confession confession, ConfessionReactionKey? nextReaction) {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
 

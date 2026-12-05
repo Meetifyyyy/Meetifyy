@@ -8,12 +8,12 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/media/image_upload.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/storage/drafts_store.dart';
 import '../../../core/utils/mentions.dart';
 import '../../../core/utils/text_limit.dart';
 import 'post_cache.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Maximum media items per post (`shared/constants/mediaLimits.js`).
 const int maxPostMediaItems = 6;
@@ -475,8 +475,7 @@ class PostComposerController extends Notifier<PostComposerState> {
   /// Submits the post (`PostComposer.jsx` `handleSubmit`).
   Future<Post?> submitPost({String? communityId}) async {
     if (!state.canSubmit) return null;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return null;
     }
 

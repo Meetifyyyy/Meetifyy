@@ -82,6 +82,9 @@ CheckResult checkTestConventions(String mobileRoot) {
 ///   watch `verificationStateProvider` (unknown / verified / notVerified) and
 ///   show a verify prompt only for notVerified. `?? false`, `?? true` and
 ///   `== false` on `isVerified` are refused.
+/// - Nothing words the offline refusal itself: `.notice(offlineMessage)` (or
+///   its text) is only in `OfflineGuard`, so every refused action shows the same
+///   centred "You're offline".
 /// - Nothing reads a GPU picture back with `toByteData(` except
 ///   app/lib/core/media/gpu_readback.dart. On a Galaxy Tab A9 (Mali-G57)
 ///   Impeller returned stale or another picture's pixels for a few percent of
@@ -113,6 +116,7 @@ CheckResult checkCodeRules(String mobileRoot) {
   final verifiedGuess = RegExp(r'\bisVerified\s*(?:\?\?|==\s*false\b)');
   final selfFocus = RegExp(r'\bautofocus\s*:\s*true\b');
   final gpuRead = RegExp(r'\.toByteData\s*\(');
+  final ownOffline = RegExp(r"""\.notice\(\s*(?:offlineMessage|"You.re offline|'You.re offline)""");
   final connectionCopy = RegExp(r'check your (internet )?connection', caseSensitive: false);
   final connectionAware = RegExp(r'\b(retryHint|isConnectionFailure|NetworkFailure|TimeoutFailure)\b');
   for (final root in roots) {
@@ -162,6 +166,16 @@ CheckResult checkCodeRules(String mobileRoot) {
           violations.add(
             '$path:${i + 1}: "check your connection" for any failure misleads on a server error; '
             'use retryHint(error) or branch on isConnectionFailure(error)',
+          );
+        }
+        if (path != 'app/lib/core/network/offline_guard.dart' &&
+            path != 'app/lib/app/meetifyy_app.dart' &&
+            !path.startsWith('app/lib/features/dev_lab/') &&
+            ownOffline.hasMatch(code)) {
+          violations.add(
+            '$path:${i + 1}: an action refused for lack of a network says it in one way: '
+            'ref.read(offlineGuardProvider).refuseOffline() (the centred "You\'re offline"); '
+            'no screen words it again (owner, 2026-12-05)',
           );
         }
         if (!mayReadGpu && gpuRead.hasMatch(code)) {

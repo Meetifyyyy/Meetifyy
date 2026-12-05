@@ -6,10 +6,10 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/realtime/realtime_service.dart';
 import '../../../core/session/session_controller.dart';
 import '../domain/conversation_starters.dart';
+import '../../../core/network/offline_guard.dart';
 
 @immutable
 class InstantMatchChatMsg {
@@ -205,10 +205,7 @@ class InstantMatchChatViewController
   Future<bool> send(String rawText) async {
     final text = rawText.trim();
     if (text.isEmpty || conversationId.isEmpty) return false;
-    if (!ref.read(onlineProvider)) {
-      state = state.copyWith(sendError: offlineMessage);
-      return false;
-    }
+    if (ref.read(offlineGuardProvider).refuseOffline()) return false;
     final meId = ref.read(sessionControllerProvider).user?.id ?? '';
     final tempId = 'im_tmp_${++_tempSeq}_${DateTime.now().millisecondsSinceEpoch}';
     final optimistic = InstantMatchChatMsg(

@@ -7,11 +7,11 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../core/feedback/toasts.dart';
 import '../../core/network/api_provider.dart';
-import '../../core/network/connectivity.dart';
 import '../../core/query/guarded_mutation.dart';
 import '../../core/query/serial_toggle.dart';
 import '../../core/session/session_controller.dart';
 import 'profile_cache.dart';
+import '../../core/network/offline_guard.dart';
 
 /// Tri-state follow relationship (`shared/utils/followState.js`).
 enum FollowStatus {
@@ -143,8 +143,7 @@ class FollowGraphController extends Notifier<Map<String, FollowStatus>> {
   Future<void> toggle(String username, {required bool desiredOn}) async {
     final key = _norm(username);
     if (key.isEmpty) return;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
 

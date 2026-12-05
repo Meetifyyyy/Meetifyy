@@ -14,7 +14,6 @@ import '../../../app/router/transitions/meetifyy_page.dart';
 import '../../../core/feedback/toasts.dart';
 import '../../../core/media/image_upload.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/gates/verification_gate.dart';
 import '../../../shared/media/media_cropper.dart';
@@ -22,6 +21,7 @@ import '../application/explore_communities_controller.dart';
 import '../application/my_communities.dart';
 import '../domain/community_meta.dart';
 import '../widgets/community_avatar.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Opens the 4-step Create Community wizard sheet (`CreateCommunityModal.jsx`).
 Future<void> showCreateCommunitySheet(
@@ -214,8 +214,7 @@ class _CreateCommunityBodyState extends ConsumerState<_CreateCommunityBody> {
     if (_submitting || _selectedCategory == null || !_isNameValid || !_isDescValid) {
       return;
     }
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
 

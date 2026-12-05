@@ -8,7 +8,6 @@ import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/push/push_controller.dart';
 import '../../../core/push/push_platform.dart';
 import '../../../core/realtime/realtime_service.dart';
@@ -17,6 +16,7 @@ import '../../../core/storage/local_flags.dart';
 import '../data/gps_location.dart';
 import '../domain/match_constants.dart';
 import '../domain/unread_rules.dart';
+import '../../../core/network/offline_guard.dart';
 
 const Duration _socketAckTimeout = Duration(seconds: 10);
 const Duration _timedOutResyncDelay = Duration(seconds: 12);
@@ -803,8 +803,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
   // ── Sheet navigation & form setters ────────────────────────────────────────
 
   void openSheet() {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final user = ref.read(sessionControllerProvider).user;
@@ -954,8 +953,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
 
   Future<void> startSearch() async {
     if (state.busy) return;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final user = ref.read(sessionControllerProvider).user;
@@ -1057,8 +1055,7 @@ class InstantMatchController extends Notifier<InstantMatchState> {
   Future<bool> requestDirectMatch(SearchingNowEntry person) async {
     final targetId = person.user.id;
     if (targetId == null || targetId.isEmpty || state.busy) return false;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
     final user = ref.read(sessionControllerProvider).user;

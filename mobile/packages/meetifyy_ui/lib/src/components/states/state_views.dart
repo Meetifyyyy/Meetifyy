@@ -9,6 +9,7 @@ import '../../tokens/css.dart';
 import '../../tokens/layout.dart';
 import '../../tokens/shape.dart';
 import '../../tokens/typography.dart';
+import '../feedback/spinner.dart';
 
 /// The glyphs the state views draw (StateViews.jsx, NotFoundState.jsx, and
 /// the screens' own: Feed's pencil), as the web's inline SVGs.
@@ -119,11 +120,16 @@ class ErrorState extends StatelessWidget {
     this.title = 'Something went wrong',
     this.message = 'There was an error loading the data.',
     this.onRetry,
+    this.retrying = false,
   });
 
   final String title;
   final String message;
   final VoidCallback? onRetry;
+
+  /// A retry is under way: the button turns into a spinner in place (same
+  /// size, taps ignored) and nothing else on the page moves.
+  final bool retrying;
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +158,7 @@ class ErrorState extends StatelessWidget {
             Text(message, textAlign: TextAlign.center, style: MeetifyyFonts.interStyle(size: 14.4, color: colors.textMuted)),
             if (onRetry != null) ...[
               const SizedBox(height: 24),
-              StateButton(label: 'Try Again', onPressed: onRetry, fontSize: 13.33, paddingX: 16),
+              StateButton(label: 'Try Again', onPressed: onRetry, fontSize: 13.33, paddingX: 16, busy: retrying),
             ],
           ],
         ),
@@ -170,10 +176,15 @@ class StateButton extends StatelessWidget {
     required this.onPressed,
     this.fontSize = 16,
     this.paddingX = 17.6,
+    this.busy = false,
   });
 
   final String label;
   final VoidCallback onPressed;
+
+  /// Work is under way: the label stays (so the button keeps its size) but is
+  /// hidden under a small spinner, and taps do nothing.
+  final bool busy;
 
   /// "Try Again" keeps a button's default 13.33 px; "Go back" inherits 16.
   final double fontSize;
@@ -184,7 +195,8 @@ class StateButton extends StatelessWidget {
     final colors = context.colors;
     return Pressable(
       onTap: onPressed,
-      semanticLabel: label,
+      enabled: !busy,
+      semanticLabel: busy ? 'Loading' : label,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.bgWhite,
@@ -194,9 +206,18 @@ class StateButton extends StatelessWidget {
         child: Padding(
           // Inside the 1 px border, as CSS's padding is.
           padding: EdgeInsets.symmetric(horizontal: paddingX + 1, vertical: 9),
-          child: Text(
-            label,
-            style: MeetifyyFonts.interStyle(size: fontSize, weight: FontWeight.w500, color: colors.textMain),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Opacity(
+                opacity: busy ? 0 : 1,
+                child: Text(
+                  label,
+                  style: MeetifyyFonts.interStyle(size: fontSize, weight: FontWeight.w500, color: colors.textMain),
+                ),
+              ),
+              if (busy) MeetifyySpinner(size: 16, color: colors.textMuted, semanticLabel: null),
+            ],
           ),
         ),
       ),

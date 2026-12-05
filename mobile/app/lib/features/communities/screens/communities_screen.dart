@@ -8,7 +8,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
-import '../../../core/feedback/toasts.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/gates/verification_sheet.dart';
@@ -19,6 +18,7 @@ import '../sheets/create_community_sheet.dart';
 import '../widgets/community_row.dart';
 import '../widgets/community_skeletons.dart';
 import '../../../core/network/retry_hint.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// `/communities` (`CommunitiesRoute.jsx`):
 /// Sticky Changa One header (`28.8 px`, `-0.02 em`), circular Search + Create (+)
@@ -145,8 +145,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
       );
       return;
     }
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     unawaited(showCreateCommunitySheet(context));

@@ -6,13 +6,13 @@ import 'package:meetifyy_api/meetifyy_api.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/query/guarded_mutation.dart';
 import '../../../core/query/serial_toggle.dart';
 import '../../../core/session/session_controller.dart';
 import 'community_detail_controller.dart';
 import 'explore_communities_controller.dart';
 import 'my_communities.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Optimistic serialized public join/leave + guarded private join request
 /// controller (`useJoinCommunity.js`).
@@ -44,8 +44,7 @@ class CommunityJoinController extends Notifier<Set<String>> {
 
   /// Optimistic public join/leave (`forceJoined` lets JoinAction explicitly join).
   void toggleJoin(CommunitySummary community, {bool? forceJoined}) {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
 
@@ -140,8 +139,7 @@ class CommunityJoinController extends Notifier<Set<String>> {
 
   /// Non-optimistic private community join request.
   Future<void> requestToJoin(CommunitySummary community) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     if (state.contains(community.id)) return;

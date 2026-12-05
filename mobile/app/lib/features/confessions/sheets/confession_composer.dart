@@ -10,12 +10,12 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/system_ui/system_bars.dart';
 import '../application/confessions_controller.dart';
 import '../domain/confession_rules.dart';
 import '../widgets/handle_mark.dart';
 import '../../../shared/widgets/floating_glass_card.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// Composer trigger card at the top of the Confessions feed (`ComposerTrigger`).
 class ConfessionComposerTrigger extends StatelessWidget {
@@ -172,8 +172,7 @@ class _ConfessionComposerSheetBodyState
       return;
     }
     if (len > confessionMaxLength || _submitting) return;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
 

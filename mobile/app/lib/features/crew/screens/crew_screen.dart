@@ -7,9 +7,6 @@ import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/router/transitions/meetifyy_page.dart';
-import '../../../core/feedback/toasts.dart';
-import '../../../core/network/connectivity.dart';
-import '../../../core/session/session_controller.dart';
 import '../../../shared/errors/load_failed_state.dart';
 import '../../../shared/gates/verification_sheet.dart';
 import '../../../shared/widgets/app_pull_to_refresh.dart';
@@ -20,6 +17,8 @@ import '../domain/crew_tabs.dart';
 import '../widgets/create_activity_card.dart';
 import '../widgets/crew_card.dart';
 import '../widgets/crew_style.dart';
+import '../../../core/network/offline_guard.dart';
+import '../../../core/session/session_controller.dart';
 
 /// `/crew` — Find Your Crew (redesign, 2026-11-27): the blue top box with
 /// the title, search and filter tabs stays pinned; under it the Create and
@@ -129,8 +128,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   }
 
   Future<void> _onRefresh() async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     await Future.wait<void>([
@@ -169,8 +167,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   }
 
   void _onCreateTap() {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final user = ref.read(sessionControllerProvider).user;
@@ -315,7 +312,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         }
         if (discover.loading && !discover.loaded) return const [_CrewSkeletonList()];
         if (discover.error != null && !discover.loaded) {
-          return [loadFailedState(discover.error, offlineMessage: _offlineMessage, onRetry: () => unawaited(ref.read(crewDiscoverProvider.notifier).refresh()))];
+          return [LoadFailed(error: discover.error, offlineMessage: _offlineMessage, onRetry: ref.read(crewDiscoverProvider.notifier).refresh)];
         }
         final data = discover.data;
         // Sections hold a handful of cards each: one child per section.
@@ -350,7 +347,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         return _feedChildren(
           ref.watch(crewScopedFeedProvider('college')),
           emptyMessage: 'No activities yet.',
-          onRetry: () => unawaited(ref.read(crewScopedFeedProvider('college').notifier).refresh()),
+          onRetry: ref.read(crewScopedFeedProvider('college').notifier).refresh,
           onOpen: _openDetail,
         );
 
@@ -358,7 +355,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         return _feedChildren(
           ref.watch(crewScopedFeedProvider('one_on_one')),
           emptyMessage: 'No activities yet.',
-          onRetry: () => unawaited(ref.read(crewScopedFeedProvider('one_on_one').notifier).refresh()),
+          onRetry: ref.read(crewScopedFeedProvider('one_on_one').notifier).refresh,
           onOpen: _openDetail,
         );
 
@@ -366,7 +363,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         final mine = ref.watch(myActivitiesProvider);
         if (mine.loading && !mine.loaded) return const [_CrewSkeletonList()];
         if (mine.error != null && !mine.loaded) {
-          return [loadFailedState(mine.error, offlineMessage: _offlineMessage, onRetry: () => unawaited(ref.read(myActivitiesProvider.notifier).refresh()))];
+          return [LoadFailed(error: mine.error, offlineMessage: _offlineMessage, onRetry: ref.read(myActivitiesProvider.notifier).refresh)];
         }
         final buckets = partitionCrewMyActivities(mine.items);
         return [
@@ -493,11 +490,11 @@ const _offlineMessage = 'Activities will load when you are back online.';
 List<Widget> _feedChildren(
   CrewFeedState feed, {
   required String emptyMessage,
-  required VoidCallback? onRetry,
+  required Future<void> Function()? onRetry,
   required ValueChanged<CrewActivity> onOpen,
 }) {
   if (feed.loading && !feed.loaded) return const [_CrewSkeletonList()];
-  if (feed.error != null && !feed.loaded && onRetry != null) return [loadFailedState(feed.error, offlineMessage: _offlineMessage, onRetry: onRetry)];
+  if (feed.error != null && !feed.loaded && onRetry != null) return [LoadFailed(error: feed.error, offlineMessage: _offlineMessage, onRetry: onRetry)];
   if (feed.items.isEmpty) return [CampusEmptyCard(boxed: false, icon: MeetifyyIcons.activity, text: emptyMessage)];
   return _cardChildren(feed.items, onOpen, loadingMore: feed.loadingMore);
 }

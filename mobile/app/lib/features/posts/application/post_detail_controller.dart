@@ -8,11 +8,11 @@ import 'package:meetifyy_realtime/meetifyy_realtime.dart';
 
 import '../../../core/feedback/toasts.dart';
 import '../../../core/network/api_provider.dart';
-import '../../../core/network/connectivity.dart';
 import '../../../core/query/guarded_mutation.dart';
 import '../../../core/realtime/realtime_service.dart';
 import '../../../core/session/session_controller.dart';
 import 'post_cache.dart';
+import '../../../core/network/offline_guard.dart';
 
 /// A 2-level flattened Instagram-style comment thread (`CommentNode.jsx`):
 /// [root] is the top-level comment, and [replies] contains all nested replies
@@ -447,8 +447,7 @@ class PostDetailController extends Notifier<PostDetailState> {
   }) async {
     final content = rawContent.trim();
     if (content.isEmpty || state.submittingComment) return false;
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return false;
     }
 
@@ -535,8 +534,7 @@ class PostDetailController extends Notifier<PostDetailState> {
 
   /// Deletes a comment (`useDeleteComment.js` + `applyOptimisticCommentDelete`).
   Future<void> deleteComment(String commentId) async {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final previous = state.comments;
@@ -573,8 +571,7 @@ class PostDetailController extends Notifier<PostDetailState> {
 
   /// Toggles like on a comment (`useLikeComment.js`).
   void toggleCommentLike(Comment comment) {
-    if (!ref.read(onlineProvider)) {
-      ref.read(toastsProvider).notice(offlineMessage);
+    if (ref.read(offlineGuardProvider).refuseOffline()) {
       return;
     }
     final key = 'comment:${comment.id}';
