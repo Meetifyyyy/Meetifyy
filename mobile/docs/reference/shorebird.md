@@ -114,6 +114,31 @@ Then add ` rolled-back` to that patch's line in
 `mobile/releases/<flavour>/<version>.patches` and commit it. A rolled-back
 patch reaches no one, so the next patch does not have to contain it.
 
+## Sentry symbols (build and patch)
+
+`tool/release/upload_symbols.sh` uploads the Dart symbols, the obfuscation map
+and the R8 mapping. Both `build_release.sh` and `patch_release.sh` call it.
+
+- **sentry-cli** is the one pinned in `frontend/package-lock.json` (2.58.6).
+  It is found through `$SENTRY_CLI`, `PATH`, this checkout's
+  `frontend/node_modules/.bin`, then the main checkout's, so a worktree or a
+  staging copy without `node_modules` still works. Missing everywhere:
+  `cd frontend && ../mobile/tool/capped.sh 1500 -- npm ci` (npm 11).
+- **Credentials.** Prod needs `SENTRY_AUTH_TOKEN` for org `meetifyy`: in the
+  environment, or `export SENTRY_ORG=meetifyy` and `export SENTRY_AUTH_TOKEN=...`
+  in `local/sentry-release.env` (git-ignored, owner-set). Dev and playtest use
+  org `meetifyy-dev` (environment, or `~/.sentryclirc`). A token for one org is
+  never used for the other.
+- **Prod is strict.** Before building or publishing, both scripts run
+  `upload_symbols.sh --check prod`; without sentry-cli or a token accepted by
+  Sentry they stop, with nothing built or published. If the upload itself
+  fails after the patch was published (it cannot come earlier: the symbols
+  are produced by the patch build), the script exits non-zero and prints the
+  redo line. Dev and playtest only warn.
+- **Redo** (safe to repeat; also the way to upload symbols kept from an
+  earlier run):
+  `mobile/tool/release/upload_symbols.sh <flavour> app/build/symbols/<dir> meetifyy-android@<version>+<release commit, 12 chars>`
+
 ## Patches never lose earlier fixes
 
 Each patch is the **whole Dart program** at the commit it was built from,

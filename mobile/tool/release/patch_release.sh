@@ -56,6 +56,11 @@ require_shorebird
 
 fail() { echo "refusing to patch: $*" >&2; exit 1; }
 
+# A production patch is public the moment it is published and its symbols can
+# only be uploaded afterwards, so credentials are checked now, before anything
+# is built or published. (dev and playtest only warn at the end.)
+[[ "$flavor" != prod ]] || "$here/upload_symbols.sh" --check prod || fail "production symbols cannot be uploaded (see above); nothing was built or published"
+
 config="$app/config/$flavor.json"
 [[ -f "$config" ]] || fail "missing $config"
 version_line="$(grep -E '^version:' "$app/pubspec.yaml" | awk '{print $2}')"
@@ -135,7 +140,13 @@ printf '%s %s %s\n' "$(git -C "$mobile" rev-parse HEAD)" "$track" "$(date -u +%Y
 echo "logged:   $patch_log (commit it)"
 release="meetifyy-android@${version_line%%+*}+$(field commit | cut -c1-12)"
 echo "patched:  $flavor $version_line on track $track (symbols: $symbols)"
-"$here/upload_symbols.sh" "$flavor" "$symbols" "$release" || echo "warning: symbol upload failed; crashes in this patch will not read as code until it is redone" >&2
+if ! "$here/upload_symbols.sh" "$flavor" "$symbols" "$release"; then
+  echo "warning: symbol upload failed; crashes in this patch will not read as code until it is redone" >&2
+  if [[ "$flavor" == prod ]]; then
+    echo "ERROR: the production patch IS published but its symbols are NOT in Sentry. Redo now: $here/upload_symbols.sh prod $symbols $release" >&2
+    exit 1
+  fi
+fi
 if [[ "$track" == "staging" ]]; then
   echo "next: check it with"
   echo "  $shorebird preview --flavor $flavor --release-version $version_line --track staging"

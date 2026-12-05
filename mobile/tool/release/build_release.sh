@@ -25,8 +25,8 @@
 # emergency fallback: such a build can never be patched).
 #
 # Sentry upload: tool/release/upload_symbols.sh runs at the end (credentials
-# and the org per flavour are explained there); without credentials for the
-# right org nothing is uploaded and it says so. The R8 mapping is tied to
+# and the org per flavour are explained there). Prod is checked before the
+# build and FAILS without credentials; dev and playtest warn and go on. The R8 mapping is tied to
 # the build by a fresh ProGuard UUID in its manifest (io.sentry.ProguardUuids).
 set -euo pipefail
 
@@ -48,6 +48,9 @@ case "$flavor:$env_value" in
   dev:development | playtest:development | prod:production) ;;
   *) echo "$config: MEETIFYY_ENV is \"$env_value\"; $flavor needs $([[ $flavor == prod ]] && echo production || echo development)" >&2; exit 1 ;;
 esac
+
+# Production symbols must be uploadable, so check before the long build.
+[[ "$flavor" != prod ]] || "$here/upload_symbols.sh" --check prod || { echo "refusing to build: production symbols cannot be uploaded (see above)" >&2; exit 1; }
 
 commit="$(git -C "$mobile" rev-parse --short=12 HEAD)"
 if ! git -C "$mobile" diff --quiet -- app packages; then
