@@ -58,7 +58,11 @@ class CampusHubController extends Notifier<CampusHubState> {
     ref.listen<bool>(onlineProvider, (prev, next) {
       // Back online: fill an empty hub, or replace what the saved copy showed.
       if (prev == false && next == true && (!state.hasAnyContent || _shownSavedCopy())) {
-        unawaited(refresh());
+        // A load still running started while offline, so its answers may be
+        // the saved copy: refresh() would hand that same load back. Read
+        // again once it is done.
+        final running = _inFlight;
+        unawaited(running == null ? refresh() : running.whenComplete(refresh));
       }
     });
     _inFlight = null;

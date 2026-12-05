@@ -480,14 +480,16 @@ void main() {
 
     // It comes back: the hub reads again by itself and the server's list wins.
     adapter.offline = false;
-    adapter.campusCommunities.insert(0, {
-      ...adapter.campusCommunities.first,
-      'id': 'cc-9',
-      'name': 'Chess Club',
-    });
+    // Only the new community: the hub shows a random two per session, so a
+    // longer list would hide it in about one run in three.
+    final chess = {...adapter.campusCommunities.first, 'id': 'cc-9', 'name': 'Chess Club'};
+    adapter.campusCommunities
+      ..clear()
+      ..add(chess);
     (h.container.read(onlineProvider.notifier) as _OnlineNotifier).set(online: true);
     await tester.pumpAndSettle();
     expect(find.text('Chess Club'), findsOneWidget);
+    expect(find.text('IITD Design Society'), findsNothing, reason: 'the saved copy is replaced, not merged');
     expect(h.container.read(savedCopiesProvider), isNot(contains('/api/communities/campus')));
   });
 
