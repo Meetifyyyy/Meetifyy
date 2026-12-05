@@ -1,3 +1,4 @@
+import 'activity_time.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -342,7 +343,7 @@ class _ShareActivitySheetBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final url = buildActivityShareUrl(activityId, siteUrl: _resolveSiteUrl(ref));
-    final when = (timeLabel ?? '').trim();
+    final when = activityTimeOnly((timeLabel ?? '').trim());
     final loc = (location ?? '').trim();
     final teaser = when.isNotEmpty
         ? '$title — $when. Join on Meetifyy.'

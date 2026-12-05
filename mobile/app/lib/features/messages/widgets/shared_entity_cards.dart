@@ -1,3 +1,4 @@
+import '../../../shared/share/activity_time.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
@@ -1455,7 +1456,8 @@ class _SharedActivityCard extends StatelessWidget {
         (rawCover != null && rawCover.isNotEmpty) ? rawCover : defaultCover;
     final dateParts = _parseDateParts(activity);
     final rawTime = activity['time']?.toString().trim();
-    final timeStr = (rawTime != null && rawTime.isNotEmpty) ? rawTime : 'TBD';
+    final timeOnly = rawTime == null ? '' : activityTimeOnly(rawTime);
+    final timeStr = timeOnly.isNotEmpty ? timeOnly : 'TBD';
     final location = (activity['location'] ?? '').toString().trim();
 
     return Pressable(
