@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@shared/context/AuthContext';
 import { usersApi } from '@shared/api/apiClient';
@@ -8,13 +8,6 @@ import styles from './IntroductionGate.module.css';
 
 /** Links somebody was sent. Finishing opens them; anything else opens Home. */
 const SHARED_LINK = /^\/(g|post)\/[^/]+/;
-
-/**
- * The profile this browser saved is not an answer: the account may have
- * finished in the app. The slides wait for the server, but not for long: the
- * logo is on screen meanwhile, and 1.5 s covers a normal profile fetch.
- */
-const LONGEST_WAIT = 1500;
 
 function Slides(props) {
   const [Introduction] = useState(introductionScreen);
@@ -32,14 +25,6 @@ export default function IntroductionGate({ children }) {
   const navigate = useNavigate();
   const due = dueIntroduction(currentUser, profileFromCache);
 
-  const unconfirmed = Boolean(due) && profileFromCache;
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    if (!unconfirmed) return undefined;
-    const timer = setTimeout(() => setWaited(true), LONGEST_WAIT);
-    return () => clearTimeout(timer);
-  }, [unconfirmed]);
-
   const finish = useCallback(async () => {
     const introduction = await usersApi.completeIntroduction(due);
     if (!SHARED_LINK.test(pathname)) navigate('/home', { replace: true });
@@ -50,18 +35,14 @@ export default function IntroductionGate({ children }) {
 
   return (
     <div className={styles.backdrop} data-introduction="">
-      {unconfirmed && !waited && (
-        // The same logo as the launch shell in index.html, so the wait reads as
-        // a continuation of it. Decorative.
-        <img className={styles.logo} src="/logo.png" alt="" aria-hidden="true" width="160" height="160" draggable={false} />
-      )}
-      {(!unconfirmed || waited) && (
-        <Slides
-          version={due}
-          initialStep={currentUser?.introduction?.step ?? 0}
-          onFinish={finish}
-        />
-      )}
+      {/* No wait for the server: the saved profile decides at once, and the
+          refresh after every load corrects it in place (an account that
+          finished in the app leaves the slides as soon as the server says so). */}
+      <Slides
+        version={due}
+        initialStep={currentUser?.introduction?.step ?? 0}
+        onFinish={finish}
+      />
     </div>
   );
 }

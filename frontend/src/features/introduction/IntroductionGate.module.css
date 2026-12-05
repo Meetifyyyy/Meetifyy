@@ -23,13 +23,3 @@
     background: var(--page-gradient);
   }
 }
-
-/* Matches .launch-logo in index.html. No animation. */
-.logo {
-  width: clamp(120px, 18vw, 160px);
-  height: clamp(120px, 18vw, 160px);
-  object-fit: contain;
-  display: block;
-  user-select: none;
-  -webkit-user-drag: none;
-}

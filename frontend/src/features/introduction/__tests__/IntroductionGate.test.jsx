@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const auth = vi.hoisted(() => ({ value: {} }));
@@ -65,36 +65,20 @@ describe('IntroductionGate', () => {
     expect(screen.getByText('the app')).toBeTruthy();
   });
 
-  it('waits for the server before showing slides from a saved profile', async () => {
+  it('shows slides from a saved profile at once; the server can still close them', async () => {
     const at = (introduction, profileFromCache) => {
       auth.value = { currentUser: { id: 'u', introduction }, profileFromCache, updateCurrentUser: vi.fn() };
       return <MemoryRouter><IntroductionGate><App /></IntroductionGate></MemoryRouter>;
     };
-    vi.useFakeTimers();
-    try {
-      const view = render(at(status(), true));
-      await act(() => vi.advanceTimersByTimeAsync(1000));
-      expect(screen.queryByRole('heading')).toBeNull();
-      // The logo fills the wait, and it is decorative.
-      const logo = document.querySelector('[data-introduction] img');
-      expect(logo.getAttribute('src')).toBe('/logo.png');
-      expect(logo.getAttribute('alt')).toBe('');
-      expect(App).not.toHaveBeenCalled();
-      // Finished in the app: the website goes straight in.
-      view.rerender(at(status({ completedVersion: 1 }), false));
-      expect(screen.getByText('the app')).toBeTruthy();
-      expect(document.querySelector('[data-introduction]')).toBeNull();
-      view.unmount();
-
-      render(at(status(), true));
-      await act(() => vi.advanceTimersByTimeAsync(1400));
-      expect(screen.queryByRole('heading')).toBeNull();
-      await act(() => vi.advanceTimersByTimeAsync(200));
-      expect(slide('Slide 1')).toBeTruthy();
-      expect(document.querySelector('[data-introduction] > img')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    const view = render(at(status(), true));
+    // Nothing waits for the network.
+    await screen.findByRole('heading', { name: 'Slide 1' });
+    expect(document.querySelector('[data-introduction] > img')).toBeNull();
+    expect(App).not.toHaveBeenCalled();
+    // Finished in the app: the refresh after load says so, and the website goes in.
+    view.rerender(at(status({ completedVersion: 1 }), false));
+    expect(screen.getByText('the app')).toBeTruthy();
+    expect(document.querySelector('[data-introduction]')).toBeNull();
   });
 
   it('resumes where it was left, goes back and forward, and saves the step', async () => {
