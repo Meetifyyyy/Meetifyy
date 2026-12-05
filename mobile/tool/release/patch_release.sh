@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Builds and publishes a Shorebird patch: new Dart code for a store release
+# that is already on phones (mobile/docs/reference/shorebird.md).
+#
+#   tool/release/patch_release.sh <dev|playtest|prod> [--track staging|stable] [--rollout N] [--skip-tests]
+#
+# The patch targets the release named by the version in app/pubspec.yaml
+# (e.g. 2.0.2+6). The default track is staging: check it on a phone with
+#   ~/.shorebird/bin/shorebird preview --flavor <f> --release-version <v> --track staging
+# then promote it to everyone:
+#   ~/.shorebird/bin/shorebird patches promote --flavor <f> --release-version <v> --patch-number <n>
+# Roll back:
+#   ~/.shorebird/bin/shorebird patches rollback --flavor <f> --release-version <v> --patch-number <n>
+#
+# It refuses, before building anything, when:
+#   - the release was not made with build_release.sh (no record in mobile/releases/),
+#   - HEAD does not descend from the release commit, or from the last patch
+#     (mobile/releases/<flavour>/<version>.patches): every patch is the whole
+#     Dart program, so skipping an earlier patch's fix would undo it,
+#   - the working tree is not clean,
+#   - config/<flavour>.json differs from the one the release was built with
+#     (a patch must never point the release at another backend),
+#   - anything under app/android/, any asset folder, or the pinned Flutter
+#     version changed since the release (those need a store release),
+#   - the tests or the analyzer fail (unless --skip-tests).
+# Shorebird then checks native code, assets and build flags again on its own;
+# never pass --allow-native-diffs or --allow-asset-diffs to get past it.
+set -euo pipefail
+
+flavor="${1:-}"
+case "$flavor" in dev | playtest | prod) ;; *) echo "usage: $0 <dev|playtest|prod> [--track staging|stable] [--rollout N] [--skip-tests]" >&2; exit 2 ;; esac
+shift
+track="staging"
+rollout=""
+skip_tests=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --track) track="${2:?}"; shift 2 ;;
+    --rollout) rollout="${2:?}"; shift 2 ;;
+    --skip-tests) skip_tests=1; shift ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
+case "$track" in staging | stable) ;; *) echo "--track must be staging or stable" >&2; exit 2 ;; esac
+
+here="$(cd "$(dirname "$0")" && pwd)"
+mobile="$(cd "$here/../.." && pwd)"
+app="$mobile/app"
+flutter="${FLUTTER:-$HOME/.local/flutter/bin/flutter}"
+dart="${DART:-$HOME/.local/flutter/bin/dart}"
+# shellcheck source=shorebird_env.sh
+source "$here/shorebird_env.sh"
+use_patch_keys "$flavor"
+require_shorebird
+[[ -f "$patch_private_key" ]] || { echo "missing $patch_private_key: patches must be signed (D2)" >&2; exit 1; }
+
+fail() { echo "refusing to patch: $*" >&2; exit 1; }
+
+config="$app/config/$flavor.json"
+[[ -f "$config" ]] || fail "missing $config"
+version_line="$(grep -E '^version:' "$app/pubspec.yaml" | awk '{print $2}')"
+record="$release_records/$flavor/$version_line.json"
+[[ -f "$record" ]] || fail "no release record $record: $flavor $version_line was not released with build_release.sh, so it cannot be patched"
+
+field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$record" "$1"; }
+release_commit="$(field commit)"
+[[ "$(field configSha256)" == "$(sha256_of "$config")" ]] || fail "config/$flavor.json is not the one $version_line was built with"
+[[ "$(field flutterVersion)" == "$SHOREBIRD_FLUTTER_VERSION" ]] || fail "the release used Flutter $(field flutterVersion); shorebird_env.sh pins $SHOREBIRD_FLUTTER_VERSION"
+[[ "$(field publicKeySha256)" == "$(sha256_of "$patch_public_key")" ]] || fail "the patch signing key is not the one built into $version_line"
+
+# Every patch carries the whole Dart program, so a patch built without an
+# earlier patch's fix would silently undo it. Each published patch is logged;
+# the next must descend from the last.
+patch_log="$release_records/$flavor/$version_line.patches"
+if [[ -s "$patch_log" ]]; then
+  last_patch_commit="$(tail -n 1 "$patch_log" | awk '{print $1}')"
+  git -C "$mobile" merge-base --is-ancestor "$last_patch_commit" HEAD \
+    || fail "HEAD does not contain the last patch (${last_patch_commit:0:12}, see $patch_log); build on top of it or its fixes are lost"
+fi
+git -C "$mobile" merge-base --is-ancestor "$release_commit" HEAD || fail "HEAD does not descend from the release commit ${release_commit:0:12} (branch the fix from tag android-$flavor-v$version_line)"
+[[ -z "$(git -C "$mobile" status --porcelain -- app packages)" ]] || fail "uncommitted changes under mobile/app or mobile/packages; a patch is built only from committed code"
+
+# Native code and assets cannot be patched. Asset folders come from pubspec.yaml.
+assets="$(python3 - "$app/pubspec.yaml" <<'PY'
+import re, sys
+paths, inside = set(), False
+for line in open(sys.argv[1]):
+    if re.match(r'^\s+assets:\s*$', line): inside = True; continue
+    if inside:
+        m = re.match(r'^\s+-\s+(\S+)', line)
+        if m: paths.add('app/' + m.group(1).split('/')[0]); continue
+        if line.strip(): inside = False
+print(' '.join(sorted(paths)))
+PY
+)"
+# shellcheck disable=SC2086
+changed="$(git -C "$mobile" diff --name-only "$release_commit" HEAD -- app/android $assets)"
+[[ -z "$changed" ]] || fail "these changed since the release and need a store release:
+$changed"
+
+commit="$(git -C "$mobile" rev-parse --short=12 HEAD)"
+symbols="$app/build/symbols/$flavor-$version_line-patch-$commit"
+mkdir -p "$symbols"
+# The patch is obfuscated with the release's map (Shorebird reuses it), so the
+# release's copy is what Sentry needs to name exception types in this patch.
+release_symbols="$app/build/symbols/$flavor-$(field commit | cut -c1-12)"
+if [[ -f "$release_symbols/obfuscation.map.json" ]]; then
+  cp "$release_symbols/obfuscation.map.json" "$symbols/"
+else
+  echo "note: no release obfuscation map at $release_symbols; exception type names in this patch stay obfuscated in Sentry" >&2
+fi
+
+if [[ "$skip_tests" != 1 ]]; then
+  echo "== analyze + tests (through the memory cap)"
+  (cd "$app" && "$mobile/tool/capped.sh" 2500 -- "$dart" analyze --fatal-infos lib test)
+  (cd "$app" && "$mobile/tool/capped.sh" -- "$flutter" test)
+fi
+
+cd "$app"
+(cd android && ./gradlew --stop >/dev/null 2>&1 || true)
+args=(patch android --flavor "$flavor" --release-version "$version_line" --track "$track"
+  --public-key-path="$patch_public_key" --private-key-path="$patch_private_key"
+  --dart-define-from-file="$config"
+  # The release's commit, not this one: the dart-defines must equal the
+  # release's (Shorebird refuses a patch whose build flags differ). Sentry
+  # tells patches apart by the `patch` tag the app sets.
+  --dart-define=MEETIFYY_COMMIT="$(field commit | cut -c1-12)"
+  --split-debug-info="$symbols")
+[[ -n "$rollout" ]] && args+=(--rollout="$rollout")
+"$mobile/tool/capped.sh" "${RELEASE_MEM_MB:-5200}" -- "$shorebird" "${args[@]}"
+
+printf '%s %s %s\n' "$(git -C "$mobile" rev-parse HEAD)" "$track" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$patch_log"
+echo "logged:   $patch_log (commit it)"
+release="meetifyy-android@${version_line%%+*}+$(field commit | cut -c1-12)"
+echo "patched:  $flavor $version_line on track $track (symbols: $symbols)"
+"$here/upload_symbols.sh" "$flavor" "$symbols" "$release" || echo "warning: symbol upload failed; crashes in this patch will not read as code until it is redone" >&2
+if [[ "$track" == "staging" ]]; then
+  echo "next: check it with"
+  echo "  $shorebird preview --flavor $flavor --release-version $version_line --track staging"
+  echo "then promote with"
+  echo "  $shorebird patches promote --flavor $flavor --release-version $version_line --patch-number <n>"
+fi

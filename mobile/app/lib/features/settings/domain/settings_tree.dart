@@ -246,10 +246,14 @@ String stripHtmlToPlainText(String html) {
 }
 
 /// App version label shown in Help Footer & Support Diagnostics (`diagnostics.js`).
-String formatAppVersionLabel(String? rawVersion) {
+///
+/// [patch] is the installed code-push patch, shown after the version when
+/// there is one.
+String formatAppVersionLabel(String? rawVersion, {int? patch}) {
   final clean = (rawVersion ?? '').split('+').first.trim();
-  if (clean.isEmpty) return 'Meetifyy for Android';
-  return 'Meetifyy for Android $clean';
+  final suffix = patch == null ? '' : ' · patch $patch';
+  if (clean.isEmpty) return 'Meetifyy for Android$suffix';
+  return 'Meetifyy for Android $clean$suffix';
 }
 
 @immutable

@@ -57,6 +57,9 @@ abstract final class ErrorReporting {
   static final List<(Object, StackTrace?)> _held = [];
   static bool _live = false;
 
+  /// Tags set before Sentry started; applied once it has.
+  static final Map<String, String> _pendingTags = {};
+
   /// The route on screen, for the `feature` tag (set by the router).
   static String Function()? currentPath;
 
@@ -135,10 +138,36 @@ abstract final class ErrorReporting {
       debugPrint('[sentry] start failed; continuing without it: $error');
       return;
     }
+    _pendingTags.forEach(_applyTag);
     final held = List.of(_held);
     _held.clear();
     for (final (error, stack) in held) {
       unawaited(Sentry.captureException(error, stackTrace: stack));
+    }
+  }
+
+  /// A tag on every event. Kept until Sentry starts; never throws.
+  static void setTag(String key, String value) {
+    _pendingTags[key] = value;
+    if (_live) _applyTag(key, value);
+  }
+
+  static void _applyTag(String key, String value) {
+    try {
+      final done = Sentry.configureScope((scope) => scope.setTag(key, value));
+      if (done is Future<void>) unawaited(done);
+    } catch (error) {
+      debugPrint('[sentry] tag $key failed: $error');
+    }
+  }
+
+  /// A breadcrumb (no event). Dropped when Sentry is not running; never throws.
+  static void breadcrumb(String message, {String category = 'app'}) {
+    if (!_live) return;
+    try {
+      unawaited(Sentry.addBreadcrumb(Breadcrumb(message: message, category: category)));
+    } catch (error) {
+      debugPrint('[sentry] breadcrumb failed: $error');
     }
   }
 

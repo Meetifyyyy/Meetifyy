@@ -14,6 +14,7 @@ import '../../../core/network/connectivity.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/storage/cache_maintenance.dart';
 import '../../../core/system_ui/system_bars.dart';
+import '../../../core/updates/patch_updater.dart';
 import '../../../core/version/version_gate.dart';
 import '../application/settings_controller.dart';
 import '../domain/settings_tree.dart';
@@ -357,7 +358,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final user = ref.watch(sessionControllerProvider).user;
     final needsAction = user?.profileCompletion?.anyNeeded ?? false;
     final rawVer = (ref.watch(appVersionProvider) ?? '1.0.0').split('+').first.trim();
-    final versionLabel = rawVer.isNotEmpty ? 'Meetifyy · v$rawVer' : 'Meetifyy · v1.0.0';
+    final patch = ref.watch(currentPatchProvider);
+    final patchSuffix = patch == null ? '' : ' · patch $patch';
+    final versionLabel = (rawVer.isNotEmpty ? 'Meetifyy · v$rawVer' : 'Meetifyy · v1.0.0') + patchSuffix;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

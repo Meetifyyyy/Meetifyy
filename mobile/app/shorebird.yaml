@@ -1,0 +1,29 @@
+# This file is used to configure the Shorebird updater used by your app.
+# Learn more at https://docs.shorebird.dev
+# This file does not contain any sensitive information and should be checked into version control.
+
+# Your app_id is the unique identifier assigned to your app.
+# It is used to identify your app when requesting patches from Shorebird's servers.
+# It is not a secret and can be shared publicly.
+app_id: c52f3521-b5d7-4421-a4fd-03f80d149115
+flavors:
+  dev: c52f3521-b5d7-4421-a4fd-03f80d149115
+  playtest: 9c1ac53c-c443-4919-81aa-b7d905c377ee
+  prod: 395b55fb-7277-4bb6-96df-ab0337bf0f3c
+
+# auto_update controls if Shorebird should automatically update in the background on launch.
+# If auto_update: false, you will need to use package:shorebird_code_push to trigger updates.
+# https://pub.dev/packages/shorebird_code_push
+# Uncomment the following line to disable automatic updates.
+# auto_update: false
+
+# Meetifyy (mobile/docs/reference/shorebird.md):
+# - The engine checks for a patch at every launch, natively. It stays on even
+#   though core/updates/patch_updater.dart also checks on resume: a native check
+#   still works if a bad patch broke Dart code, so its fix can arrive.
+# - One app id per flavour: playtest and prod share the package app.meetifyy
+#   but are separate Shorebird apps, so a playtest patch never reaches prod.
+auto_update: true
+# Verify a patch's signature when it is installed, not at every launch
+# ('strict' re-hashes it on each start, 12-20 ms).
+patch_verification: install_only

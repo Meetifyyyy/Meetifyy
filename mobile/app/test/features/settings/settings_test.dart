@@ -20,6 +20,7 @@ import 'package:meetifyy/core/session/session_controller.dart';
 import 'package:meetifyy/core/session/session_store.dart';
 import 'package:meetifyy/core/storage/cache_maintenance.dart';
 import 'package:meetifyy/core/storage/local_flags.dart';
+import 'package:meetifyy/core/updates/patch_updater.dart';
 import 'package:meetifyy/core/version/version_gate.dart';
 import 'package:meetifyy/features/settings/domain/settings_tree.dart';
 import 'package:meetifyy/features/settings/application/settings_controller.dart';
@@ -234,6 +235,7 @@ Future<GoRouter> _pumpSettings(
   _FakeVerificationCamera? camera,
   _FakePushPlatform? pushPlatform,
   List<Uri>? launchedUrls,
+  int? patch,
 }) async {
   usePhone(tester, top: 32, bottom: 24);
   tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -284,6 +286,7 @@ Future<GoRouter> _pumpSettings(
         toastsProvider.overrideWithValue(toasts),
         onlineProvider.overrideWith(() => _FixedOnlineStatus(online)),
         appVersionProvider.overrideWithValue('2.0.0+3'),
+        currentPatchProvider.overrideWithValue(patch),
         timezoneProvider.overrideWithValue(() async => 'Asia/Kolkata'),
         cacheMaintenanceProvider.overrideWithValue(cache ?? _FakeCacheMaintenance()),
         verificationCameraProvider.overrideWithValue(camera ?? _FakeVerificationCamera()),
@@ -502,6 +505,15 @@ void main() {
       expect(find.text('Log Out').hitTestable(), findsOneWidget);
       expect(find.text('Privacy Policy').hitTestable(), findsNothing);
       expect(find.text('Account').hitTestable(), findsNothing);
+    });
+
+    testWidgets('the About line shows the version, and the patch only when one is installed', (tester) async {
+      await _pumpSettings(tester, initialLocation: Routes.settings, adapter: _defaultAdapter());
+      expect(find.text('Meetifyy · v2.0.0'), findsOneWidget);
+      expect(find.textContaining('patch'), findsNothing);
+
+      await _pumpSettings(tester, initialLocation: Routes.settings, adapter: _defaultAdapter(), patch: 3);
+      expect(find.text('Meetifyy · v2.0.0 · patch 3'), findsOneWidget);
     });
 
     testWidgets('Privacy & Security shows cache usage, Storage & Privacy sheet, and Clear cached data',

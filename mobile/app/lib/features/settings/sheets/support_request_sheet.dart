@@ -15,6 +15,7 @@ import '../../../core/network/api_provider.dart';
 import '../../../core/network/connectivity.dart';
 import '../../../core/platform/url_launcher_service.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/updates/patch_updater.dart';
 import '../../../core/version/version_gate.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../application/settings_controller.dart';
@@ -287,7 +288,9 @@ class _SupportRequestSheetBodyState
     final screen = '${mq.size.width.round()}x${mq.size.height.round()}';
     final locale = WidgetsBinding.instance.platformDispatcher.locale.toLanguageTag();
     final timezone = await ref.read(timezoneProvider)();
-    final appVersion = ref.read(appVersionProvider);
+    final patch = ref.read(currentPatchProvider);
+    final rawVersion = ref.read(appVersionProvider);
+    final appVersion = rawVersion != null && rawVersion.isNotEmpty && patch != null ? '$rawVersion · patch $patch' : rawVersion;
 
     final body = <String, Object?>{
       'type': _isProblem ? 'PROBLEM' : 'IDEA',
@@ -497,6 +500,7 @@ class _SupportRequestSheetBodyState
         : (colors.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706));
 
     final appVersion = ref.watch(appVersionProvider);
+    final patch = ref.watch(currentPatchProvider);
     final mq = MediaQuery.of(context);
     final screenLabel = '${mq.size.width.round()} × ${mq.size.height.round()}';
     final langLabel = WidgetsBinding.instance.platformDispatcher.locale.toLanguageTag();
@@ -926,7 +930,7 @@ class _SupportRequestSheetBodyState
                           ),
                           if (_diagnosticsExpanded) ...[
                             const SizedBox(height: 10),
-                            _DiagRow(label: 'App', value: formatAppVersionLabel(appVersion)),
+                            _DiagRow(label: 'App', value: formatAppVersionLabel(appVersion, patch: patch)),
                             const _DiagRow(label: 'Device', value: 'Android phone'),
                             _DiagRow(label: 'Screen', value: screenLabel),
                             _DiagRow(label: 'Language', value: langLabel),

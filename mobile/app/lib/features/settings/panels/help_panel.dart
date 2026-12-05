@@ -14,6 +14,7 @@ import '../../../core/network/connectivity.dart';
 import '../../../core/platform/url_launcher_service.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../core/session/session_status.dart';
+import '../../../core/updates/patch_updater.dart';
 import '../../../core/version/version_gate.dart';
 import '../application/settings_controller.dart';
 import '../domain/settings_tree.dart';
@@ -96,6 +97,7 @@ class _HelpPanelState extends ConsumerState<HelpPanel> {
     final helpAsync = ref.watch(helpCentreProvider);
     final signedIn = ref.watch(sessionStatusProvider) == SessionStatus.signedIn;
     final appVersion = ref.watch(appVersionProvider);
+    final patch = ref.watch(currentPatchProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,7 +327,7 @@ class _HelpPanelState extends ConsumerState<HelpPanel> {
         ),
         // Footer (email pill, policy links, app version)
         _HelpFooter(
-          appVersionLabel: formatAppVersionLabel(appVersion),
+          appVersionLabel: formatAppVersionLabel(appVersion, patch: patch),
           onOpenPolicy: widget.onNavigate,
           onEmailSupport: () => unawaited(
             ref.read(externalUrlLauncherProvider)(

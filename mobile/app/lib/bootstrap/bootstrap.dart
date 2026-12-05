@@ -25,6 +25,7 @@ import '../core/session/session_vault.dart';
 import '../core/storage/app_directories.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
+import '../core/updates/patch_updater.dart';
 import '../core/version/version_gate.dart';
 
 /// Ordered start-up (mobile/docs/03-architecture.md §7), then `runApp`.
@@ -110,6 +111,9 @@ Future<void> _start(WidgetsBinding binding, FirstFrameGate gate) async {
     // Realtime for as long as the app runs: connected while someone is signed
     // in, from after the first frame (the web loads it after the session too).
     container.listen(realtimeProvider, (_, _) {});
+    // Silent code-push patches (D3): read the installed patch, tag Sentry,
+    // download a newer one in the background. Applies on the next cold start.
+    container.listen(patchUpdaterProvider, (_, _) {});
     // Error reporting, off the launch path (docs/OBSERVABILITY.md): the
     // signed-in account's id only, kept current.
     final setup = SentrySetup.decide(

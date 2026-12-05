@@ -17,6 +17,13 @@
 # obfuscation map, the R8 mapping). Keep that folder for every build that
 # leaves this machine: without it a crash in that build cannot be read.
 #
+# Shorebird (code push, mobile/docs/reference/shorebird.md): by default the
+# build goes through `shorebird release`, so phones running it can receive
+# patches; the release is recorded in mobile/releases/ and tagged
+# android-<flavour>-v<version>, which is what tool/release/patch_release.sh
+# patches against. NO_SHOREBIRD=1 builds with plain Flutter instead (an
+# emergency fallback: such a build can never be patched).
+#
 # Sentry upload: tool/release/upload_symbols.sh runs at the end (credentials
 # and the org per flavour are explained there); without credentials for the
 # right org nothing is uploaded and it says so. The R8 mapping is tied to
@@ -61,14 +68,52 @@ cd "$app"
 # R8 needs most of this machine's memory: Kotlin compiles inside the Gradle
 # process (no second 1 GB daemon), and stale daemons are stopped first.
 (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
-env 'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process' \
-  "ORG_GRADLE_PROJECT_meetifyy.proguardUuid=$proguard_uuid" \
-  "$mobile/tool/capped.sh" "${RELEASE_MEM_MB:-5200}" -- "$flutter" build "$kind" --release --flavor "$flavor" \
-  --dart-define-from-file="$config" \
-  --dart-define=MEETIFYY_COMMIT="$commit" \
-  --obfuscate --split-debug-info="$symbols" \
-  --extra-gen-snapshot-options=--save-obfuscation-map="$symbols/obfuscation.map.json" \
-  "${extra[@]}"
+gradle_env=('ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process'
+  "ORG_GRADLE_PROJECT_meetifyy.proguardUuid=$proguard_uuid")
+dart_args=(--dart-define-from-file="$config"
+  --dart-define=MEETIFYY_COMMIT="$commit"
+  --obfuscate --split-debug-info="$symbols")
+gen_snapshot=(--extra-gen-snapshot-options=--save-obfuscation-map="$symbols/obfuscation.map.json")
+
+if [[ "${NO_SHOREBIRD:-}" == "1" ]]; then
+  echo "NO_SHOREBIRD=1: plain Flutter build; this release can never be patched" >&2
+  env "${gradle_env[@]}" \
+    "$mobile/tool/capped.sh" "${RELEASE_MEM_MB:-5200}" -- "$flutter" build "$kind" --release --flavor "$flavor" \
+    "${dart_args[@]}" "${gen_snapshot[@]}" "${extra[@]}"
+else
+  # shellcheck source=shorebird_env.sh
+  source "$here/shorebird_env.sh"
+  use_patch_keys "$flavor"
+  require_shorebird
+  record="$release_records/$flavor/$version_line.json"
+  [[ -f "$record" ]] && { echo "$record exists: $flavor $version_line was already released; raise the version in pubspec.yaml" >&2; exit 1; }
+  artifact="aab"; [[ "$kind" == "apk" ]] && artifact="apk"
+  env "${gradle_env[@]}" \
+    "$mobile/tool/capped.sh" "${RELEASE_MEM_MB:-5200}" -- "$shorebird" release android \
+    --flavor "$flavor" --artifact "$artifact" \
+    --flutter-version="$SHOREBIRD_FLUTTER_VERSION" \
+    --public-key-path="$patch_public_key" \
+    "${dart_args[@]}" "${extra[@]}" \
+    -- "${gen_snapshot[@]}"
+  mkdir -p "$release_records/$flavor"
+  python3 - "$record" <<PY
+import json, sys
+json.dump({
+  "flavor": "$flavor",
+  "version": "$version_line",
+  "commit": "$(git -C "$mobile" rev-parse HEAD)",
+  "configSha256": "$(sha256_of "$config")",
+  "flutterVersion": "$SHOREBIRD_FLUTTER_VERSION",
+  "artifact": "$artifact",
+  "publicKeySha256": "$(sha256_of "$patch_public_key")",
+}, open(sys.argv[1], "w"), indent=2)
+open(sys.argv[1], "a").write("\n")
+PY
+  tag="android-$flavor-v$version_line"
+  git -C "$mobile" tag -a "$tag" -m "Shorebird release $flavor $version_line" 2>/dev/null \
+    || echo "note: tag $tag already exists; not moved" >&2
+  echo "recorded: $record (commit it)  tag: $tag (push it with the branch)"
+fi
 
 mapping="$app/build/app/outputs/mapping/${flavor}Release/mapping.txt"
 if [[ -f "$mapping" ]]; then cp "$mapping" "$symbols/mapping.txt"; else echo "warning: no R8 mapping at $mapping" >&2; fi
