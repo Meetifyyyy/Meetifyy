@@ -168,11 +168,12 @@ void main() {
     expect(find.byType(IntroductionScreen), findsOneWidget);
   });
 
-  testWidgets('a saved profile waits for the server before showing slides', (tester) async {
+  testWidgets('a saved profile shows the slides at once; the server can still close them', (tester) async {
     await pumpApp(tester, SessionState.signedIn(_user(), fromCache: true));
+    await tester.pump();
+    expect(find.byType(IntroductionScreen), findsOneWidget, reason: 'nothing waits for the network');
     await expectNoAppFor(tester);
-    expect(find.byType(IntroductionScreen), findsNothing);
-    // Finished on the website.
+    // Finished on the website: the refresh after start-up says so.
     await container.read(sessionControllerProvider.notifier).profileUpdated(_user(_status(completed: 1)));
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);

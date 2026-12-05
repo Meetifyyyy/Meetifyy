@@ -16,8 +16,6 @@ import 'launch_marks.dart';
 class FirstFrameGate {
   FirstFrameGate._(this._binding, Duration cap) {
     _binding.deferFirstFrame();
-    _since.start();
-    _capEnd = cap;
     _timer = Timer(cap, () => _release('timer'));
   }
 
@@ -62,25 +60,9 @@ class FirstFrameGate {
     );
   }
 
-  /// Holds the first frame for up to [total] since [hold] instead of the
-  /// usual cap, for a first screen whose essentials can take longer (the
-  /// introduction waiting for the server). Never shortens; ignored once
-  /// released.
-  static void extendCap(Duration total) {
-    final gate = _current;
-    if (gate == null || gate._released || total <= gate._capEnd) return;
-    gate._capEnd = total;
-    final left = total - gate._since.elapsed;
-    if (left <= Duration.zero) return;
-    gate._timer.cancel();
-    gate._timer = Timer(left, () => gate._release('timer'));
-  }
-
   final WidgetsBinding _binding;
   final Completer<void> _done = Completer<void>();
-  final Stopwatch _since = Stopwatch();
-  late Duration _capEnd;
-  late Timer _timer;
+  late final Timer _timer;
   int _pending = 0;
   bool _built = false;
   bool _released = false;

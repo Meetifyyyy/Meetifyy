@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,51 +39,24 @@ class _Introduction extends ConsumerStatefulWidget {
 }
 
 class _IntroductionState extends ConsumerState<_Introduction> {
-  /// A saved profile is not an answer: the account may have finished on the
-  /// website. The slides wait for the server, but not for long (the website's
-  /// `LONGEST_WAIT` is the same).
-  static const _longestWait = Duration(milliseconds: 1500);
-  late final Timer _wait = Timer(_longestWait, () => setState(() {}));
-  bool _checked = false;
-
   /// True when this screen is the app's first frame: the native splash then
-  /// covers the whole wait and lifts straight onto the slides.
+  /// lifts straight onto the slides.
   bool _underSplash = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _wait;
-  }
+  bool _checked = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_checked) return;
     _checked = true;
-    // At a cold start the native splash stays up (FirstFrameGate) while the
-    // server answers and the first slide's pictures decode, for up to the
-    // same 1.5 s: no blank screen, no copy of the logo, no fade from a plain
-    // background. The splash's own exit is the only transition.
+    // Nothing waits for the server. The saved profile decides at once
+    // (introductionDueProvider), and the refresh that follows every start
+    // corrects it in place: an account that finished on the website leaves
+    // the slides as soon as `/api/auth/me` says so. At a cold start the splash
+    // waits only for the first slide's pictures (local, FirstFrameGate's cap).
     if (!FirstFrameGate.holding) return;
     _underSplash = true;
-    FirstFrameGate.extendCap(_longestWait);
-    final confirmed = Completer<void>();
-    if (!ref.read(sessionControllerProvider).fromCache) {
-      confirmed.complete();
-    } else {
-      final listening = ref.listenManual(sessionControllerProvider.select((s) => s.fromCache), (_, fromCache) {
-        if (!fromCache && !confirmed.isCompleted) confirmed.complete();
-      });
-      unawaited(confirmed.future.whenComplete(listening.close));
-    }
-    FirstFrameGate.waitFor(Future.wait([confirmed.future, introductionPicturesReady(context)]));
-  }
-
-  @override
-  void dispose() {
-    _wait.cancel();
-    super.dispose();
+    FirstFrameGate.waitFor(introductionPicturesReady(context));
   }
 
   Future<void> _finish() async {
@@ -102,11 +73,9 @@ class _IntroductionState extends ConsumerState<_Introduction> {
 
   @override
   Widget build(BuildContext context) {
-    final unconfirmed = ref.watch(sessionControllerProvider.select((s) => s.fromCache));
-    // Under the splash nothing below is on screen until the splash lifts, and
-    // it lifts onto the slides themselves.
+    // Under the splash it lifts onto the slides themselves; anywhere else
+    // (after sign-up, after the profile changes) they fade in.
     if (_underSplash) return ColoredBox(color: context.colors.bgMain, child: _slides);
-    if (unconfirmed && _wait.isActive) return ColoredBox(color: context.colors.bgMain);
     return ColoredBox(
       color: context.colors.bgMain,
       child: TweenAnimationBuilder<double>(
