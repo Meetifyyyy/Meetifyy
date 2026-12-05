@@ -527,6 +527,19 @@ export const RATE_LIMIT_POLICIES = {
   },
 
   /**
+   * Progress through the product introduction: a handful of tiny idempotent
+   * writes, once per account and version. Fails open, because a refusal here
+   * stands between a person and the whole app.
+   */
+  'users.introduction': {
+    points: 120,
+    duration: 3600,
+    dimension: 'user',
+    onRedisFailure: 'open',
+    message: 'Too many attempts. Please try again in a moment.',
+  },
+
+  /**
    * Registering or removing a push device (PUT /api/push/devices and
    * devices/unregister). A client registers on sign-in, on app start and when
    * the platform rotates its token, so a person uses a handful an hour; the

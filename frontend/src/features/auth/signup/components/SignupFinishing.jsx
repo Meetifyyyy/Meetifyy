@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Check } from '@shared/components/icons';
 import Avatar from '@shared/components/avatar/Avatar';
 import { useAuth } from '@shared/context/AuthContext';
+import IntroductionCover, { COVER_MS } from '@features/introduction/IntroductionCover';
+import { dueIntroduction } from '@features/introduction/introductionStatus';
+import { preloadIntroduction } from '@features/introduction/loadIntroduction';
 import { consumeRedirectIntent } from '@shared/utils/redirectIntent';
 import { useSignup } from '../../context/SignupContext';
 import { styles as s } from '../../shared/ui';
@@ -27,7 +30,10 @@ const SLOW_AFTER_MS = 15000;
  * @param {{ avatar: string }} props
  */
 export default function SignupFinishing({ avatar }) {
-  const { completeSignup } = useAuth();
+  const { completeSignup, currentUser } = useAuth();
+  // The product introduction comes next. It is fetched while the messages run.
+  const introduces = dueIntroduction(currentUser) > 0;
+  const [leaving, setLeaving] = useState(false);
   const { clearSignupData } = useSignup();
   const navigate = useNavigate();
 
@@ -35,6 +41,10 @@ export default function SignupFinishing({ avatar }) {
   const [done, setDone] = useState(false);
   const [slow, setSlow] = useState(false);
   const startedRef = useRef(false);
+
+  useEffect(() => {
+    if (introduces) void preloadIntroduction();
+  }, [introduces]);
 
   // Cycle the messages, stopping on the last one.
   useEffect(() => {
@@ -49,8 +59,8 @@ export default function SignupFinishing({ avatar }) {
    * dependency it re-ran the effect, whose cleanup marked the first run dead,
    * and the guard below then refused a second run — so nothing ever navigated.
    */
-  const latest = useRef({ completeSignup, clearSignupData, navigate, avatar });
-  latest.current = { completeSignup, clearSignupData, navigate, avatar };
+  const latest = useRef({});
+  latest.current = { completeSignup, clearSignupData, navigate, avatar, introduces };
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -76,13 +86,18 @@ export default function SignupFinishing({ avatar }) {
       clearTimeout(slowTimer);
       if (!mountedRef.current) return;
       setDone(true);
-      setTimeout(() => {
+      const leave = () => {
         if (!mountedRef.current) return;
         latest.current.clearSignupData();
         // A deep link that sent them to sign up (a group invite link, a post)
         // is where they were going: signing in already returns them there,
         // and signing up used to drop it for Home.
         latest.current.navigate(consumeRedirectIntent() || '/home', { replace: true });
+      };
+      setTimeout(() => {
+        if (!latest.current.introduces) return leave();
+        setLeaving(true);
+        return setTimeout(leave, COVER_MS);
       }, DONE_HOLD_MS);
     });
   }, []);
@@ -91,6 +106,7 @@ export default function SignupFinishing({ avatar }) {
 
   return (
     <div className={s.finish} role="status" aria-live="polite" aria-busy={!done}>
+      {leaving && <IntroductionCover />}
       <div className={`${s.finishOrb} ${done ? s.finishOrbDone : ''}`}>
         <span className={s.finishRing} aria-hidden="true" />
         <span className={s.finishAvatar} data-avatar-handoff="target">

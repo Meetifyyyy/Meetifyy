@@ -386,6 +386,7 @@ under `mobile/.parity/`), owner sign-off date.
 | Screen | Phase | States | Parity evidence | Signed off |
 |---|---|---|---|---|
 | Opening screen | P1/P3 | three slides, auto-advance, both themes | device checks 2026-11-18 (within 1 px per region) | — |
+| Product introduction | after P12 | five slides, Back, failed finish, both themes, 360–800 px, 2.0x text | test renders 2026-12-04 | — |
 | Login | P3 | empty, typing, error, keyboard | device checks 2026-11-18 (within 0.73 px) | — |
 | Drawer | P1 | open, counts, Communities box, theme toggle | `review-2026-11-25/09-drawer-*` (dark) | — |
 | Home | P4 | feed, composer, communities box, leave and return after 5 min (D-102), dark and light | `review-2026-11-25/01-home-*`, `12-home-scrolled-*` | G4, 2026-11-22 |

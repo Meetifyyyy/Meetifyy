@@ -420,6 +420,9 @@ export function createEndpoints({
     // "Later" on the Complete-your-profile prompt: snoozed server-side until 10 days
     // pass or the account signs in again. No body.
     snoozeProfilePrompt: () => apiClient.post('/api/users/me/profile-prompt/later'),
+    // The product introduction. Both answer with the session's `introduction`.
+    saveIntroductionStep: (version, step) => apiClient.put('/api/users/me/introduction/progress', { version, step }),
+    completeIntroduction: (version) => apiClient.post('/api/users/me/introduction/complete', { version }),
     blockUser: (targetUserId) => apiClient.post(`/api/users/block/${targetUserId}`),
     unblockUser: (targetUserId) => apiClient.delete(`/api/users/block/${targetUserId}`),
   };

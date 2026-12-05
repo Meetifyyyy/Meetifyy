@@ -50,3 +50,5 @@ export 'domain/unread_rules.dart'
 export 'widgets/instant_match_card.dart' show InstantMatchCard;
 export 'widgets/instant_match_fab.dart' show InstantMatchFab;
 export 'widgets/instant_match_host.dart' show InstantMatchHost;
+export 'widgets/im_style.dart' show ImHeroBlock;
+export 'widgets/match_popup.dart' show MatchedPair;

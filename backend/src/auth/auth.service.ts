@@ -42,6 +42,7 @@ import {
   isProfilePromptSnoozed,
   type ProfilePromptSnooze,
 } from '../common/campus/campus-affiliation.util';
+import { introductionStatus } from '../users/introduction';
 import { deriveBatchYearForStorage } from '../common/student-year/batch-year.util';
 import { LegalConsentService } from '../common/legal/legal-consent.service';
 import { stripTags } from '../common/utils/strip-tags.util';
@@ -176,6 +177,8 @@ interface ProfileRow {
   gender: string | null;
   profilePromptLaterAt: Date | null;
   profilePromptLaterSessionId: string | null;
+  introVersion: number | null;
+  introStep: number | null;
   // The verified college email, LEFT JOINed; all null without one.
   aff_college_id: string | null;
   aff_email: string | null;
@@ -288,6 +291,7 @@ function buildExistingProfile(
       gender: row.gender,
       affiliationEmailNormalized: row.aff_email_normalized ?? null,
     }),
+    introduction: introductionStatus(row),
     college,
     settings,
     followingList: row.followingList || [],
@@ -554,6 +558,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         u."gender",
         u."profilePromptLaterAt",
         u."profilePromptLaterSessionId",
+        u."introVersion",
+        u."introStep",
         ca."collegeId" AS "aff_college_id",
         ca."email" AS "aff_email",
         ca."emailNormalized" AS "aff_email_normalized",

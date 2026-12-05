@@ -225,7 +225,8 @@ export default defineConfig(({ mode }) => {
         // straight from the network or the HTTP cache — never through the
         // worker. Precaching all fifteen would add ~1.2 MB to every install to
         // hold fourteen images that device will never request.
-        globIgnores: ['**/stats.html', 'splash/**'],
+        // The introduction's pictures are seen once per account.
+        globIgnores: ['**/stats.html', 'splash/**', 'assets/introduction/**'],
       },
     })] : [tombstoneServiceWorkerPlugin()]),
     visualizer({ open: false, filename: 'stats.html', gzipSize: true, brotliSize: true }),
@@ -243,6 +244,11 @@ export default defineConfig(({ mode }) => {
     rollupOptions: {
       onwarn: sharedOnWarn,
       output: {
+        assetFileNames: ({ originalFileNames }) => (
+          originalFileNames.some((f) => f.includes('features/introduction/assets/'))
+            ? 'assets/introduction/[name]-[hash][extname]'
+            : 'assets/[name]-[hash][extname]'
+        ),
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query', '@tanstack/react-virtual'],
           'vendor-framer': ['framer-motion'],

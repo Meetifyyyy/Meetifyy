@@ -1,0 +1,589 @@
+/* How many pages away an element is: 0 on its own slide, 1 on the one before.
+   Not inherited, so moving a slide does not restyle everything inside it. */
+@property --d {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+/* What a swipe moves is a layer of its own, so a frame only has to place it. */
+.slide,
+.copy,
+.word,
+.crowd,
+.preview,
+.aside,
+.poster,
+.photo,
+.welcome,
+.edge,
+.sun {
+  will-change: transform;
+}
+
+/* Meetifyy's blue in both themes, with one bright landscape under all the
+   slides. The app's own UI on it follows the theme. */
+.dialog {
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--status-bar-inset, 0px));
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-inset, 0px));
+  --hills: #c9dcff;
+  --on-hills: #0d1b45;
+  --controls: calc(var(--safe-b) + 84px);
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+  background: #2563eb;
+  color: #fff;
+  outline: none;
+  user-select: none;
+  animation: arrive 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: scale(0.97); }
+}
+
+.hills {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--hills);
+  transform-origin: 50% 100%;
+  animation: sway 6s ease-in-out infinite alternate;
+}
+
+/* Never smaller than the dialog, so no edge shows. */
+@keyframes sway {
+  from { transform: scale(1.14, 1) translateX(-5%); }
+  to { transform: scale(1.14, 1.025) translateX(5%); }
+}
+
+/* Rises behind the last slide's ground. */
+.sun {
+  --size: calc(var(--group) * 1.12);
+  position: absolute;
+  bottom: calc(var(--feet) + var(--group) * 0.5 - var(--size) / 2);
+  left: calc(var(--across) - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  transform: translate3d(0, calc(max(var(--d), -1 * var(--d)) * 95cqh), 0);
+}
+
+.sun svg {
+  display: block;
+  overflow: visible;
+  fill: #ffc83d;
+}
+
+/* The glow around it. */
+.sun path:first-child {
+  fill: #5b8cf8;
+  transform: scale(1.12) rotate(11deg);
+  transform-origin: 50% 50%;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: calc(var(--safe-t) + 5cqh) 0 var(--controls);
+  transform: translate3d(calc(var(--d) * 100%), 0, 0);
+}
+
+/* The words trail the slide a little, the crowd ducks behind the card, and the
+   card straightens as it arrives. */
+.copy {
+  flex: none;
+  padding: 0 22px;
+  transform: translate3d(calc(var(--d) * 24%), 0, 0);
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(2.125rem, min(11.6cqw, 6.2cqh), 3.5rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  color: inherit;
+  text-wrap: balance;
+  outline: none;
+}
+
+.text {
+  margin: 12px 0 0;
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  line-height: var(--leading-normal);
+  color: inherit;
+  text-wrap: balance;
+}
+
+.word {
+  --away: max(var(--d), -1 * var(--d));
+  display: inline-block;
+  opacity: calc(1 - var(--away) * (1.3 + var(--i) * 0.25));
+  transform: translate3d(0, calc(var(--away) * (40px + var(--i) * 34px)), 0);
+}
+
+p.word { display: block; }
+
+.stage {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  margin: 12px 22px 28px;
+}
+
+.scene {
+  position: relative;
+  width: 350px;
+  flex: none;
+}
+
+.crowd {
+  display: block;
+  height: 185px;
+  margin: 0 auto -84px;
+  transform: translate3d(calc(var(--d) * 30%), calc(max(var(--d), -1 * var(--d)) * 90%), 0);
+}
+
+.preview {
+  position: relative;
+  transform: translate3d(calc(var(--d) * 12%), 0, 0) rotate(calc(-2deg + var(--d) * 9deg));
+}
+
+.sheet {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-white);
+}
+
+.match { height: 150px; }
+
+.matchScene {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.chat { padding: 14px 12px; }
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 28px;
+  background: var(--color-bg-main);
+}
+
+.aside { display: none; }
+
+.people {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 28px;
+  background: var(--color-bg-white);
+}
+
+.posters {
+  position: relative;
+  width: 232px;
+  margin: 0 auto;
+  padding: 12px 0;
+}
+
+.poster {
+  --open: calc(1 - min(1, max(var(--d), -1 * var(--d))));
+  position: relative;
+  width: 232px;
+}
+
+.poster:nth-of-type(1),
+.poster:nth-of-type(2) {
+  position: absolute;
+  top: 12px;
+}
+
+.poster:nth-of-type(1) { transform: translate(calc(var(--open) * -58%), 4%) rotate(calc(var(--open) * -12deg)) scale(0.86); }
+.poster:nth-of-type(2) { transform: translate(calc(var(--open) * 58%), 4%) rotate(calc(var(--open) * 12deg)) scale(0.86); }
+.poster:nth-of-type(3) { transform: rotate(calc(-3deg + var(--d) * 14deg)); }
+
+/* Pops up once its slide is the one being looked at. */
+.pop {
+  scale: 0;
+  transition: scale 0.2s ease-in;
+}
+
+[data-current] .pop {
+  scale: 1;
+  transition: scale 0.5s cubic-bezier(0.34, 1.7, 0.5, 1) 0.15s;
+}
+
+.lovedIt {
+  position: absolute;
+  top: -16px;
+  right: -24px;
+  width: 64px;
+}
+
+[data-current] .lovedIt { transition-delay: 0.35s; }
+
+.welcome {
+  transform: scale(calc(1 - max(var(--d), -1 * var(--d)) * 0.3));
+}
+
+/* The friends on the last slide, and the sun behind them: `--group` is how wide
+   they are, `--feet` how high they stand, `--across` where their middle is. */
+.sun,
+.photo {
+  --group: min(82cqw, 50cqh);
+  --feet: calc(var(--controls) + 2.5cqh);
+  --across: 50cqw;
+}
+
+.photo {
+  position: absolute;
+  bottom: var(--feet);
+  left: calc(var(--across) - var(--group) / 2);
+  width: var(--group);
+  transform: scale(calc(1 - max(var(--d), -1 * var(--d)) * 0.3));
+  transform-origin: 50% 100%;
+}
+
+.shadow {
+  position: absolute;
+  bottom: 0;
+  left: -9%;
+  width: 118%;
+  max-width: none;
+  translate: 0 41%;
+}
+
+.friends {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+/* One to each side, with its emoji on the outer corner. */
+.greetings {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.greetings > * {
+  position: relative;
+  align-self: flex-start;
+  width: max-content;
+  max-width: 100%;
+}
+
+.greetings > :last-child {
+  align-self: flex-end;
+  margin-right: 22px;
+}
+
+.greetings > * > img {
+  position: absolute;
+  top: -24px;
+  left: -22px;
+  width: 38px;
+}
+
+.popper {
+  position: absolute;
+  bottom: -16px;
+  left: calc(100% - 12px);
+  width: 44px;
+}
+
+.popper img {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.popper svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.popper path {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.1;
+}
+
+[data-current] .greetings > :last-child { transition-delay: 0.45s; }
+[data-current] .greetings > :first-child > img { transition-delay: 0.35s; }
+[data-current] .greetings .popper { transition-delay: 0.7s; }
+
+[data-current] .popper path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) 0.95s;
+}
+
+/* A phone on its side has room for one. */
+@container (max-height: 440px) {
+  .greetings > :last-child { display: none; }
+}
+
+/* Half on this slide and half on the one before. It waits high up on the right
+   of the slide before, then swings down and to the left, larger on the way. */
+.edge {
+  --size: min(34cqw, 19cqh);
+  --rise: 54cqh;
+  --leave: 0;
+  --way: clamp(0, var(--d), 1);
+  --mid: calc(4 * var(--way) * (1 - var(--way)));
+  position: absolute;
+  left: calc(var(--size) / -2);
+  bottom: calc(var(--controls) - 56px);
+  width: var(--size);
+  height: var(--size);
+  object-fit: contain;
+  pointer-events: none;
+  transform:
+    translate3d(
+      calc(var(--d) * 100cqw + (var(--way) * 0.1 - var(--leave) * (1 - var(--way))) * var(--size)),
+      calc(var(--way) * var(--rise) * -1 + var(--mid) * 5cqh),
+      0
+    )
+    rotate(calc(8deg + var(--way) * -26deg))
+    scale(calc(1 - 0.15 * var(--way) + 0.7 * var(--mid)));
+}
+
+.edge:nth-of-type(3) { --rise: 47cqh; }
+
+/* Where the preview reaches the edge above, it waits lower down. */
+.edge:nth-of-type(n + 4) { --rise: 7cqh; }
+
+/* Nothing beside the friends: the last one goes on, out of sight. */
+.edge:nth-of-type(5) { --leave: 1; }
+
+/* Nothing to see: the pages that are scrolled. */
+.strip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  outline: none;
+  cursor: grab;
+}
+
+.strip::-webkit-scrollbar { display: none; }
+.strip:active { cursor: grabbing; }
+.strip[data-locked] { overflow: hidden; }
+
+.strip > div {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 22px calc(var(--safe-b) + 18px);
+  color: var(--on-hills);
+  pointer-events: none;
+}
+
+.controls button { pointer-events: auto; }
+
+.error {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+
+/* Side by side; the arrow makes room for itself, and the button for its words. */
+.row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.back,
+.next {
+  flex: none;
+  display: grid;
+  /* As wide as the button, not as its longest label: both stay centred. */
+  grid-template-columns: 100%;
+  place-items: center;
+  box-sizing: border-box;
+  height: 50px;
+  padding: 0;
+  border: none;
+  border-radius: 25px;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: width 0.4s cubic-bezier(0.3, 1, 0.4, 1), margin 0.4s cubic-bezier(0.3, 1, 0.4, 1), opacity 0.25s ease;
+}
+
+.back {
+  width: 50px;
+  margin-right: 10px;
+  background: #fff;
+  color: var(--on-hills);
+}
+
+.back[data-hidden] {
+  width: 0;
+  margin-right: 0;
+  opacity: 0;
+}
+
+.next {
+  width: 108px;
+  background: #2563eb;
+  color: #fff;
+}
+
+.next[data-last] { width: 194px; }
+
+.next span {
+  grid-area: 1 / 1;
+  transition: opacity 0.25s ease;
+}
+
+.next[data-last] span:first-child,
+.next:not([data-last]) span:last-child { opacity: 0; }
+
+.next:disabled { opacity: 0.6; cursor: default; }
+
+.back:focus-visible,
+.next:focus-visible {
+  outline: 3px solid var(--on-hills);
+  outline-offset: 2px;
+}
+
+/* Side by side: a phone on its side, and every wide screen. */
+@media (min-width: 600px) and (orientation: landscape), (min-width: 900px) {
+  .slide {
+    flex-direction: row;
+    padding: 24px 0;
+  }
+
+  .copy {
+    width: 42%;
+    box-sizing: border-box;
+    padding: 24px 0 0 44px;
+  }
+
+  .title { font-size: clamp(1.75rem, min(5.6cqw, 11cqh), 4.25rem); }
+  .text { font-size: var(--font-size-lg); margin-top: 18px; }
+  .stage { margin: 20px 7cqw 20px -3cqw; }
+
+  .controls {
+    right: auto;
+    width: 42%;
+    box-sizing: border-box;
+    padding: 0 0 36px 44px;
+  }
+
+  .row { justify-content: flex-start; }
+
+  .edge {
+    --size: min(17cqw, 31cqh);
+    bottom: 15cqh;
+  }
+
+  .edge:nth-of-type(-n + 3) { --rise: 36cqh; }
+  .edge:nth-of-type(n + 4) { --rise: 2cqh; }
+
+  .sun,
+  .photo {
+    --group: min(44cqw, 74cqh);
+    --feet: 8cqh;
+    --across: 71cqw;
+  }
+}
+
+/* A dialog, once there is room around it. */
+@media (min-width: 600px) and (min-height: 480px) {
+  .dialog {
+    width: min(480px, calc(100vw - 64px));
+    height: min(860px, calc(100dvh - 48px));
+    border-radius: 28px;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 480px) {
+  .dialog {
+    width: min(1280px, calc(100vw - 48px));
+    height: min(780px, calc(100dvh - 40px));
+  }
+
+  /* Two cards, one in front of the other. */
+  .scene { width: 500px; }
+  .scene:has(.aside) { width: 624px; }
+  .scene:has(.aside) > :is(.crowd, .preview) { margin-left: auto; }
+  .scene:has(.aside) > .preview { width: 350px; }
+  .scene:has(.aside) > .crowd { margin-right: 14px; }
+
+  .aside {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: 24px;
+    width: 290px;
+    transform: translate3d(calc(var(--d) * 40%), 0, 0) rotate(calc(4deg + var(--d) * 14deg));
+  }
+}
+
+/* Short and wide, under the dialog's two columns: stay full width. */
+@media (min-width: 600px) and (max-width: 899px) and (min-height: 480px) and (orientation: landscape) {
+  .dialog {
+    width: calc(100vw - 48px);
+    height: min(560px, calc(100dvh - 48px));
+  }
+}
+
+/* The slides still follow a finger; nothing on them moves by itself. */
+@media (prefers-reduced-motion: reduce) {
+  .copy,
+  .word,
+  .crowd,
+  .photo,
+  .welcome { transform: none; }
+  .dialog,
+  .hills { animation: none; }
+  .aside { transform: rotate(4deg); }
+  .preview { transform: rotate(-2deg); }
+  .pop,
+  [data-current] .pop,
+  [data-current] .popper path,
+  .back,
+  .next,
+  .next span { transition: none; }
+}

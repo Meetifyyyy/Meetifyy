@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -14,6 +15,10 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../common/types/authenticated-request';
 import { UsersService } from './users.service';
+import {
+  IntroductionCompleteDto,
+  IntroductionProgressDto,
+} from './introduction';
 import { AccountDeletionService } from '../account-deletion/account-deletion.service';
 import { JwtGuard } from '../common/guards/jwt.guard';
 import { CacheControl } from '../common/decorators/cache-control.decorator';
@@ -240,6 +245,30 @@ export class UsersController {
       req.user.id,
       currentSessionId(req),
     );
+  }
+
+  /** Remembers the slide, so an interrupted introduction resumes there. */
+  @Put('me/introduction/progress')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtGuard, RateLimitPolicyGuard)
+  @RateLimit('users.introduction')
+  async introductionProgress(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: IntroductionProgressDto,
+  ) {
+    return this.usersService.saveIntroductionStep(req.user.id, body);
+  }
+
+  /** The closing button of the introduction: the only thing that finishes it. */
+  @Post('me/introduction/complete')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtGuard, RateLimitPolicyGuard)
+  @RateLimit('users.introduction')
+  async completeIntroduction(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: IntroductionCompleteDto,
+  ) {
+    return this.usersService.completeIntroduction(req.user.id, body.version);
   }
 
   @Patch('me/settings')

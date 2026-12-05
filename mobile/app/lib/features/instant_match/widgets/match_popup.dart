@@ -329,31 +329,14 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
 
   Widget _buildCelebration(BuildContext context, CurrentUser? me, MatchFoundPayload m) {
     final colors = context.colors;
-    Widget face(String? avatar, String name) => Container(
-          padding: const EdgeInsets.all(3),
-          decoration: const BoxDecoration(color: Color(0xFFFFFFFF), shape: BoxShape.circle),
-          child: UserAvatar(avatar: avatar, name: name, size: 70),
-        );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ImHeroBlock(
           padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
-          child: SizedBox(
-            height: 150,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                face(me?.avatar, me?.shownName ?? 'You'),
-                // The platform reaches 12 px past the mascot each side: the
-                // gap keeps it clear of both faces.
-                const SizedBox(width: 18),
-                const _PopupMascot(cue: 'matched', expression: MascotExpression.warm, celebrate: true, size: 116),
-                const SizedBox(width: 18),
-                face(m.candidate.avatar, m.candidate.displayName),
-              ],
-            ),
+          child: MatchedPair(
+            you: (avatar: me?.avatar, name: me?.shownName ?? 'You'),
+            them: (avatar: m.candidate.avatar, name: m.candidate.displayName),
           ),
         ),
         const SizedBox(height: 18),
@@ -372,6 +355,38 @@ class _MatchPopupCardState extends ConsumerState<_MatchPopupCard> {
       ],
     );
   }
+}
+
+/// The two people who matched, with the mascot cheering between them.
+class MatchedPair extends StatelessWidget {
+  const MatchedPair({super.key, required this.you, required this.them});
+
+  final ({String? avatar, String name}) you;
+  final ({String? avatar, String name}) them;
+
+  static Widget _face(({String? avatar, String name}) person) => Container(
+        padding: const EdgeInsets.all(3),
+        decoration: const BoxDecoration(color: Color(0xFFFFFFFF), shape: BoxShape.circle),
+        child: UserAvatar(avatar: person.avatar, name: person.name, size: 70),
+      );
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 150,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _face(you),
+            // The platform reaches 12 px past the mascot each side: the
+            // gap keeps it clear of both faces.
+            const SizedBox(width: 18),
+            const _PopupMascot(cue: 'matched', expression: MascotExpression.warm, celebrate: true, size: 116),
+            const SizedBox(width: 18),
+            _face(them),
+          ],
+        ),
+      );
 }
 
 /// A quiet full-width pill with a spinner, for waiting states.

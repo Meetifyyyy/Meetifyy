@@ -632,7 +632,15 @@ void main() {
     expect(find.byType(VerificationBanner), findsNothing);
 
     // A saved verified profile and a payload without the field.
-    await home(SessionState.signedIn(CurrentUser.fromJson(_verifiedUserJson()), fromCache: true));
+    await home(
+      SessionState.signedIn(
+        CurrentUser.fromJson({
+          ..._verifiedUserJson(),
+          'introduction': const {'version': 1, 'completedVersion': 1, 'step': 0},
+        }),
+        fromCache: true,
+      ),
+    );
     expect(find.byType(VerificationBanner), findsNothing);
     expect(find.byType(PostComposer), findsOneWidget);
 

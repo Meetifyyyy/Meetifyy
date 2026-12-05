@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../core/dev/dev_tools.dart';
+import '../../core/session/introduction_due.dart';
 import '../../core/session/redirect_intent.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_status.dart';
@@ -55,7 +56,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         status.value,
         inSignup ? Uri.parse(Routes.signup) : state.uri,
         rememberIntent: intent.remember,
-        takeIntent: intent.take,
+        // Kept for the end of the introduction, which shows before any page.
+        takeIntent: ref.read(introductionDueProvider) > 0 ? null : intent.take,
         signupInProgress: inSignup,
       );
     },

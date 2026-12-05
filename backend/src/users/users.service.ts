@@ -44,6 +44,7 @@ import {
   FollowRequestNotifJob,
 } from '../notifications/notifications.processor';
 import { clearAuthSyncCache } from '../auth/auth.service';
+import { introductionStatus, type IntroductionStatus } from './introduction';
 import {
   closedTo,
   CONTACT_CHOICES,
@@ -2350,6 +2351,46 @@ export class UsersService {
     // every replica.
     clearAuthSyncCache(userId);
     return { snoozed: true };
+  }
+
+  /**
+   * Remembers how far an unfinished introduction got. Answers with the status
+   * the session payload carries; writes nothing once this version is finished.
+   */
+  async saveIntroductionStep(
+    userId: string,
+    input: { version: number; step: number },
+  ): Promise<IntroductionStatus> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, introVersion: { lt: input.version } },
+      data: { introStep: input.step },
+    });
+    if (count > 0) clearAuthSyncCache(userId);
+    return this.readIntroduction(userId);
+  }
+
+  /**
+   * Finishes an introduction version. Only ever moves forward: an older
+   * installed app finishing the version it ships cannot undo a newer one.
+   */
+  async completeIntroduction(
+    userId: string,
+    version: number,
+  ): Promise<IntroductionStatus> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, introVersion: { lt: version } },
+      data: { introVersion: version, introStep: 0 },
+    });
+    if (count > 0) clearAuthSyncCache(userId);
+    return this.readIntroduction(userId);
+  }
+
+  private async readIntroduction(userId: string): Promise<IntroductionStatus> {
+    const row = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { introVersion: true, introStep: true },
+    });
+    return introductionStatus(row);
   }
 
   async updateSettings(userId: string, data: Record<string, unknown>) {

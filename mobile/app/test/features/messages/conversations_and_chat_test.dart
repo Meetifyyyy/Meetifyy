@@ -35,7 +35,6 @@ import 'package:meetifyy/features/messages/widgets/chat_input_bar.dart';
 import 'package:meetifyy/features/messages/widgets/chat_media_widgets.dart';
 import 'package:meetifyy/features/messages/widgets/conversation_tile.dart';
 import 'package:meetifyy/features/messages/widgets/live_waveform.dart';
-import 'package:meetifyy/features/messages/widgets/message_bubble.dart';
 import 'package:meetifyy/features/messages/widgets/message_list.dart';
 import 'package:meetifyy/features/messages/widgets/reply_preview_content.dart';
 import 'package:meetifyy/features/messages/widgets/swipe_to_reply.dart';

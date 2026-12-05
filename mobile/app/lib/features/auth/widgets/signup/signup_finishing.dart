@@ -7,7 +7,10 @@ import 'package:go_router/go_router.dart';
 import 'package:meetifyy_ui/meetifyy_ui.dart';
 
 import '../../../../app/router/routes.dart';
+import '../../../../core/session/introduction_due.dart';
 import '../../../../core/session/redirect_intent.dart';
+import '../../../../core/session/session_controller.dart';
+import '../../../introduction/introduction.dart';
 import '../../application/signup_controller.dart';
 import '../auth_palette.dart';
 import 'signup_mascot_companion.dart';
@@ -72,6 +75,7 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_started) {
         _started = true;
+        if (_introduces) precacheIntroduction(context);
         unawaited(_runCompletion());
       }
     });
@@ -110,11 +114,21 @@ class _SignupFinishingState extends ConsumerState<SignupFinishing> with TickerPr
     });
   }
 
+  /// The product introduction comes next, instead of the app's pages.
+  bool get _introduces => dueIntroduction(ref.read(sessionControllerProvider)) > 0;
+
   Future<void> _finishAndNavigate() async {
+    final router = GoRouter.of(context);
+    final controller = ref.read(signupControllerProvider.notifier);
+    if (_introduces) {
+      await coverForIntroduction(context);
+      if (!mounted) return;
+    }
     final dest = ref.read(redirectIntentProvider).take() ?? Routes.home;
-    await ref.read(signupControllerProvider.notifier).clearSignupData();
-    if (!mounted) return;
-    context.go(dest);
+    await controller.clearSignupData();
+    // Not `context`: the introduction has taken this screen's place by now, and
+    // opens the link the person signed up from once it is finished.
+    router.go(dest);
   }
 
   @override

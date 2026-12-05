@@ -188,6 +188,22 @@ class UsersApi {
   /// prompt server-side for this session (10 days or next sign-in).
   Future<void> snoozeProfilePrompt() => _client.post('/api/users/me/profile-prompt/later', ApiClient.ignoreBody);
 
+  /// `PUT /api/users/me/introduction/progress`: where to resume the product
+  /// introduction.
+  Future<void> saveIntroductionStep(int version, int step) => _client.put(
+        '/api/users/me/introduction/progress',
+        ApiClient.ignoreBody,
+        body: {'version': version, 'step': step},
+      );
+
+  /// `POST /api/users/me/introduction/complete`: returns the new
+  /// `user.introduction`, to patch into the profile.
+  Future<Map<String, Object?>> completeIntroduction(int version) => _client.post(
+        '/api/users/me/introduction/complete',
+        (data) => JsonReader.map(data, 'introduction'),
+        body: {'version': version},
+      );
+
   /// `GET /api/users/mention-search`: searches users for `@mention` suggestions
   /// in posts and comments (`endpoints.js:368`).
   Future<List<PostAuthor>> searchMentions({

@@ -12,6 +12,7 @@ import '../../core/navigation/deep_link_platform.dart';
 import '../../core/push/push_controller.dart';
 import '../../core/push/push_platform.dart';
 import '../../core/realtime/realtime_service.dart';
+import '../../core/session/introduction_due.dart';
 import '../../core/session/session_controller.dart';
 import '../../features/feed/feed.dart';
 import '../../features/instant_match/instant_match.dart';
@@ -550,7 +551,9 @@ class _IntentRouterHostState extends ConsumerState<IntentRouterHost> {
 
   @override
   Widget build(BuildContext context) {
-    final userId = ref.watch(sessionControllerProvider.select((s) => s.user?.id));
+    // Nothing asks for notifications or shows one during the introduction.
+    final introducing = ref.watch(introductionDueProvider.select((due) => due > 0));
+    final userId = introducing ? null : ref.watch(sessionControllerProvider.select((s) => s.user?.id));
     final realtime = userId != null ? ref.watch(realtimeProvider) : null;
     if (userId != _activeUserId) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

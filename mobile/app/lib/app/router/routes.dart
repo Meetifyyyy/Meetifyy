@@ -76,7 +76,11 @@ abstract final class Routes {
   /// screen (App.jsx PUBLIC_VIEW_ROUTES: a shared post).
   static bool isPublicView(String path) => _post.hasMatch(path);
 
+  /// Links somebody was sent: finishing the introduction opens them.
+  static bool isSharedLink(String path) => _post.hasMatch(path) || _group.hasMatch(path);
+
   static final _post = RegExp(r'^/post/[^/]+$');
+  static final _group = RegExp(r'^/g/[^/]+$');
 
   /// Every path the app answers (App.jsx's route table; isKnownAppRoute).
   static final List<RegExp> _known = [

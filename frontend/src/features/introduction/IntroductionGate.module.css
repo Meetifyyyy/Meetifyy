@@ -1,0 +1,25 @@
+/* Over the last sign-up screen, so the slides come out of a plain page. */
+.cover {
+  animation: cover 0.28s ease-out both;
+}
+
+@keyframes cover {
+  from { opacity: 0; }
+}
+
+/* The whole page while the introduction is due: the app's own page background,
+   with nothing of the app mounted behind it. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-screen);
+}
+
+@media (min-width: 600px) and (min-height: 480px) {
+  .backdrop {
+    background: var(--page-gradient);
+  }
+}

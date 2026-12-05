@@ -24,7 +24,7 @@
    back once the gate closes. The Complete-your-profile prompt
    (`data-profile-prompt`) is treated the same: on a 667px-tall phone the banner
    covered its Save and Later buttons. */
-:global(body:has([data-legal-gate], [data-profile-prompt], [aria-labelledby="legal-update-title"], [aria-labelledby="legal-reader-title"])) .bannerBackdrop {
+:global(body:has([data-legal-gate], [data-profile-prompt], [data-introduction], [aria-labelledby="legal-update-title"], [aria-labelledby="legal-reader-title"])) .bannerBackdrop {
   display: none;
 }
 

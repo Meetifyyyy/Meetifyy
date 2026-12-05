@@ -123,7 +123,13 @@ class SessionController extends Notifier<SessionState> {
   /// The signed-in profile changed (the sign-up photo, a settings save).
   Future<void> profileUpdated(CurrentUser user) async {
     if (state.status != SessionStatus.signedIn) return;
-    await _adopt(user);
+    // A profile save answers without the introduction's status: keep it.
+    final introduction = state.user?.json['introduction'];
+    await _adopt(
+      user.introduction == null && introduction != null && state.user?.id == user.id
+          ? user.copyWithJson({'introduction': introduction})
+          : user,
+    );
   }
 
   /// Patches top-level fields on the signed-in profile and persists them.

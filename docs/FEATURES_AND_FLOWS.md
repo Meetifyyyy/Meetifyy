@@ -694,6 +694,31 @@ is closed, until it is stopped, matched or reaches its 30 minutes.
   presence reads offline, so nobody is proposed a person who cannot answer.
   An unknown presence counts as here (fail open).
 
+## 2c. Product introduction
+
+Five slides every account sees once, before the app: right after sign-up, or the
+next time an existing account opens the website or an app that has them
+(migration 57, `product_introduction`).
+
+- **The server decides.** `User.introVersion` is the newest version the account
+  finished (0 for every account that existed before), `introStep` the slide an
+  unfinished one reopens on. Every session answer carries
+  `user.introduction = { version, completedVersion, step }`.
+- `PUT /api/users/me/introduction/progress` saves the slide;
+  `POST /api/users/me/introduction/complete` finishes it and only moves forward.
+- **The app is not mounted behind it.** `IntroductionGate` (website and Flutter)
+  draws the introduction instead of the app's pages, so Home cannot flash and no
+  link or notification opens over it. Finishing goes to Home, or to a `/g/…` or
+  `/post/…` link the person had followed.
+- It cannot be skipped. There is no API-wide refusal: apps installed before it
+  existed do not have the slides.
+- **How it moves.** The slides, the background's shape and the 3D icons all follow
+  one swipe position (`useSlider.js`; `_moved` in `introduction_screen.dart`).
+  Previews are built one by one before they are needed, never during a swipe.
+- **To show a new one to everybody,** raise the version in three places:
+  `backend/src/users/introduction.ts`, `introductionStatus.js` and
+  `introduction_due.dart`. A client asks only for a version the server knows too.
+
 ## 3. Smaller documented behaviours
 
 - **Community descriptions** are limited to 250 characters everywhere (create

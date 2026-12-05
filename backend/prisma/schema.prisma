@@ -263,6 +263,10 @@ model User {
   // the account signs in again (a new session id). Both null when never snoozed.
   profilePromptLaterAt DateTime?
   profilePromptLaterSessionId String?
+  /// The newest product introduction this account finished (0: none), and the
+  /// slide an unfinished one reopens on. See src/users/introduction.ts.
+  introVersion Int @default(0)
+  introStep    Int @default(0)
   // The verified college email. `collegeId` / `collegeEmail` above mirror it;
   // only CampusAffiliationService writes either. See docs/FEATURES_AND_FLOWS.md.
   collegeAffiliation         CollegeAffiliation?

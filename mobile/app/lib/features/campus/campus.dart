@@ -30,3 +30,5 @@ export 'widgets/campus_skeleton.dart'
     show CampusSkeletonCard, CampusRowSkeleton, CampusRowSkeletonList;
 export 'widgets/college_logo.dart' show CollegeLogo;
 export 'widgets/join_flow.dart' show CampusJoinFlow;
+export 'widgets/directory_student_tile.dart'
+    show DirectoryStudentTile, directoryTileTextGrowth;

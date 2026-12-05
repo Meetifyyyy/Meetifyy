@@ -248,6 +248,8 @@ export class AccountDeletionPurgeService {
             gender: null,
             profilePromptLaterAt: null,
             profilePromptLaterSessionId: null,
+            introVersion: 0,
+            introStep: 0,
             avatar: null,
             avatarMediaId: null,
             cover: null,

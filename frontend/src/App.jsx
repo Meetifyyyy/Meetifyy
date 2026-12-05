@@ -321,13 +321,18 @@ function ProtectedRoute({ children }) {
             product they cannot use would be both confusing and pointless. The
             server orders the gates the same way, in JwtGuard. */}
         <LegalUpdateGate>
-          {children}
-          {/* Sits inside the gates on purpose: an account that is suspended or
-              being deleted should not be congratulated on being verified. */}
-          <VerifiedWelcome />
-          {/* Same gates, same reason. Asks for gender / a personal login
-              email when the server flags them; dismissible, never blocking. */}
-          <ProfileCompletionModal />
+          {/* Every account goes through the product introduction once. Until
+              it has, this renders that instead of the app, so neither Home nor
+              the two prompts below can appear under or before it. */}
+          <IntroductionGate>
+            {children}
+            {/* Sits inside the gates on purpose: an account that is suspended or
+                being deleted should not be congratulated on being verified. */}
+            <VerifiedWelcome />
+            {/* Same gates, same reason. Asks for gender / a personal login
+                email when the server flags them; dismissible, never blocking. */}
+            <ProfileCompletionModal />
+          </IntroductionGate>
         </LegalUpdateGate>
       </SuspensionGate>
     </AccountDeletionGate>
@@ -391,6 +396,7 @@ function StaticRoute({ children }) {
 import SuspensionGate from './shared/components/SuspensionGate';
 import AccountDeletionGate from './shared/components/AccountDeletionGate';
 import LegalUpdateGate from './shared/components/LegalUpdateGate';
+import IntroductionGate from './features/introduction/IntroductionGate';
 import VerifiedWelcome from './shared/components/VerifiedWelcome';
 import ProfileCompletionModal from './shared/components/ProfileCompletion';
 import NotFoundState from './shared/components/ui/NotFoundState';

@@ -58,6 +58,25 @@ class ProfileCompletionFlags {
   int get hashCode => Object.hash(needsGender, needsPersonalEmail, promptSnoozed);
 }
 
+/// The server's record of the product introduction (`user.introduction`).
+@immutable
+class IntroductionStatus {
+  const IntroductionStatus({required this.version, required this.completedVersion, required this.step});
+
+  factory IntroductionStatus.fromJson(Map<String, Object?> json) => IntroductionStatus(
+        version: JsonReader.intOr(json, 'version', 0),
+        completedVersion: JsonReader.intOr(json, 'completedVersion', 0),
+        step: JsonReader.intOr(json, 'step', 0),
+      );
+
+  /// The newest version the server knows.
+  final int version;
+  final int completedVersion;
+
+  /// The slide an unfinished introduction had reached.
+  final int step;
+}
+
 /// The signed-in user's profile (`user` in login, refresh-with-profile and
 /// `GET /api/auth/session`).
 ///
@@ -176,6 +195,13 @@ class CurrentUser {
     final raw = json['profileCompletion'];
     if (raw == null) return null;
     return ProfileCompletionFlags.fromJson(raw);
+  }
+
+  /// How far this account is with the product introduction; null when the
+  /// payload does not say.
+  IntroductionStatus? get introduction {
+    final map = JsonReader.mapOrNull(json['introduction']);
+    return map == null ? null : IntroductionStatus.fromJson(map);
   }
 
   /// The name to show: display name, else @username.

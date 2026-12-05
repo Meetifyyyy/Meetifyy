@@ -7,11 +7,13 @@ import '../core/dev/dev_tools.dart';
 import '../core/feedback/toasts.dart';
 import '../core/lifecycle/raster_warm_up.dart';
 import '../core/network/connectivity.dart';
+import '../core/session/introduction_due.dart';
 import '../core/system_ui/keyboard_motion.dart';
 import '../core/system_ui/system_bars.dart';
 import '../core/theme/theme_controller.dart';
 import '../core/theme/theme_reveal.dart';
 import '../features/instant_match/instant_match.dart';
+import '../features/introduction/introduction.dart';
 import '../features/messages/messages.dart';
 import '../shared/gates/gate_host.dart';
 import '../shared/banner/notification_banner.dart';
@@ -92,6 +94,7 @@ class _ThemedApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final toasts = ref.watch(toastsProvider);
+    final introducing = ref.watch(introductionDueProvider.select((due) => due > 0));
     final appChrome = IntentRouterHost(
       router: ref.read(appRouterProvider),
       child: Stack(
@@ -104,16 +107,19 @@ class _ThemedApp extends ConsumerWidget {
                   child: GateHost(
                     navigatorKey: rootNavigatorKey,
                     router: ref.read(appRouterProvider),
-                    child: InstantMatchHost(
+                    child: IntroductionGate(
                       router: ref.read(appRouterProvider),
-                      child: BackdropCaptureScope(child: child),
+                      child: InstantMatchHost(
+                        router: ref.read(appRouterProvider),
+                        child: BackdropCaptureScope(child: child),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          const NotificationBanner(),
+          if (!introducing) const NotificationBanner(),
           SignOutCover(router: ref.read(appRouterProvider)),
         ],
       ),
