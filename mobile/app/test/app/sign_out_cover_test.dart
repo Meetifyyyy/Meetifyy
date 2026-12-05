@@ -61,6 +61,8 @@ void main() {
         // The sign-out clears the real file stores (feed snapshot, drafts,
         // messages, outbox, flags) in a scratch directory.
         appSupportDirectoryProvider.overrideWithValue(() async => dir),
+        // The feed puts pictures for later in the media cache (feed warm-up).
+        appCacheDirectoryProvider.overrideWithValue(() async => dir),
         onlineProvider.overrideWith(_Online.new),
         apiProvider.overrideWith(
           (ref) => MeetifyyApi(
