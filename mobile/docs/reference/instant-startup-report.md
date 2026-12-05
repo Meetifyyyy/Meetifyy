@@ -115,6 +115,59 @@ Measure before shipping.
   test body (it deadlocks under fake async); pump instead, and use an in-memory
   vault.
 
+### 4. Offline sweep: one offline message, retries that do not blink (owner, 2026-12-05)
+
+Rules now in code:
+- Every refused action says one thing, the centred "You're offline", through
+  `OfflineGuard.refuseOffline()` (`core/network/offline_guard.dart`); nothing is
+  sent, nothing optimistic happens, the draft or input stays. `check_code` refuses
+  `notice(offlineMessage)` anywhere else. `refuseIfLost(error)` does the same for a
+  submit that failed with no answer (Report, Confession, Event forms).
+- A failure toast within 3 s of a change request that got no answer is turned into that
+  same notice (`AppToasts`, fed by `ApiClient(onConnectionFailure:)`), so no screen's
+  own "Couldn't ..." appears for a missing network.
+- `NetworkFailure.message` is always "You're offline"; the platform text (host names,
+  socket errors) is only in `detail`, for logs. No raw exception text can reach a screen.
+- A list or page that failed with nothing saved uses `LoadFailed`
+  (`shared/errors/load_failed_state.dart`): offline state for a connection failure
+  (Try Again only when the device thinks it is online), "Something went wrong" for a
+  server or decoding failure. Try Again turns into a spinner in place for at least
+  0.6 s. The controller keeps its error while it retries, so the page never goes
+  failure -> skeleton -> failure. `RetryPill` does the same for the pill-style pages.
+- Pickers that start an upload (post media, event poster, support attachment, avatar,
+  cover, group picture, crew cover) refuse offline before opening.
+
+Table (before -> after). "Flicker" is content/failure -> skeleton or full spinner -> failure.
+
+| Surface | Offline shows | Try Again does | Flicker |
+|---|---|---|---|
+| Home feed | saved copy; no copy: offline state | refresh in place, spinner on the button | y -> n |
+| Saved posts | saved copy / offline state | same | y -> n |
+| Notifications (All, Invitations) | offline state, or failure | same | y -> n |
+| Follow requests | offline state / failure | same | y -> n |
+| Conversations, Chat, Chat media | saved conversations and messages; else offline state | same | y -> n |
+| Post detail | saved copy (GET kept), else offline state | same | y -> n |
+| Shared (public) post | offline state | same (`skipLoadingOnReload`) | y -> n |
+| Activity detail | saved copy now tried offline too, else offline state | same | y -> n |
+| Crew: All, College, 1-on-1, Mine | offline state / failure | same | y -> n |
+| Confessions (profile gate, feed) | offline state INSIDE the usual header | same | y -> n (page shape fixed) |
+| Own profile | header from saved profile | n/a | n |
+| Other profile | offline state / failure | refresh keeps the failure | n |
+| Community page | saved community; Posts area: offline state, never an error | same | y -> n |
+| Join requests (admin sheet) | offline state / failure | same | y -> n |
+| Communities (mine, explore) | saved copy / offline state | `RetryPill` spinner | y -> n |
+| Community search, Global search | offline state / failure card | `RetryPill` spinner | y -> n |
+| College picker | offline icon + text | button reads "Retrying...", list kept | y -> n |
+| Campus events | saved copy; a failure with nothing saved: offline state | same | y -> n |
+| Campus hub, affiliation gate | saved copy; offline screen when nothing saved | none (reloads by itself) | n |
+| Settings root | offline state above Log Out; categories and footer not built (no hidden animation) | n/a | n |
+| Post, comment, like, follow, join, save, vote, delete, report, edit, upload picks | centred "You're offline", input kept | n/a | n |
+| Messages | outbox, "Sending..." | automatic | n |
+
+Not fixed or to check on the phone: see the final hand-off list (Settings sub-pages, Instant Match,
+sign-in and sign-up forms, Instagram story panel, academic options retry, load-more footers,
+message-level "Tap to retry").
+
 ## Left to do
 
 Done and verified: batch 1 (unit tests, on the phone by the lead). Done and
