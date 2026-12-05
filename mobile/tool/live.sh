@@ -30,7 +30,11 @@ STATE="${XDG_RUNTIME_DIR:-/tmp}/meetifyy-live"
 SESSIONS="$STATE/sessions"
 BUILD_LOG="$STATE/build.log"
 VM_PORT="${VM_PORT:-8181}"
-APP_ID="app.meetifyy.dev"
+# The live app is its own install (app.meetifyy.live, "LIVE APP"), so it never
+# replaces the signed-in dev app that carries Shorebird patches. Push
+# notifications do not work in it (Firebase knows only app.meetifyy.dev).
+APP_ID="${LIVE_APP_ID:-app.meetifyy.live}"
+APP_LABEL="${LIVE_APP_LABEL:-LIVE APP}"
 mkdir -p "$STATE"
 
 die() { echo "live: $*" >&2; exit 1; }
@@ -141,9 +145,33 @@ start() {
     # line from logcat, and the I2208 (Vivo) rate-limits app logs and drops that
     # line, so `run` waited forever after installing (2026-11-27).
     echo "live: building the debug app ($env)..."
+    # Firebase's dev config lists only app.meetifyy.dev, and the build refuses
+    # any other id. For this build only, the git-ignored file gets a copy of
+    # that client under the live id; the original is put back afterwards, even
+    # on failure, so dev/playtest/prod builds and patches never see it.
+    local gs="$APP/android/app/src/dev/google-services.json" gs_saved=""
+    if [[ -f "$gs" && "$APP_ID" != app.meetifyy.dev ]]; then
+      gs_saved="$STATE/google-services.dev.json"
+      cp "$gs" "$gs_saved"
+      python3 - "$gs" "$APP_ID" <<'PY'
+import copy, json, sys
+path, app_id = sys.argv[1], sys.argv[2]
+data = json.load(open(path))
+clients = data["client"]
+if not any(c["client_info"]["android_client_info"]["package_name"] == app_id for c in clients):
+    extra = copy.deepcopy(clients[0])
+    extra["client_info"]["android_client_info"]["package_name"] = app_id
+    extra.pop("oauth_client", None)
+    clients.append(extra)
+json.dump(data, open(path, "w"), indent=2)
+PY
+    fi
+    local build_ok=1
     (cd "$APP" && "$MOBILE/tool/capped.sh" "${LIVE_BUILD_MEM_MB:-4500}" -- \
-      "$FLUTTER" build apk --debug --flavor dev "${build_args[@]}" "${defines[@]}") >"$BUILD_LOG" 2>&1 \
-      || { tail -30 "$BUILD_LOG"; die "the build failed (see above; full log: $BUILD_LOG)"; }
+      env "ORG_GRADLE_PROJECT_meetifyy.devApplicationId=$APP_ID" "ORG_GRADLE_PROJECT_meetifyy.devAppLabel=$APP_LABEL" "$FLUTTER" build apk --debug --flavor dev "${build_args[@]}" "${defines[@]}") >"$BUILD_LOG" 2>&1 \
+      || build_ok=0
+    [[ -z "$gs_saved" ]] || mv "$gs_saved" "$gs"
+    [[ $build_ok -eq 1 ]] || { tail -30 "$BUILD_LOG"; die "the build failed (see above; full log: $BUILD_LOG)"; }
     # Release the Gradle daemon's memory before running flutter attach session(s).
     (cd "$APP/android" && ./gradlew --stop >/dev/null 2>&1 || true)
   fi
