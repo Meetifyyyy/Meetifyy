@@ -367,16 +367,55 @@ class ChatController extends Notifier<ChatState> {
       unawaited(outboxSub.cancel());
     });
 
+    final resolvedId = initialConv != null && !initialConv.isDraft
+        ? initialConv.canonicalId
+        : (target.isDraft ? null : target.routeKey);
+    // Opened with no network: the stored messages are the first frame (no
+    // skeleton, no empty note, no request that can only fail), when they can
+    // be had from memory. Back online, the listener below fetches as usual.
+    final stored = target.isDraft || ref.read(onlineProvider)
+        ? null
+        : _storedMessagesNow(resolvedId, initialConv);
+    _paintedStored = stored != null;
+
     unawaited(Future.microtask(_initialize));
 
     return ChatState(
       conversationKey: target.routeKey,
-      resolvedConversationId: initialConv != null && !initialConv.isDraft
-          ? initialConv.canonicalId
-          : (target.isDraft ? null : target.routeKey),
+      resolvedConversationId: resolvedId,
       conversation: initialConv,
-      loading: !target.isDraft,
+      messages: stored ?? const <ChatMessage>[],
+      loading: !target.isDraft && stored == null,
     );
+  }
+
+  /// Set when [build] painted the stored messages, so [_initialize] does not
+  /// ask a network that is not there.
+  bool _paintedStored = false;
+
+  /// The stored messages and unsent outbox rows of this chat, from memory, or
+  /// null when either store has not been read yet (then the disk path runs).
+  List<ChatMessage>? _storedMessagesNow(
+    String? convId,
+    ConversationSummary? conv,
+  ) {
+    final userId = _viewerId;
+    if (convId == null || convId.isEmpty || userId == null || userId.isEmpty) {
+      return null;
+    }
+    final cached = _localStore.peekMessages(userId, convId);
+    final entries = _outboxStore.peekAll(userId);
+    if (cached == null || entries == null) return null;
+    final aliases = <String>{
+      convId,
+      if (!target.isDraft && target.routeKey.isNotEmpty) target.routeKey,
+      if (conv != null && !conv.isDraft) ...[
+        if (conv.id.isNotEmpty) conv.id,
+        if (conv.publicId.isNotEmpty) conv.publicId,
+        if (conv.internalId.isNotEmpty) conv.internalId,
+      ],
+    };
+    return _mergeAndSort([...cached, ..._restoreFromOutbox(entries, aliases)]);
   }
 
   ConversationSummary? _resolveInitialConversation() {
@@ -466,6 +505,9 @@ class ChatController extends Notifier<ChatState> {
         .read(conversationsProvider.notifier)
         .clearUnreadLocally(state.activeConversationId);
     if (_disposed || !ref.mounted) return;
+    // Painted from the stored copy already: nothing to fetch with no network
+    // (a failed fetch would change nothing visible anyway).
+    if (_paintedStored && !ref.read(onlineProvider)) return;
     await refreshInitial();
   }
 

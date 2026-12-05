@@ -104,6 +104,10 @@ class OutboxEntry {
 abstract interface class OutboxStore {
   int get epoch;
   Future<List<OutboxEntry>> all(String userId);
+
+  /// [all], at once and from memory: null until the store has been read.
+  /// For a chat that paints its first frame without waiting for the disk.
+  List<OutboxEntry>? peekAll(String userId);
   Future<bool> put(OutboxEntry entry, {int? expectedEpoch});
   Future<void> delete(String clientId);
   Future<void> clearAll();
@@ -176,6 +180,16 @@ class FileOutboxStore implements OutboxStore {
   }
 
   @override
+  List<OutboxEntry>? peekAll(String userId) {
+    if (!_loaded || userId.isEmpty) return null;
+    final list = <OutboxEntry>[
+      for (final e in _entries.values)
+        if (e.userId == userId) e,
+    ]..sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
+    return List<OutboxEntry>.unmodifiable(list);
+  }
+
+  @override
   Future<List<OutboxEntry>> all(String userId) => _serialized(() async {
         await _ensureLoaded();
         if (userId.isEmpty) return const <OutboxEntry>[];
@@ -232,6 +246,10 @@ abstract interface class MessagesLocalStore {
     String userId,
     String conversationKey,
   );
+
+  /// [restoreMessages], at once and from memory: null until the store has been
+  /// read for [userId]. A thread with nothing kept is an empty list, not null.
+  List<ChatMessage>? peekMessages(String userId, String conversationKey);
   Future<void> saveMessages(
     String userId,
     String conversationKey,
@@ -390,6 +408,12 @@ class FileMessagesLocalStore implements MessagesLocalStore {
           ..addAll(conversations.take(maxConversations));
         await _persist(opEpoch);
       });
+
+  @override
+  List<ChatMessage>? peekMessages(String userId, String conversationKey) {
+    if (!_loaded || _owner != userId || userId.isEmpty) return null;
+    return _threads[conversationKey]?.messages ?? const <ChatMessage>[];
+  }
 
   @override
   Future<List<ChatMessage>> restoreMessages(

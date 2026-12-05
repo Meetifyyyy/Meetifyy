@@ -37,6 +37,12 @@ class _MemoryOutboxStore implements OutboxStore {
   int get epoch => _epoch;
 
   @override
+  List<OutboxEntry>? peekAll(String userId) => [
+        for (final e in entries.values)
+          if (e.userId == userId) e,
+      ];
+
+  @override
   Future<List<OutboxEntry>> all(String userId) async {
     final out = [
       for (final e in entries.values)
@@ -550,6 +556,40 @@ void main() {
       );
     });
 
+    test('a chat opened offline paints its stored messages once and never flickers', () async {
+      final localStore = _UnitMessagesLocalStore();
+      ChatMessage stored(String id, int ts) => ChatMessage.fromJson({
+            'id': id,
+            'conversationId': 'pub-dm-1',
+            'senderId': 'u2',
+            'createdAt': '2026-11-23T10:0$ts:00.000Z',
+            'timestamp': 1700000000000 + ts * 60000,
+            'text': 'stored $id',
+            'status': 'read',
+          });
+      await localStore.saveMessages('u1', 'pub-dm-1', [stored('s-1', 0), stored('s-2', 1)]);
+      final adapter = _UnitHttpAdapter((opts) => _unitJson(200, <Object>[]));
+      final container = _makeUnitContainer(localStore: localStore, adapter: adapter, online: false);
+      addTearDown(container.dispose);
+
+      const target = ChatTarget(routeKey: 'pub-dm-1');
+      final seen = <ChatState>[];
+      final sub = container.listen(chatControllerProvider(target), (_, next) => seen.add(next), fireImmediately: true);
+      addTearDown(sub.close);
+
+      // The very first state already holds the stored messages: no skeleton.
+      expect(seen.first.loading, isFalse);
+      expect(seen.first.messages.map((m) => m.id), ['s-1', 's-2']);
+
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      for (final state in seen) {
+        expect(state.loading, isFalse, reason: 'never a skeleton');
+        expect(state.error, isNull, reason: 'never an error');
+        expect(state.messages.map((m) => m.id), ['s-1', 's-2'], reason: 'the list never changes');
+      }
+      expect(adapter.calls.where((c) => c == 'GET /api/messages/pub-dm-1'), isEmpty, reason: 'no request that can only fail');
+    });
+
     test('ChatController.deleteMessageForMe removes only the targeted server message when clientId is null', () async {
       final localStore = _UnitMessagesLocalStore();
       final adapter = _UnitHttpAdapter((opts) {
@@ -760,6 +800,7 @@ ProviderContainer _makeUnitContainer({
   required MessagesLocalStore localStore,
   required _UnitHttpAdapter adapter,
   _UnitSocket? socket,
+  bool online = true,
 }) {
   final sessionStore = _UnitSessionStore();
   return ProviderContainer(
@@ -776,7 +817,7 @@ ProviderContainer _makeUnitContainer({
       sessionStoreProvider.overrideWithValue(sessionStore),
       outboxStoreProvider.overrideWithValue(outboxStore ?? _MemoryOutboxStore()),
       messagesLocalStoreProvider.overrideWithValue(localStore),
-      onlineProvider.overrideWith(() => _FixedOnline(true)),
+      onlineProvider.overrideWith(() => _FixedOnline(online)),
       if (socket != null)
         socketFactoryProvider.overrideWithValue((_) => socket)
       else
@@ -838,6 +879,10 @@ class _UnitMessagesLocalStore implements MessagesLocalStore {
   ) async {
     _convs[userId] = items;
   }
+
+  @override
+  List<ChatMessage>? peekMessages(String userId, String conversationKey) =>
+      _msgs['$userId::$conversationKey'] ?? const <ChatMessage>[];
 
   @override
   Future<List<ChatMessage>> restoreMessages(

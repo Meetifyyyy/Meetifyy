@@ -183,6 +183,10 @@ class _MemoryOutboxStore implements OutboxStore {
       .toList(growable: false);
 
   @override
+  List<OutboxEntry>? peekAll(String userId) =>
+      entries.values.where((e) => e.userId == userId).toList(growable: false);
+
+  @override
   Future<bool> put(OutboxEntry entry, {int? expectedEpoch}) async {
     if (expectedEpoch != null && expectedEpoch != _epoch) return false;
     entries[entry.clientId] = entry;
@@ -216,6 +220,10 @@ class _MemoryMessagesLocalStore implements MessagesLocalStore {
   ) async {
     convs[userId] = conversations;
   }
+
+  @override
+  List<ChatMessage>? peekMessages(String userId, String conversationKey) =>
+      msgs['$userId::$conversationKey'] ?? const <ChatMessage>[];
 
   @override
   Future<List<ChatMessage>> restoreMessages(
